@@ -1638,9 +1638,11 @@ void PatchWizard::performPatch()
     // Convert MPQ paths to LPCSTR array
     std::vector<std::string> mpqStdStrings;
     std::vector<const char*> mpqPtrs;
-    for (const QString& mpq : mpqs)
+    // MPQs higher up in the list take priority, but the patcher gives later
+    // entries the higher priority, so pass the list bottom to top.
+    for (int i = mpqs.size() - 1; i >= 0; --i)
     {
-        mpqStdStrings.push_back(mpq.toStdString());
+        mpqStdStrings.push_back(mpqs[i].toStdString());
     }
     for (const std::string& mpq : mpqStdStrings)
     {

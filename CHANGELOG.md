@@ -2,6 +2,13 @@
 
 All notable changes to this project from 2009 and onwards will be documented in this file. Listed are a number of old releases (between 2002-05-25 and 2008-08-21) - but that list is not comprehensive. It is unknown what was changed in those releases.
 
+## Unreleased
+
+### Fixed
+- MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
+
+
+
 ## 2026-09-13
 
 ### Added
