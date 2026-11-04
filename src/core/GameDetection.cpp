@@ -14,7 +14,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <codecvt>
-#include <fstream>
 #include <locale>
 
 // Helper function to convert std::string to std::wstring on Windows
@@ -34,9 +33,10 @@ static std::string wstringToString(const std::wstring& wstr) {
     return strTo;
 }
 
+// Paths in this file are UTF-8, as they come from wide registry values and end up in the GUI
 static bool fileExists(const std::string& path) {
-    std::ifstream file(path);
-    return file.good();
+    DWORD attributes = GetFileAttributesW(stringToWString(path).c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 // Determines whether a game is installed by checking for its registry entries

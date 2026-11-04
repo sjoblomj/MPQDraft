@@ -1,0 +1,447 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_paths.cpp : Tests that paths and text reach the patcher in the form its
+// ANSI APIs need: the system code page, backslashes, and absolute where the
+// game would otherwise resolve them from its own directory.
+//
+// Which characters are "non-ASCII but usable" depends on the system code page,
+// so the tests pick them with GetACP. Run the tests under several code pages to
+// cover more. Non-ASCII literals are written as escapes, as compilers differ in
+// how they read source files.
+
+#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
+#include <windows.h>
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <string>
+#include <vector>
+#include "app/cli/CommandParser.h"
+#include "app/gui/helpers/ansitext.h"
+#include "core/GameDetection.h"
+
+// A folder name the system code page can represent, or an empty string if the
+// tests don't know this code page.
+static QString usableName()
+{
+	switch (GetACP())
+	{
+		case 1252: return QString::fromWCharArray(L"\u00e5\u00e4\u00f6");
+		case 932:  return QString::fromWCharArray(L"\u8868\u793a");  // The second byte of the first is 0x5C, a backslash
+		case 936:  return QString::fromWCharArray(L"\u4e2d\u6587");
+		default:   return QString();
+	}
+}
+
+// A name the system code page can't represent
+static QString unusableName()
+{
+	switch (GetACP())
+	{
+		case 1252: return QString::fromWCharArray(L"\u65e5\u672c");
+		case 932:
+		case 936:  return QString::fromWCharArray(L"\u00e5");
+		default:   return QString();
+	}
+}
+
+// The expected result, converted without going through the code under test
+static QByteArray ansi(const QString& text)
+{
+	const std::wstring wide = text.toStdWString();
+	if (wide.empty())
+		return QByteArray();
+
+	int size = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), NULL, 0, NULL, NULL);
+	QByteArray result(size, '\0');
+	WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), result.data(), size, NULL, NULL);
+	return result;
+}
+
+static QByteArray bytes(const std::string& text)
+{
+	return QByteArray::fromStdString(text);
+}
+
+class PathTests : public QObject
+{
+	Q_OBJECT
+
+private:
+	QScopedPointer<QTemporaryDir> tempDir;
+	QString originalDir;
+
+	// Path in the temporary folder, with backslashes
+	QString inTemp(const QString& relativePath) const
+	{
+		return QDir::toNativeSeparators(tempDir->path() + "/" + relativePath);
+	}
+
+	QString withForwardSlashes(const QString& path) const
+	{
+		return QDir::fromNativeSeparators(path);
+	}
+
+	// Creates the file, and any folders it's in, and returns its path with backslashes
+	QString createFile(const QString& relativePath) const
+	{
+		const QString path = inTemp(relativePath);
+		QDir().mkpath(QFileInfo(path).absolutePath());
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a test file");
+		file.write("x");
+		return path;
+	}
+
+	// Parses as MPQDraft.cpp hands arguments to the parser: as UTF-8
+	static bool parse(CommandParser& parser, const QStringList& arguments)
+	{
+		std::vector<std::string> storage{"MPQDraft"};
+		for (const QString& argument : arguments)
+			storage.push_back(argument.toUtf8().toStdString());
+
+		std::vector<char*> argv;
+		for (std::string& argument : storage)
+			argv.push_back(&argument[0]);
+		argv.push_back(nullptr);
+
+		return parser.ParseCommandLine((int)storage.size(), argv.data());
+	}
+
+private slots:
+	void init()
+	{
+		tempDir.reset(new QTemporaryDir());
+		QVERIFY(tempDir->isValid());
+		originalDir = QDir::currentPath();
+		QVERIFY(QDir::setCurrent(tempDir->path()));
+	}
+
+	void cleanup()
+	{
+		QDir::setCurrent(originalDir);
+		tempDir.reset();
+	}
+
+	// --- Command line: patch ------------------------------------------------
+
+	void patchGivesForwardSlashPathsBackslashes()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString mpq = createFile("mods/mod.mpq");
+		const QString plugin = createFile("mods/plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parse(parser, {"patch",
+			"--target", withForwardSlashes(target),
+			"--mpq", withForwardSlashes(mpq),
+			"--plugin", withForwardSlashes(plugin)}));
+
+		const PatchCommand& cmd = parser.GetPatchCommand();
+		QCOMPARE(bytes(cmd.target), ansi(target));
+		QCOMPARE(bytes(cmd.mpqs.at(0)), ansi(mpq));
+		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
+	}
+
+	void patchMakesRelativePathsAbsolute()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString mpq = createFile("mod.mpq");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parse(parser, {"patch", "--target", "game\\Game.exe", "--mpq", "mod.mpq", "--plugin", "plugin.qdp"}));
+
+		const PatchCommand& cmd = parser.GetPatchCommand();
+		QCOMPARE(bytes(cmd.target), ansi(target));
+		QCOMPARE(bytes(cmd.mpqs.at(0)), ansi(mpq));
+		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
+	}
+
+	void patchConvertsPathsToTheSystemCodePage()
+	{
+		const QString name = usableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		const QString target = createFile(name + "/Game.exe");
+		const QString mpq = createFile(name + "/" + name + ".mpq");
+		const QString plugin = createFile(name + "/" + name + ".qdp");
+
+		CommandParser parser;
+		QVERIFY(parse(parser, {"patch", "--target", target, "--mpq", mpq, "--plugin", plugin}));
+
+		const PatchCommand& cmd = parser.GetPatchCommand();
+		QCOMPARE(bytes(cmd.target), ansi(target));
+		QCOMPARE(bytes(cmd.mpqs.at(0)), ansi(mpq));
+		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
+	}
+
+	void patchConvertsParametersWithoutChangingSlashes()
+	{
+		const QString name = usableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		const QString parameters = "/mode " + name;
+
+		CommandParser parser;
+		QVERIFY(parse(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile("mod.mpq"),
+			"--params", parameters}));
+
+		QCOMPARE(bytes(parser.GetPatchCommand().parameters), ansi(parameters));
+	}
+
+	void patchRejectsCharactersTheCodePageLacks()
+	{
+		const QString name = unusableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		CommandParser parser;
+		QVERIFY(!parse(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile(name + ".mpq")}));
+		QVERIFY(QString::fromStdString(parser.GetMessage()).contains("language settings"));
+	}
+
+	void patchRejectsBestFitSubstitutions()
+	{
+		if (GetACP() != 1252)
+			QSKIP("This substitution is specific to code page 1252");
+
+		// Code page 1252 would turn a-macron into a plain "a", naming the other file
+		const QString lookalike = QString::fromWCharArray(L"\u0101.mpq");
+		createFile("a.mpq");
+
+		CommandParser parser;
+		QVERIFY(!parse(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile(lookalike)}));
+		QVERIFY(QString::fromStdString(parser.GetMessage()).contains("language settings"));
+	}
+
+	void patchRejectsMissingFilesAndFolders()
+	{
+		const QString target = createFile("Game.exe");
+		const QString folder = inTemp("folder");
+		QVERIFY(QDir().mkpath(folder));
+
+		CommandParser missing;
+		QVERIFY(!parse(missing, {"patch", "--target", target, "--mpq", inTemp("missing.mpq")}));
+		QVERIFY(QString::fromStdString(missing.GetMessage()).contains("does not exist"));
+
+		CommandParser isFolder;
+		QVERIFY(!parse(isFolder, {"patch", "--target", target, "--mpq", folder}));
+		QVERIFY(QString::fromStdString(isFolder.GetMessage()).contains("directory"));
+	}
+
+	// --- Command line: sempq ------------------------------------------------
+
+	void sempqMakesItsFilesAbsoluteWithBackslashes()
+	{
+		createFile("mod.mpq");
+		createFile("plugin.qdp");
+		createFile("icon.ico");
+
+		CommandParser parser;
+		QVERIFY(parse(parser, {"sempq", "--output", "out/mod.exe", "--name", "Mod", "--mpq", "mod.mpq",
+			"--plugin", "plugin.qdp", "--icon", "icon.ico", "--target", "Game.exe"}));
+
+		const SEMPQCommand& cmd = parser.GetSEMPQCommand();
+		QCOMPARE(bytes(cmd.outputPath), ansi(inTemp("out/mod.exe")));
+		QCOMPARE(bytes(cmd.mpqPath), ansi(inTemp("mod.mpq")));
+		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(inTemp("plugin.qdp")));
+		QCOMPARE(bytes(cmd.iconPath), ansi(inTemp("icon.ico")));
+	}
+
+	void sempqTargetGetsBackslashesButStaysAsWritten()
+	{
+		CommandParser parser;
+		QVERIFY(parse(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
+			"--target", "game/Game.exe"}));
+
+		QCOMPARE(bytes(parser.GetSEMPQCommand().targetPath), QByteArray("game\\Game.exe"));
+	}
+
+	void sempqRegistryFileNamesGetBackslashes()
+	{
+		CommandParser parser;
+		QVERIFY(parse(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
+			"--reg-key", "Software\\Game", "--reg-value", "Path",
+			"--exe-file", "bin/Launcher.exe", "--target-file", "bin/Game.exe"}));
+
+		const SEMPQCommand& cmd = parser.GetSEMPQCommand();
+		QCOMPARE(bytes(cmd.exeFileName), QByteArray("bin\\Launcher.exe"));
+		QCOMPARE(bytes(cmd.targetFileName), QByteArray("bin\\Game.exe"));
+	}
+
+	void sempqConvertsTextWithoutChangingSlashes()
+	{
+		const QString name = usableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		// A forward slash is a legal character in a registry key name
+		const QString registryKey = "Software\\" + name + "/Game";
+		const QString registryValue = "Path " + name;
+		const QString sempqName = "Mod/" + name;
+		const QString parameters = "/mode " + name;
+
+		CommandParser parser;
+		QVERIFY(parse(parser, {"sempq", "--output", "mod.exe", "--name", sempqName, "--mpq", createFile("mod.mpq"),
+			"--reg-key", registryKey, "--reg-value", registryValue, "--exe-file", "Game.exe", "--target-file", "Game.exe",
+			"--params", parameters}));
+
+		const SEMPQCommand& cmd = parser.GetSEMPQCommand();
+		QCOMPARE(bytes(cmd.sempqName), ansi(sempqName));
+		QCOMPARE(bytes(cmd.registryKey), ansi(registryKey));
+		QCOMPARE(bytes(cmd.registryValue), ansi(registryValue));
+		QCOMPARE(bytes(cmd.parameters), ansi(parameters));
+	}
+
+	void sempqRejectsCharactersTheCodePageLacks()
+	{
+		const QString name = unusableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		const QString mpq = createFile("mod.mpq");
+		const QStringList valid = {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq, "--target", "Game.exe"};
+
+		const QList<QStringList> invalid = {
+			{"sempq", "--output", name + ".exe", "--name", "Mod", "--mpq", mpq, "--target", "Game.exe"},
+			{"sempq", "--output", "mod.exe", "--name", name, "--mpq", mpq, "--target", "Game.exe"},
+			{"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq, "--target", "Game.exe", "--params", name},
+			{"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq, "--target", name + ".exe"},
+		};
+
+		CommandParser control;
+		QVERIFY(parse(control, valid));
+
+		for (const QStringList& arguments : invalid)
+		{
+			CommandParser parser;
+			QVERIFY2(!parse(parser, arguments), qPrintable(arguments.join(' ')));
+			QVERIFY(QString::fromStdString(parser.GetMessage()).contains("language settings"));
+		}
+	}
+
+	// --- GUI conversions ----------------------------------------------------
+
+	void guiPathGetsBackslashes()
+	{
+		std::string result;
+		QVERIFY(toAnsiPath("C:/Games/StarCraft/StarCraft.exe", result));
+		QCOMPARE(bytes(result), QByteArray("C:\\Games\\StarCraft\\StarCraft.exe"));
+	}
+
+	void guiPathIsTrimmed()
+	{
+		std::string result;
+		QVERIFY(toAnsiPath("  C:/a b/mod.mpq ", result));
+		QCOMPARE(bytes(result), QByteArray("C:\\a b\\mod.mpq"));
+	}
+
+	void guiPathConvertsToTheSystemCodePage()
+	{
+		const QString name = usableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		std::string result;
+		QVERIFY(toAnsiPath("C:/" + name + "/" + name + ".mpq", result));
+		QCOMPARE(bytes(result), ansi("C:\\" + name + "\\" + name + ".mpq"));
+	}
+
+	void guiTextKeepsSlashesAndSpaces()
+	{
+		const QString name = usableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		const QString text = " /mode " + name + " ";
+		std::string result;
+		QVERIFY(toAnsiText(text, result));
+		QCOMPARE(bytes(result), ansi(text));
+	}
+
+	void guiRejectsCharactersTheCodePageLacks()
+	{
+		const QString name = unusableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		std::string result;
+		QVERIFY(!toAnsiPath("C:/" + name + ".mpq", result));
+		QVERIFY(!toAnsiText(name, result));
+	}
+
+	void guiRejectsBestFitSubstitutions()
+	{
+		if (GetACP() != 1252)
+			QSKIP("This substitution is specific to code page 1252");
+
+		std::string result;
+		QVERIFY(!toAnsiPath("C:/" + QString::fromWCharArray(L"\u0101.mpq"), result));
+	}
+
+	void guiAcceptsEmptyText()
+	{
+		std::string result = "previous";
+		QVERIFY(toAnsiText("", result));
+		QVERIFY(result.empty());
+		QVERIFY(toAnsiPath("", result));
+		QVERIFY(result.empty());
+	}
+
+	void fromAnsiReversesTheConversion()
+	{
+		const QString name = usableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		QCOMPARE(fromAnsi(ansi(name).toStdString()), name);
+	}
+
+	void unsupportedTextMessageNamesTheText()
+	{
+		QVERIFY(unsupportedTextMessage("mod.mpq").contains("mod.mpq"));
+	}
+
+	// --- Game detection -----------------------------------------------------
+
+	void gameDetectionFindsGamesInNonAsciiFolders()
+	{
+		const QString name = usableName();
+		if (name.isEmpty())
+			QSKIP("No test characters for this code page");
+
+		const QString gameFile = createFile(name + "/Game.exe");
+		const std::wstring folder = inTemp(name).toStdWString();
+		const std::wstring subKey = L"Software\\MPQDraftTests";
+
+		HKEY hKey;
+		QCOMPARE(RegCreateKeyExW(HKEY_CURRENT_USER, subKey.c_str(), 0, NULL, 0, KEY_WRITE, NULL, &hKey, NULL),
+			(LONG)ERROR_SUCCESS);
+		RegSetValueExW(hKey, L"Path", 0, REG_SZ, (const BYTE*)folder.c_str(),
+			(DWORD)((folder.length() + 1) * sizeof(wchar_t)));
+		RegCloseKey(hKey);
+
+		const std::string found = locateComponent("Software\\MPQDraftTests", "Path", "Game.exe");
+		const std::string missing = locateComponent("Software\\MPQDraftTests", "Path", "Missing.exe");
+
+		RegDeleteKeyW(HKEY_CURRENT_USER, subKey.c_str());
+
+		// Game detection's results go to the GUI as UTF-8
+		QCOMPARE(QString::fromStdString(found), gameFile);
+		QVERIFY(missing.empty());
+	}
+};
+
+QTEST_GUILESS_MAIN(PathTests)
+#include "tst_paths.moc"

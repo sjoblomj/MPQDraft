@@ -14,6 +14,7 @@
 #include "../../core/GameData.h"
 #include "../../core/GameDetection.h"
 #include "helpers/gamedata_qt.h"
+#include "helpers/ansitext.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -1566,7 +1567,7 @@ void PatchWizard::performPatch()
     qDebug() << "No Spawning:"    << (noSpawning    ? "Yes" : "No");
     qDebug() << "Shunt Count:"    << shuntCount;
     qDebug() << "MPQs:"           << mpqs;
-    for (const std::string& plugin : plugins) { qDebug() << "Plugin:" << QString::fromStdString(plugin); }
+    for (const std::string& plugin : plugins) { qDebug() << "Plugin:" << fromAnsi(plugin); }
     qDebug() << "===========================";
 
 #ifdef _WIN32
@@ -1612,7 +1613,7 @@ void PatchWizard::performPatch()
             if (!pluginManager.addPlugin(pluginPath, errorMessage))
             {
                 QMessageBox::critical(this, tr("Error"),
-                    tr("Failed to load plugin: %1\n%2").arg(QString::fromStdString(pluginPath), QString::fromStdString(errorMessage)));
+                    tr("Failed to load plugin: %1\n%2").arg(fromAnsi(pluginPath), fromAnsi(errorMessage)));
                 qDebug("Failed to load plugin: %s - %s", pluginPath.c_str(), errorMessage.c_str());
                 return;
             }
@@ -1621,7 +1622,7 @@ void PatchWizard::performPatch()
             if (!pluginInfo)
             {
                 QMessageBox::critical(this, tr("Error"),
-                    tr("Failed to get plugin info for: %1").arg(QString::fromStdString(pluginPath)));
+                    tr("Failed to get plugin info for: %1").arg(fromAnsi(pluginPath)));
                 qDebug("Failed to get plugin info for: %s", pluginPath.c_str());
                 return;
             }
@@ -1642,7 +1643,13 @@ void PatchWizard::performPatch()
     // entries the higher priority, so pass the list bottom to top.
     for (int i = mpqs.size() - 1; i >= 0; --i)
     {
-        mpqStdStrings.push_back(mpqs[i].toStdString());
+        std::string mpqPath;
+        if (!toAnsiPath(mpqs[i], mpqPath))
+        {
+            QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(mpqs[i]));
+            return;
+        }
+        mpqStdStrings.push_back(mpqPath);
     }
     for (const std::string& mpq : mpqStdStrings)
     {
@@ -1657,8 +1664,18 @@ void PatchWizard::performPatch()
         dwFlags |= MPQD_NO_SPAWNING;
 
     // Build paths
-    std::string programPath = targetPath.toStdString();
-    std::string parametersStr = parameters.toStdString();
+    std::string programPath;
+    if (!toAnsiPath(targetPath, programPath))
+    {
+        QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(targetPath));
+        return;
+    }
+    std::string parametersStr;
+    if (!toAnsiText(parameters, parametersStr))
+    {
+        QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(parameters));
+        return;
+    }
 
     char szCommandLine[MAX_PATH * 2];
     char szCurDir[MAX_PATH + 1];

@@ -10,6 +10,7 @@
 
 #include "sempqwizard.h"
 #include "pluginpage.h"
+#include "helpers/ansitext.h"
 #include "helpers/gamedata_qt.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "helpers/sempqparamsbuilder.h"
@@ -1901,7 +1902,7 @@ void SEMPQProgressPage::initializePage()
         if (pluginPage) {
             for (const std::string& plugin : pluginPage->getSelectedPluginPaths()) {
                 // Extract just the filename from the full path
-                QFileInfo fileInfo(QString::fromStdString(plugin));
+                QFileInfo fileInfo(fromAnsi(plugin));
                 pluginNames.append(fileInfo.fileName());
             }
         }
@@ -2178,6 +2179,29 @@ void SEMPQCreationWorker::requestCancellation()
     cancelRequested = true;
 }
 
+// Converts the UTF-8 text in params. On failure, returns the text that couldn't be converted.
+static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupportedText)
+{
+    for (std::string *text : {&params.sempqName, &params.parameters, &params.registryKey, &params.registryValue}) {
+        const QString original = QString::fromStdString(*text);
+        if (!toAnsiText(original, *text)) {
+            unsupportedText = original;
+            return false;
+        }
+    }
+
+    for (std::string *path : {&params.mpqPath, &params.iconPath, &params.outputPath, &params.spawnFileName,
+                              &params.targetFileName, &params.targetPath}) {
+        const QString original = QString::fromStdString(*path);
+        if (!toAnsiPath(original, *path)) {
+            unsupportedText = original;
+            return false;
+        }
+    }
+
+    return true;
+}
+
 void SEMPQCreationWorker::run()
 {
     if (!wizard) {
@@ -2237,6 +2261,13 @@ void SEMPQCreationWorker::run()
         return;
     }
 
+    // The wizard's text is UTF-8 up to here, and the SEMPQ creator and stub need it in ANSI
+    QString unsupportedText;
+    if (!convertParamsToAnsi(params, unsupportedText)) {
+        emit creationComplete(false, unsupportedTextMessage(unsupportedText));
+        return;
+    }
+
     executeCreation(params);
 }
 
@@ -2244,7 +2275,7 @@ void SEMPQCreationWorker::executeCreation(const SEMPQCreationParams &params)
 {
     // Create the progress callback (converts std::string to QString)
     auto progressCallback = [this](int progress, const std::string& statusText) {
-        emit progressUpdate(progress, QString::fromStdString(statusText));
+        emit progressUpdate(progress, fromAnsi(statusText));
     };
 
     // Create the cancellation check
@@ -2293,9 +2324,9 @@ void SEMPQCreationWorker::executeCreation(const SEMPQCreationParams &params)
 #endif
 
     if (success) {
-        emit creationComplete(true, QString("SEMPQ file '%1' created successfully!").arg(QString::fromStdString(params.outputPath)));
+        emit creationComplete(true, QString("SEMPQ file '%1' created successfully!").arg(fromAnsi(params.outputPath)));
     } else {
-        emit creationComplete(false, QString::fromStdString(errorMessage));
+        emit creationComplete(false, fromAnsi(errorMessage));
     }
 }
 

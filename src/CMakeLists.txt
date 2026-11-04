@@ -155,6 +155,7 @@ if(BUILD_GUI)
             ${GUI_SOURCES}
             ${CORE_SOURCES}
             app/cli/main_cli.cpp
+            app/cli/AnsiArgs.cpp
             app/cli/MPQDraftCLI.cpp
             app/cli/CommandParser.cpp
             common/QDebug.cpp
@@ -233,4 +234,12 @@ if(BUILD_GUI)
     endif()
 
     install(TARGETS MPQDraft RUNTIME DESTINATION bin)
+endif()
+
+#############################################################################
+# Unit tests
+#############################################################################
+if(BUILD_GUI AND (WIN32 OR MINGW))
+    enable_testing()
+    add_subdirectory(tests)
 endif()

@@ -9,6 +9,7 @@
 */
 
 #include "pluginpage.h"
+#include "helpers/ansitext.h"
 #include "sempqwizard.h"
 #include "../../dll/PatcherLimits.h"
 #include <QVBoxLayout>
@@ -77,13 +78,22 @@ PluginPage::~PluginPage()
     delete pluginManager;
 }
 
+// PluginManager identifies plugins by the ANSI path it loaded them from. A path
+// that can't be converted never loads, so its key simply won't be found.
+static std::string pluginKey(const QString &path)
+{
+    std::string key;
+    toAnsiPath(path, key);
+    return key;
+}
+
 std::vector<std::string> PluginPage::getSelectedPluginPaths() const
 {
     std::vector<std::string> selectedPaths;
     for (int i = 0; i < pluginListWidget->count(); ++i) {
         QListWidgetItem *item = pluginListWidget->item(i);
         if (item->checkState() == Qt::Checked) {
-            selectedPaths.push_back(item->data(Qt::UserRole).toString().toStdString());
+            selectedPaths.push_back(pluginKey(item->data(Qt::UserRole).toString()));
         }
     }
     return selectedPaths;
@@ -310,9 +320,16 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     }
 
     // Delegate plugin loading to PluginManager
-    std::string stdPath = path.toStdString();
-    std::string errorMessage;
-    bool success = pluginManager->addPlugin(stdPath, errorMessage);
+    std::string stdPath;
+    QString errorText;
+    bool success = toAnsiPath(path, stdPath);
+    if (success) {
+        std::string errorMessage;
+        success = pluginManager->addPlugin(stdPath, errorMessage);
+        errorText = fromAnsi(errorMessage);
+    } else {
+        errorText = unsupportedTextMessage(path);
+    }
 
     if (!success) {
         // Plugin failed to load - add to list in red, but make it non-checkable
@@ -328,7 +345,7 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
             QMessageBox::warning(this, tr("Failed to Load Plugin"),
                                tr("Failed to load plugin from:\n%1\n\n%2")
                                .arg(path)
-                               .arg(QString::fromStdString(errorMessage)));
+                               .arg(errorText));
         }
         return false;
     }
@@ -339,7 +356,7 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
         return false;  // Shouldn't happen
     }
 
-    QString displayName = QString::fromStdString(info->strPluginName);
+    QString displayName = fromAnsi(info->strPluginName);
     if (displayName.isEmpty()) {
         displayName = QFileInfo(path).fileName();
     }
@@ -405,7 +422,7 @@ void PluginPage::onRemoveClicked()
         QString pluginPath = item->data(Qt::UserRole).toString();
 
         // Delegate removal to PluginManager
-        pluginManager->removePlugin(pluginPath.toStdString());
+        pluginManager->removePlugin(pluginKey(pluginPath));
 
         // Remove from list widget
         delete item;
@@ -430,7 +447,7 @@ void PluginPage::onConfigureClicked()
     void *hwnd = (void*)winId();
 
     // Delegate to PluginManager
-    if (!pluginManager->configurePlugin(pluginPath.toStdString(), hwnd)) {
+    if (!pluginManager->configurePlugin(pluginKey(pluginPath), hwnd)) {
         QMessageBox::warning(this, tr("Configuration Failed"),
                            tr("Failed to configure the plugin."));
     }
@@ -452,8 +469,8 @@ void PluginPage::onItemSelectionChanged()
     if (selectedCount == 1) {
         QListWidgetItem *item = pluginListWidget->currentItem();
         QString pluginPath = item->data(Qt::UserRole).toString();
-        // Only enable if the plugin loaded successfully (not failed)
-        enableConfigure = !pluginManager->isPluginFailed(pluginPath.toStdString());
+        // Only enable if the plugin loaded successfully
+        enableConfigure = pluginManager->isPluginLoaded(pluginKey(pluginPath));
     }
     configureButton->setEnabled(enableConfigure);
 }

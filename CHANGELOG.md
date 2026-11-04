@@ -4,8 +4,14 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 ## Unreleased
 
+### Added
+- Automated tests, which run with every build on GitHub.
+
 ### Fixed
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
+- Games, mods and plugins in folders with non-English letters now work. If a name can't be used with the system's language settings, MPQDraft now says so.
+- Games picked with a Browse button now start in the right folder, and SEMPQs made this way now find their game.
+- Relative paths on the command line now work from any folder.
 
 
 

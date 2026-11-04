@@ -8,6 +8,7 @@
 
 #include "CommandParser.h"
 #include "CLI11.hpp"
+#include "AnsiArgs.h"
 #include "version.h"
 #include "../../core/GameData.h"
 #include <sstream>
@@ -192,21 +193,22 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	patch->add_option("-t,--target", m_patchCommand.target,
 		"Target executable to patch and launch")
 		->required()
-		->check(CLI::ExistingFile)
+		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("Target");
 
 	patch->add_option("-m,--mpq", m_patchCommand.mpqs,
 		"MPQ archive(s) to load (can specify multiple)")
-		->check(CLI::ExistingFile)
+		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("MPQ and Plugins");
 
 	patch->add_option("-p,--plugin", m_patchCommand.plugins,
 		"Plugin file(s) to load (can specify multiple)")
-		->check(CLI::ExistingFile)
+		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("MPQ and Plugins");
 
 	patch->add_option("--params", m_patchCommand.parameters,
 		"Command-line parameters to pass to the target")
+		->transform(CLI::Validator(ansiText, "TEXT"))
 		->group("Patching Options");
 
 	patch->add_flag("--extended-redir,!--no-extended-redir", m_patchCommand.extendedRedir,
@@ -238,16 +240,18 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	sempq->add_option("-o,--output", m_sempqCommand.outputPath,
 		"Output SEMPQ file path")
 		->required()
+		->transform(CLI::Validator(ansiFullPath, "FILE"))
 		->group("Output");
 
 	sempq->add_option("-n,--name", m_sempqCommand.sempqName,
 		"Display name for the SEMPQ")
 		->required()
+		->transform(CLI::Validator(ansiText, "TEXT"))
 		->group("Output");
 
 	sempq->add_option("--icon", m_sempqCommand.iconPath,
 		"Custom icon file for the SEMPQ")
-		->check(CLI::ExistingFile)
+		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("Output");
 
 	// -------------------------------------------------------------------------
@@ -255,12 +259,12 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// -------------------------------------------------------------------------
 	sempq->add_option("-m,--mpq", m_sempqCommand.mpqPath,
 		"MPQ archive to embed")
-		->check(CLI::ExistingFile)
+		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("MPQ and Plugins");
 
 	sempq->add_option("-p,--plugin", m_sempqCommand.plugins,
 		"Plugin file(s) to embed (can specify multiple)")
-		->check(CLI::ExistingFile)
+		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("MPQ and Plugins");
 
 	// -------------------------------------------------------------------------
@@ -275,18 +279,22 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// -------------------------------------------------------------------------
 	sempq->add_option("--reg-key", m_sempqCommand.registryKey,
 		"Registry key for game install path")
+		->transform(CLI::Validator(ansiText, "TEXT"))
 		->group("Custom Registry Target");
 
 	sempq->add_option("--reg-value", m_sempqCommand.registryValue,
 		"Registry value name")
+		->transform(CLI::Validator(ansiText, "TEXT"))
 		->group("Custom Registry Target");
 
 	sempq->add_option("--exe-file", m_sempqCommand.exeFileName,
 		"Executable filename to launch")
+		->transform(CLI::Validator(ansiRelativePath, "FILE"))
 		->group("Custom Registry Target");
 
 	sempq->add_option("--target-file", m_sempqCommand.targetFileName,
 		"Target filename for patching")
+		->transform(CLI::Validator(ansiRelativePath, "FILE"))
 		->group("Custom Registry Target");
 
 	sempq->add_flag("--full-path", m_sempqCommand.fullPath,
@@ -298,6 +306,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// -------------------------------------------------------------------------
 	sempq->add_option("--target", m_sempqCommand.targetPath,
 		"Direct path to target executable")
+		->transform(CLI::Validator(ansiRelativePath, "FILE"))
 		->group("Custom Target Path");
 
 	// -------------------------------------------------------------------------
@@ -305,6 +314,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// -------------------------------------------------------------------------
 	sempq->add_option("--params", m_sempqCommand.parameters,
 		"Command-line parameters to pass to the target")
+		->transform(CLI::Validator(ansiText, "TEXT"))
 		->group("Patching Options");
 
 	sempq->add_flag("--extended-redir,!--no-extended-redir", m_sempqCommand.extendedRedir,

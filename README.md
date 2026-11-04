@@ -193,6 +193,22 @@ QT_MINGW32_PREFIX=/path/to/Qt/5.15.2/mingw81_32 ./tools/build-mingw32.sh
 
 Note: This may have compatibility issues if the Qt installation uses a different MinGW version than your system's.
 
+### Running the tests
+
+The unit tests are in **src/tests** and are built along with the GUI. New code should be written test-first.
+
+```bash
+ctest --test-dir <build directory> -C Release --output-on-failure
+```
+
+Cross-compiled builds run the tests with Wine. Under Wine, the test program's messages may not appear, though the result is still correct. To read them, run it directly and write them to a file:
+
+```bash
+wine <build directory>/tests/MPQDraftTests.exe -o result.txt,txt
+```
+
+Some of the tests depend on the system code page, so it's worth running them under several. Wine takes the code page from the locale, for example `LC_ALL=ja_JP.UTF-8` for code page 932. The locale has to be installed for this to work, or Wine misreads non-ASCII file names.
+
 
 ## Structure
 
@@ -206,6 +222,7 @@ Note: This may have compatibility issues if the Qt installation uses a different
   - **dll**: The MPQDraft patcher DLL. The DLL is the heart of MPQDraft, and does all the work inside the process being patched, including the patching itself.
   - **sempq**: Self-Executing MPQ (SEMPQ) creation logic.
     - **stub**: This is the SEMPQ stub code which launches the target process and initiates patching (though the patching itself is performed by the patcher DLL).
+  - **tests**: Unit tests.
 
 
 ## Translations
