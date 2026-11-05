@@ -5,7 +5,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 ## Unreleased
 
 ### Added
-- Automated tests, which run with every build on GitHub.
+- Automated tests, which run with every build on GitHub. These include running a stand-in game through the patcher.
 
 ### Fixed
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.

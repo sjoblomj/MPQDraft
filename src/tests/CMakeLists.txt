@@ -87,15 +87,67 @@ target_compile_definitions(TestPlugin PRIVATE ${COMMON_DEFINITIONS})
 if(MINGW)
     target_link_options(TestPlugin PRIVATE "-Wl,--enable-stdcall-fixup")
 endif()
-add_dependencies(PluginTests TestPlugin)
-add_custom_command(TARGET PluginTests POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestPlugin> $<TARGET_FILE_DIR:PluginTests>
+
+#############################################################################
+# Tests of the patching kernel, which run a dummy game through the real patcher
+#############################################################################
+
+# Storm's functions are exported by ordinal only. Each entry is the name, the
+# size of its parameters (which MinGW's linker needs) and the ordinal.
+set(FAKE_STORM_REQUIRED
+    "SFileCloseArchive 4 252" "SFileCloseFile 4 253" "SFileOpenArchive 16 266"
+    "SFileOpenFileEx 16 268" "SFileReadFile 20 269"
+)
+set(FAKE_STORM_OPTIONAL
+    "SFileLoadFileEx 28 281" "SFileLoadFileEx2 32 292"
+    "SFileOpenFileAsArchive 20 293" "SFileOpenPathAsArchive 20 300"
 )
 
-# These tests call the real patcher, so it has to be next to them
-foreach(test LimitTests LaunchTests)
-    add_dependencies(${test} MPQDraftDLL)
-    add_custom_command(TARGET ${test} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE_DIR:${test}>
-    )
-endforeach()
+function(add_fake_storm target)
+    set(def "LIBRARY Storm\nEXPORTS\n")
+    foreach(entry ${ARGN})
+        separate_arguments(parts UNIX_COMMAND "${entry}")
+        list(GET parts 0 name)
+        list(GET parts 1 size)
+        list(GET parts 2 ordinal)
+        if(MINGW)
+            string(APPEND def "    ${name}@${size} @${ordinal} NONAME\n")
+        else()
+            string(APPEND def "    ${name} @${ordinal} NONAME\n")
+        endif()
+    endforeach()
+    file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${target}.def CONTENT "${def}")
+
+    add_library(${target} SHARED kernel/fakestorm.cpp ${CMAKE_CURRENT_BINARY_DIR}/${target}.def)
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME Storm PREFIX ""
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target}
+        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target})
+    target_compile_definitions(${target} PRIVATE ${COMMON_DEFINITIONS})
+endfunction()
+
+add_fake_storm(FakeStormFull ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
+add_fake_storm(FakeStormMinimal ${FAKE_STORM_REQUIRED})
+
+add_executable(DummyGame kernel/dummygame.cpp)
+target_compile_definitions(DummyGame PRIVATE ${COMMON_DEFINITIONS})
+target_link_libraries(DummyGame PRIVATE FakeStormFull)
+
+add_mpqdraft_test(KernelTests tst_kernel.cpp)
+set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
+
+#############################################################################
+# Files the tests need next to them
+#############################################################################
+
+# This is a target of its own, not a post-build step of the tests, as those only
+# run when a test program is relinked. The tests would then keep using an old
+# patcher DLL after it's changed.
+add_custom_target(MPQDraftTestFiles ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/full
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE_DIR:KernelTests>/kernel/full
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:TestPlugin> $<TARGET_FILE_DIR:KernelTests>
+    DEPENDS MPQDraftDLL TestPlugin DummyGame FakeStormFull FakeStormMinimal KernelTests
+)
+add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

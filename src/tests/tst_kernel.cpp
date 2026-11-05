@@ -1,0 +1,314 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_kernel.cpp : Runs a dummy game with a fake Storm through the real patcher,
+// so the code that runs inside the game's process gets tested too. See
+// kernel/dummygame.cpp for the commands the game understands.
+
+#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
+#include <windows.h>
+#include <tlhelp32.h>
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QMap>
+#include <QTemporaryDir>
+#include <QTextStream>
+#include <QThread>
+#include <string>
+#include <vector>
+#include "core/PatcherApi.h"
+#include "core/PatcherFlags.h"
+
+static const int DEFAULT_TIMEOUT_MS = 30000;
+
+struct GameRun
+{
+	bool bHung = false;		// The game had to be killed, most likely because of an error dialog
+	bool bFinished = false;	// The game got to the end of its commands
+	BOOL bPatcherResult = FALSE;
+	QMultiMap<QString, QString> report;
+
+	QString value(const QString& key) const { return report.value(key, "(not reported)"); }
+};
+
+// Ends any running dummy game. The patcher only returns once the game has ended.
+static void killDummyGames()
+{
+	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (hSnapshot == INVALID_HANDLE_VALUE)
+		return;
+
+	PROCESSENTRY32W entry;
+	entry.dwSize = sizeof(entry);
+	for (BOOL bMore = Process32FirstW(hSnapshot, &entry); bMore; bMore = Process32NextW(hSnapshot, &entry))
+	{
+		if (QString::fromWCharArray(entry.szExeFile).compare("DummyGame.exe", Qt::CaseInsensitive) != 0)
+			continue;
+
+		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, entry.th32ProcessID);
+		if (hProcess)
+		{
+			TerminateProcess(hProcess, 1);
+			CloseHandle(hProcess);
+		}
+	}
+
+	CloseHandle(hSnapshot);
+}
+
+class KernelTests : public QObject
+{
+	Q_OBJECT
+
+private:
+	QScopedPointer<QTemporaryDir> tempDir;
+	HMODULE hPatcherDLL = NULL;
+
+	static QString nativePath(const QString& path)
+	{
+		return QDir::toNativeSeparators(path);
+	}
+
+	static QString besideTests(const QString& relativePath)
+	{
+		return nativePath(QCoreApplication::applicationDirPath() + "/" + relativePath);
+	}
+
+	QString inTemp(const QString& name) const
+	{
+		return nativePath(tempDir->path() + "/" + name);
+	}
+
+	// Creates an "MPQ" for the fake Storm, and returns its path
+	QString writeArchive(const QString& name, const QMap<QString, QString>& files) const
+	{
+		QFile file(inTemp(name));
+		if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+			qFatal("Could not create a test archive");
+
+		QTextStream stream(&file);
+		for (auto it = files.begin(); it != files.end(); ++it)
+			stream << it.key() << "=" << it.value() << "\n";
+		return inTemp(name);
+	}
+
+	// The game's own archive
+	QString writeBaseArchive() const
+	{
+		return writeArchive("base.mpq", {{"patch.txt", "from-base"}, {"only-base.txt", "base-only"}});
+	}
+
+	QMultiMap<QString, QString> readReport() const
+	{
+		QMultiMap<QString, QString> report;
+		QFile file(inTemp("report.txt"));
+		if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+		{
+			while (!file.atEnd())
+			{
+				const QString line = QString::fromLocal8Bit(file.readLine()).trimmed();
+				const int separator = line.indexOf('=');
+				if (separator >= 0)
+					report.insert(line.left(separator), line.mid(separator + 1));
+			}
+		}
+		return report;
+	}
+
+	// Runs the game through the real patcher, from one of the folders with a Storm variant.
+	// The call is on a separate thread, as it doesn't return while the game is still running.
+	GameRun runGame(const QString& stormVariant, const QStringList& commands, const QStringList& mpqs = {},
+		const QStringList& plugins = {}, DWORD dwFlags = 0, int timeoutMs = DEFAULT_TIMEOUT_MS)
+	{
+		MPQDraftPatcherPtr patcher = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcher");
+		if (!patcher)
+			qFatal("MPQDraftPatcher not found");
+
+		const std::string target = besideTests("kernel/" + stormVariant + "/DummyGame.exe").toStdString();
+		const std::string directory = nativePath(tempDir->path()).toStdString();
+
+		std::string commandLine = "\"" + target + "\"";
+		for (const QString& command : commands)
+			commandLine += " \"" + command.toStdString() + "\"";
+
+		std::vector<std::string> mpqStorage;
+		for (const QString& mpq : mpqs)
+			mpqStorage.push_back(mpq.toStdString());
+		std::vector<LPCSTR> mpqPointers;
+		for (const std::string& mpq : mpqStorage)
+			mpqPointers.push_back(mpq.c_str());
+
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		for (const QString& plugin : plugins)
+		{
+			MPQDRAFTPLUGINMODULE module = {};
+			module.dwComponentID = 0x54455354;
+			module.bExecute = TRUE;
+			strncpy(module.szModuleFileName, plugin.toLocal8Bit().constData(), sizeof(module.szModuleFileName) - 1);
+			modules.push_back(module);
+		}
+
+		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
+
+		GameRun run;
+		QScopedPointer<QThread> thread(QThread::create([&]() {
+			STARTUPINFOA si;
+			GetStartupInfoA(&si);
+			run.bPatcherResult = patcher(target.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
+				&si, dwFlags, directory.c_str(), target.c_str(), 0, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
+				mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
+		}));
+		thread->start();
+
+		if (!thread->wait(timeoutMs))
+		{
+			run.bHung = true;
+			killDummyGames();
+			thread->wait();
+		}
+
+		run.report = readReport();
+		run.bFinished = run.report.contains("finished");
+		return run;
+	}
+
+private slots:
+	void initTestCase()
+	{
+		hPatcherDLL = LoadLibraryA(besideTests("MPQDraftDLL.dll").toLocal8Bit().constData());
+		QVERIFY2(hPatcherDLL, "Could not load the patcher DLL");
+	}
+
+	void init()
+	{
+		tempDir.reset(new QTemporaryDir());
+		QVERIFY(tempDir->isValid());
+	}
+
+	void cleanup()
+	{
+		tempDir.reset();
+	}
+
+	// --- Patch MPQs ---------------------------------------------------------
+
+	void withoutModsTheGameReadsItsOwnFiles()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
+	}
+
+	void patchMPQTakesPriorityOverTheGame()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
+	void gameFilesNotInThePatchMPQStillWork()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:only-base.txt", "read:missing.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.only-base.txt"), QString("base-only"));
+		QCOMPARE(run.value("read.missing.txt"), QString("(none)"));
+	}
+
+	void patchMPQsAreOnlyAvailableOnceTheGameOpensAnArchive()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("(none)"));
+	}
+
+	// The wizard reverses its list to make the top entry win, so this order matters
+	void theLastPatchMPQHasTheHighestPriority()
+	{
+		const QString first = writeArchive("first.mpq", {{"patch.txt", "from-first"}});
+		const QString second = writeArchive("second.mpq", {{"patch.txt", "from-second"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {first, second});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-second"));
+	}
+
+	void patchMPQsCloseWithTheLastGameArchive()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "close", "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("(none)"));
+	}
+
+	void aMissingPatchMPQStopsTheGame()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {inTemp("missing.mpq")}, {}, 0, 8000);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.report.contains("open"));
+	}
+
+	// --- Extended redirection -----------------------------------------------
+
+	void extendedRedirectionAppliesToReadsFromASpecificArchive()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "readfrom:patch.txt"}, {mod}, {}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-mod"));
+	}
+
+	void withoutExtendedRedirectionASpecificArchiveIsRespected()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "readfrom:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-base"));
+	}
+
+	// --- Plugins ------------------------------------------------------------
+
+	void pluginsAreInitializedOnceInTheGame()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	// --- Storm variants -----------------------------------------------------
+
+	void aStormWithoutTheOptionalFunctionsWorks()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("minimal", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod}, {}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
+	// --- The patcher's result -----------------------------------------------
+
+	// A very short run is taken to mean that something went wrong in the game
+	void aGameEndingWithinTwoSecondsCountsAsFailure()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+	}
+
+	void aGameRunningLongerCountsAsSuccess()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:2500"});
+		QVERIFY(run.bFinished);
+		QVERIFY(run.bPatcherResult);
+	}
+};
+
+QTEST_GUILESS_MAIN(KernelTests)
+#include "tst_kernel.moc"

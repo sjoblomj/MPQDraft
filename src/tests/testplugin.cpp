@@ -11,7 +11,8 @@
 // MPQDRAFT_TEST_MODULES says how many modules GetModules reports when asked for
 // the count, and how many it then returns, as "count,returned". Without it, the
 // plugin has no modules. MPQDRAFT_TEST_UNTERMINATED makes it fill the file names
-// without ending them.
+// without ending them. When it's initialized in a game, it adds a line to the
+// file named by MPQDRAFT_TEST_REPORT.
 
 #include <windows.h>
 #include <stdio.h>
@@ -42,7 +43,20 @@ public:
 	BOOL WINAPI CanPatchExecutable(LPCSTR) override { return TRUE; }
 	BOOL WINAPI Configure(HWND) override { return TRUE; }
 	BOOL WINAPI ReadyForPatch() override { return TRUE; }
-	BOOL WINAPI InitializePlugin(IMPQDraftServer*) override { return TRUE; }
+	BOOL WINAPI InitializePlugin(IMPQDraftServer*) override
+	{
+		char szPath[MAX_PATH] = "";
+		if (GetEnvironmentVariableA("MPQDRAFT_TEST_REPORT", szPath, sizeof(szPath)))
+		{
+			FILE* pFile = fopen(szPath, "a");
+			if (pFile)
+			{
+				fputs("plugin.initialized=1\n", pFile);
+				fclose(pFile);
+			}
+		}
+		return TRUE;
+	}
 	BOOL WINAPI TerminatePlugin() override { return TRUE; }
 
 	BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules) override
