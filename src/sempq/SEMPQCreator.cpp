@@ -16,6 +16,7 @@
 #include "../core/PatcherFlags.h"
 #include "../core/PatchLimits.h"
 #include "../core/LaunchPaths.h"
+#include "IconFile.h"
 #include "../common/QResource.h"
 #include "../app/resource_ids.h"
 #include <windows.h>
@@ -59,6 +60,10 @@ bool SEMPQCreator::createSEMPQ(
 			return false;
 		}
 	}
+
+	// Check the icon now, so that a bad one doesn't leave a partly written SEMPQ behind
+	if (!params.iconPath.empty() && !validateIconFile(params.iconPath, errorMessage))
+		return false;
 
 	// MPQ is optional - but if specified, it must exist
 	bool hasMPQ = !params.mpqPath.empty();
@@ -585,29 +590,10 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// Icon file structures (for reading .ico files)
+// Icon resource structures (the .ico file structures are in IconFile.h)
 /////////////////////////////////////////////////////////////////////////////
 
 #pragma pack(push, 1)
-
-// Icon file header
-typedef struct {
-	WORD idReserved;   // Reserved (must be 0)
-	WORD idType;       // Resource type (1 for icons)
-	WORD idCount;      // Number of images
-} ICONDIR;
-
-// Icon directory entry in .ico file
-typedef struct {
-	BYTE  bWidth;          // Width of image (0 means 256)
-	BYTE  bHeight;         // Height of image (0 means 256)
-	BYTE  bColorCount;     // Number of colors (0 if >= 8bpp)
-	BYTE  bReserved;       // Reserved (must be 0)
-	WORD  wPlanes;         // Color planes
-	WORD  wBitCount;       // Bits per pixel
-	DWORD dwBytesInRes;    // Size of image data
-	DWORD dwImageOffset;   // Offset to image data in file
-} ICONDIRENTRY;
 
 // Icon directory entry in RT_GROUP_ICON resource
 typedef struct {
@@ -664,12 +650,6 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	DWORD dwIconFileSize = GetFileSize(hIconFile, NULL);
-	if (dwIconFileSize < sizeof(ICONDIR))
-	{
-		CloseHandle(hIconFile);
-		errorMessage = "Invalid icon file (too small): " + params.iconPath;
-		return false;
-	}
 
 	// Read the entire icon file into memory
 	LPBYTE lpIconData = new BYTE[dwIconFileSize];
@@ -684,15 +664,16 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 	CloseHandle(hIconFile);
 
-	// Parse the icon file header
-	ICONDIR* pIconDir = (ICONDIR*)lpIconData;
-	if (pIconDir->idReserved != 0 || pIconDir->idType != 1 || pIconDir->idCount == 0)
+	// Parse the icon file header. createSEMPQ has checked the file, but it could have changed since.
+	std::string iconError;
+	if (!validateIconData(lpIconData, dwIconFileSize, iconError))
 	{
 		delete[] lpIconData;
-		errorMessage = "Invalid icon file format: " + params.iconPath;
+		errorMessage = "Invalid icon file: " + params.iconPath + ". " + iconError + ".";
 		return false;
 	}
 
+	ICONDIR* pIconDir = (ICONDIR*)lpIconData;
 	WORD nIconCount = pIconDir->idCount;
 	ICONDIRENTRY* pIconEntries = (ICONDIRENTRY*)(lpIconData + sizeof(ICONDIR));
 

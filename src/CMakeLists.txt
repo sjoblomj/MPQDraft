@@ -162,6 +162,7 @@ if(BUILD_GUI)
             app/cli/CommandParser.cpp
             core/PatchLimits.cpp
             core/LaunchPaths.cpp
+            sempq/IconFile.cpp
             common/QDebug.cpp
             common/QResource.cpp
             common/QInjectDLL.cpp

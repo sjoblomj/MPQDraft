@@ -1,0 +1,220 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_icons.cpp : Tests that a malformed icon file is rejected, rather than making
+// MPQDraft read outside it and copy that memory into the SEMPQ.
+
+#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
+#include <windows.h>
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <string>
+#include "core/MPQDraftPlugin.h"
+#include "sempq/IconFile.h"
+#include "sempq/SEMPQCreator.h"
+
+// A valid icon with the given number of images, each 8 bytes long
+static QByteArray makeIcon(WORD count)
+{
+	const DWORD imageSize = 8;
+	QByteArray data(sizeof(ICONDIR) + count * sizeof(ICONDIRENTRY) + count * imageSize, '\0');
+
+	ICONDIR* pDir = (ICONDIR*)data.data();
+	pDir->idType = 1;
+	pDir->idCount = count;
+
+	ICONDIRENTRY* pEntries = (ICONDIRENTRY*)(data.data() + sizeof(ICONDIR));
+	for (WORD i = 0; i < count; i++)
+	{
+		pEntries[i].dwBytesInRes = imageSize;
+		pEntries[i].dwImageOffset = sizeof(ICONDIR) + count * sizeof(ICONDIRENTRY) + i * imageSize;
+	}
+
+	return data;
+}
+
+static ICONDIRENTRY* entry(QByteArray& icon, int index)
+{
+	return (ICONDIRENTRY*)(icon.data() + sizeof(ICONDIR)) + index;
+}
+
+static bool isValid(const QByteArray& icon)
+{
+	std::string errorMessage;
+	return validateIconData((const BYTE*)icon.constData(), (DWORD)icon.size(), errorMessage);
+}
+
+class IconTests : public QObject
+{
+	Q_OBJECT
+
+private:
+	QScopedPointer<QTemporaryDir> tempDir;
+
+	QString writeIcon(const QByteArray& icon) const
+	{
+		const QString path = QDir::toNativeSeparators(tempDir->path() + "/test.ico");
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a test file");
+		file.write(icon);
+		return path;
+	}
+
+	bool createSempq(const QString& iconPath, std::string& errorMessage) const
+	{
+		SEMPQCreationParams params;
+		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod.exe").toStdString();
+		params.sempqName = "Mod";
+		params.iconPath = iconPath.toStdString();
+		params.useRegistry = false;
+		params.valueIsFullPath = false;
+		params.targetPath = "C:\\Game.exe";
+		params.shuntCount = 0;
+		params.flags = 0;
+
+		SEMPQCreator creator;
+		return creator.createSEMPQ(params, nullptr, nullptr, errorMessage);
+	}
+
+private slots:
+	void init()
+	{
+		tempDir.reset(new QTemporaryDir());
+		QVERIFY(tempDir->isValid());
+	}
+
+	void cleanup()
+	{
+		tempDir.reset();
+	}
+
+	// --- The check ----------------------------------------------------------
+
+	void acceptsValidIcons()
+	{
+		QVERIFY(isValid(makeIcon(1)));
+		QVERIFY(isValid(makeIcon(3)));
+	}
+
+	void rejectsDataTooSmallForTheHeader()
+	{
+		QVERIFY(!isValid(QByteArray(sizeof(ICONDIR) - 1, '\0')));
+	}
+
+	void rejectsWrongHeaderValues()
+	{
+		QByteArray reserved = makeIcon(1);
+		((ICONDIR*)reserved.data())->idReserved = 1;
+		QVERIFY(!isValid(reserved));
+
+		QByteArray cursor = makeIcon(1);
+		((ICONDIR*)cursor.data())->idType = 2;
+		QVERIFY(!isValid(cursor));
+
+		QByteArray empty = makeIcon(1);
+		((ICONDIR*)empty.data())->idCount = 0;
+		QVERIFY(!isValid(empty));
+	}
+
+	void rejectsMoreEntriesThanFit()
+	{
+		QByteArray icon = makeIcon(1);
+		((ICONDIR*)icon.data())->idCount = 65535;
+		QVERIFY(!isValid(icon));
+	}
+
+	void rejectsImageStartingAfterTheEnd()
+	{
+		QByteArray icon = makeIcon(1);
+		entry(icon, 0)->dwImageOffset = (DWORD)icon.size() + 1;
+		QVERIFY(!isValid(icon));
+	}
+
+	void rejectsImageEndingAfterTheEnd()
+	{
+		QByteArray icon = makeIcon(2);
+		entry(icon, 1)->dwBytesInRes += 1;
+		QVERIFY(!isValid(icon));
+	}
+
+	// Adding these up naively wraps around to a small number
+	void rejectsOffsetAndSizeThatOverflow()
+	{
+		QByteArray icon = makeIcon(1);
+		entry(icon, 0)->dwImageOffset = 0xFFFFFFF0;
+		entry(icon, 0)->dwBytesInRes = 0x20;
+		QVERIFY(!isValid(icon));
+	}
+
+	void rejectsEmptyImages()
+	{
+		QByteArray icon = makeIcon(1);
+		entry(icon, 0)->dwBytesInRes = 0;
+		QVERIFY(!isValid(icon));
+	}
+
+	void errorSaysWhatIsWrong()
+	{
+		std::string errorMessage;
+		const QByteArray icon(2, '\0');
+		QVERIFY(!validateIconData((const BYTE*)icon.constData(), (DWORD)icon.size(), errorMessage));
+		QVERIFY(!errorMessage.empty());
+	}
+
+	// --- Files --------------------------------------------------------------
+
+	void fileCheckAcceptsAValidFile()
+	{
+		std::string errorMessage;
+		QVERIFY2(validateIconFile(writeIcon(makeIcon(2)).toStdString(), errorMessage), errorMessage.c_str());
+	}
+
+	void fileCheckRejectsAnInvalidFile()
+	{
+		QByteArray icon = makeIcon(1);
+		entry(icon, 0)->dwImageOffset = 0x7FFFFFFF;
+
+		std::string errorMessage;
+		QVERIFY(!validateIconFile(writeIcon(icon).toStdString(), errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("test.ico"));
+	}
+
+	void fileCheckRejectsAMissingFile()
+	{
+		std::string errorMessage;
+		QVERIFY(!validateIconFile(QDir::toNativeSeparators(tempDir->path() + "/missing.ico").toStdString(), errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("missing.ico"));
+	}
+
+	// --- SEMPQ creation -----------------------------------------------------
+
+	void sempqCreatorRejectsABadIconBeforeWritingAnything()
+	{
+		QByteArray icon = makeIcon(1);
+		entry(icon, 0)->dwImageOffset = 0x7FFFFFFF;
+
+		std::string errorMessage;
+		QVERIFY(!createSempq(writeIcon(icon), errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("test.ico"), errorMessage.c_str());
+		QVERIFY(!QFile::exists(tempDir->path() + "/mod.exe"));
+	}
+
+	// This test program has no stub to write, so creation stops there, but only after the icon check
+	void sempqCreatorAcceptsAValidIcon()
+	{
+		std::string errorMessage;
+		QVERIFY(!createSempq(writeIcon(makeIcon(1)), errorMessage));
+		QVERIFY2(!QString::fromStdString(errorMessage).contains("test.ico"), errorMessage.c_str());
+	}
+};
+
+QTEST_GUILESS_MAIN(IconTests)
+#include "tst_icons.moc"

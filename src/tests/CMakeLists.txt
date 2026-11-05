@@ -45,6 +45,7 @@ add_mpqdraft_test(LimitTests
     ../core/GameData.cpp
     ../core/LaunchPaths.cpp
     ../core/PatchLimits.cpp
+    ../sempq/IconFile.cpp
     ../sempq/SEMPQCreator.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
@@ -57,6 +58,17 @@ add_mpqdraft_test(LaunchTests
     ../core/GameData.cpp
     ../core/LaunchPaths.cpp
     ../core/PatchLimits.cpp
+    ../sempq/IconFile.cpp
+    ../sempq/SEMPQCreator.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+)
+
+add_mpqdraft_test(IconTests
+    tst_icons.cpp
+    ../core/LaunchPaths.cpp
+    ../core/PatchLimits.cpp
+    ../sempq/IconFile.cpp
     ../sempq/SEMPQCreator.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
