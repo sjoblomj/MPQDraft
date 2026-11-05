@@ -9,6 +9,7 @@
 // PatchLimits.cpp : Checks a patch against the limits of the patching kernel
 
 #include <windows.h>
+#include <string.h>
 #include "PatchLimits.h"
 #include "../dll/PatcherLimits.h"
 
@@ -26,6 +27,20 @@ const char* checkPatchLimits(DWORD nPatchMPQs, DWORD nModules, const MPQDRAFTPLU
 
 	if (nPlugins > MAX_MPQDRAFT_PLUGINS)
 		return "Too many plugins.";
+
+	return NULL;
+}
+
+const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames)
+{
+	if (strlen(lpszTargetPath) >= MAX_PATH)
+		return "The path of the target is too long.";
+
+	for (DWORD iMPQ = 0; iMPQ < nPatchMPQs; iMPQ++)
+	{
+		if (strlen(lplpszMPQNames[iMPQ]) >= MAX_PATH)
+			return "The path of an MPQ is too long.";
+	}
 
 	return NULL;
 }

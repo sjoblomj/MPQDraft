@@ -21,4 +21,9 @@
 // here.
 const char* checkPatchLimits(DWORD nPatchMPQs, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules);
 
+// Returns NULL if the paths fit the patching kernel's buffers, and otherwise a
+// description of the problem. A path that doesn't fit would be cut short, and so
+// name a different file.
+const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames);
+
 #endif // PATCHLIMITS_H

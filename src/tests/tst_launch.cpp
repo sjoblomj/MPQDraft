@@ -1,0 +1,324 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_launch.cpp : Tests that long paths and parameters are either handled or
+// rejected, and can't overflow the buffers used to start a game.
+
+#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
+#include <windows.h>
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <cstring>
+#include <string>
+#include "testhelpers.h"
+#include "core/LaunchPaths.h"
+#include "core/PatchLimits.h"
+#include "core/PatcherApi.h"
+#include "sempq/SEMPQCreator.h"
+
+// A path of exactly this many bytes
+static std::string pathOfLength(size_t length)
+{
+	std::string path = "C:\\";
+	path.resize(length, 'x');
+	return path;
+}
+
+class LaunchTests : public QObject
+{
+	Q_OBJECT
+
+private:
+	QScopedPointer<QTemporaryDir> tempDir;
+	HMODULE hPatcherDLL = NULL;
+
+	// A path too long to use, whose folders don't need to exist
+	QString tooLongPath() const
+	{
+		return QString::fromStdString(pathOfLength(MAX_PATH + 40));
+	}
+
+	QString createFile(const QString& name) const
+	{
+		const QString path = QDir::toNativeSeparators(tempDir->path() + "/" + name);
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a test file");
+		file.write("x");
+		return path;
+	}
+
+	void verifyTooLong(const QStringList& arguments)
+	{
+		CommandParser parser;
+		QVERIFY2(!parseArguments(parser, arguments), qPrintable(arguments.join(' ').left(60)));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("too long"), parser.GetMessage().substr(0, 200).c_str());
+	}
+
+	SEMPQCreationParams validSempqParams() const
+	{
+		SEMPQCreationParams params;
+		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod.exe").toStdString();
+		params.sempqName = "Mod";
+		params.useRegistry = false;
+		params.valueIsFullPath = false;
+		params.targetPath = "C:\\Game.exe";
+		params.shuntCount = 0;
+		params.flags = 0;
+		return params;
+	}
+
+	void verifySempqRejected(const SEMPQCreationParams& params)
+	{
+		SEMPQCreator creator;
+		std::string errorMessage;
+		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("too long"), errorMessage.c_str());
+		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
+	}
+
+	BOOL callPatcher(const std::string& target, const std::string& mpq) const
+	{
+		MPQDraftPatcherPtr patcher = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcher");
+		if (!patcher)
+			qFatal("MPQDraftPatcher not found");
+
+		LPCSTR mpqs[] = { mpq.c_str() };
+		const std::string directory = QDir::toNativeSeparators(tempDir->path()).toStdString();
+		std::string commandLine = "\"" + target + "\"";
+
+		STARTUPINFOA si;
+		GetStartupInfoA(&si);
+
+		SetLastError(0);
+		return patcher(target.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(), &si, 0,
+			directory.c_str(), target.c_str(), 0, 1, 0, mpqs, NULL);
+	}
+
+private slots:
+	void initTestCase()
+	{
+		const QString path = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/MPQDraftDLL.dll");
+		hPatcherDLL = LoadLibraryA(path.toLocal8Bit().constData());
+		QVERIFY2(hPatcherDLL, "Could not load the patcher DLL");
+	}
+
+	void init()
+	{
+		tempDir.reset(new QTemporaryDir());
+		QVERIFY(tempDir->isValid());
+	}
+
+	void cleanup()
+	{
+		tempDir.reset();
+	}
+
+	// --- Command lines ------------------------------------------------------
+
+	void commandLineQuotesTheTarget()
+	{
+		QCOMPARE(buildCommandLine("C:\\a b\\Game.exe", "-window"), std::string("\"C:\\a b\\Game.exe\" -window"));
+	}
+
+	// The old buffers were 261 and 520 bytes, and wsprintf stops at 1024 characters
+	void commandLineKeepsLongParameters()
+	{
+		const std::string parameters(5000, 'p');
+		const std::string commandLine = buildCommandLine("C:\\Game.exe", parameters);
+		QCOMPARE(commandLine, "\"C:\\Game.exe\" " + parameters);
+	}
+
+	// --- Folders ------------------------------------------------------------
+
+	void parentDirectoryRemovesTheFileName()
+	{
+		QCOMPARE(parentDirectory("C:\\Games\\SC\\Game.exe"), std::string("C:\\Games\\SC"));
+	}
+
+	void parentDirectoryHandlesPathsWithoutAFolder()
+	{
+		QCOMPARE(parentDirectory("Game.exe"), std::string());
+	}
+
+	void parentDirectoryHandlesPathsOfAnyLength()
+	{
+		const std::string folder = pathOfLength(MAX_PATH + 100);
+		QCOMPARE(parentDirectory(folder + "\\Game.exe"), folder);
+	}
+
+	// The second byte of this character is 0x5C, a backslash, so a plain search would stop inside it
+	void parentDirectoryUnderstandsMultiByteCharacters()
+	{
+		if (GetACP() != 932)
+			QSKIP("This character is specific to code page 932");
+
+		const std::string folder = "C:\\\x95\x5C";
+		QCOMPARE(parentDirectory(folder + "\\Game.exe"), folder);
+		QCOMPARE(parentDirectory("C:\\\x95\x5C"), std::string("C:\\"));
+	}
+
+	void parentDirectoryKeepsTheRootOfADrive()
+	{
+		QCOMPARE(parentDirectory("C:\\Game.exe"), std::string("C:\\"));
+	}
+
+	// --- Path lengths -------------------------------------------------------
+
+	void pathLengthLimitIsMaxPath()
+	{
+		QVERIFY(isPathShortEnough(pathOfLength(MAX_PATH - 1)));
+		QVERIFY(!isPathShortEnough(pathOfLength(MAX_PATH)));
+	}
+
+	// --- Joining paths ------------------------------------------------------
+
+	void joinAddsABackslash()
+	{
+		char out[MAX_PATH + 1];
+		QVERIFY(joinPath("C:\\Games", "Game.exe", out, sizeof(out)));
+		QCOMPARE(QByteArray(out), QByteArray("C:\\Games\\Game.exe"));
+	}
+
+	void joinKeepsAnExistingBackslash()
+	{
+		char out[MAX_PATH + 1];
+		QVERIFY(joinPath("C:\\Games\\", "Game.exe", out, sizeof(out)));
+		QCOMPARE(QByteArray(out), QByteArray("C:\\Games\\Game.exe"));
+	}
+
+	void joinWithoutFileNameCopiesTheFolder()
+	{
+		char out[MAX_PATH + 1];
+		QVERIFY(joinPath("C:\\Games\\Game.exe", NULL, out, sizeof(out)));
+		QCOMPARE(QByteArray(out), QByteArray("C:\\Games\\Game.exe"));
+	}
+
+	void joinUnderstandsMultiByteCharacters()
+	{
+		if (GetACP() != 932)
+			QSKIP("This character is specific to code page 932");
+
+		// The folder's last byte is 0x5C, but it isn't a backslash
+		char out[MAX_PATH + 1];
+		QVERIFY(joinPath("C:\\\x95\x5C", "Game.exe", out, sizeof(out)));
+		QCOMPARE(QByteArray(out), QByteArray("C:\\\x95\x5C\\Game.exe"));
+	}
+
+	void joinRejectsResultsThatDoNotFitAndLeavesTheBufferAlone()
+	{
+		const std::string folder = pathOfLength(250);
+		const std::string longName(100, 'n');
+
+		char out[MAX_PATH + 1];
+		memset(out, 'k', sizeof(out));
+		QVERIFY(!joinPath(folder.c_str(), longName.c_str(), out, sizeof(out)));
+		QCOMPARE(out[0], 'k');
+
+		const std::string longFolder = pathOfLength(MAX_PATH + 100);
+		QVERIFY(!joinPath(longFolder.c_str(), "Game.exe", out, sizeof(out)));
+		QVERIFY(!joinPath(longFolder.c_str(), NULL, out, sizeof(out)));
+		QCOMPARE(out[0], 'k');
+	}
+
+	void joinRespectsASmallBuffer()
+	{
+		char out[16];
+		memset(out, 'k', sizeof(out));
+		QVERIFY(!joinPath("C:\\Games", "LongGameName.exe", out, sizeof(out)));
+		QCOMPARE(out[0], 'k');
+		QVERIFY(joinPath("C:\\G", "G.exe", out, sizeof(out)));
+		QCOMPARE(QByteArray(out), QByteArray("C:\\G\\G.exe"));
+	}
+
+	// --- Command line options -----------------------------------------------
+
+	void patchRejectsPathsThatAreTooLong()
+	{
+		const QString target = createFile("Game.exe");
+		const QString mpq = createFile("mod.mpq");
+
+		verifyTooLong({"patch", "--target", tooLongPath(), "--mpq", mpq});
+		verifyTooLong({"patch", "--target", target, "--mpq", tooLongPath()});
+		verifyTooLong({"patch", "--target", target, "--plugin", tooLongPath()});
+	}
+
+	void sempqRejectsPathsThatAreTooLong()
+	{
+		const QString mpq = createFile("mod.mpq");
+
+		verifyTooLong({"sempq", "--output", tooLongPath(), "--name", "Mod", "--mpq", mpq, "--target", "Game.exe"});
+		verifyTooLong({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", tooLongPath(), "--target", "Game.exe"});
+		verifyTooLong({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq, "--target", tooLongPath()});
+		verifyTooLong({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq, "--icon", tooLongPath(), "--target", "Game.exe"});
+	}
+
+	// Each character takes two bytes here, so this fits in characters but not in the buffers
+	void lengthIsMeasuredInBytes()
+	{
+		if (GetACP() != 932)
+			QSKIP("This character is specific to code page 932");
+
+		const QString path = "C:\\" + QString(150, QChar(0x8868));
+		verifyTooLong({"sempq", "--output", path, "--name", "Mod", "--mpq", createFile("mod.mpq"), "--target", "Game.exe"});
+	}
+
+	// --- SEMPQ creation -----------------------------------------------------
+
+	void sempqCreatorRejectsPathsThatAreTooLong()
+	{
+		const std::string tooLong = pathOfLength(MAX_PATH + 40);
+
+		SEMPQCreationParams target = validSempqParams();
+		target.targetPath = tooLong;
+		verifySempqRejected(target);
+
+		SEMPQCreationParams mpq = validSempqParams();
+		mpq.mpqPath = tooLong;
+		verifySempqRejected(mpq);
+
+		SEMPQCreationParams icon = validSempqParams();
+		icon.iconPath = tooLong;
+		verifySempqRejected(icon);
+	}
+
+	// --- The patcher --------------------------------------------------------
+
+	// A long path would otherwise be cut short, and name a different file
+	void patcherRejectsPathsThatAreTooLong()
+	{
+		const std::string target = QDir::toNativeSeparators(tempDir->path() + "/Missing.exe").toStdString();
+		const std::string tooLong = pathOfLength(MAX_PATH + 40);
+
+		QVERIFY(!callPatcher(tooLong, "C:\\mod.mpq"));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+
+		QVERIFY(!callPatcher(target, tooLong));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+
+		// Shows that these fail because of the paths, not the missing target
+		QVERIFY(!callPatcher(target, "C:\\mod.mpq"));
+		QVERIFY(GetLastError() != ERROR_INVALID_PARAMETER);
+	}
+
+	void pathCheckFindsLongPaths()
+	{
+		const std::string tooLong = pathOfLength(MAX_PATH + 40);
+		LPCSTR good[] = { "C:\\mod.mpq" };
+		LPCSTR bad[] = { "C:\\mod.mpq", tooLong.c_str() };
+
+		QCOMPARE(checkPatchPaths("C:\\Game.exe", 1, good), (const char*)NULL);
+		QVERIFY(checkPatchPaths(tooLong.c_str(), 1, good) != NULL);
+		QVERIFY(checkPatchPaths("C:\\Game.exe", 2, bad) != NULL);
+	}
+};
+
+QTEST_GUILESS_MAIN(LaunchTests)
+#include "tst_launch.moc"

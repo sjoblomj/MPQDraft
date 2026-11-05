@@ -34,6 +34,7 @@ add_mpqdraft_test(PathTests
     ../app/cli/CommandParser.cpp
     ../app/cli/AnsiArgs.cpp
     ../core/GameData.cpp
+    ../core/LaunchPaths.cpp
     ../core/GameDetection.cpp
 )
 
@@ -42,6 +43,19 @@ add_mpqdraft_test(LimitTests
     ../app/cli/CommandParser.cpp
     ../app/cli/AnsiArgs.cpp
     ../core/GameData.cpp
+    ../core/LaunchPaths.cpp
+    ../core/PatchLimits.cpp
+    ../sempq/SEMPQCreator.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+)
+
+add_mpqdraft_test(LaunchTests
+    tst_launch.cpp
+    ../app/cli/CommandParser.cpp
+    ../app/cli/AnsiArgs.cpp
+    ../core/GameData.cpp
+    ../core/LaunchPaths.cpp
     ../core/PatchLimits.cpp
     ../sempq/SEMPQCreator.cpp
     ../common/QResource.cpp
@@ -49,7 +63,9 @@ add_mpqdraft_test(LimitTests
 )
 
 # These tests call the real patcher, so it has to be next to them
-add_dependencies(LimitTests MPQDraftDLL)
-add_custom_command(TARGET LimitTests POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE_DIR:LimitTests>
-)
+foreach(test LimitTests LaunchTests)
+    add_dependencies(${test} MPQDraftDLL)
+    add_custom_command(TARGET ${test} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE_DIR:${test}>
+    )
+endforeach()

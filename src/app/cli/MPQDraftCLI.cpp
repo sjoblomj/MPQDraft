@@ -21,6 +21,8 @@
 #include "../../core/PluginManager.h"
 #include "../../core/GameData.h"
 #include "../../core/PatcherFlags.h"
+#include "../../core/PatchLimits.h"
+#include "../../core/LaunchPaths.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "../resource_ids.h"
 #include "version.h"
@@ -252,21 +254,25 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 		return FALSE;
 	}
 
-	// Build the command line from the program and parameters
-	char szCommandLine[MAX_PATH * 2];
+	const char* lpszPathError = checkPatchPaths(lpszProgramPath, (DWORD)mpqs.size(), mpqs.data());
+	if (lpszPathError)
+	{
+		printf("%s\n", lpszPathError);
+		QDebugOut("%s", lpszPathError);
+		return FALSE;
+	}
+
 	char szCurDir[MAX_PATH + 1];
-	char szStartDir[MAX_PATH + 1];
 
 	// Get the startup directory (directory of the target program)
-	strcpy(szStartDir, lpszProgramPath);
-	PathRemoveFileSpec(szStartDir);
+	const std::string startDir = parentDirectory(lpszProgramPath);
 
 	// Get the current directory (directory of MPQDraft)
 	GetModuleFileName(NULL, szCurDir, MAX_PATH);
 	PathRemoveFileSpec(szCurDir);
 
-	// Build the command line
-	wsprintf(szCommandLine, "\"%s\" %s", lpszProgramPath, lpszParameters);
+	// Build the command line from the program and parameters
+	std::string commandLine = buildCommandLine(lpszProgramPath, lpszParameters);
 
 	// Use the same environment as for MPQDraft
 	STARTUPINFO si;
@@ -275,13 +281,13 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	// Execute the patcher
 	BOOL bPatchSuccess = MPQDraftPatcher(
 		lpszProgramPath,           // Application name
-		szCommandLine,             // Command line
+		&commandLine[0],           // Command line
 		NULL,                      // Process attributes
 		NULL,                      // Thread attributes
 		FALSE,                     // Inherit handles
 		0,                         // Creation flags
 		NULL,                      // Environment
-		szStartDir,                // Current directory
+		startDir.c_str(),          // Current directory
 		&si,                       // Startup info
 		dwFlags,                   // Patching flags
 		szCurDir,                  // MPQDraft directory

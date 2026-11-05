@@ -14,6 +14,7 @@
 #include "resource.h"
 #include "../SEMPQData.h"
 #include "../../core/PatcherApi.h"
+#include "../../core/LaunchPaths.h"
 
 // Get the stub data in fully usable in-memory form
 BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
@@ -93,36 +94,24 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 			return FALSE;
 
 		// Okay, we found the registry key. Now let's find the file we're looking for
-		strcpy(szSpawnPath, szValue);
-		strcpy(szTargetPath, szValue);
+		// If the key isn't the full path, we need to append the filenames
+		LPCSTR lpszSpawnFile = patchTarget.bValueIsFileName ? NULL : patchTarget.lpszSpawnFileName;
+		LPCSTR lpszTargetFile = patchTarget.bValueIsFileName ? NULL : patchTarget.lpszTargetFileName;
+		if (!patchTarget.bValueIsFileName && !lpszTargetFile)	// If it's NULL, it's same as spawn
+			lpszTargetFile = patchTarget.lpszSpawnFileName;
 
-		if (!patchTarget.bValueIsFileName)
-		{
-			// If the key isn't the full path, we need to append the filenames
-			PathAddBackslash(szSpawnPath);
-			strcat(szSpawnPath, patchTarget.lpszSpawnFileName);
-
-			PathAddBackslash(szTargetPath);
-			if (patchTarget.lpszTargetFileName)	// If it's NULL, it's same as spawn
-				strcat(szTargetPath, patchTarget.lpszTargetFileName);
-			else
-				strcat(szTargetPath, patchTarget.lpszSpawnFileName);
-		}
+		if (!joinPath(szValue, lpszSpawnFile, szSpawnPath, sizeof(szSpawnPath)) ||
+			!joinPath(szValue, lpszTargetFile, szTargetPath, sizeof(szTargetPath)))
+			return FALSE;
 	}
 	else
 	{
 		// It doesn't use the registry. All we can do is take the patch target and spawn path as relative paths.
-		strcpy(szSpawnPath, patchTarget.lpszTargetPath);
-		strcpy(szTargetPath, patchTarget.lpszTargetPath);
+		LPCSTR lpszTargetFile = patchTarget.lpszTargetFileName ? patchTarget.lpszTargetFileName : patchTarget.lpszSpawnFileName;	// If it's NULL, it's same as spawn
 
-		PathAddBackslash(szSpawnPath);
-		strcat(szSpawnPath, patchTarget.lpszSpawnFileName);
-
-		PathAddBackslash(szTargetPath);
-		if (patchTarget.lpszTargetFileName)	// If it's NULL, it's same as spawn
-			strcat(szTargetPath, patchTarget.lpszTargetFileName);
-		else
-			strcat(szTargetPath, patchTarget.lpszSpawnFileName);
+		if (!joinPath(patchTarget.lpszTargetPath, patchTarget.lpszSpawnFileName, szSpawnPath, sizeof(szSpawnPath)) ||
+			!joinPath(patchTarget.lpszTargetPath, lpszTargetFile, szTargetPath, sizeof(szTargetPath)))
+			return FALSE;
 	}
 
 	// Verify the paths are correct
@@ -271,9 +260,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	strcpy(szSpawnDir, szSpawnPath);
 	PathRemoveFileSpec(szSpawnDir);
 
-	char szCommandLine[MAX_PATH + 1];
-
-	sprintf(szCommandLine, "\"%s\" %s", szTargetPath, lpStubData->patchTarget.lpszArguments);
+	std::string commandLine = buildCommandLine(szTargetPath, lpStubData->patchTarget.lpszArguments);
 
 	BOOL bCorrupted = TRUE;
 
@@ -301,7 +288,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 				DWORD nPatchMPQs = lpStubData->bHasMPQ ? 1 : 0;
 				LPCSTR *lplpszMPQNames = lpStubData->bHasMPQ ? &lpszMPQNames : NULL;
 
-				if (!MPQDraftPatcher(szSpawnPath, szCommandLine, NULL,
+				if (!MPQDraftPatcher(szSpawnPath, &commandLine[0], NULL,
 					NULL, FALSE, 0, NULL, szCurrentDir, &si,
 					lpStubData->patchTarget.grfFlags, szCurrentDir,
 					szTargetPath,lpStubData->patchTarget.nShuntCount, nPatchMPQs,

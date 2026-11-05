@@ -13,6 +13,8 @@
 #include "../../dll/PatcherLimits.h"
 #include "../../core/GameData.h"
 #include "../../core/GameDetection.h"
+#include "../../core/PatchLimits.h"
+#include "../../core/LaunchPaths.h"
 #include "helpers/gamedata_qt.h"
 #include "helpers/ansitext.h"
 #include <QVBoxLayout>
@@ -1677,20 +1679,24 @@ void PatchWizard::performPatch()
         return;
     }
 
-    char szCommandLine[MAX_PATH * 2];
+    const char* pathError = checkPatchPaths(programPath.c_str(), (DWORD)mpqPtrs.size(), mpqPtrs.data());
+    if (pathError)
+    {
+        QMessageBox::critical(this, tr("Error"), QString::fromLatin1(pathError));
+        return;
+    }
+
     char szCurDir[MAX_PATH + 1];
-    char szStartDir[MAX_PATH + 1];
 
     // Get the startup directory (directory of the target program)
-    strcpy(szStartDir, programPath.c_str());
-    PathRemoveFileSpecA(szStartDir);
+    const std::string startDir = parentDirectory(programPath);
 
     // Get the current directory (directory of MPQDraft)
     GetModuleFileNameA(NULL, szCurDir, MAX_PATH);
     PathRemoveFileSpecA(szCurDir);
 
     // Build the command line
-    wsprintfA(szCommandLine, "\"%s\" %s", programPath.c_str(), parametersStr.c_str());
+    std::string commandLine = buildCommandLine(programPath, parametersStr);
 
     // Get startup info
     STARTUPINFOA si;
@@ -1700,13 +1706,13 @@ void PatchWizard::performPatch()
     qDebug("Calling MPQDraftPatcher with %d MPQs and %d modules", (int)mpqPtrs.size(), (int)modules.size());
     BOOL bPatchSuccess = MPQDraftPatcher(
         programPath.c_str(),       // Application name
-        szCommandLine,             // Command line
+        &commandLine[0],           // Command line
         NULL,                      // Process attributes
         NULL,                      // Thread attributes
         FALSE,                     // Inherit handles
         0,                         // Creation flags
         NULL,                      // Environment
-        szStartDir,                // Current directory
+        startDir.c_str(),          // Current directory
         &si,                       // Startup info
         dwFlags,                   // Patching flags
         szCurDir,                  // MPQDraft directory

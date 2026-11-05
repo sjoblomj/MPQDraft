@@ -9,6 +9,7 @@
 // AnsiArgs.cpp : Converts command-line values for the patcher
 
 #include "AnsiArgs.h"
+#include "../../core/LaunchPaths.h"
 #include <windows.h>
 #include <algorithm>
 
@@ -65,6 +66,20 @@ static std::string convertWide(std::string& value, const std::wstring& wide)
 	return std::string();
 }
 
+// The length is checked after converting, as what matters is the bytes in the patcher's buffers
+static std::string convertWidePath(std::string& value, const std::wstring& wide)
+{
+	std::string ansi;
+	if (!wideToAnsi(wide, ansi))
+		return unsupportedMessage(value);
+
+	if (!isPathShortEnough(ansi))
+		return "Path is too long: " + value;
+
+	value = ansi;
+	return std::string();
+}
+
 static bool makeFullPath(const std::wstring& path, std::wstring& fullPath)
 {
 	DWORD size = GetFullPathNameW(path.c_str(), 0, NULL, NULL);
@@ -89,7 +104,7 @@ std::string ansiRelativePath(std::string& value)
 {
 	std::wstring path = utf8ToWide(value);
 	std::replace(path.begin(), path.end(), L'/', L'\\');
-	return convertWide(value, path);
+	return convertWidePath(value, path);
 }
 
 std::string ansiFullPath(std::string& value)
@@ -99,7 +114,7 @@ std::string ansiFullPath(std::string& value)
 	if (!makeFullPath(utf8ToWide(value), fullPath))
 		return "Invalid path: " + value;
 
-	return convertWide(value, fullPath);
+	return convertWidePath(value, fullPath);
 }
 
 std::string ansiExistingFile(std::string& value)
@@ -108,11 +123,16 @@ std::string ansiExistingFile(std::string& value)
 	if (!makeFullPath(utf8ToWide(value), fullPath))
 		return "Invalid path: " + value;
 
+	const std::string original = value;
+	std::string error = convertWidePath(value, fullPath);
+	if (!error.empty())
+		return error;
+
 	DWORD dwAttributes = GetFileAttributesW(fullPath.c_str());
 	if (dwAttributes == INVALID_FILE_ATTRIBUTES)
-		return "File does not exist: " + value;
+		return "File does not exist: " + original;
 	if (dwAttributes & FILE_ATTRIBUTE_DIRECTORY)
-		return "File is actually a directory: " + value;
+		return "File is actually a directory: " + original;
 
-	return convertWide(value, fullPath);
+	return std::string();
 }

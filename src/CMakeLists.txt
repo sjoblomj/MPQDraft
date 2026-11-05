@@ -99,6 +99,7 @@ if(WIN32 OR MINGW)
         common/QResource.cpp
         core/GameDetection.cpp
         core/GameData.cpp
+        core/LaunchPaths.cpp
     )
     configure_windows_target(MPQStub)
     add_dependencies(MPQStub MPQDraftDLL)
@@ -160,6 +161,7 @@ if(BUILD_GUI)
             app/cli/MPQDraftCLI.cpp
             app/cli/CommandParser.cpp
             core/PatchLimits.cpp
+            core/LaunchPaths.cpp
             common/QDebug.cpp
             common/QResource.cpp
             common/QInjectDLL.cpp

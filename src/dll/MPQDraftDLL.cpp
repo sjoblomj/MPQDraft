@@ -1002,6 +1002,8 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 {
 	// The arrays in the game process have a fixed size, so don't let a patch that overflows them get that far
 	const char* lpszLimitError = checkPatchLimits(nPatchMPQs, nAuxModules, lpAuxModules);
+	if (!lpszLimitError)
+		lpszLimitError = checkPatchPaths(lpszTargetPath, nPatchMPQs, lplpszMPQNames);
 	if (lpszLimitError)
 	{
 		QDebugWriteEntry("MPQDraftPatcher : %s", lpszLimitError);

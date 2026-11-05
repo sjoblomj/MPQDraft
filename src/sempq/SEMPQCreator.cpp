@@ -15,6 +15,7 @@
 #include "SEMPQData.h"
 #include "../core/PatcherFlags.h"
 #include "../core/PatchLimits.h"
+#include "../core/LaunchPaths.h"
 #include "../common/QResource.h"
 #include "../app/resource_ids.h"
 #include <windows.h>
@@ -48,6 +49,15 @@ bool SEMPQCreator::createSEMPQ(
 	{
 		errorMessage = "SEMPQ name is empty";
 		return false;
+	}
+
+	for (const std::string* path : {&params.outputPath, &params.mpqPath, &params.iconPath, &params.targetPath})
+	{
+		if (!isPathShortEnough(*path))
+		{
+			errorMessage = "Path is too long: " + *path;
+			return false;
+		}
 	}
 
 	// MPQ is optional - but if specified, it must exist
@@ -462,7 +472,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 	DWORD cbRegKeyName = 0, cbRegValueName = 0,
 			cbTargetPathName = 0, cbTargetFileName = 0,
 			cbSpawnFileName = 0, cbArgs = params.parameters.length() + 1;
-	char szTargetPath[MAX_PATH] = {0};
+	std::string targetDirectory;
 	std::string targetFileNameToUse;
 
 	// Are we using a supported app, or a custom one?
@@ -485,8 +495,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 	{
 		// Custom one
 		// Create the target path
-		strcpy(szTargetPath, params.targetPath.c_str());
-		PathRemoveFileSpec(szTargetPath);
+		targetDirectory = parentDirectory(params.targetPath);
 		const char* lpszFileName = PathFindFileName(params.targetPath.c_str());
 
 		if (!lpszFileName || !*lpszFileName)
@@ -496,7 +505,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 		}
 
 		targetFileNameToUse = lpszFileName;
-		cbTargetPathName = strlen(szTargetPath) + 1;
+		cbTargetPathName = targetDirectory.length() + 1;
 		cbTargetFileName = cbSpawnFileName = targetFileNameToUse.length() + 1;
 	}
 
@@ -562,7 +571,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 	{
 		pDataSEMPQ->patchTarget.bUseRegistry = FALSE;
 
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetPathOffset, szTargetPath);
+		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetPathOffset, targetDirectory.c_str());
 
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, targetFileNameToUse.c_str());
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  targetFileNameToUse.c_str());
