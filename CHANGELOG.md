@@ -12,6 +12,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Games, mods and plugins in folders with non-English letters now work. If a name can't be used with the system's language settings, MPQDraft now says so.
 - Games picked with a Browse button now start in the right folder, and SEMPQs made this way now find their game.
 - Relative paths on the command line now work from any folder.
+- Using more than 8 MPQs or plugins on the command line now gives a clear error, instead of crashing the game.
 
 
 

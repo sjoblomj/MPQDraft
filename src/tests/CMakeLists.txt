@@ -12,7 +12,24 @@ if(CMAKE_CROSSCOMPILING AND NOT CMAKE_CROSSCOMPILING_EMULATOR)
     set(CMAKE_CROSSCOMPILING_EMULATOR wine)
 endif()
 
-add_executable(MPQDraftTests
+# Builds everything the tests need
+add_custom_target(MPQDraftAllTests)
+
+function(add_mpqdraft_test name)
+    add_executable(${name} ${ARGN})
+    set_target_properties(${name} PROPERTIES AUTOMOC ON)
+    target_include_directories(${name} PRIVATE ${COMMON_INCLUDE_DIRS})
+    target_compile_definitions(${name} PRIVATE ${COMMON_DEFINITIONS})
+    target_link_libraries(${name} PRIVATE
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Test
+        shlwapi
+    )
+    add_test(NAME ${name} COMMAND ${name})
+    add_dependencies(MPQDraftAllTests ${name})
+endfunction()
+
+add_mpqdraft_test(PathTests
     tst_paths.cpp
     ../app/cli/CommandParser.cpp
     ../app/cli/AnsiArgs.cpp
@@ -20,12 +37,19 @@ add_executable(MPQDraftTests
     ../core/GameDetection.cpp
 )
 
-set_target_properties(MPQDraftTests PROPERTIES AUTOMOC ON)
-target_include_directories(MPQDraftTests PRIVATE ${COMMON_INCLUDE_DIRS})
-target_compile_definitions(MPQDraftTests PRIVATE ${COMMON_DEFINITIONS})
-target_link_libraries(MPQDraftTests PRIVATE
-    Qt${QT_VERSION_MAJOR}::Core
-    Qt${QT_VERSION_MAJOR}::Test
+add_mpqdraft_test(LimitTests
+    tst_limits.cpp
+    ../app/cli/CommandParser.cpp
+    ../app/cli/AnsiArgs.cpp
+    ../core/GameData.cpp
+    ../core/PatchLimits.cpp
+    ../sempq/SEMPQCreator.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
 )
 
-add_test(NAME PathTests COMMAND MPQDraftTests)
+# These tests call the real patcher, so it has to be next to them
+add_dependencies(LimitTests MPQDraftDLL)
+add_custom_command(TARGET LimitTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE_DIR:LimitTests>
+)

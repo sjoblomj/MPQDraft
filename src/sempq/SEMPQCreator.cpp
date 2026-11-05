@@ -14,6 +14,7 @@
 #ifdef _WIN32
 #include "SEMPQData.h"
 #include "../core/PatcherFlags.h"
+#include "../core/PatchLimits.h"
 #include "../common/QResource.h"
 #include "../app/resource_ids.h"
 #include <windows.h>
@@ -51,6 +52,14 @@ bool SEMPQCreator::createSEMPQ(
 
 	// MPQ is optional - but if specified, it must exist
 	bool hasMPQ = !params.mpqPath.empty();
+
+	const char* limitError = checkPatchLimits(hasMPQ ? 1 : 0, (DWORD)params.pluginModules.size(), params.pluginModules.data());
+	if (limitError)
+	{
+		errorMessage = limitError;
+		return false;
+	}
+
 	if (hasMPQ)
 	{
 		// Check if MPQ file exists

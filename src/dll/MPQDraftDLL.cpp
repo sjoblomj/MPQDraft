@@ -11,6 +11,7 @@
 #include <crtdbg.h>
 #include "../common/QDebug.h"
 #include "MPQDraftDLL.h"
+#include "PatchLimits.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
@@ -999,6 +1000,15 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules
 )
 {
+	// The arrays in the game process have a fixed size, so don't let a patch that overflows them get that far
+	const char* lpszLimitError = checkPatchLimits(nPatchMPQs, nAuxModules, lpAuxModules);
+	if (lpszLimitError)
+	{
+		QDebugWriteEntry("MPQDraftPatcher : %s", lpszLimitError);
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
 	// Create a new context from parameters. Let the function assert if any of the parameters are invalid (so we don't have to).
 	MPQDRAFTPATCHCONTEXT *pPatchContext;
 	HANDLE hPatchContext, hPatchMutex;

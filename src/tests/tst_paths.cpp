@@ -23,7 +23,7 @@
 #include <QTemporaryDir>
 #include <string>
 #include <vector>
-#include "app/cli/CommandParser.h"
+#include "testhelpers.h"
 #include "app/gui/helpers/ansitext.h"
 #include "core/GameDetection.h"
 
@@ -101,21 +101,6 @@ private:
 		return path;
 	}
 
-	// Parses as MPQDraft.cpp hands arguments to the parser: as UTF-8
-	static bool parse(CommandParser& parser, const QStringList& arguments)
-	{
-		std::vector<std::string> storage{"MPQDraft"};
-		for (const QString& argument : arguments)
-			storage.push_back(argument.toUtf8().toStdString());
-
-		std::vector<char*> argv;
-		for (std::string& argument : storage)
-			argv.push_back(&argument[0]);
-		argv.push_back(nullptr);
-
-		return parser.ParseCommandLine((int)storage.size(), argv.data());
-	}
-
 private slots:
 	void init()
 	{
@@ -140,7 +125,7 @@ private slots:
 		const QString plugin = createFile("mods/plugin.qdp");
 
 		CommandParser parser;
-		QVERIFY(parse(parser, {"patch",
+		QVERIFY(parseArguments(parser, {"patch",
 			"--target", withForwardSlashes(target),
 			"--mpq", withForwardSlashes(mpq),
 			"--plugin", withForwardSlashes(plugin)}));
@@ -158,7 +143,7 @@ private slots:
 		const QString plugin = createFile("plugin.qdp");
 
 		CommandParser parser;
-		QVERIFY(parse(parser, {"patch", "--target", "game\\Game.exe", "--mpq", "mod.mpq", "--plugin", "plugin.qdp"}));
+		QVERIFY(parseArguments(parser, {"patch", "--target", "game\\Game.exe", "--mpq", "mod.mpq", "--plugin", "plugin.qdp"}));
 
 		const PatchCommand& cmd = parser.GetPatchCommand();
 		QCOMPARE(bytes(cmd.target), ansi(target));
@@ -177,7 +162,7 @@ private slots:
 		const QString plugin = createFile(name + "/" + name + ".qdp");
 
 		CommandParser parser;
-		QVERIFY(parse(parser, {"patch", "--target", target, "--mpq", mpq, "--plugin", plugin}));
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--mpq", mpq, "--plugin", plugin}));
 
 		const PatchCommand& cmd = parser.GetPatchCommand();
 		QCOMPARE(bytes(cmd.target), ansi(target));
@@ -194,7 +179,7 @@ private slots:
 		const QString parameters = "/mode " + name;
 
 		CommandParser parser;
-		QVERIFY(parse(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile("mod.mpq"),
+		QVERIFY(parseArguments(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile("mod.mpq"),
 			"--params", parameters}));
 
 		QCOMPARE(bytes(parser.GetPatchCommand().parameters), ansi(parameters));
@@ -207,7 +192,7 @@ private slots:
 			QSKIP("No test characters for this code page");
 
 		CommandParser parser;
-		QVERIFY(!parse(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile(name + ".mpq")}));
+		QVERIFY(!parseArguments(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile(name + ".mpq")}));
 		QVERIFY(QString::fromStdString(parser.GetMessage()).contains("language settings"));
 	}
 
@@ -221,7 +206,7 @@ private slots:
 		createFile("a.mpq");
 
 		CommandParser parser;
-		QVERIFY(!parse(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile(lookalike)}));
+		QVERIFY(!parseArguments(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile(lookalike)}));
 		QVERIFY(QString::fromStdString(parser.GetMessage()).contains("language settings"));
 	}
 
@@ -232,11 +217,11 @@ private slots:
 		QVERIFY(QDir().mkpath(folder));
 
 		CommandParser missing;
-		QVERIFY(!parse(missing, {"patch", "--target", target, "--mpq", inTemp("missing.mpq")}));
+		QVERIFY(!parseArguments(missing, {"patch", "--target", target, "--mpq", inTemp("missing.mpq")}));
 		QVERIFY(QString::fromStdString(missing.GetMessage()).contains("does not exist"));
 
 		CommandParser isFolder;
-		QVERIFY(!parse(isFolder, {"patch", "--target", target, "--mpq", folder}));
+		QVERIFY(!parseArguments(isFolder, {"patch", "--target", target, "--mpq", folder}));
 		QVERIFY(QString::fromStdString(isFolder.GetMessage()).contains("directory"));
 	}
 
@@ -249,7 +234,7 @@ private slots:
 		createFile("icon.ico");
 
 		CommandParser parser;
-		QVERIFY(parse(parser, {"sempq", "--output", "out/mod.exe", "--name", "Mod", "--mpq", "mod.mpq",
+		QVERIFY(parseArguments(parser, {"sempq", "--output", "out/mod.exe", "--name", "Mod", "--mpq", "mod.mpq",
 			"--plugin", "plugin.qdp", "--icon", "icon.ico", "--target", "Game.exe"}));
 
 		const SEMPQCommand& cmd = parser.GetSEMPQCommand();
@@ -262,7 +247,7 @@ private slots:
 	void sempqTargetGetsBackslashesButStaysAsWritten()
 	{
 		CommandParser parser;
-		QVERIFY(parse(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
+		QVERIFY(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
 			"--target", "game/Game.exe"}));
 
 		QCOMPARE(bytes(parser.GetSEMPQCommand().targetPath), QByteArray("game\\Game.exe"));
@@ -271,7 +256,7 @@ private slots:
 	void sempqRegistryFileNamesGetBackslashes()
 	{
 		CommandParser parser;
-		QVERIFY(parse(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
+		QVERIFY(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
 			"--reg-key", "Software\\Game", "--reg-value", "Path",
 			"--exe-file", "bin/Launcher.exe", "--target-file", "bin/Game.exe"}));
 
@@ -293,7 +278,7 @@ private slots:
 		const QString parameters = "/mode " + name;
 
 		CommandParser parser;
-		QVERIFY(parse(parser, {"sempq", "--output", "mod.exe", "--name", sempqName, "--mpq", createFile("mod.mpq"),
+		QVERIFY(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", sempqName, "--mpq", createFile("mod.mpq"),
 			"--reg-key", registryKey, "--reg-value", registryValue, "--exe-file", "Game.exe", "--target-file", "Game.exe",
 			"--params", parameters}));
 
@@ -321,12 +306,12 @@ private slots:
 		};
 
 		CommandParser control;
-		QVERIFY(parse(control, valid));
+		QVERIFY(parseArguments(control, valid));
 
 		for (const QStringList& arguments : invalid)
 		{
 			CommandParser parser;
-			QVERIFY2(!parse(parser, arguments), qPrintable(arguments.join(' ')));
+			QVERIFY2(!parseArguments(parser, arguments), qPrintable(arguments.join(' ')));
 			QVERIFY(QString::fromStdString(parser.GetMessage()).contains("language settings"));
 		}
 	}

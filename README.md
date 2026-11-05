@@ -201,10 +201,10 @@ The unit tests are in **src/tests** and are built along with the GUI. New code s
 ctest --test-dir <build directory> -C Release --output-on-failure
 ```
 
-Cross-compiled builds run the tests with Wine. Under Wine, the test program's messages may not appear, though the result is still correct. To read them, run it directly and write them to a file:
+Cross-compiled builds run the tests with Wine. Under Wine, the test programs' messages may not appear, though the result is still correct. To read them, run a test program directly and write them to a file:
 
 ```bash
-wine <build directory>/tests/MPQDraftTests.exe -o result.txt,txt
+wine <build directory>/tests/PathTests.exe -o result.txt,txt
 ```
 
 Some of the tests depend on the system code page, so it's worth running them under several. Wine takes the code page from the locale, for example `LC_ALL=ja_JP.UTF-8` for code page 932. The locale has to be installed for this to work, or Wine misreads non-ASCII file names.

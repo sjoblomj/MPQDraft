@@ -1,0 +1,24 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// PatchLimits.h : Checks a patch against the limits of the patching kernel
+
+#ifndef PATCHLIMITS_H
+#define PATCHLIMITS_H
+
+#include "MPQDraftPlugin.h"
+
+// Returns NULL if the patch fits the fixed-size arrays that the patching kernel
+// uses in the game process, and otherwise a description of the problem.
+//
+// Only modules to execute count as plugins. A SEMPQ passes every file embedded
+// in it, including the patcher DLL, so the total number of modules isn't limited
+// here.
+const char* checkPatchLimits(DWORD nPatchMPQs, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules);
+
+#endif // PATCHLIMITS_H

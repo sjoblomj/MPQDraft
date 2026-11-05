@@ -64,6 +64,7 @@ if(WIN32 OR MINGW)
         dll/Patcher.cpp
         dll/PluginServer.cpp
         dll/ExceptionHandlers.cpp
+        core/PatchLimits.cpp
         common/QDebug.cpp
         common/QHookAPI.cpp
         common/QInjectDLL.cpp
@@ -158,6 +159,7 @@ if(BUILD_GUI)
             app/cli/AnsiArgs.cpp
             app/cli/MPQDraftCLI.cpp
             app/cli/CommandParser.cpp
+            core/PatchLimits.cpp
             common/QDebug.cpp
             common/QResource.cpp
             common/QInjectDLL.cpp

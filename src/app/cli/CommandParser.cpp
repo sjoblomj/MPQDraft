@@ -11,6 +11,7 @@
 #include "AnsiArgs.h"
 #include "version.h"
 #include "../../core/GameData.h"
+#include "../../dll/PatcherLimits.h"
 #include <sstream>
 
 /////////////////////////////////////////////////////////////////////////////
@@ -372,6 +373,14 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			m_message = "Error: At least one MPQ (--mpq) or plugin (--plugin) must be specified.\n\n" + patch->help();
 			return false;
 		}
+		if (m_patchCommand.mpqs.size() > MAX_PATCH_MPQS) {
+			m_message = "Error: Too many MPQs (--mpq). The maximum is " + std::to_string(MAX_PATCH_MPQS) + ".\n\n" + patch->help();
+			return false;
+		}
+		if (m_patchCommand.plugins.size() > MAX_MPQDRAFT_PLUGINS) {
+			m_message = "Error: Too many plugins (--plugin). The maximum is " + std::to_string(MAX_MPQDRAFT_PLUGINS) + ".\n\n" + patch->help();
+			return false;
+		}
 		return true;
 	}
 
@@ -383,6 +392,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		bool hasPlugins = !m_sempqCommand.plugins.empty();
 		if (!hasMpq && !hasPlugins) {
 			m_message = "Error: Must specify at least one of --mpq or --plugin\n\n" + sempq->help();
+			return false;
+		}
+		if (m_sempqCommand.plugins.size() > MAX_MPQDRAFT_PLUGINS) {
+			m_message = "Error: Too many plugins (--plugin). The maximum is " + std::to_string(MAX_MPQDRAFT_PLUGINS) + ".\n\n" + sempq->help();
 			return false;
 		}
 
