@@ -18,6 +18,12 @@
 //   read:<name>      Reads a file from whichever archive Storm chooses
 //   readfrom:<name>  Reads a file, asking for the last archive opened
 //   sleep:<ms>       Waits, to outlast the patcher's check for an early exit
+//   proc:<module>:<function>  Looks up a function with GetProcAddress, by name or
+//                    as #<ordinal>. The module is storm or kernel32. Reports
+//                    "found" or "null".
+//   kernelordinal:<name>  Looks up a Kernel32 function by its real ordinal, and
+//                    reports whether that gives the same as looking up its name
+//   openvia:<path>   Opens an archive using a pointer from GetProcAddress
 //
 // The last line is "finished=1", if it gets that far.
 
@@ -63,6 +69,49 @@ static std::string readFile(HANDLE hMPQ, const char* lpszName)
 	return szContents;
 }
 
+static FARPROC lookUp(HMODULE hModule, const std::string& function)
+{
+	if (!function.empty() && function[0] == '#')
+		return GetProcAddress(hModule, MAKEINTRESOURCEA(atoi(function.c_str() + 1)));
+	return GetProcAddress(hModule, function.c_str());
+}
+
+static HMODULE moduleNamed(const std::string& name)
+{
+	return GetModuleHandleA(name == "storm" ? "Storm.dll" : "kernel32.dll");
+}
+
+// Finds a function's ordinal in the module's export table
+static DWORD findExportOrdinal(HMODULE hModule, const char* lpszName)
+{
+	const BYTE* pBase = (const BYTE*)hModule;
+	const IMAGE_NT_HEADERS* pHeaders = (const IMAGE_NT_HEADERS*)(pBase + ((const IMAGE_DOS_HEADER*)pBase)->e_lfanew);
+	const IMAGE_EXPORT_DIRECTORY* pExports = (const IMAGE_EXPORT_DIRECTORY*)(pBase
+		+ pHeaders->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+
+	const DWORD* pNames = (const DWORD*)(pBase + pExports->AddressOfNames);
+	const WORD* pOrdinals = (const WORD*)(pBase + pExports->AddressOfNameOrdinals);
+	for (DWORD i = 0; i < pExports->NumberOfNames; i++)
+	{
+		if (!strcmp((const char*)pBase + pNames[i], lpszName))
+			return pExports->Base + pOrdinals[i];
+	}
+
+	return 0;
+}
+
+static std::string compareKernelOrdinal(const std::string& name)
+{
+	HMODULE hKernel32 = moduleNamed("kernel32");
+	const DWORD dwOrdinal = findExportOrdinal(hKernel32, name.c_str());
+	if (!dwOrdinal)
+		return "no such export";
+
+	FARPROC pfnByOrdinal = GetProcAddress(hKernel32, MAKEINTRESOURCEA(dwOrdinal));
+	FARPROC pfnByName = GetProcAddress(hKernel32, name.c_str());
+	return pfnByOrdinal && pfnByOrdinal == pfnByName ? "same" : "different";
+}
+
 int main(int argc, char** argv)
 {
 	HANDLE hLastMPQ = NULL;
@@ -82,6 +131,21 @@ int main(int argc, char** argv)
 			report("read." + argument, readFile(NULL, argument.c_str()));
 		else if (name == "readfrom")
 			report("readfrom." + argument, readFile(hLastMPQ, argument.c_str()));
+		else if (name == "proc")
+		{
+			const size_t separator = argument.find(':');
+			const std::string module = argument.substr(0, separator);
+			const std::string function = argument.substr(separator + 1);
+			report("proc." + module + "." + function, lookUp(moduleNamed(module), function) ? "found" : "null");
+		}
+		else if (name == "kernelordinal")
+			report("kernelordinal." + argument, compareKernelOrdinal(argument));
+		else if (name == "openvia")
+		{
+			typedef BOOL (WINAPI *OpenArchivePtr)(LPCSTR, DWORD, DWORD, HANDLE*);
+			OpenArchivePtr pfnOpen = (OpenArchivePtr)lookUp(moduleNamed("storm"), "#266");
+			report("openvia", pfnOpen && pfnOpen(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
 		else if (name == "sleep")
 			Sleep(atoi(argument.c_str()));
 		else

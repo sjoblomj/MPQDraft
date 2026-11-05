@@ -16,6 +16,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Very long paths and game parameters no longer cause crashes. Paths that are too long now give a clear error.
 - A plugin that reports the wrong number of files can no longer crash MPQDraft.
 - Damaged icon files are now rejected with a clear error when creating a SEMPQ.
+- Fixed crashes in games that look up certain system or Storm functions while patched.
 
 
 

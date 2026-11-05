@@ -292,6 +292,86 @@ private slots:
 		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
 	}
 
+	// --- GetProcAddress -----------------------------------------------------
+
+	// An ordinal is a small number in place of a name, and must not be read as a string
+	void kernel32FunctionsCanBeLookedUpByOrdinal()
+	{
+		const GameRun run = runGame("full", {"kernelordinal:GetTickCount"}, {}, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("kernelordinal.GetTickCount"), QString("same"));
+	}
+
+	void kernel32OrdinalsWorkWhileLoadingMPQsToo()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"kernelordinal:GetTickCount"}, {mod}, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("kernelordinal.GetTickCount"), QString("same"));
+	}
+
+	void aKernel32OrdinalThatDoesNotExistIsNotFound()
+	{
+		const GameRun run = runGame("full", {"proc:kernel32:#65535"}, {}, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("proc.kernel32.#65535"), QString("null"));
+	}
+
+	void kernel32FunctionsCanStillBeLookedUpByName()
+	{
+		const GameRun run = runGame("full", {"proc:kernel32:GetTickCount", "proc:kernel32:LoadLibraryA", "proc:kernel32:NoSuchFunction"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("proc.kernel32.GetTickCount"), QString("found"));
+		QCOMPARE(run.value("proc.kernel32.LoadLibraryA"), QString("found"));
+		QCOMPARE(run.value("proc.kernel32.NoSuchFunction"), QString("null"));
+	}
+
+	void functionsMissingFromThisStormAreNotFound_data()
+	{
+		QTest::addColumn<QString>("ordinal");
+		QTest::addColumn<DWORD>("flags");
+
+		// These two are always hooked
+		QTest::newRow("SFileOpenFileAsArchive") << "293" << (DWORD)0;
+		QTest::newRow("SFileOpenPathAsArchive") << "300" << (DWORD)0;
+
+		// These two are only hooked with extended redirection
+		QTest::newRow("SFileLoadFileEx") << "281" << (DWORD)MPQD_EXTENDED_REDIR;
+		QTest::newRow("SFileLoadFileEx2") << "292" << (DWORD)MPQD_EXTENDED_REDIR;
+	}
+
+	// A game checks for an optional function this way. Finding one that isn't
+	// there used to give it a hook that crashes when called.
+	void functionsMissingFromThisStormAreNotFound()
+	{
+		QFETCH(QString, ordinal);
+		QFETCH(DWORD, flags);
+
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("minimal", {"proc:storm:#" + ordinal}, {mod}, {}, flags);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("proc.storm.#" + ordinal), QString("null"));
+	}
+
+	void optionalFunctionsInThisStormAreFound()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"proc:storm:#281", "proc:storm:#292", "proc:storm:#293", "proc:storm:#300"},
+			{mod}, {}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		for (const QString& ordinal : {"281", "292", "293", "300"})
+			QCOMPARE(run.value("proc.storm.#" + ordinal), QString("found"));
+	}
+
+	void aStormArchiveOpenedThroughGetProcAddressLoadsThePatchMPQs()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"openvia:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("openvia"), QString("1"));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
 	// --- The patcher's result -----------------------------------------------
 
 	// A very short run is taken to mean that something went wrong in the game

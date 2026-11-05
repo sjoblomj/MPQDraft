@@ -411,21 +411,23 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 		((DWORD)lpProcName > 64 << 10) ? lpProcName : "NaN", lpProcName);*/
 
 	UINT_PTR dwOrdinal = (UINT_PTR)lpProcName;
+	const BOOL bIsOrdinal = dwOrdinal < 0x10000;
 
 	// If we're not supposed to load MPQs, we don't really care if they use our MPQ functions or not
 	if (bLoadMPQs)
 	{
 		// Ensure it's a Storm ordinal
-		if ((hModule == hStormDLL) && (dwOrdinal < 0x10000))
+		if ((hModule == hStormDLL) && bIsOrdinal)
 		{
 			if (dwOrdinal == nOpenArchiveOrd)
 				return (FARPROC)PatchOpenArchive;
 			if (dwOrdinal == nCloseArchiveOrd)
 				return (FARPROC)PatchCloseArchive;
 
-			if (dwOrdinal == nOpenFileAsArchiveOrd)
+			// Not every Storm has the functions below. If this one doesn't, the game must be told, as our hooks would have nothing to call.
+			if (dwOrdinal == nOpenFileAsArchiveOrd && SFileOpenFileAsArchive)
 				return (FARPROC)PatchOpenFileAsArchive;
-			if (dwOrdinal == nOpenPathAsArchiveOrd)
+			if (dwOrdinal == nOpenPathAsArchiveOrd && SFileOpenPathAsArchive)
 				return (FARPROC)PatchOpenPathAsArchive;
 
 			// Catch the extended ones if necessary
@@ -434,16 +436,16 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 				if (dwOrdinal == nOpenFileExOrd)
 					return (FARPROC)PatchOpenFileEx;
 
-				if (dwOrdinal == nLoadFileExOrd)
+				if (dwOrdinal == nLoadFileExOrd && SFileLoadFileEx)
 					return (FARPROC)PatchLoadFileEx;
-				if (dwOrdinal == nLoadFileEx2Ord)
+				if (dwOrdinal == nLoadFileEx2Ord && SFileLoadFileEx2)
 					return (FARPROC)PatchLoadFileEx2;
 			}
 		}
 	}
 
-	// Finally, check if it's one of our Kernel32 hooks
-	if (hModule == hKernel32)
+	// Finally, check if it's one of our Kernel32 hooks. These are looked up by name, and an ordinal isn't a string that can be compared.
+	if ((hModule == hKernel32) && !bIsOrdinal)
 	{
 		if (!_stricmp(lpProcName, "CreateProcessA"))
 			return (FARPROC)PatchCreateProcessA;
