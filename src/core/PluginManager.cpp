@@ -78,25 +78,36 @@ static int getAuxiliaryModuleCount(const PluginInfo *info) {
 }
 
 // Helper function to get auxiliary modules for a plugin
-// Returns the modules in the provided vector (which should be pre-sized)
-static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules, int startIndex) {
+// Appends the modules to the provided vector. A plugin that gives inconsistent
+// counts is treated as failing.
+static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
     if (!info || !info->pPlugin) {
         return false;
     }
 
-    DWORD numModules = 0;
-    if (!info->pPlugin->GetModules(nullptr, &numModules) || numModules == 0) {
+    DWORD numPromised = 0;
+    if (!info->pPlugin->GetModules(nullptr, &numPromised) || numPromised == 0) {
         return true;  // No modules is not an error
     }
 
-    // Get the modules directly into the vector starting at startIndex
-    if (!info->pPlugin->GetModules(&modules[startIndex], &numModules)) {
+    if (numPromised > MAX_AUXILIARY_MODULES) {
         return false;
     }
 
-    // Make all modules have the correct component ID
-    for (DWORD i = 0; i < numModules; i++) {
-        modules[startIndex + i].dwComponentID = info->dwPluginID;
+    // The plugin interface doesn't tell plugins how much room there is. Always having room for
+    // the most modules allowed gives a plugin that returns more than it promised the best chance
+    // of being caught below, rather than overflowing the buffer.
+    std::vector<MPQDRAFTPLUGINMODULE> buffer(MAX_AUXILIARY_MODULES);
+    DWORD numReturned = numPromised;
+    if (!info->pPlugin->GetModules(buffer.data(), &numReturned) || numReturned > numPromised) {
+        return false;
+    }
+
+    for (DWORD i = 0; i < numReturned; i++) {
+        // Make all modules have the correct component ID
+        buffer[i].dwComponentID = info->dwPluginID;
+        buffer[i].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
+        modules.push_back(buffer[i]);
     }
 
     return true;
@@ -137,10 +148,9 @@ static int getAuxiliaryModuleCount(const PluginInfo *info) {
 
 // Helper function to get auxiliary modules for a plugin
 // Returns true on non-Windows (no modules to get)
-static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules, int startIndex) {
+static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
     (void)info;
     (void)modules;
-    (void)startIndex;
     return true;  // No modules on non-Windows
 }
 
@@ -302,11 +312,7 @@ std::vector<MPQDRAFTPLUGINMODULE> PluginManager::getPluginModules(const std::str
         return modules;
     }
 
-    // Get the number of auxiliary modules
-    int auxModuleCount = getAuxiliaryModuleCount(info);
-
-    // Allocate space for plugin DLL + auxiliary modules
-    modules.resize(1 + auxModuleCount);
+    modules.resize(1);
 
     // First entry: the plugin DLL itself (dwModuleID=0, bExecute=TRUE)
     modules[0].dwComponentID = info->dwPluginID;
@@ -316,11 +322,9 @@ std::vector<MPQDRAFTPLUGINMODULE> PluginManager::getPluginModules(const std::str
     modules[0].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
 
     // Get auxiliary modules (if any)
-    if (auxModuleCount > 0) {
-        if (!getAuxiliaryModules(info, modules, 1)) {
-            // Failed to get auxiliary modules - return just the plugin DLL
-            modules.resize(1);
-        }
+    if (!getAuxiliaryModules(info, modules)) {
+        // Failed to get auxiliary modules - return just the plugin DLL
+        modules.resize(1);
     }
 
     return modules;

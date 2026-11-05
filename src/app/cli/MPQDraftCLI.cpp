@@ -212,6 +212,14 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		}
 	}
 
+	PluginManager::ValidationResult validation = pluginManager.validateSelection(qdpPaths);
+	if (!validation.valid)
+	{
+		printf("ERROR: %s\n", validation.errorMessage.c_str());
+		QDebugOut("ERROR: %s", validation.errorMessage.c_str());
+		return FALSE;
+	}
+
 	// Note: PluginManager's destructor will call FreeLibrary on the plugin DLLs.
 	// This is fine because the patcher spawns a new process and loads the DLLs
 	// there based on the file paths in the MPQDRAFTPLUGINMODULE entries.

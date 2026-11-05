@@ -62,6 +62,24 @@ add_mpqdraft_test(LaunchTests
     ../common/QDebug.cpp
 )
 
+add_mpqdraft_test(PluginTests
+    tst_plugins.cpp
+    ../core/PluginManager.cpp
+)
+
+# A plugin for the tests, which can misbehave on request. It has to be next to them.
+add_library(TestPlugin SHARED testplugin.cpp testplugin.def)
+set_target_properties(TestPlugin PROPERTIES PREFIX "")
+target_include_directories(TestPlugin PRIVATE ${COMMON_INCLUDE_DIRS})
+target_compile_definitions(TestPlugin PRIVATE ${COMMON_DEFINITIONS})
+if(MINGW)
+    target_link_options(TestPlugin PRIVATE "-Wl,--enable-stdcall-fixup")
+endif()
+add_dependencies(PluginTests TestPlugin)
+add_custom_command(TARGET PluginTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestPlugin> $<TARGET_FILE_DIR:PluginTests>
+)
+
 # These tests call the real patcher, so it has to be next to them
 foreach(test LimitTests LaunchTests)
     add_dependencies(${test} MPQDraftDLL)
