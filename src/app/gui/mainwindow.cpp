@@ -9,6 +9,7 @@
 #include "mainwindow.h"
 #include "patchwizard.h"
 #include "sempqwizard.h"
+#include "helpers/qttranslations.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -132,12 +133,15 @@ bool MainWindow::loadLanguage(const QString &code)
 
     bool ok = true;
     if (code != QStringLiteral("en")) {
-        // Qt's own translations for standard dialogs (QFileDialog, QMessageBox, ...)
+        // Qt's own translations for standard dialogs (QFileDialog, QMessageBox, ...),
+        // embedded in the exe, or else from Qt's installation
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-        if (qtTranslator.load(QLocale(code), "qt", "_", QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        const QString installedQtTranslations = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
 #else
-        if (qtTranslator.load(QLocale(code), "qt", "_", QLibraryInfo::location(QLibraryInfo::TranslationsPath))) {
+        const QString installedQtTranslations = QLibraryInfo::location(QLibraryInfo::TranslationsPath);
 #endif
+        if (loadQtTranslator(qtTranslator, code, QStringLiteral(EMBEDDED_QT_TRANSLATIONS))
+            || loadQtTranslator(qtTranslator, code, installedQtTranslations)) {
             qApp->installTranslator(&qtTranslator);
         }
 

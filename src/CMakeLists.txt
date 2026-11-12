@@ -144,6 +144,7 @@ if(BUILD_GUI)
         app/gui/sempqwizard.cpp
         app/gui/pluginpage.cpp
         app/gui/helpers/sempqparamsbuilder.cpp
+        app/gui/helpers/qttranslations.cpp
     )
 
     set(CORE_SOURCES
@@ -209,6 +210,41 @@ if(BUILD_GUI)
 
     # Add translations to the target
     target_sources(MPQDraft PRIVATE ${MPQDraft_TRANSLATIONS_QRC})
+
+    # Embed Qt's own translations, for standard buttons and dialogs, for each
+    # language MPQDraft has. Releases are a single exe, without Qt's
+    # translations folder beside it.
+    get_target_property(QT_QMAKE_EXECUTABLE Qt${QT_VERSION_MAJOR}::qmake IMPORTED_LOCATION)
+    execute_process(COMMAND ${QT_QMAKE_EXECUTABLE} -query QT_INSTALL_TRANSLATIONS
+        OUTPUT_VARIABLE QT_TRANSLATIONS_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+    set(QT_TRANSLATIONS_QRC "${CMAKE_CURRENT_BINARY_DIR}/qt_translations.qrc")
+    set(QT_TRANSLATIONS_QRC_CONTENT "<!DOCTYPE RCC>\n<RCC version=\"1.0\">\n    <qresource prefix=\"/qt-translations\">\n")
+    foreach(TS_FILE ${TS_FILES})
+        get_filename_component(TS_NAME ${TS_FILE} NAME_WE)
+        string(REPLACE "mpqdraft_" "" TS_LANGUAGE ${TS_NAME})
+        # qtbase is the only module MPQDraft uses. Some languages only have
+        # one file with all of Qt's translations.
+        file(GLOB QT_QM_FILES "${QT_TRANSLATIONS_DIR}/qtbase_${TS_LANGUAGE}*.qm")
+        if(NOT QT_QM_FILES)
+            file(GLOB QT_QM_FILES "${QT_TRANSLATIONS_DIR}/qt_${TS_LANGUAGE}*.qm")
+        endif()
+        if(NOT QT_QM_FILES)
+            message(WARNING "No Qt translations found for ${TS_LANGUAGE} in ${QT_TRANSLATIONS_DIR}")
+        endif()
+        foreach(QT_QM_FILE ${QT_QM_FILES})
+            get_filename_component(QT_QM_NAME ${QT_QM_FILE} NAME)
+            string(APPEND QT_TRANSLATIONS_QRC_CONTENT "        <file alias=\"${QT_QM_NAME}\">${QT_QM_FILE}</file>\n")
+        endforeach()
+    endforeach()
+    string(APPEND QT_TRANSLATIONS_QRC_CONTENT "    </qresource>\n</RCC>\n")
+    file(WRITE ${QT_TRANSLATIONS_QRC} "${QT_TRANSLATIONS_QRC_CONTENT}")
+
+    if(Qt6_FOUND)
+        qt6_add_resources(MPQDraft_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+    else()
+        qt5_add_resources(MPQDraft_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+    endif()
+    target_sources(MPQDraft PRIVATE ${MPQDraft_QT_TRANSLATIONS_RCC})
 
     # Install translation files
     install(FILES ${QM_FILES} DESTINATION translations)

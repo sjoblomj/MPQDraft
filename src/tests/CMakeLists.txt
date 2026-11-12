@@ -77,6 +77,14 @@ add_mpqdraft_test(IconTests
 add_mpqdraft_test(BinaryTests tst_binaries.cpp)
 target_link_libraries(BinaryTests PRIVATE version)
 
+if(Qt6_FOUND)
+    qt6_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+else()
+    qt5_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+endif()
+add_mpqdraft_test(TranslationTests tst_translations.cpp ../app/gui/helpers/qttranslations.cpp ${TEST_QT_TRANSLATIONS_RCC})
+target_include_directories(TranslationTests PRIVATE ../app/gui/helpers)
+
 add_mpqdraft_test(PluginTests
     tst_plugins.cpp
     ../core/PluginManager.cpp
