@@ -1,13 +1,98 @@
 name: Build MPQDraft Windows binary
 
+# Builds MPQDraft with MXE inside the image from mxe-image.yml, then runs the
+# tests on Windows. The result is a single exe with Qt linked in statically, so
+# no packer is needed to bundle Qt's DLLs. Packers make antivirus software much
+# more likely to flag the exe.
+
 on:
   push:
   pull_request:
   workflow_dispatch: {}
 
 jobs:
-  build-windows:
+  # The image is tagged with a hash of its Dockerfile. If the Dockerfile has
+  # just changed, mxe-image.yml has to finish building the new image first.
+  image:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.image.outputs.name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Name the image
+        id: image
+        run: |
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "name=ghcr.io/$owner/mpqdraft-mxe:${{ hashFiles('tools/mxe/Dockerfile') }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.image.outputs.name }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build all with CMake
+        run: |
+          i686-w64-mingw32.static-cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
+          i686-w64-mingw32.static-cmake --build build --parallel "$(nproc)"
+          i686-w64-mingw32.static-cmake --build build --target MPQDraftAllTests --parallel "$(nproc)"
+
+      - name: Upload the exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: build/MPQDraft-*.exe
+          if-no-files-found: error
+
+      # The test programs, and the files they need beside them
+      - name: Upload the tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: |
+            build/tests/*.exe
+            build/tests/*.dll
+            build/tests/kernel/
+          if-no-files-found: error
+
+  # The tests run on real Windows, against the same build that gets released
+  test:
+    needs: build
     runs-on: windows-latest
+    steps:
+      - name: Download the tests
+        uses: actions/download-artifact@v4
+        with:
+          name: tests
+          path: tests
+
+      - name: Run unit tests
+        shell: pwsh
+        working-directory: tests
+        run: |
+          $failed = @()
+          foreach ($test in Get-ChildItem -Filter "*Tests.exe") {
+            Write-Host "=== $($test.Name)"
+            & $test.FullName
+            if ($LASTEXITCODE -ne 0) { $failed += $test.Name }
+          }
+          if ($failed.Count -gt 0) { throw "Failed: $($failed -join ', ')" }
+
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
 
@@ -15,115 +100,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+      - name: Download the exe
+        uses: actions/download-artifact@v4
         with:
-          version: '5.15.2'
-          host: 'windows'
-          target: 'desktop'
-          arch: 'win32_msvc2019'
-
-      - name: Build all with CMake
-        run: |
-          cmake -B build -S src -A Win32
-          cmake --build build --config Release
-
-      - name: Run unit tests
-        run: ctest --test-dir build -C Release --output-on-failure
+          name: exe
+          path: artifacts
 
       - name: Set artifact name
-        shell: pwsh
         run: |
           # Tags (e.g. "2026-09-13") are releases; refs/heads/main is a rolling
           # release build; everything else (branches, PRs) is a beta build.
-          if ($env:GITHUB_REF -like 'refs/tags/*') {
-            $tag = $env:GITHUB_REF -replace 'refs/tags/', ''
-            Add-Content -Path $env:GITHUB_ENV -Value "ARTIFACT_NAME=MPQDraft-release-$tag"
-          } else {
-            # For pull_request events the branch is in GITHUB_HEAD_REF; otherwise extract from GITHUB_REF
-            if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
-              $branch = $env:GITHUB_HEAD_REF
-            } else {
-              $ref = $env:GITHUB_REF
-              $branch = $ref -replace 'refs/heads/', ''
-            }
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "ARTIFACT_NAME=MPQDraft-release-${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
+          else
+            # For pull_request events the branch is in GITHUB_HEAD_REF
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              branch="$GITHUB_HEAD_REF"
+            else
+              branch="${GITHUB_REF#refs/heads/}"
+            fi
+            branch="${branch//\//-}"
 
-            # sanitize branch name (no slashes)
-            $branch = $branch -replace '/', '-'
-
-            if ($branch -eq 'main') {
-              $timestamp = (Get-Date).ToString('yyyy-MM-dd')
-              Add-Content -Path $env:GITHUB_ENV -Value "ARTIFACT_NAME=MPQDraft-release-$timestamp"
-            } else {
-              $timestamp = (Get-Date).ToString('yyyy-MM-dd-HH-mm-ss')
-              Add-Content -Path $env:GITHUB_ENV -Value "ARTIFACT_NAME=MPQDraft-beta-$branch-$timestamp"
-            }
-          }
-
-      - name: Prepare artifacts
-        shell: pwsh
-        run: |
-          # Create artifact directory
-          New-Item -ItemType Directory -Force -Path "artifacts"
-
-          # Get current date in ISO format
-          $date = (Get-Date).ToString('yyyy-MM-dd')
-          Add-Content -Path $env:GITHUB_ENV -Value "BUILD_DATE=$date"
-
-          # Copy Qt GUI executable with date in filename
-          Copy-Item -Path "build/Release/MPQDraft-*.exe" -Destination "artifacts/MPQDraft-$date.exe"
-
-          # Copy Qt DLLs needed for the application (including Qt's own
-          # translations, e.g. for standard dialog buttons; MPQDraft's own
-          # translations are embedded in the executable itself)
-          & windeployqt --release --no-system-d3d-compiler --no-opengl-sw "artifacts/MPQDraft-$date.exe"
-
-      # =========================================================================
-      # Enigma Virtual Box - bundles all DLLs into a single executable
-      # To disable: comment out or remove the two steps below
-      # =========================================================================
-      - name: Install Enigma Virtual Box
-        shell: pwsh
-        run: |
-          # Use winget (more reliable than direct download)
-          winget install --id Enigma.VirtualBox -e --accept-source-agreements --accept-package-agreements --silent
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "winget failed, trying direct download as fallback..."
-            $altUrl = "https://enigmaprotector.com/assets/files/enigmavb.exe"
-            $maxRetries = 3
-            for ($i = 1; $i -le $maxRetries; $i++) {
-              Write-Host ("Attempt {0} of {1}: downloading Enigma Virtual Box..." -f $i, $maxRetries)
-              Invoke-WebRequest -Uri $altUrl -OutFile "enigmavb_setup.exe" -UseBasicParsing
-              $size = (Get-Item "enigmavb_setup.exe").Length
-              Write-Host ("Downloaded file size: {0} bytes" -f $size)
-              if ($size -gt 1MB) {
-                Write-Host "Download OK, installing..."
-                break
-              }
-              Write-Host "File too small, retrying..."
-              Remove-Item "enigmavb_setup.exe" -Force -ErrorAction SilentlyContinue
-              if ($i -eq $maxRetries) { throw ("Download failed after {0} attempts" -f $maxRetries) }
-              Start-Sleep -Seconds 5
-            }
-            Start-Process -FilePath ".\enigmavb_setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
-          }
-
-      - name: Bundle into single executable
-        shell: pwsh
-        run: |
-          $evbConsole = "C:\Program Files (x86)\Enigma Virtual Box\enigmavbconsole.exe"
-          $date = $env:BUILD_DATE
-          $inputExe = (Resolve-Path "artifacts/MPQDraft-$date.exe").Path
-          $outputExe = (Resolve-Path "artifacts").Path + "\MPQDraft-$date-bundled.exe"
-
-          # Generate and run EVB project
-          & .\tools\generate-evb.ps1 -InputExe $inputExe -OutputExe $outputExe -EvbFile "mpqdraft.evb"
-          & $evbConsole "mpqdraft.evb"
-
-          # Replace the folder-based artifacts with the single exe
-          Get-ChildItem -Path "artifacts" -Exclude "MPQDraft-$date-bundled.exe" | Remove-Item -Recurse -Force
-          Rename-Item -Path $outputExe -NewName "MPQDraft-$date.exe"
-      # =========================================================================
+            if [ "$branch" = main ]; then
+              echo "ARTIFACT_NAME=MPQDraft-release-$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+            else
+              echo "ARTIFACT_NAME=MPQDraft-beta-$branch-$(date -u +%Y-%m-%d-%H-%M-%S)" >> "$GITHUB_ENV"
+            fi
+          fi
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -139,26 +142,17 @@ jobs:
       # =========================================================================
       - name: Extract release notes from CHANGELOG.md
         if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
         run: |
-          $tag = $env:GITHUB_REF -replace 'refs/tags/', ''
-          $lines = Get-Content "CHANGELOG.md"
-          $capture = $false
-          $notes = @()
-          foreach ($line in $lines) {
-            if ($line -match "^## $([regex]::Escape($tag))\s*$") {
-              $capture = $true
-              continue
-            } elseif ($capture -and $line -match '^## ') {
-              break
-            } elseif ($capture) {
-              $notes += $line
-            }
-          }
-          if ($notes.Count -eq 0) {
-            Write-Host "No CHANGELOG.md section found for tag $tag, leaving release notes empty."
-          }
-          $notes -join "`n" | Set-Content -Path "release_notes.md"
+          tag="${GITHUB_REF#refs/tags/}"
+          awk -v heading="## $tag" '
+            { line = $0; sub(/[ \t\r]+$/, "", line) }
+            line == heading { capture = 1; next }
+            capture && /^## / { exit }
+            capture { print }
+          ' CHANGELOG.md > release_notes.md
+          if [ ! -s release_notes.md ]; then
+            echo "No CHANGELOG.md section found for tag $tag, leaving release notes empty."
+          fi
 
       - name: Create/update GitHub Release
         if: startsWith(github.ref, 'refs/tags/')

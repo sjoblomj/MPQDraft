@@ -104,7 +104,9 @@ MPQDraft plugins can optionally have configuration dialogs. The CLI contains no 
 - Build->Build Solution
 
 ### Building with GitHub Actions
-The .github/workflows/windows-build.yml file contains a build pipeline that will produce an executable. Clone the repo and push on any branch to have the build automatically run.
+The .github/workflows/windows-build.yml file contains a build pipeline that will produce an executable. Clone the repo and push on any branch to have the build automatically run. It builds with MXE (see below) on Linux, and runs the tests on Windows.
+
+The build runs in a container image with MXE and Qt already built, described by **tools/mxe/Dockerfile**. Building Qt takes hours, so the image is built separately by .github/workflows/mxe-image.yml, which runs whenever the Dockerfile changes. The image is published to the GitHub container registry, tagged with a hash of the Dockerfile. After changing the Dockerfile, wait for that workflow to finish before the build pipeline can run. The same image can be used to build locally; see the comment at the top of the Dockerfile.
 
 ### Building under Linux
 
@@ -253,6 +255,7 @@ MPQDraft is licensed under CDDL.
 ### Third-party code
 
 - The CLI uses [CLI11](https://github.com/CLIUtils/CLI11) (**src/app/cli/CLI11.hpp**) for command line parsing. CLI11 is licensed under BSD-3-Clause.
+- The GUI uses [Qt 5](https://www.qt.io/), licensed under the [LGPL version 3](https://www.gnu.org/licenses/lgpl-3.0.html). Releases link Qt statically. To use MPQDraft with a different or modified version of Qt, build MPQDraft from this source code against that Qt, as described under [Development](#development).
 
 ### Graphics and icons
 

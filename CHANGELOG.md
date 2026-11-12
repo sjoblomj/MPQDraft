@@ -11,6 +11,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.
 - MPQDraft's files, and the SEMPQs it creates, are now much smaller and say what they are, which also makes antivirus software less likely to flag them.
 - Standard buttons and dialogs, such as the wizards' Next and Cancel buttons, are now translated in every release.
+- Releases are no longer packed with Enigma Virtual Box, which made many antivirus programs flag MPQDraft.
 
 ### Fixed
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
