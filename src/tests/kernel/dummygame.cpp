@@ -24,6 +24,8 @@
 //   kernelordinal:<name>  Looks up a Kernel32 function by its real ordinal, and
 //                    reports whether that gives the same as looking up its name
 //   openvia:<path>   Opens an archive using a pointer from GetProcAddress
+//   writableexec     Counts the memory blocks the process allocated itself that
+//                    are both writable and executable
 //
 // The last line is "finished=1", if it gets that far.
 
@@ -112,6 +114,21 @@ static std::string compareKernelOrdinal(const std::string& name)
 	return pfnByOrdinal && pfnByOrdinal == pfnByName ? "same" : "different";
 }
 
+// Security software treats memory that can be both written and run as suspicious
+static int countWritableExecutableMemory()
+{
+	int nCount = 0;
+	MEMORY_BASIC_INFORMATION memInfo;
+	for (const BYTE* lpAddress = NULL; VirtualQuery(lpAddress, &memInfo, sizeof(memInfo)); lpAddress = (const BYTE*)memInfo.BaseAddress + memInfo.RegionSize)
+	{
+		const DWORD dwProtect = memInfo.Protect & 0xFF;
+		if (memInfo.State == MEM_COMMIT && memInfo.Type == MEM_PRIVATE
+			&& (dwProtect == PAGE_EXECUTE_READWRITE || dwProtect == PAGE_EXECUTE_WRITECOPY))
+			nCount++;
+	}
+	return nCount;
+}
+
 int main(int argc, char** argv)
 {
 	HANDLE hLastMPQ = NULL;
@@ -146,6 +163,8 @@ int main(int argc, char** argv)
 			OpenArchivePtr pfnOpen = (OpenArchivePtr)lookUp(moduleNamed("storm"), "#266");
 			report("openvia", pfnOpen && pfnOpen(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
 		}
+		else if (name == "writableexec")
+			report("writableexec", std::to_string(countWritableExecutableMemory()));
 		else if (name == "sleep")
 			Sleep(atoi(argument.c_str()));
 		else

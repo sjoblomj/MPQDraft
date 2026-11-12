@@ -7,6 +7,9 @@ All notable changes to this project from 2009 and onwards will be documented in 
 ### Added
 - Automated tests, which run with every build on GitHub. These include running a stand-in game through the patcher.
 
+### Changed
+- MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.
+
 ### Fixed
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
 - Games, mods and plugins in folders with non-English letters now work. If a name can't be used with the system's language settings, MPQDraft now says so.

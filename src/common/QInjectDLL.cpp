@@ -270,8 +270,9 @@ BOOL WINAPI InjectDLLIntoProcessV3(IN HANDLE hTargetProcess, IN HANDLE hTargetTh
 	LPCVOID lpvLoaderCode = GetTrueFunctionAddress((LPCVOID)LoaderFunction);
 	memcpy(&LoaderParams.fnLoaderFunction, lpvLoaderCode, LOADER_MAX_SIZE);
 
-	// Allocate the memory for the loader and patcher parameters
-	LOADERFUNCTIONPARAMS *lpLoaderParams = (LOADERFUNCTIONPARAMS *)VirtualAllocEx(hTargetProcess, NULL, sizeof(LOADERFUNCTIONPARAMS) + nPatcherDataLen, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+	// Allocate the memory for the loader and patcher parameters. It's only writable until it's been written, as security software flags memory that is both writable and executable.
+	const SIZE_T nLoaderSize = sizeof(LOADERFUNCTIONPARAMS) + nPatcherDataLen;
+	LOADERFUNCTIONPARAMS *lpLoaderParams = (LOADERFUNCTIONPARAMS *)VirtualAllocEx(hTargetProcess, NULL, nLoaderSize, MEM_COMMIT, PAGE_READWRITE);
 	if (!lpLoaderParams)
 		return FALSE;
 
@@ -299,6 +300,11 @@ BOOL WINAPI InjectDLLIntoProcessV3(IN HANDLE hTargetProcess, IN HANDLE hTargetTh
 	{
 		return FALSE;
 	}
+
+	// The loader and the patcher only read this memory, so it can now be made executable and read-only
+	DWORD dwOldProtect;
+	if (!VirtualProtectEx(hTargetProcess, lpLoaderParams, nLoaderSize, PAGE_EXECUTE_READ, &dwOldProtect))
+		return FALSE;
 
 	return TRUE;
 }

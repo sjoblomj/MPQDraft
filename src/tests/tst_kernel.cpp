@@ -372,6 +372,16 @@ private slots:
 		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
 	}
 
+	// --- Injection ----------------------------------------------------------
+
+	// Security software flags memory that is both writable and executable
+	void theInjectedLoaderLeavesNoWritableExecutableMemory()
+	{
+		const GameRun run = runGame("full", {"writableexec"}, {}, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("writableexec"), QString("0"));
+	}
+
 	// --- The patcher's result -----------------------------------------------
 
 	// A very short run is taken to mean that something went wrong in the game
