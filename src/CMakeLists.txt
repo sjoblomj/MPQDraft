@@ -38,6 +38,10 @@ set(COMMON_DEFINITIONS WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS _MBCS)
 # Ensure UNICODE is not defined (use ANSI APIs)
 if(MINGW)
     add_compile_options(-UUNICODE -U_UNICODE)
+    # Release builds otherwise keep debug information from the static libraries
+    # they link in. It makes the files larger, and antivirus software less sure
+    # of them.
+    add_link_options($<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-s>)
 endif()
 
 # Helper function to configure Windows targets with common settings
@@ -70,10 +74,8 @@ if(WIN32 OR MINGW)
         common/QInjectDLL.cpp
         core/GameDetection.cpp
         core/GameData.cpp
+        dll/MPQDraftDLL.rc
     )
-    if(MSVC)
-        list(APPEND DLL_SOURCES dll/MPQDraftDLL.rc)
-    endif()
 
     add_library(MPQDraftDLL SHARED ${DLL_SOURCES})
     configure_windows_target(MPQDraftDLL)

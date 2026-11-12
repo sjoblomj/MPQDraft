@@ -62,6 +62,17 @@ IDI_MAINICON            ICON    DISCARDABLE     "StarDraft.ico"
 //
 
 STUBDATA                BIN     DISCARDABLE     "StubData.bin"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Version
+//
+
+#define VI_DESCRIPTION "MPQDraft self-executing mod"
+#define VI_FILENAME "MPQStub.exe"
+#define VI_FILETYPE VFT_APP
+#include "common/VersionInfo.rc"
+
 #endif    // English (U.S.) resources
 /////////////////////////////////////////////////////////////////////////////
 

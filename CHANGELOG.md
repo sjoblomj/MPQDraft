@@ -9,6 +9,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 ### Changed
 - MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.
+- MPQDraft's files, and the SEMPQs it creates, are now much smaller and say what they are, which also makes antivirus software less likely to flag them.
 
 ### Fixed
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.

@@ -1,0 +1,120 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_binaries.cpp : Checks the built SEMPQ stub and patcher DLL for things that
+// make antivirus software more likely to flag them. The stub is the start of
+// every SEMPQ, so what holds for it holds for every SEMPQ users make.
+
+#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
+#include <windows.h>
+#include <QtTest>
+#include <QFile>
+#include <QVector>
+
+class BinaryTests : public QObject
+{
+	Q_OBJECT
+
+private:
+	static QString besideTests(const QString& name)
+	{
+		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + name);
+	}
+
+	// Reads a value from the file's version information, or "(missing)"
+	static QString versionString(const QString& path, const QString& key)
+	{
+		const std::wstring widePath = path.toStdWString();
+		DWORD dwHandle = 0;
+		const DWORD nSize = GetFileVersionInfoSizeW(widePath.c_str(), &dwHandle);
+		if (!nSize)
+			return "(missing)";
+
+		QVector<BYTE> buffer(nSize);
+		if (!GetFileVersionInfoW(widePath.c_str(), 0, nSize, buffer.data()))
+			return "(missing)";
+
+		const std::wstring subBlock = (QString("\\StringFileInfo\\040904b0\\") + key).toStdWString();
+		LPVOID lpValue = NULL;
+		UINT nLength = 0;
+		if (!VerQueryValueW(buffer.data(), subBlock.c_str(), &lpValue, &nLength) || !nLength)
+			return "(missing)";
+
+		return QString::fromWCharArray((const wchar_t*)lpValue);
+	}
+
+	// The names of the file's sections, such as ".text"
+	static QStringList sectionNames(const QString& path)
+	{
+		QFile file(path);
+		if (!file.open(QIODevice::ReadOnly))
+			return {};
+		const QByteArray data = file.readAll();
+
+		const IMAGE_DOS_HEADER* pDos = (const IMAGE_DOS_HEADER*)data.constData();
+		const IMAGE_NT_HEADERS* pHeaders = (const IMAGE_NT_HEADERS*)(data.constData() + pDos->e_lfanew);
+		const IMAGE_SECTION_HEADER* pSection = IMAGE_FIRST_SECTION(pHeaders);
+
+		QStringList names;
+		for (WORD i = 0; i < pHeaders->FileHeader.NumberOfSections; i++, pSection++)
+		{
+			// Long names, such as those of debug sections, are given as "/<offset>" into a string table
+			const QByteArray name((const char*)pSection->Name, strnlen((const char*)pSection->Name, IMAGE_SIZEOF_SHORT_NAME));
+			if (name.startsWith('/') && pHeaders->FileHeader.PointerToSymbolTable)
+			{
+				const int nStrings = pHeaders->FileHeader.PointerToSymbolTable + pHeaders->FileHeader.NumberOfSymbols * 18;
+				names << QString::fromLatin1(data.constData() + nStrings + name.mid(1).toInt());
+			}
+			else
+				names << QString::fromLatin1(name);
+		}
+		return names;
+	}
+
+	static void addBinaries()
+	{
+		QTest::addColumn<QString>("fileName");
+
+		QTest::newRow("SEMPQ stub") << "MPQStub.exe";
+		QTest::newRow("patcher DLL") << "MPQDraftDLL.dll";
+	}
+
+private slots:
+	void haveVersionInformation_data() { addBinaries(); }
+
+	// Files without it look like they come from nowhere
+	void haveVersionInformation()
+	{
+		QFETCH(QString, fileName);
+		const QString path = besideTests(fileName);
+		QVERIFY2(QFile::exists(path), qPrintable(path + " is missing"));
+
+		QCOMPARE(versionString(path, "ProductName"), QString("MPQDraft"));
+		QCOMPARE(versionString(path, "OriginalFilename"), fileName);
+		QVERIFY(versionString(path, "CompanyName") != "(missing)");
+		QVERIFY(versionString(path, "FileDescription") != "(missing)");
+		QVERIFY(versionString(path, "FileVersion") != "(missing)");
+	}
+
+	void haveNoDebugInformationInReleaseBuilds_data() { addBinaries(); }
+
+	void haveNoDebugInformationInReleaseBuilds()
+	{
+#ifndef NDEBUG
+		QSKIP("Debug builds are meant to have debug information");
+#endif
+		QFETCH(QString, fileName);
+		const QStringList sections = sectionNames(besideTests(fileName));
+		QVERIFY(!sections.isEmpty());
+		for (const QString& section : sections)
+			QVERIFY2(!section.startsWith(".debug"), qPrintable(fileName + " has " + section));
+	}
+};
+
+QTEST_GUILESS_MAIN(BinaryTests)
+#include "tst_binaries.moc"

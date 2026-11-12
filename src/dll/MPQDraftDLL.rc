@@ -46,6 +46,16 @@ END
 
 #endif    // APSTUDIO_INVOKED
 
+/////////////////////////////////////////////////////////////////////////////
+//
+// Version
+//
+
+#define VI_DESCRIPTION "MPQDraft patcher"
+#define VI_FILENAME "MPQDraftDLL.dll"
+#define VI_FILETYPE VFT_DLL
+#include "common/VersionInfo.rc"
+
 #endif    // English (U.S.) resources
 /////////////////////////////////////////////////////////////////////////////
 
