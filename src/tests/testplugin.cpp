@@ -24,6 +24,9 @@
 // MPQDRAFT_TEST_MODULE_ID_ZERO gives its first module the ID 0, which is the
 // plugin's own.
 //
+// MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE. The new-style
+// plugin then gives "No file chosen" from GetErrorMessage.
+//
 // MPQDRAFT_TEST_TEXT puts a non-English letter in the names and module file
 // names: "latin" for an e with an acute accent, and "cyrillic" for the letter
 // zhe. The old-style plugin uses code page 1252, which only has the first, and
@@ -144,7 +147,7 @@ public:
 	}
 	BOOL WINAPI CanPatchExecutable(LPCSTR) override { return TRUE; }
 	BOOL WINAPI Configure(HWND) override { return TRUE; }
-	BOOL WINAPI ReadyForPatch() override { return TRUE; }
+	BOOL WINAPI ReadyForPatch() override { return isSet("MPQDRAFT_TEST_NOT_READY") ? FALSE : TRUE; }
 	BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules) override { return getModules(lpModules, lpnNumModules); }
 	BOOL WINAPI InitializePlugin(IMPQDraftServer*) override { return initialize(); }
 	BOOL WINAPI TerminatePlugin() override { return TRUE; }
@@ -208,6 +211,17 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 	return initialize();
 }
 
+static BOOL WINAPI readyForPatch2()
+{
+	return FALSE;
+}
+
+static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
+{
+	snprintf(lpszMessage, nBufferSize, "No file chosen");
+	return TRUE;
+}
+
 // The optional functions are left out, to check that MPQDraft copes
 static MPQDRAFTPLUGIN2 g_plugin2 = {
 	sizeof(MPQDRAFTPLUGIN2),
@@ -218,6 +232,7 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	getModules2,
 	initializePlugin2,
 	NULL,	// TerminatePlugin
+	getErrorMessage2,
 };
 
 extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
@@ -237,6 +252,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	else
 		g_plugin2.cbSize = sizeof(MPQDRAFTPLUGIN2);
 	g_plugin2.GetPluginName = isSet("MPQDRAFT_TEST_NO_NAME") ? NULL : getPluginName2;
+	g_plugin2.ReadyForPatch = isSet("MPQDRAFT_TEST_NOT_READY") ? readyForPatch2 : NULL;
 
 	*lppMPQDraftPlugin = &g_plugin2;
 	return TRUE;

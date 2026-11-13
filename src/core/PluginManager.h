@@ -224,8 +224,9 @@ public:
 
     /*	isPluginReadyForPatch
         Asks the plugin whether it's configured and ready for a patch.
-        Returns false if it isn't, or isn't loaded. */
-    bool isPluginReadyForPatch(const std::string &path) const;
+        Returns false if it isn't, or isn't loaded. reason receives the
+        plugin's explanation, in UTF-8, or is empty if it gives none. */
+    bool isPluginReadyForPatch(const std::string &path, std::string &reason) const;
 
     /*	getPluginModuleCount
         Gets the number of auxiliary modules for a plugin.

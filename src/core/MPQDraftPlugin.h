@@ -579,6 +579,13 @@ struct MPQDRAFTPLUGIN2
 
 	// TerminatePlugin: Optional. As IMPQDraftPlugin::TerminatePlugin.
 	BOOL (WINAPI *TerminatePlugin)();
+
+	// GetErrorMessage: Optional. Called after another of the plugin's
+	// functions returns FALSE, such as ReadyForPatch, to get a message for
+	// the user about why. Writes the message to lpszMessage, which has room
+	// for nBufferSize chars including the final NULL, and returns TRUE.
+	// Returns FALSE if there's nothing to say.
+	BOOL (WINAPI *GetErrorMessage)(LPSTR lpszMessage, DWORD nBufferSize);
 };
 
 /*

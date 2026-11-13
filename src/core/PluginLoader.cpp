@@ -20,6 +20,9 @@ typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(IN const MPQDRAFTHOST2 *lpHost, OUT
 // Room for any name a plugin gives, which is cut off if longer
 static const DWORD NAME_BUFFER_SIZE = 256;
 
+// Room for any error message a plugin gives, which is cut off if longer
+static const DWORD MESSAGE_BUFFER_SIZE = 1024;
+
 /////////////////////////////////////////////////////////////////////////////
 // Old style
 
@@ -89,6 +92,11 @@ public:
 			modules.push_back(buffer[i]);
 		}
 		return true;
+	}
+
+	virtual std::string GetErrorMessage()
+	{
+		return std::string();
 	}
 
 	virtual bool Initialize()
@@ -185,6 +193,16 @@ public:
 
 		modules.insert(modules.end(), converted.begin(), converted.end());
 		return true;
+	}
+
+	virtual std::string GetErrorMessage()
+	{
+		char szMessage[MESSAGE_BUFFER_SIZE] = "";
+		if (!m_plugin.GetErrorMessage || !m_plugin.GetErrorMessage(szMessage, sizeof(szMessage)))
+			return std::string();
+
+		szMessage[sizeof(szMessage) - 1] = '\0';
+		return szMessage;
 	}
 
 	virtual bool Initialize()

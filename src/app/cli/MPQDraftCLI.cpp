@@ -197,10 +197,17 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 			pluginName.c_str());
 
 		// Check if the plugin is ready for patching
-		if (!pluginManager.isPluginReadyForPatch(pluginPath))
+		std::string notReadyReason;
+		if (!pluginManager.isPluginReadyForPatch(pluginPath, notReadyReason))
 		{
 			printf("ERROR: Plugin '%s' is not configured or not ready for patching.\n",
 				pluginName.c_str());
+			if (!notReadyReason.empty())
+			{
+				std::string reason;
+				utf8ToAnsi(notReadyReason, reason);
+				printf("       %s\n", reason.c_str());
+			}
 			printf("       Please run the GUI version of MPQDraft to configure this plugin first.\n");
 			QDebugOut("ERROR: Plugin '%s' is not ready for patching", pluginName.c_str());
 			return FALSE;

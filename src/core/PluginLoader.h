@@ -52,6 +52,10 @@ public:
 	// or contradicts itself.
 	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules) = 0;
 
+	// After another function fails, the plugin's explanation in UTF-8, or an
+	// empty string if it gives none. Old-style plugins never give one.
+	virtual std::string GetErrorMessage() = 0;
+
 	// Only in the game
 	virtual bool Initialize() = 0;
 	virtual bool Terminate() = 0;

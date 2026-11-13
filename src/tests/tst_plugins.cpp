@@ -74,6 +74,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_NO_NAME");
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
+		qunsetenv("MPQDRAFT_TEST_NOT_READY");
 	}
 
 	// --- New-style plugins --------------------------------------------------
@@ -160,6 +161,44 @@ private slots:
 		qputenv("MPQDRAFT_TEST_UNTERMINATED", "1");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
 		QCOMPARE((int)modules.size(), 1);
+	}
+
+	// --- Readiness ----------------------------------------------------------
+
+	void newStylePluginsCanSayWhyTheyAreNotReady()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::string reason;
+		QVERIFY(!manager.isPluginReadyForPatch(newStylePluginPath(), reason));
+		QCOMPARE(QString::fromStdString(reason), QString("No file chosen"));
+	}
+
+	void oldStylePluginsGiveNoReason()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+
+		std::string reason;
+		QVERIFY(!manager.isPluginReadyForPatch(pluginPath(), reason));
+		QVERIFY(reason.empty());
+	}
+
+	void pluginsAreReadyByDefault()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::string reason;
+		QVERIFY(manager.isPluginReadyForPatch(pluginPath(), reason));
+		QVERIFY(manager.isPluginReadyForPatch(newStylePluginPath(), reason));
 	}
 
 	// --- Text ---------------------------------------------------------------

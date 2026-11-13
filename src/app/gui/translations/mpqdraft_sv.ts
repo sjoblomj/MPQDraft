@@ -2,6 +2,13 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="sv_SE">
 <context>
+    <name>AnsiText</name>
+    <message>
+        <source>&quot;%1&quot; contains characters that can&apos;t be used with this system&apos;s language settings. Rename it, or change the system locale in Windows.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>MPQSelectionPage</name>
     <message>
         <source>Select MPQ Files</source>
@@ -86,6 +93,10 @@
         <source>Select Language</source>
         <translation>Välj språk</translation>
     </message>
+    <message>
+        <source>Choose the application language</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>PatchIntroPage</name>
@@ -137,6 +148,10 @@
     <message>
         <source>MPQDraftPatcher failed</source>
         <translation>MPQDraftPatcher misslyckades</translation>
+    </message>
+    <message>
+        <source>The plugin %1 is not ready. Configure it, and try again.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

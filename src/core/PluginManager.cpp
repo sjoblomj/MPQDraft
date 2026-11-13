@@ -51,9 +51,17 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 	return info->pPlugin->Configure((HWND)hwnd);
 }
 
-bool PluginManager::isPluginReadyForPatch(const std::string &path) const {
+bool PluginManager::isPluginReadyForPatch(const std::string &path, std::string &reason) const {
+    reason.clear();
     const PluginInfo *info = getPluginInfo(path);
-    return info && info->pPlugin && info->pPlugin->ReadyForPatch();
+    if (!info || !info->pPlugin) {
+        return false;
+    }
+    if (info->pPlugin->ReadyForPatch()) {
+        return true;
+    }
+    reason = info->pPlugin->GetErrorMessage();
+    return false;
 }
 
 // Helper function to get the number of auxiliary modules for a plugin
@@ -101,8 +109,9 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
     return false;
 }
 
-bool PluginManager::isPluginReadyForPatch(const std::string &path) const {
+bool PluginManager::isPluginReadyForPatch(const std::string &path, std::string &reason) const {
     (void)path;
+    reason.clear();
     return false;
 }
 

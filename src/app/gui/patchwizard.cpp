@@ -1629,6 +1629,17 @@ void PatchWizard::performPatch()
                 return;
             }
 
+            std::string notReadyReason;
+            if (!pluginManager.isPluginReadyForPatch(pluginPath, notReadyReason))
+            {
+                QString message = tr("The plugin %1 is not ready. Configure it, and try again.")
+                    .arg(QString::fromStdString(pluginInfo->strPluginName));
+                if (!notReadyReason.empty())
+                    message += "\n\n" + QString::fromStdString(notReadyReason);
+                QMessageBox::critical(this, tr("Error"), message);
+                return;
+            }
+
             // Get all modules for this plugin
             std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager.getPluginModules(pluginPath);
             for (const auto& m : pluginModules)
