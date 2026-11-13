@@ -306,6 +306,13 @@ private slots:
 		QCOMPARE(run.value("plugin.ownmodule"), QString("found"));
 	}
 
+	void theServerWontOverflowANewStylePluginsBuffer()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.smallbuffer"), QString("refused"));
+	}
+
 	void oldAndNewStylePluginsWorkTogether()
 	{
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},

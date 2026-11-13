@@ -72,6 +72,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_UNTERMINATED");
 		qunsetenv("MPQDRAFT_TEST_STRUCT_SIZE");
 		qunsetenv("MPQDRAFT_TEST_NO_NAME");
+		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
 	}
 
 	// --- New-style plugins --------------------------------------------------
@@ -123,6 +124,41 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_NO_NAME", "1");
 		QVERIFY(!loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsWithTheMostModulesAllowedWork()
+	{
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(MAX_AUXILIARY_MODULES, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), MAX_AUXILIARY_MODULES + 1);
+	}
+
+	// The plugin keeps to the capacity it's given, and so fails
+	void newStylePluginsWithTooManyModulesFail()
+	{
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(MAX_AUXILIARY_MODULES + 1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
+
+		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(!manager.validateSelection({newStylePluginPath()}).valid);
+	}
+
+	// Module 0 is the plugin's own file
+	void newStylePluginModulesWithIDZeroAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(2, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
+	}
+
+	// Cutting the name off would name a different file
+	void newStylePluginModulesWithUnterminatedNamesAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_UNTERMINATED", "1");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
 	}
 
 	void newStylePluginsAreToldAboutMPQDraft()

@@ -19,10 +19,17 @@
 // MPQDRAFT_TEST_STRUCT_SIZE sets the new-style plugin's cbSize, and
 // MPQDRAFT_TEST_NO_NAME leaves out its GetPluginName, which isn't optional.
 //
+// The new-style plugin has as many modules as the first number in
+// MPQDRAFT_TEST_MODULES, and keeps to the capacity it's given.
+// MPQDRAFT_TEST_MODULE_ID_ZERO gives its first module the ID 0, which is the
+// plugin's own.
+//
 // When it's initialized in a game, it adds lines to the file named by
 // MPQDRAFT_TEST_REPORT: "plugin.initialized=1", and for the new-style plugin,
-// "plugin.server=valid" if it got a usable server, and "plugin.ownmodule=found"
-// if the server could find the plugin's own file, as module 0.
+// "plugin.server=valid" if it got a usable server, "plugin.ownmodule=found"
+// if the server could find the plugin's own file, as module 0, and
+// "plugin.smallbuffer=refused" if the server refused to write the file name to
+// a buffer too small for it.
 //
 // The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
 // "host.version=<version>" and "host.where=setup" or "host.where=game", both
@@ -141,6 +148,29 @@ static BOOL WINAPI getPluginName2(LPSTR lpszPluginName, DWORD nNameBufferLength)
 	return TRUE;
 }
 
+static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDWORD lpnModules)
+{
+	DWORD count, returned;
+	getModuleCounts(count, returned);
+
+	*lpnModules = count;
+	if (!lpModules)
+		return TRUE;
+	if (count > nCapacity)
+		return FALSE;
+
+	const bool bUnterminated = isSet("MPQDRAFT_TEST_UNTERMINATED");
+	for (DWORD i = 0; i < count; i++)
+	{
+		lpModules[i].dwModuleID = i == 0 && isSet("MPQDRAFT_TEST_MODULE_ID_ZERO") ? 0 : i + 1;
+		if (bUnterminated)
+			memset(lpModules[i].szFileName, 'x', sizeof(lpModules[i].szFileName));
+		else
+			sprintf(lpModules[i].szFileName, "module%lu.dat", (unsigned long)i + 1);
+	}
+	return TRUE;
+}
+
 static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 {
 	if (lpServer && lpServer->cbSize >= sizeof(MPQDRAFTSERVER2) && lpServer->GetPluginModule)
@@ -148,8 +178,12 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 		report("plugin.server=valid");
 
 		char szModule[MPQDRAFT_MAX_PATH] = "";
-		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szModule) && strstr(szModule, "TestPlugin2.dll")
+		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szModule, sizeof(szModule)) && strstr(szModule, "TestPlugin2.dll")
 			? "plugin.ownmodule=found" : "plugin.ownmodule=missing");
+
+		char szSmall[8] = "";
+		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szSmall, sizeof(szSmall))
+			? "plugin.smallbuffer=written" : "plugin.smallbuffer=refused");
 	}
 	return initialize();
 }
@@ -161,7 +195,7 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	getPluginName2,
 	NULL,	// CanPatchExecutable
 	NULL,	// ReadyForPatch
-	getModules,
+	getModules2,
 	initializePlugin2,
 	NULL,	// TerminatePlugin
 };

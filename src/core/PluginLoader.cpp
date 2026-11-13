@@ -149,7 +149,7 @@ public:
 	virtual DWORD CountModules()
 	{
 		DWORD nModules = 0;
-		return m_plugin.GetModules && m_plugin.GetModules(NULL, &nModules) ? nModules : 0;
+		return m_plugin.GetModules && m_plugin.GetModules(NULL, 0, &nModules) ? nModules : 0;
 	}
 
 	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules)
@@ -157,23 +157,26 @@ public:
 		if (!m_plugin.GetModules)
 			return true;
 
-		DWORD nPromised = 0;
-		if (!m_plugin.GetModules(NULL, &nPromised) || nPromised == 0)
-			return true;
-
-		if (nPromised > MAX_AUXILIARY_MODULES)
+		std::vector<MPQDRAFTMODULE2> buffer(MAX_AUXILIARY_MODULES);
+		DWORD nModules = 0;
+		if (!m_plugin.GetModules(buffer.data(), (DWORD)buffer.size(), &nModules) || nModules > buffer.size())
 			return false;
 
-		std::vector<MPQDRAFTPLUGINMODULE> buffer(MAX_AUXILIARY_MODULES);
-		DWORD nReturned = nPromised;
-		if (!m_plugin.GetModules(buffer.data(), &nReturned) || nReturned > nPromised)
-			return false;
-
-		for (DWORD i = 0; i < nReturned; i++)
+		// ID 0 is the plugin's own file, and a name cut off would name a different file
+		for (DWORD i = 0; i < nModules; i++)
 		{
-			buffer[i].dwComponentID = m_dwID;
-			buffer[i].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
-			modules.push_back(buffer[i]);
+			if (buffer[i].dwModuleID == 0 || !memchr(buffer[i].szFileName, '\0', sizeof(buffer[i].szFileName)))
+				return false;
+		}
+
+		for (DWORD i = 0; i < nModules; i++)
+		{
+			MPQDRAFTPLUGINMODULE module = {};
+			module.dwComponentID = m_dwID;
+			module.dwModuleID = buffer[i].dwModuleID;
+			module.bExecute = FALSE;
+			strcpy(module.szModuleFileName, buffer[i].szFileName);
+			modules.push_back(module);
 		}
 		return true;
 	}

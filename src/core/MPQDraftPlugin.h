@@ -493,6 +493,22 @@ struct MPQDRAFTHOST2
 };
 
 /*
+	MPQDRAFTMODULE2
+	A new-style plugin's data file, given by MPQDRAFTPLUGIN2::GetModules. See
+	PLUGIN MODULES at the start of this file.
+*/
+struct MPQDRAFTMODULE2
+{
+	// dwModuleID: The module's ID, unique within the plugin. Must not be 0,
+	// which is the plugin's own file.
+	DWORD dwModuleID;
+
+	// szFileName: The absolute path of the file. Must end with a NULL within
+	// the array.
+	char szFileName[MPQDRAFT_MAX_PATH];
+};
+
+/*
 	MPQDRAFTSERVER2
 	Given to a new-style plugin's InitializePlugin. It stays valid for as
 	long as the game runs.
@@ -502,8 +518,11 @@ struct MPQDRAFTSERVER2
 	// cbSize: The size of this structure, as MPQDraft knows it
 	DWORD cbSize;
 
-	// GetPluginModule: As IMPQDraftServer::GetPluginModule
-	BOOL (WINAPI *GetPluginModule)(DWORD dwPluginID, DWORD dwModuleID, LPSTR lpszFileName);
+	// GetPluginModule: As IMPQDraftServer::GetPluginModule, except that it
+	// takes the size of the buffer, including room for the final NULL, and
+	// fails if the file name doesn't fit. A buffer of MPQDRAFT_MAX_PATH chars
+	// is always enough.
+	BOOL (WINAPI *GetPluginModule)(DWORD dwPluginID, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
 };
 
 /*
@@ -531,9 +550,18 @@ struct MPQDRAFTPLUGIN2
 	// the plugin is always ready.
 	BOOL (WINAPI *ReadyForPatch)();
 
-	// GetModules: Optional. As IMPQDraftPlugin::GetModules. If NULL, the
-	// plugin has no modules.
-	BOOL (WINAPI *GetModules)(MPQDRAFTPLUGINMODULE *lpPluginModules, LPDWORD lpnNumModules);
+	// GetModules: Optional. Gets the plugin's data files, as described under
+	// PLUGIN MODULES and IMPQDraftPlugin::GetModules. If NULL, the plugin has
+	// no modules.
+	//   lpModules [out] - An array of nCapacity entries to fill, or NULL to
+	//   only ask how many modules there are
+	//   nCapacity [in] - How many entries lpModules has room for
+	//   lpnModules [out] - Receives how many modules the plugin has, even if
+	//   they don't fit
+	// Returns FALSE if the plugin has more modules than nCapacity, without
+	// writing more than nCapacity entries. MPQDraft refuses the modules if any
+	// has the ID 0, or a file name that doesn't end within its array.
+	BOOL (WINAPI *GetModules)(MPQDRAFTMODULE2 *lpModules, DWORD nCapacity, LPDWORD lpnModules);
 
 	// InitializePlugin: As IMPQDraftPlugin::InitializePlugin, except that it
 	// gets an MPQDRAFTSERVER2. Returning FALSE stops the game. MPQDraft then

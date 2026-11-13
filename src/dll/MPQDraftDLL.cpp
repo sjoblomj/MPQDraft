@@ -61,9 +61,18 @@ HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
 CPluginServer PluginServer; // Constant
 
 // What new-style plugins get in place of PluginServer
-static BOOL WINAPI Server2GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OUT LPSTR lpszFileName)
+static BOOL WINAPI Server2GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
 {
-	return PluginServer.GetPluginModule(dwPluginID, dwModuleID, lpszFileName);
+	char szFileName[MPQDRAFT_MAX_PATH] = "";
+	if (!lpszFileName || !PluginServer.GetPluginModule(dwPluginID, dwModuleID, szFileName))
+		return FALSE;
+
+	const size_t nLength = strlen(szFileName);
+	if (nLength >= nBufferSize)
+		return FALSE;
+
+	memcpy(lpszFileName, szFileName, nLength + 1);
+	return TRUE;
 }
 
 const MPQDRAFTSERVER2 PluginServer2 = { sizeof(MPQDRAFTSERVER2), Server2GetPluginModule }; // Constant
