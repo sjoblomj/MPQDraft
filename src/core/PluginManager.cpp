@@ -23,29 +23,17 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo)
 	if (!pluginInfo.hDLLModule)
 		return false;
 
-	// Get the plugin's interface, of either style
-	LOADEDPLUGININTERFACE loaded;
-	if (!LoadPluginInterface(pluginInfo.hDLLModule, nullptr, &loaded)) {
+	// Get the plugin, of either style
+	pluginInfo.pPlugin = LoadPlugin(pluginInfo.hDLLModule, nullptr, nullptr);
+	if (!pluginInfo.pPlugin) {
 		FreeLibrary(pluginInfo.hDLLModule);
 		pluginInfo.hDLLModule = nullptr;
 		return false;
 	}
-	pluginInfo.pPlugin = loaded.pPlugin;
-	pluginInfo.bNewStyle = loaded.bNewStyle ? true : false;
 
-	// Get the plugin's ID
-	DWORD pluginID = 0;
-	pluginInfo.pPlugin->Identify(&pluginID);
-	pluginInfo.dwPluginID = pluginID;
-
-	// Get the plugin's name
-	char szPluginName[255];
-	pluginInfo.pPlugin->GetPluginName(szPluginName, sizeof(szPluginName));
-	pluginInfo.strPluginName = szPluginName;
-
-	// Store the filename
+	pluginInfo.dwPluginID = pluginInfo.pPlugin->GetID();
+	pluginInfo.strPluginName = pluginInfo.pPlugin->GetName();
 	pluginInfo.strFileName = fileName;
-
 	return true;
 }
 
@@ -60,20 +48,18 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 		return false;
 	}
 
-	// Cast void* back to HWND for Windows API
-	HWND windowHandle = (HWND)hwnd;
+	return info->pPlugin->Configure((HWND)hwnd);
+}
 
-	// Call the plugin's Configure method
-	return info->pPlugin->Configure(windowHandle) ? true : false;
+bool PluginManager::isPluginReadyForPatch(const std::string &path) const {
+    const PluginInfo *info = getPluginInfo(path);
+    return info && info->pPlugin && info->pPlugin->ReadyForPatch();
 }
 
 // Helper function to get the number of auxiliary modules for a plugin
 static int getAuxiliaryModuleCount(const PluginInfo *info) {
     if (info && info->pPlugin) {
-		DWORD numModules = 0;
-		if (info->pPlugin->GetModules(nullptr, &numModules)) {
-			return static_cast<int>(numModules);
-		}
+		return static_cast<int>(info->pPlugin->CountModules());
 	}
     return 0;
 }
@@ -85,40 +71,11 @@ static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUG
     if (!info || !info->pPlugin) {
         return false;
     }
-
-    DWORD numPromised = 0;
-    if (!info->pPlugin->GetModules(nullptr, &numPromised) || numPromised == 0) {
-        return true;  // No modules is not an error
-    }
-
-    if (numPromised > MAX_AUXILIARY_MODULES) {
-        return false;
-    }
-
-    // The plugin interface doesn't tell plugins how much room there is. Always having room for
-    // the most modules allowed gives a plugin that returns more than it promised the best chance
-    // of being caught below, rather than overflowing the buffer.
-    std::vector<MPQDRAFTPLUGINMODULE> buffer(MAX_AUXILIARY_MODULES);
-    DWORD numReturned = numPromised;
-    if (!info->pPlugin->GetModules(buffer.data(), &numReturned) || numReturned > numPromised) {
-        return false;
-    }
-
-    for (DWORD i = 0; i < numReturned; i++) {
-        // Make all modules have the correct component ID
-        buffer[i].dwComponentID = info->dwPluginID;
-        buffer[i].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
-        modules.push_back(buffer[i]);
-    }
-
-    return true;
+    return info->pPlugin->GetModules(modules);
 }
 
 void freePluginInfo(PluginInfo *info) {
-    if (info->pPlugin) {
-        LOADEDPLUGININTERFACE loaded = {info->pPlugin, info->bNewStyle ? TRUE : FALSE};
-        FreePluginInterface(&loaded);
-    }
+    delete info->pPlugin;
     if (info->hDLLModule) {
 		FreeLibrary(info->hDLLModule);
     }
@@ -141,6 +98,11 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
     // Plugin configuration is not available on non-Windows platforms
     (void)path;
     (void)hwnd;
+    return false;
+}
+
+bool PluginManager::isPluginReadyForPatch(const std::string &path) const {
+    (void)path;
     return false;
 }
 

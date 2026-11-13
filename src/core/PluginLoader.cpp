@@ -10,74 +10,191 @@
 
 #include "PluginLoader.h"
 #include "PatcherApi.h"
+#include "dll/PatcherLimits.h"
 #include <string.h>
 
 typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(OUT const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
 
-// Makes a new-style plugin look like an old-style one. Functions the plugin
-// left out behave as the plugin interface describes.
-class CPlugin2Adapter : public IMPQDraftPlugin
+// Room for any name a plugin gives, which is cut off if longer
+static const DWORD NAME_BUFFER_SIZE = 256;
+
+/////////////////////////////////////////////////////////////////////////////
+// Old style
+
+class COldStylePlugin : public CPlugin
 {
 public:
-	CPlugin2Adapter(const MPQDRAFTPLUGIN2 &plugin, const MPQDRAFTSERVER2 *lpServer)
-		: m_plugin(plugin), m_lpServer(lpServer)
+	COldStylePlugin(IMPQDraftPlugin *pPlugin, IMPQDraftServer *lpServer)
+		: m_pPlugin(pPlugin), m_lpServer(lpServer)
 	{
+		DWORD dwID = 0;
+		if (m_pPlugin->Identify(&dwID))
+			m_dwID = dwID;
+
+		// The plugin may fail without writing anything, or not end the name
+		char szName[NAME_BUFFER_SIZE] = "";
+		if (m_pPlugin->GetPluginName(szName, sizeof(szName)))
+		{
+			szName[sizeof(szName) - 1] = '\0';
+			m_name = szName;
+		}
 	}
 
-	virtual BOOL WINAPI Identify(LPDWORD lpdwPluginID)
+	virtual bool IsNewStyle() const { return false; }
+
+	virtual bool CanPatchExecutable(const std::string &exePath)
 	{
-		return m_plugin.Identify(lpdwPluginID);
+		return m_pPlugin->CanPatchExecutable(exePath.c_str()) ? true : false;
 	}
 
-	virtual BOOL WINAPI GetPluginName(LPSTR lpszPluginName, DWORD nNameBufferLength)
+	virtual bool Configure(HWND hParentWnd)
 	{
-		return m_plugin.GetPluginName(lpszPluginName, nNameBufferLength);
+		return m_pPlugin->Configure(hParentWnd) ? true : false;
 	}
 
-	virtual BOOL WINAPI CanPatchExecutable(LPCSTR lpszEXEFileName)
+	virtual bool ReadyForPatch()
 	{
-		return m_plugin.CanPatchExecutable ? m_plugin.CanPatchExecutable(lpszEXEFileName) : TRUE;
+		return m_pPlugin->ReadyForPatch() ? true : false;
+	}
+
+	virtual DWORD CountModules()
+	{
+		DWORD nModules = 0;
+		return m_pPlugin->GetModules(NULL, &nModules) ? nModules : 0;
+	}
+
+	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules)
+	{
+		DWORD nPromised = 0;
+		if (!m_pPlugin->GetModules(NULL, &nPromised) || nPromised == 0)
+			return true;  // No modules is not an error
+
+		if (nPromised > MAX_AUXILIARY_MODULES)
+			return false;
+
+		// The interface doesn't tell plugins how much room there is. Always having room for the
+		// most modules allowed gives a plugin that returns more than it promised the best chance
+		// of being caught below, rather than overflowing the buffer.
+		std::vector<MPQDRAFTPLUGINMODULE> buffer(MAX_AUXILIARY_MODULES);
+		DWORD nReturned = nPromised;
+		if (!m_pPlugin->GetModules(buffer.data(), &nReturned) || nReturned > nPromised)
+			return false;
+
+		for (DWORD i = 0; i < nReturned; i++)
+		{
+			buffer[i].dwComponentID = m_dwID;
+			buffer[i].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
+			modules.push_back(buffer[i]);
+		}
+		return true;
+	}
+
+	virtual bool Initialize()
+	{
+		return m_lpServer && m_pPlugin->InitializePlugin(m_lpServer) ? true : false;
+	}
+
+	virtual bool Terminate()
+	{
+		return m_pPlugin->TerminatePlugin() ? true : false;
+	}
+
+private:
+	IMPQDraftPlugin *m_pPlugin;
+	IMPQDraftServer *m_lpServer;
+};
+
+/////////////////////////////////////////////////////////////////////////////
+// New style
+
+class CNewStylePlugin : public CPlugin
+{
+public:
+	CNewStylePlugin(const MPQDRAFTPLUGIN2 &plugin, const MPQDRAFTSERVER2 *lpServer2)
+		: m_plugin(plugin), m_lpServer2(lpServer2)
+	{
+		DWORD dwID = 0;
+		if (m_plugin.Identify(&dwID))
+			m_dwID = dwID;
+
+		char szName[NAME_BUFFER_SIZE] = "";
+		if (m_plugin.GetPluginName(szName, sizeof(szName)))
+		{
+			szName[sizeof(szName) - 1] = '\0';
+			m_name = szName;
+		}
+	}
+
+	virtual bool IsNewStyle() const { return true; }
+
+	// Functions the plugin left out behave as the plugin interface describes
+
+	virtual bool CanPatchExecutable(const std::string &exePath)
+	{
+		return !m_plugin.CanPatchExecutable || m_plugin.CanPatchExecutable(exePath.c_str());
 	}
 
 	// New-style plugins will describe their settings as data instead
-	virtual BOOL WINAPI Configure(HWND)
+	virtual bool Configure(HWND)
 	{
-		return TRUE;
+		return true;
 	}
 
-	virtual BOOL WINAPI ReadyForPatch()
+	virtual bool ReadyForPatch()
 	{
-		return m_plugin.ReadyForPatch ? m_plugin.ReadyForPatch() : TRUE;
+		return !m_plugin.ReadyForPatch || m_plugin.ReadyForPatch();
 	}
 
-	virtual BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE *lpPluginModules, LPDWORD lpnNumModules)
+	virtual DWORD CountModules()
 	{
-		if (m_plugin.GetModules)
-			return m_plugin.GetModules(lpPluginModules, lpnNumModules);
-
-		*lpnNumModules = 0;
-		return TRUE;
+		DWORD nModules = 0;
+		return m_plugin.GetModules && m_plugin.GetModules(NULL, &nModules) ? nModules : 0;
 	}
 
-	// New-style plugins get the server given to LoadPluginInterface instead
-	virtual BOOL WINAPI InitializePlugin(IMPQDraftServer *)
+	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules)
 	{
-		return m_lpServer ? m_plugin.InitializePlugin(m_lpServer) : FALSE;
+		if (!m_plugin.GetModules)
+			return true;
+
+		DWORD nPromised = 0;
+		if (!m_plugin.GetModules(NULL, &nPromised) || nPromised == 0)
+			return true;
+
+		if (nPromised > MAX_AUXILIARY_MODULES)
+			return false;
+
+		std::vector<MPQDRAFTPLUGINMODULE> buffer(MAX_AUXILIARY_MODULES);
+		DWORD nReturned = nPromised;
+		if (!m_plugin.GetModules(buffer.data(), &nReturned) || nReturned > nPromised)
+			return false;
+
+		for (DWORD i = 0; i < nReturned; i++)
+		{
+			buffer[i].dwComponentID = m_dwID;
+			buffer[i].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
+			modules.push_back(buffer[i]);
+		}
+		return true;
 	}
 
-	virtual BOOL WINAPI TerminatePlugin()
+	virtual bool Initialize()
 	{
-		return m_plugin.TerminatePlugin ? m_plugin.TerminatePlugin() : TRUE;
+		return m_lpServer2 && m_plugin.InitializePlugin(m_lpServer2);
+	}
+
+	virtual bool Terminate()
+	{
+		return !m_plugin.TerminatePlugin || m_plugin.TerminatePlugin();
 	}
 
 private:
 	// A copy, so a plugin can't change its functions after being checked
 	const MPQDRAFTPLUGIN2 m_plugin;
-	const MPQDRAFTSERVER2 *m_lpServer;
+	const MPQDRAFTSERVER2 *m_lpServer2;
 };
 
 // Checks that a new-style plugin has everything that isn't optional
-static BOOL IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
+static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 {
 	return lpPlugin
 		&& lpPlugin->cbSize >= sizeof(MPQDRAFTPLUGIN2)
@@ -86,46 +203,29 @@ static BOOL IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 		&& lpPlugin->InitializePlugin;
 }
 
-BOOL LoadPluginInterface(IN HMODULE hDLLModule, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer, OUT LOADEDPLUGININTERFACE *lpLoaded)
+CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2)
 {
-	lpLoaded->pPlugin = NULL;
-	lpLoaded->bNewStyle = FALSE;
-
 	// New-style plugins come first, as a plugin may export both
 	GetMPQDraftPlugin2Ptr pGetMPQDraftPlugin2 = (GetMPQDraftPlugin2Ptr)GetProcAddress(hDLLModule, "GetMPQDraftPlugin2");
 	if (pGetMPQDraftPlugin2)
 	{
 		const MPQDRAFTPLUGIN2 *lpPlugin = NULL;
 		if (!pGetMPQDraftPlugin2(&lpPlugin) || !IsUsablePlugin2(lpPlugin))
-			return FALSE;
+			return NULL;
 
 		// Only the part of the structure this version of MPQDraft knows of is used
 		MPQDRAFTPLUGIN2 plugin;
 		memcpy(&plugin, lpPlugin, sizeof(plugin));
 		plugin.cbSize = sizeof(plugin);
-
-		lpLoaded->pPlugin = new CPlugin2Adapter(plugin, lpServer);
-		lpLoaded->bNewStyle = TRUE;
-		return TRUE;
+		return new CNewStylePlugin(plugin, lpServer2);
 	}
 
 	GetMPQDraftPluginPtr pGetMPQDraftPlugin = (GetMPQDraftPluginPtr)GetProcAddress(hDLLModule, "GetMPQDraftPlugin");
-	if (!pGetMPQDraftPlugin || !pGetMPQDraftPlugin(&lpLoaded->pPlugin) || !lpLoaded->pPlugin)
-	{
-		lpLoaded->pPlugin = NULL;
-		return FALSE;
-	}
+	IMPQDraftPlugin *pPlugin = NULL;
+	if (!pGetMPQDraftPlugin || !pGetMPQDraftPlugin(&pPlugin) || !pPlugin)
+		return NULL;
 
-	return TRUE;
-}
-
-void FreePluginInterface(IN LOADEDPLUGININTERFACE *lpLoaded)
-{
-	if (lpLoaded->bNewStyle)
-		delete static_cast<CPlugin2Adapter *>(lpLoaded->pPlugin);
-
-	lpLoaded->pPlugin = NULL;
-	lpLoaded->bNewStyle = FALSE;
+	return new COldStylePlugin(pPlugin, lpServer);
 }
 
 #endif // _WIN32

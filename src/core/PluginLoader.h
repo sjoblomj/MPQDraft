@@ -6,12 +6,13 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// PluginLoader.h : Gets a plugin's interface from its DLL, for both old-style
-// plugins (GetMPQDraftPlugin) and new-style ones (GetMPQDraftPlugin2). Used both
-// by MPQDraft itself and by the patcher DLL inside the game.
+// PluginLoader.h : MPQDraft's own view of a plugin, for both old-style plugins
+// (GetMPQDraftPlugin and IMPQDraftPlugin) and new-style ones (GetMPQDraftPlugin2
+// and MPQDRAFTPLUGIN2). Used both by MPQDraft itself and by the patcher DLL
+// inside the game.
 //
-// New-style plugins are wrapped in an adapter that looks like an old-style
-// IMPQDraftPlugin, so the rest of MPQDraft only has to deal with one kind.
+// The two styles differ in how they pass text and buffers, so the rest of
+// MPQDraft goes through CPlugin, and the conversions and checks are all here.
 
 #ifndef PLUGINLOADER_H
 #define PLUGINLOADER_H
@@ -19,34 +20,65 @@
 #ifdef _WIN32
 
 #include <windows.h>
+#include <string>
+#include <vector>
 #include "MPQDraftPlugin.h"
 
-struct LOADEDPLUGININTERFACE
+class CPlugin
 {
-	// The plugin's interface, or an adapter for a new-style plugin
-	IMPQDraftPlugin *pPlugin;
-	// Whether it's a new-style plugin, and pPlugin an adapter
-	BOOL bNewStyle;
+public:
+	virtual ~CPlugin() {}
+
+	// Whether the plugin exports GetMPQDraftPlugin2
+	virtual bool IsNewStyle() const = 0;
+
+	// The plugin's ID. Read once, when the plugin is loaded.
+	DWORD GetID() const { return m_dwID; }
+
+	// The plugin's name. Read once, when the plugin is loaded.
+	const std::string &GetName() const { return m_name; }
+
+	virtual bool CanPatchExecutable(const std::string &exePath) = 0;
+	virtual bool Configure(HWND hParentWnd) = 0;
+	virtual bool ReadyForPatch() = 0;
+
+	// How many data files the plugin says it has, not counting itself. Used to
+	// check the selection against MPQDraft's limits, so a plugin that says it
+	// has too many makes the selection invalid.
+	virtual DWORD CountModules() = 0;
+
+	// Gets the plugin's data files, not counting the plugin itself, with their
+	// component IDs set. Fails if the plugin gives more than MPQDraft can take,
+	// or contradicts itself.
+	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules) = 0;
+
+	// Only in the game
+	virtual bool Initialize() = 0;
+	virtual bool Terminate() = 0;
+
+protected:
+	CPlugin() : m_dwID(0) {}
+
+	DWORD m_dwID;
+	std::string m_name;
 };
 
 /*
-	LoadPluginInterface
-	Gets the interface of the plugin in an already loaded DLL. Prefers
-	GetMPQDraftPlugin2 when a plugin exports both.
+	LoadPlugin
+	Gets the plugin in an already loaded DLL. Prefers GetMPQDraftPlugin2 when a
+	plugin exports both.
 
-	Returns TRUE on success, and FALSE if the DLL isn't a usable plugin.
+	Returns the plugin, to be freed with delete, or NULL if the DLL isn't a
+	usable plugin. Deleting it doesn't unload the DLL.
 
 	Parameters:
 		hDLLModule [in] - The plugin's DLL
-		lpServer [in, optional] - What new-style plugins get in
+		lpServer [in, optional] - What old-style plugins get in
 		InitializePlugin. Only needed inside the game.
-		lpLoaded [out] - Receives the interface. Free it with
-		FreePluginInterface.
+		lpServer2 [in, optional] - What new-style plugins get in
+		InitializePlugin. Only needed inside the game.
 */
-BOOL LoadPluginInterface(IN HMODULE hDLLModule, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer, OUT LOADEDPLUGININTERFACE *lpLoaded);
-
-// Frees what LoadPluginInterface made. Doesn't unload the DLL.
-void FreePluginInterface(IN LOADEDPLUGININTERFACE *lpLoaded);
+CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2);
 
 #endif // _WIN32
 

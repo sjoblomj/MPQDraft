@@ -192,7 +192,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 			pluginInfo->strPluginName.c_str());
 
 		// Check if the plugin is ready for patching
-		if (!pluginInfo->pPlugin->ReadyForPatch())
+		if (!pluginManager.isPluginReadyForPatch(pluginPath))
 		{
 			printf("ERROR: Plugin '%s' is not configured or not ready for patching.\n",
 				pluginInfo->strPluginName.c_str());

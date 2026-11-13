@@ -26,6 +26,8 @@ typedef void* HMODULE;
 #include <cstdint>
 #include "PatcherApi.h"
 
+class CPlugin;  // See PluginLoader.h
+
 /////////////////////////////////////////////////////////////////////////////
 /*	PluginInfo
 	A simple structure to hold information about a loaded plugin.
@@ -46,17 +48,14 @@ struct PluginInfo
     // The plugin's DLL handle (caller is responsible for freeing)
     HMODULE hDLLModule;
 
-    // The plugin's interface (caller is responsible for cleanup). For a
-    // new-style plugin, this is an adapter made by LoadPluginInterface.
-    IMPQDraftPlugin *pPlugin;
-    // Whether the plugin exports GetMPQDraftPlugin2
-    bool bNewStyle;
+    // The plugin, of either style (caller is responsible for cleanup).
+    // Always null on other platforms than Windows.
+    CPlugin *pPlugin;
 
     PluginInfo()
             : dwPluginID(0)
             , hDLLModule(nullptr)
             , pPlugin(nullptr)
-            , bNewStyle(false)
     {
     }
 };
@@ -222,6 +221,11 @@ public:
             - Returns false on non-Windows systems
             - Plugin must be successfully loaded */
     bool configurePlugin(const std::string &path, void *hwnd);
+
+    /*	isPluginReadyForPatch
+        Asks the plugin whether it's configured and ready for a patch.
+        Returns false if it isn't, or isn't loaded. */
+    bool isPluginReadyForPatch(const std::string &path) const;
 
     /*	getPluginModuleCount
         Gets the number of auxiliary modules for a plugin.

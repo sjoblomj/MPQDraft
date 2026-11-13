@@ -68,9 +68,9 @@ static BOOL WINAPI Server2GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModule
 
 const MPQDRAFTSERVER2 PluginServer2 = { sizeof(MPQDRAFTSERVER2), Server2GetPluginModule }; // Constant
 
-// The number of plugins, their IMPQDraftPlugin interfaces, and their DLL handles
+// The number of plugins, the plugins, and their DLL handles
 DWORD nNumPlugins = 0; // Constant
-IMPQDraftPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
+CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
 HMODULE hPluginModules[MAX_MPQDRAFT_PLUGINS]; // Constant
 
 // Function pointers and other Storm stuff - constant
@@ -498,7 +498,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	// Initialize the data that couldn't be assigned in declaration
 	ZeroMemory(hOpenPatchMPQs, MAX_PATCH_MPQS * sizeof(HANDLE));
 
-	ZeroMemory(pPlugins, MAX_MPQDRAFT_PLUGINS * sizeof(IMPQDraftPlugin));
+	ZeroMemory(pPlugins, sizeof(pPlugins));
 	ZeroMemory(hPluginModules, MAX_MPQDRAFT_PLUGINS * sizeof(HMODULE));
 
 	// Map the patch context so that we can begin patching
@@ -863,26 +863,24 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			BOOL bRetVal = PatchModuleFunctions(hDLLModule);
 			QDebugWriteEntry("LoadPlugins : PatchModuleFunctions returned %d", bRetVal);
 
-			// Get the plugin's interface. New-style plugins get an adapter, which is never freed, as plugins are never unloaded.
-			LOADEDPLUGININTERFACE loaded;
-			bRetVal = LoadPluginInterface(hDLLModule, &PluginServer2, &loaded);
-			QDebugWriteEntry("LoadPlugins : LoadPluginInterface returned %d, new style %d", bRetVal, loaded.bNewStyle);
+			// Get the plugin, of either style. It's never freed, as plugins are never unloaded.
+			CPlugin *pPlugin = LoadPlugin(hDLLModule, &PluginServer, &PluginServer2);
+			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
 
-			if (!bRetVal)
+			if (!pPlugin)
 			{
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
 
-			IMPQDraftPlugin *pPlugin = loaded.pPlugin;
-
 			// Finally, initialize the plugin to allow it to do any patching of the host it needs to, then add it to our list of plugins
-			bRetVal = pPlugin->InitializePlugin(&PluginServer);
+			bRetVal = pPlugin->Initialize();
 			QDebugWriteEntry("LoadPlugins : InitializePlugin returned %d", bRetVal);
 
 			if (!bRetVal)
 			{
-				*lpbStoppedByPlugin = loaded.bNewStyle;
+				*lpbStoppedByPlugin = pPlugin->IsNewStyle();
+				delete pPlugin;
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
@@ -929,12 +927,13 @@ BOOL UnloadPlugins()
 		assert(pPlugins[iCurPlugin]);
 		assert(hPluginModules[iCurPlugin]);
 
-		QDebugWriteEntry("UnloadPlugins : Terminating plugin slot %d, IMPQDraftPlugin 0x%X, HMODULE 0x%X", iCurPlugin, pPlugins[iCurPlugin], hPluginModules[iCurPlugin]);
+		QDebugWriteEntry("UnloadPlugins : Terminating plugin slot %d, plugin 0x%X, HMODULE 0x%X", iCurPlugin, pPlugins[iCurPlugin], hPluginModules[iCurPlugin]);
 
 		// Tell it to terminate
-		pPlugins[iCurPlugin]->TerminatePlugin();
+		pPlugins[iCurPlugin]->Terminate();
 
 		// Unload the DLL
+		delete pPlugins[iCurPlugin];
 		FreeLibrary(hPluginModules[iCurPlugin]);
 
 		pPlugins[iCurPlugin] = NULL;
