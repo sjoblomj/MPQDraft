@@ -132,6 +132,11 @@ typedef DWORD* LPDWORD;
 // The maximum length of a plugin's name. INCLUDES final NULL.
 #define MPQDRAFT_MAX_PLUGIN_NAME 64
 
+// The maximum length of a file name in UTF-8, as new-style plugins use. INCLUDES
+// final NULL. The file name must also fit in MPQDRAFT_MAX_PATH once converted
+// to the system code page.
+#define MPQDRAFT_MAX_PATH_UTF8 1024
+
 /*
 	MPQDRAFTPLUGINMODULE
 
@@ -465,8 +470,10 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	to also work with old versions. MPQDraft then uses GetMPQDraftPlugin2.
 
 	The functions mean the same as their counterparts in IMPQDraftPlugin and
-	IMPQDraftServer, except where described below. Configure is left out on
-	purpose: new-style plugins will describe their settings as data, and
+	IMPQDraftServer, except where described below. All text, including
+	names and file names, is in UTF-8 rather than the system code page.
+	MPQDraft refuses file names that the system code page can't represent,
+	as the games can't open them. Configure is left out on purpose: new-style plugins will describe their settings as data, and
 	MPQDraft will draw them.
 */
 
@@ -505,7 +512,7 @@ struct MPQDRAFTMODULE2
 
 	// szFileName: The absolute path of the file. Must end with a NULL within
 	// the array.
-	char szFileName[MPQDRAFT_MAX_PATH];
+	char szFileName[MPQDRAFT_MAX_PATH_UTF8];
 };
 
 /*
@@ -520,8 +527,8 @@ struct MPQDRAFTSERVER2
 
 	// GetPluginModule: As IMPQDraftServer::GetPluginModule, except that it
 	// takes the size of the buffer, including room for the final NULL, and
-	// fails if the file name doesn't fit. A buffer of MPQDRAFT_MAX_PATH chars
-	// is always enough.
+	// fails if the file name doesn't fit. A buffer of MPQDRAFT_MAX_PATH_UTF8
+	// chars is always enough.
 	BOOL (WINAPI *GetPluginModule)(DWORD dwPluginID, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
 };
 

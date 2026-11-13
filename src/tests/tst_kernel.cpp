@@ -306,6 +306,23 @@ private slots:
 		QCOMPARE(run.value("plugin.ownmodule"), QString("found"));
 	}
 
+	// The patcher keeps file names in the system code page
+	void newStylePluginsGetFileNamesInUTF8()
+	{
+		if (GetACP() != 1252)
+			QSKIP("Expects code page 1252");
+
+		const QString folder = tempDir->path() + QString::fromUtf8("/plugin\xC3\xA9");
+		QVERIFY(QDir().mkpath(folder));
+		const QString plugin = nativePath(folder + "/TestPlugin2.dll");
+		QVERIFY(QFile::copy(besideTests("TestPlugin2.dll"), plugin));
+
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {plugin});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.ownmodule"), QString("found"));
+		QCOMPARE(run.value("plugin.ownmodule.utf8"), QString("1"));
+	}
+
 	void theServerWontOverflowANewStylePluginsBuffer()
 	{
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});

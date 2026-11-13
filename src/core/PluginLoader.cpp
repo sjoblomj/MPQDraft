@@ -12,6 +12,7 @@
 #include "PatcherApi.h"
 #include "dll/PatcherLimits.h"
 #include "version_rc.h"
+#include "TextEncoding.h"
 #include <string.h>
 
 typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(IN const MPQDRAFTHOST2 *lpHost, OUT const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
@@ -37,7 +38,7 @@ public:
 		if (m_pPlugin->GetPluginName(szName, sizeof(szName)))
 		{
 			szName[sizeof(szName) - 1] = '\0';
-			m_name = szName;
+			m_name = ansiToUtf8(szName);
 		}
 	}
 
@@ -132,7 +133,7 @@ public:
 
 	virtual bool CanPatchExecutable(const std::string &exePath)
 	{
-		return !m_plugin.CanPatchExecutable || m_plugin.CanPatchExecutable(exePath.c_str());
+		return !m_plugin.CanPatchExecutable || m_plugin.CanPatchExecutable(ansiToUtf8(exePath).c_str());
 	}
 
 	// New-style plugins will describe their settings as data instead
@@ -162,22 +163,27 @@ public:
 		if (!m_plugin.GetModules(buffer.data(), (DWORD)buffer.size(), &nModules) || nModules > buffer.size())
 			return false;
 
-		// ID 0 is the plugin's own file, and a name cut off would name a different file
+		// ID 0 is the plugin's own file, and a name cut off would name a different file.
+		// The patcher and the game need the names in the system code page.
+		std::vector<MPQDRAFTPLUGINMODULE> converted;
 		for (DWORD i = 0; i < nModules; i++)
 		{
 			if (buffer[i].dwModuleID == 0 || !memchr(buffer[i].szFileName, '\0', sizeof(buffer[i].szFileName)))
 				return false;
-		}
 
-		for (DWORD i = 0; i < nModules; i++)
-		{
+			std::string fileName;
+			if (!utf8ToAnsi(buffer[i].szFileName, fileName) || fileName.length() >= MPQDRAFT_MAX_PATH)
+				return false;
+
 			MPQDRAFTPLUGINMODULE module = {};
 			module.dwComponentID = m_dwID;
 			module.dwModuleID = buffer[i].dwModuleID;
 			module.bExecute = FALSE;
-			strcpy(module.szModuleFileName, buffer[i].szFileName);
-			modules.push_back(module);
+			strcpy(module.szModuleFileName, fileName.c_str());
+			converted.push_back(module);
 		}
+
+		modules.insert(modules.end(), converted.begin(), converted.end());
 		return true;
 	}
 

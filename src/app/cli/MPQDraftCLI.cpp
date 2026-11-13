@@ -19,6 +19,7 @@
 #include "MPQDraftCLI.h"
 #include "CommandParser.h"
 #include "../../core/PluginManager.h"
+#include "../../core/TextEncoding.h"
 #include "../../core/GameData.h"
 #include "../../core/PatcherFlags.h"
 #include "../../core/PatchLimits.h"
@@ -182,27 +183,31 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 			return FALSE;
 		}
 
+		// Names are UTF-8. Letters the console's code page lacks become question marks.
+		std::string pluginName;
+		utf8ToAnsi(pluginInfo->strPluginName, pluginName);
+
 		printf("Loaded plugin: %s (ID: 0x%08X, Name: %s)\n",
 			pluginPath.c_str(),
 			pluginInfo->dwPluginID,
-			pluginInfo->strPluginName.c_str());
+			pluginName.c_str());
 		QDebugOut("Loaded plugin: <%s> (ID: 0x%08X, Name: %s)",
 			pluginPath.c_str(),
 			pluginInfo->dwPluginID,
-			pluginInfo->strPluginName.c_str());
+			pluginName.c_str());
 
 		// Check if the plugin is ready for patching
 		if (!pluginManager.isPluginReadyForPatch(pluginPath))
 		{
 			printf("ERROR: Plugin '%s' is not configured or not ready for patching.\n",
-				pluginInfo->strPluginName.c_str());
+				pluginName.c_str());
 			printf("       Please run the GUI version of MPQDraft to configure this plugin first.\n");
-			QDebugOut("ERROR: Plugin '%s' is not ready for patching", pluginInfo->strPluginName.c_str());
+			QDebugOut("ERROR: Plugin '%s' is not ready for patching", pluginName.c_str());
 			return FALSE;
 		}
 
-		printf("Plugin '%s' is ready for patching.\n", pluginInfo->strPluginName.c_str());
-		QDebugOut("Plugin '%s' is ready for patching", pluginInfo->strPluginName.c_str());
+		printf("Plugin '%s' is ready for patching.\n", pluginName.c_str());
+		QDebugOut("Plugin '%s' is ready for patching", pluginName.c_str());
 
 		// Get all modules for this plugin (plugin DLL + any auxiliary modules)
 		std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager.getPluginModules(pluginPath);

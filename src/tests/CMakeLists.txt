@@ -33,6 +33,7 @@ add_mpqdraft_test(PathTests
     tst_paths.cpp
     ../app/cli/CommandParser.cpp
     ../app/cli/AnsiArgs.cpp
+    ../core/TextEncoding.cpp
     ../core/GameData.cpp
     ../core/LaunchPaths.cpp
     ../core/GameDetection.cpp
@@ -42,6 +43,7 @@ add_mpqdraft_test(LimitTests
     tst_limits.cpp
     ../app/cli/CommandParser.cpp
     ../app/cli/AnsiArgs.cpp
+    ../core/TextEncoding.cpp
     ../core/GameData.cpp
     ../core/LaunchPaths.cpp
     ../core/PatchLimits.cpp
@@ -55,6 +57,7 @@ add_mpqdraft_test(LaunchTests
     tst_launch.cpp
     ../app/cli/CommandParser.cpp
     ../app/cli/AnsiArgs.cpp
+    ../core/TextEncoding.cpp
     ../core/GameData.cpp
     ../core/LaunchPaths.cpp
     ../core/PatchLimits.cpp
@@ -89,6 +92,7 @@ add_mpqdraft_test(PluginTests
     tst_plugins.cpp
     ../core/PluginManager.cpp
     ../core/PluginLoader.cpp
+    ../core/TextEncoding.cpp
 )
 
 # Plugins for the tests, which can misbehave on request. They have to be next to

@@ -68,6 +68,7 @@ if(WIN32 OR MINGW)
         dll/Patcher.cpp
         dll/PluginServer.cpp
         core/PluginLoader.cpp
+        core/TextEncoding.cpp
         dll/ExceptionHandlers.cpp
         core/PatchLimits.cpp
         common/QDebug.cpp
@@ -152,6 +153,7 @@ if(BUILD_GUI)
         sempq/SEMPQCreator.cpp
         core/PluginManager.cpp
         core/PluginLoader.cpp
+        core/TextEncoding.cpp
         core/GameData.cpp
         core/GameDetection.cpp
     )

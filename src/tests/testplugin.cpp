@@ -24,12 +24,18 @@
 // MPQDRAFT_TEST_MODULE_ID_ZERO gives its first module the ID 0, which is the
 // plugin's own.
 //
+// MPQDRAFT_TEST_TEXT puts a non-English letter in the names and module file
+// names: "latin" for an e with an acute accent, and "cyrillic" for the letter
+// zhe. The old-style plugin uses code page 1252, which only has the first, and
+// the new-style plugin UTF-8.
+//
 // When it's initialized in a game, it adds lines to the file named by
 // MPQDRAFT_TEST_REPORT: "plugin.initialized=1", and for the new-style plugin,
 // "plugin.server=valid" if it got a usable server, "plugin.ownmodule=found"
 // if the server could find the plugin's own file, as module 0, and
 // "plugin.smallbuffer=refused" if the server refused to write the file name to
-// a buffer too small for it.
+// a buffer too small for it. If the plugin's own path has an e with an acute
+// accent in UTF-8, it reports "plugin.ownmodule.utf8=1".
 //
 // The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
 // "host.version=<version>" and "host.where=setup" or "host.where=game", both
@@ -70,6 +76,18 @@ static void getModuleCounts(DWORD& count, DWORD& returned)
 		sscanf(szValue, "%lu,%lu", &first, &second);
 	count = first;
 	returned = second;
+}
+
+// The letter MPQDRAFT_TEST_TEXT asks for, in UTF-8 or code page 1252
+static const char* testLetter(bool bUtf8)
+{
+	char szValue[16] = "";
+	GetEnvironmentVariableA("MPQDRAFT_TEST_TEXT", szValue, sizeof(szValue));
+	if (!strcmp(szValue, "latin"))
+		return bUtf8 ? "\xC3\xA9" : "\xE9";
+	if (!strcmp(szValue, "cyrillic") && bUtf8)
+		return "\xD0\x96";
+	return "";
 }
 
 // --- What both kinds of plugin do --------------------------------------------
@@ -121,7 +139,7 @@ public:
 	BOOL WINAPI Identify(LPDWORD lpdwPluginID) override { return identify(lpdwPluginID); }
 	BOOL WINAPI GetPluginName(LPSTR lpszPluginName, DWORD nNameBufferLength) override
 	{
-		strncpy(lpszPluginName, "Test plugin", nNameBufferLength);
+		snprintf(lpszPluginName, nNameBufferLength, "Test plugin%s", testLetter(false));
 		return TRUE;
 	}
 	BOOL WINAPI CanPatchExecutable(LPCSTR) override { return TRUE; }
@@ -144,7 +162,7 @@ extern "C" BOOL WINAPI TestPluginEntry(IMPQDraftPlugin** lppMPQDraftPlugin)
 
 static BOOL WINAPI getPluginName2(LPSTR lpszPluginName, DWORD nNameBufferLength)
 {
-	strncpy(lpszPluginName, "Test plugin 2", nNameBufferLength);
+	snprintf(lpszPluginName, nNameBufferLength, "Test plugin 2%s", testLetter(true));
 	return TRUE;
 }
 
@@ -166,7 +184,7 @@ static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDW
 		if (bUnterminated)
 			memset(lpModules[i].szFileName, 'x', sizeof(lpModules[i].szFileName));
 		else
-			sprintf(lpModules[i].szFileName, "module%lu.dat", (unsigned long)i + 1);
+			sprintf(lpModules[i].szFileName, "module%s%lu.dat", testLetter(true), (unsigned long)i + 1);
 	}
 	return TRUE;
 }
@@ -180,6 +198,8 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 		char szModule[MPQDRAFT_MAX_PATH] = "";
 		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szModule, sizeof(szModule)) && strstr(szModule, "TestPlugin2.dll")
 			? "plugin.ownmodule=found" : "plugin.ownmodule=missing");
+		if (strstr(szModule, "\xC3\xA9"))
+			report("plugin.ownmodule.utf8=1");
 
 		char szSmall[8] = "";
 		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szSmall, sizeof(szSmall))

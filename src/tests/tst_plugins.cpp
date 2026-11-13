@@ -73,6 +73,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_STRUCT_SIZE");
 		qunsetenv("MPQDRAFT_TEST_NO_NAME");
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
+		qunsetenv("MPQDRAFT_TEST_TEXT");
 	}
 
 	// --- New-style plugins --------------------------------------------------
@@ -157,6 +158,54 @@ private slots:
 	void newStylePluginModulesWithUnterminatedNamesAreRefused()
 	{
 		qputenv("MPQDRAFT_TEST_UNTERMINATED", "1");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
+	}
+
+	// --- Text ---------------------------------------------------------------
+
+	// Names are kept in UTF-8, whichever style the plugin is
+	void newStylePluginNamesAreUTF8()
+	{
+		qputenv("MPQDRAFT_TEST_TEXT", "latin");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName),
+			QString::fromUtf8("Test plugin 2\xC3\xA9"));
+	}
+
+	void oldStylePluginNamesAreConvertedToUTF8()
+	{
+		if (GetACP() != 1252)
+			QSKIP("The test plugin's name is in code page 1252");
+
+		qputenv("MPQDRAFT_TEST_TEXT", "latin");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath())->strPluginName),
+			QString::fromUtf8("Test plugin\xC3\xA9"));
+	}
+
+	// The patcher uses the system code page
+	void newStyleModuleFileNamesAreConvertedFromUTF8()
+	{
+		if (GetACP() != 1252)
+			QSKIP("Expects code page 1252");
+
+		qputenv("MPQDRAFT_TEST_TEXT", "latin");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 2);
+		QCOMPARE(QByteArray(modules[1].szModuleFileName), QByteArray("module\xE9" "1.dat"));
+	}
+
+	void newStyleModuleFileNamesTheSystemCantUseAreRefused()
+	{
+		if (GetACP() != 1252)
+			QSKIP("Expects code page 1252, which has no Cyrillic letters");
+
+		qputenv("MPQDRAFT_TEST_TEXT", "cyrillic");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
 		QCOMPARE((int)modules.size(), 1);
 	}

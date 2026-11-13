@@ -356,7 +356,7 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
         return false;  // Shouldn't happen
     }
 
-    QString displayName = fromAnsi(info->strPluginName);
+    QString displayName = QString::fromStdString(info->strPluginName);  // Always UTF-8
     if (displayName.isEmpty()) {
         displayName = QFileInfo(path).fileName();
     }

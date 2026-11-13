@@ -42,7 +42,7 @@ struct PluginInfo
     // The plugin's ID from IMPQDraftPlugin
     uint32_t dwPluginID;
 
-    // The plugin's name from IMPQDraftPlugin
+    // The plugin's name, in UTF-8 whichever style the plugin is
     std::string strPluginName;
 
     // The plugin's DLL handle (caller is responsible for freeing)

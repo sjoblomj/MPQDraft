@@ -13,6 +13,7 @@
 #include "MPQDraftDLL.h"
 #include "PatchLimits.h"
 #include "PluginLoader.h"
+#include "TextEncoding.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
@@ -67,11 +68,12 @@ static BOOL WINAPI Server2GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModule
 	if (!lpszFileName || !PluginServer.GetPluginModule(dwPluginID, dwModuleID, szFileName))
 		return FALSE;
 
-	const size_t nLength = strlen(szFileName);
-	if (nLength >= nBufferSize)
+	// New-style plugins use UTF-8
+	const std::string fileName = ansiToUtf8(szFileName);
+	if (fileName.length() >= nBufferSize)
 		return FALSE;
 
-	memcpy(lpszFileName, szFileName, nLength + 1);
+	memcpy(lpszFileName, fileName.c_str(), fileName.length() + 1);
 	return TRUE;
 }
 
