@@ -46,13 +46,17 @@ struct PluginInfo
     // The plugin's DLL handle (caller is responsible for freeing)
     HMODULE hDLLModule;
 
-    // The plugin's interface (caller is responsible for cleanup)
+    // The plugin's interface (caller is responsible for cleanup). For a
+    // new-style plugin, this is an adapter made by LoadPluginInterface.
     IMPQDraftPlugin *pPlugin;
+    // Whether the plugin exports GetMPQDraftPlugin2
+    bool bNewStyle;
 
     PluginInfo()
             : dwPluginID(0)
             , hDLLModule(nullptr)
             , pPlugin(nullptr)
+            , bNewStyle(false)
     {
     }
 };

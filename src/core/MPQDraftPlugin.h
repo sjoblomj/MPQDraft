@@ -441,4 +441,100 @@ struct IMPQDraftPlugin
 */
 BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 
+/*
+	- NEW-STYLE PLUGINS -
+
+	New-style plugins export GetMPQDraftPlugin2 instead of GetMPQDraftPlugin,
+	and describe themselves with the MPQDRAFTPLUGIN2 structure instead of the
+	IMPQDraftPlugin interface. These are plain C structures of function
+	pointers, so plugins can be written in any language that can make a
+	32-bit Windows DLL, without depending on how a C++ compiler lays out its
+	classes.
+
+	The structures will grow in later versions of MPQDraft, by adding new
+	function pointers at the end. Each starts with cbSize, the size of the
+	structure as its creator knows it, which tells the other side which
+	functions are there. A plugin built for an older version of MPQDraft
+	keeps working in newer ones, and the plugin can check the server's cbSize
+	before using a function added later.
+
+	Old versions of MPQDraft only look for GetMPQDraftPlugin, so they refuse
+	a plugin that only exports GetMPQDraftPlugin2. A plugin may export both,
+	to also work with old versions. MPQDraft then uses GetMPQDraftPlugin2.
+
+	The functions mean the same as their counterparts in IMPQDraftPlugin and
+	IMPQDraftServer, except where described below. Configure is left out on
+	purpose: new-style plugins will describe their settings as data, and
+	MPQDraft will draw them.
+*/
+
+/*
+	MPQDRAFTSERVER2
+	Given to a new-style plugin's InitializePlugin. It stays valid for as
+	long as the game runs.
+*/
+struct MPQDRAFTSERVER2
+{
+	// cbSize: The size of this structure, as MPQDraft knows it
+	DWORD cbSize;
+
+	// GetPluginModule: As IMPQDraftServer::GetPluginModule
+	BOOL (WINAPI *GetPluginModule)(DWORD dwPluginID, DWORD dwModuleID, LPSTR lpszFileName);
+};
+
+/*
+	MPQDRAFTPLUGIN2
+	A new-style plugin's functions. Functions marked optional may be NULL.
+	MPQDraft refuses a plugin whose cbSize is smaller than this first version
+	of the structure, or that leaves out a function that isn't optional.
+*/
+struct MPQDRAFTPLUGIN2
+{
+	// cbSize: The size of this structure, as the plugin knows it
+	DWORD cbSize;
+
+	// Identify: As IMPQDraftPlugin::Identify
+	BOOL (WINAPI *Identify)(LPDWORD lpdwPluginID);
+
+	// GetPluginName: As IMPQDraftPlugin::GetPluginName
+	BOOL (WINAPI *GetPluginName)(LPSTR lpszPluginName, DWORD nNameBufferLength);
+
+	// CanPatchExecutable: Optional. As IMPQDraftPlugin::CanPatchExecutable.
+	// If NULL, the plugin is offered for every game.
+	BOOL (WINAPI *CanPatchExecutable)(LPCSTR lpszEXEFileName);
+
+	// ReadyForPatch: Optional. As IMPQDraftPlugin::ReadyForPatch. If NULL,
+	// the plugin is always ready.
+	BOOL (WINAPI *ReadyForPatch)();
+
+	// GetModules: Optional. As IMPQDraftPlugin::GetModules. If NULL, the
+	// plugin has no modules.
+	BOOL (WINAPI *GetModules)(MPQDRAFTPLUGINMODULE *lpPluginModules, LPDWORD lpnNumModules);
+
+	// InitializePlugin: As IMPQDraftPlugin::InitializePlugin, except that it
+	// gets an MPQDRAFTSERVER2. Returning FALSE stops the game. MPQDraft then
+	// closes the game without showing an error of its own, so the plugin
+	// should tell the user why before returning FALSE.
+	BOOL (WINAPI *InitializePlugin)(const MPQDRAFTSERVER2 *lpMPQDraftServer);
+
+	// TerminatePlugin: Optional. As IMPQDraftPlugin::TerminatePlugin.
+	BOOL (WINAPI *TerminatePlugin)();
+};
+
+/*
+	GetMPQDraftPlugin2
+
+	Exported by name from a new-style plugin's DLL, without any decoration
+	(not "_GetMPQDraftPlugin2@4"). Called by MPQDraft to obtain the plugin's
+	functions.
+
+	Returns TRUE on success, and FALSE on failure.
+
+	Parameters:
+		lppMPQDraftPlugin [out] - Receives a pointer to the plugin's
+		MPQDRAFTPLUGIN2. The structure must stay valid until the plugin is
+		unloaded, so a single global one is best.
+*/
+BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
+
 #endif // #ifndef QDPLUGIN_H

@@ -14,6 +14,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include "PluginLoader.h"
 
 // Helper function to load a plugin and retrieve its information
 bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo) {
@@ -22,15 +23,15 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo)
 	if (!pluginInfo.hDLLModule)
 		return false;
 
-	// Get the plugin's interface
-	GetMPQDraftPluginPtr pGetMPQDraftPlugin = (GetMPQDraftPluginPtr)
-		GetProcAddress(pluginInfo.hDLLModule, "GetMPQDraftPlugin");
-
-	if (!pGetMPQDraftPlugin || !pGetMPQDraftPlugin(&pluginInfo.pPlugin)) {
+	// Get the plugin's interface, of either style
+	LOADEDPLUGININTERFACE loaded;
+	if (!LoadPluginInterface(pluginInfo.hDLLModule, nullptr, &loaded)) {
 		FreeLibrary(pluginInfo.hDLLModule);
 		pluginInfo.hDLLModule = nullptr;
 		return false;
 	}
+	pluginInfo.pPlugin = loaded.pPlugin;
+	pluginInfo.bNewStyle = loaded.bNewStyle ? true : false;
 
 	// Get the plugin's ID
 	DWORD pluginID = 0;
@@ -114,6 +115,10 @@ static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUG
 }
 
 void freePluginInfo(PluginInfo *info) {
+    if (info->pPlugin) {
+        LOADEDPLUGININTERFACE loaded = {info->pPlugin, info->bNewStyle ? TRUE : FALSE};
+        FreePluginInterface(&loaded);
+    }
     if (info->hDLLModule) {
 		FreeLibrary(info->hDLLModule);
     }

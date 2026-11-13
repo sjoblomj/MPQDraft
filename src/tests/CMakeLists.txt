@@ -88,16 +88,24 @@ target_include_directories(TranslationTests PRIVATE ../app/gui/helpers)
 add_mpqdraft_test(PluginTests
     tst_plugins.cpp
     ../core/PluginManager.cpp
+    ../core/PluginLoader.cpp
 )
 
-# A plugin for the tests, which can misbehave on request. It has to be next to them.
-add_library(TestPlugin SHARED testplugin.cpp testplugin.def)
-set_target_properties(TestPlugin PROPERTIES PREFIX "")
-target_include_directories(TestPlugin PRIVATE ${COMMON_INCLUDE_DIRS})
-target_compile_definitions(TestPlugin PRIVATE ${COMMON_DEFINITIONS})
-if(MINGW)
-    target_link_options(TestPlugin PRIVATE "-Wl,--enable-stdcall-fixup")
-endif()
+# Plugins for the tests, which can misbehave on request. They have to be next to
+# them. Both are built from the same source: TestPlugin is an old-style plugin,
+# and TestPlugin2 a new-style one.
+function(add_test_plugin name def)
+    add_library(${name} SHARED testplugin.cpp ${def})
+    set_target_properties(${name} PROPERTIES PREFIX "")
+    target_include_directories(${name} PRIVATE ${COMMON_INCLUDE_DIRS})
+    target_compile_definitions(${name} PRIVATE ${COMMON_DEFINITIONS})
+    if(MINGW)
+        target_link_options(${name} PRIVATE "-Wl,--enable-stdcall-fixup")
+    endif()
+endfunction()
+
+add_test_plugin(TestPlugin testplugin.def)
+add_test_plugin(TestPlugin2 testplugin2.def)
 
 #############################################################################
 # Tests of the patching kernel, which run a dummy game through the real patcher
@@ -158,7 +166,7 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE_DIR:KernelTests>
-    DEPENDS MPQDraftDLL MPQStub TestPlugin DummyGame FakeStormFull FakeStormMinimal KernelTests
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE_DIR:KernelTests>
+    DEPENDS MPQDraftDLL MPQStub TestPlugin TestPlugin2 DummyGame FakeStormFull FakeStormMinimal KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

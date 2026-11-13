@@ -8,18 +8,47 @@
 
 // testplugin.cpp : A plugin for the unit tests, which can misbehave on request.
 //
+// It's built twice: as TestPlugin.dll, an old-style plugin exporting
+// GetMPQDraftPlugin, and as TestPlugin2.dll, a new-style plugin exporting only
+// GetMPQDraftPlugin2. The two are named "Test plugin" and "Test plugin 2".
+//
 // MPQDRAFT_TEST_MODULES says how many modules GetModules reports when asked for
 // the count, and how many it then returns, as "count,returned". Without it, the
 // plugin has no modules. MPQDRAFT_TEST_UNTERMINATED makes it fill the file names
-// without ending them. When it's initialized in a game, it adds a line to the
-// file named by MPQDRAFT_TEST_REPORT.
+// without ending them. MPQDRAFT_TEST_ABORT makes InitializePlugin fail, and
+// MPQDRAFT_TEST_STRUCT_SIZE sets the new-style plugin's cbSize, and
+// MPQDRAFT_TEST_NO_NAME leaves out its GetPluginName, which isn't optional.
+//
+// When it's initialized in a game, it adds lines to the file named by
+// MPQDRAFT_TEST_REPORT: "plugin.initialized=1", and for the new-style plugin,
+// "plugin.server=valid" if it got a usable server.
 
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "core/MPQDraftPlugin.h"
 
 static const DWORD TEST_PLUGIN_ID = 0x54455354;
+
+static bool isSet(const char* lpszName)
+{
+	return GetEnvironmentVariableA(lpszName, NULL, 0) != 0;
+}
+
+static void report(const char* lpszLine)
+{
+	char szPath[MAX_PATH] = "";
+	if (GetEnvironmentVariableA("MPQDRAFT_TEST_REPORT", szPath, sizeof(szPath)))
+	{
+		FILE* pFile = fopen(szPath, "a");
+		if (pFile)
+		{
+			fprintf(pFile, "%s\n", lpszLine);
+			fclose(pFile);
+		}
+	}
+}
 
 static void getModuleCounts(DWORD& count, DWORD& returned)
 {
@@ -31,10 +60,53 @@ static void getModuleCounts(DWORD& count, DWORD& returned)
 	returned = second;
 }
 
+// --- What both kinds of plugin do --------------------------------------------
+
+static BOOL WINAPI identify(LPDWORD lpdwPluginID)
+{
+	*lpdwPluginID = TEST_PLUGIN_ID;
+	return TRUE;
+}
+
+static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules)
+{
+	DWORD count, returned;
+	getModuleCounts(count, returned);
+
+	if (!lpModules)
+	{
+		*lpnNumModules = count;
+		return TRUE;
+	}
+
+	const bool bUnterminated = isSet("MPQDRAFT_TEST_UNTERMINATED");
+	for (DWORD i = 0; i < returned; i++)
+	{
+		lpModules[i].dwComponentID = 0;
+		lpModules[i].dwModuleID = i + 1;
+		lpModules[i].bExecute = FALSE;
+		if (bUnterminated)
+			memset(lpModules[i].szModuleFileName, 'x', sizeof(lpModules[i].szModuleFileName));
+		else
+			sprintf(lpModules[i].szModuleFileName, "module%lu.dat", (unsigned long)i + 1);
+	}
+
+	*lpnNumModules = returned;
+	return TRUE;
+}
+
+static BOOL initialize()
+{
+	report("plugin.initialized=1");
+	return isSet("MPQDRAFT_TEST_ABORT") ? FALSE : TRUE;
+}
+
+// --- Old style ----------------------------------------------------------------
+
 class TestPlugin : public IMPQDraftPlugin
 {
 public:
-	BOOL WINAPI Identify(LPDWORD lpdwPluginID) override { *lpdwPluginID = TEST_PLUGIN_ID; return TRUE; }
+	BOOL WINAPI Identify(LPDWORD lpdwPluginID) override { return identify(lpdwPluginID); }
 	BOOL WINAPI GetPluginName(LPSTR lpszPluginName, DWORD nNameBufferLength) override
 	{
 		strncpy(lpszPluginName, "Test plugin", nNameBufferLength);
@@ -43,48 +115,9 @@ public:
 	BOOL WINAPI CanPatchExecutable(LPCSTR) override { return TRUE; }
 	BOOL WINAPI Configure(HWND) override { return TRUE; }
 	BOOL WINAPI ReadyForPatch() override { return TRUE; }
-	BOOL WINAPI InitializePlugin(IMPQDraftServer*) override
-	{
-		char szPath[MAX_PATH] = "";
-		if (GetEnvironmentVariableA("MPQDRAFT_TEST_REPORT", szPath, sizeof(szPath)))
-		{
-			FILE* pFile = fopen(szPath, "a");
-			if (pFile)
-			{
-				fputs("plugin.initialized=1\n", pFile);
-				fclose(pFile);
-			}
-		}
-		return TRUE;
-	}
+	BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules) override { return getModules(lpModules, lpnNumModules); }
+	BOOL WINAPI InitializePlugin(IMPQDraftServer*) override { return initialize(); }
 	BOOL WINAPI TerminatePlugin() override { return TRUE; }
-
-	BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules) override
-	{
-		DWORD count, returned;
-		getModuleCounts(count, returned);
-
-		if (!lpModules)
-		{
-			*lpnNumModules = count;
-			return TRUE;
-		}
-
-		const bool bUnterminated = GetEnvironmentVariableA("MPQDRAFT_TEST_UNTERMINATED", NULL, 0) != 0;
-		for (DWORD i = 0; i < returned; i++)
-		{
-			lpModules[i].dwComponentID = 0;
-			lpModules[i].dwModuleID = i + 1;
-			lpModules[i].bExecute = FALSE;
-			if (bUnterminated)
-				memset(lpModules[i].szModuleFileName, 'x', sizeof(lpModules[i].szModuleFileName));
-			else
-				sprintf(lpModules[i].szModuleFileName, "module%lu.dat", (unsigned long)i + 1);
-		}
-
-		*lpnNumModules = returned;
-		return TRUE;
-	}
 };
 
 static TestPlugin g_plugin;
@@ -92,5 +125,45 @@ static TestPlugin g_plugin;
 extern "C" BOOL WINAPI TestPluginEntry(IMPQDraftPlugin** lppMPQDraftPlugin)
 {
 	*lppMPQDraftPlugin = &g_plugin;
+	return TRUE;
+}
+
+// --- New style ----------------------------------------------------------------
+
+static BOOL WINAPI getPluginName2(LPSTR lpszPluginName, DWORD nNameBufferLength)
+{
+	strncpy(lpszPluginName, "Test plugin 2", nNameBufferLength);
+	return TRUE;
+}
+
+static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
+{
+	if (lpServer && lpServer->cbSize >= sizeof(MPQDRAFTSERVER2) && lpServer->GetPluginModule)
+		report("plugin.server=valid");
+	return initialize();
+}
+
+// The optional functions are left out, to check that MPQDraft copes
+static MPQDRAFTPLUGIN2 g_plugin2 = {
+	sizeof(MPQDRAFTPLUGIN2),
+	identify,
+	getPluginName2,
+	NULL,	// CanPatchExecutable
+	NULL,	// ReadyForPatch
+	getModules,
+	initializePlugin2,
+	NULL,	// TerminatePlugin
+};
+
+extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
+{
+	char szSize[32] = "";
+	if (GetEnvironmentVariableA("MPQDRAFT_TEST_STRUCT_SIZE", szSize, sizeof(szSize)))
+		g_plugin2.cbSize = (DWORD)strtoul(szSize, NULL, 10);
+	else
+		g_plugin2.cbSize = sizeof(MPQDRAFTPLUGIN2);
+	g_plugin2.GetPluginName = isSet("MPQDRAFT_TEST_NO_NAME") ? NULL : getPluginName2;
+
+	*lppMPQDraftPlugin = &g_plugin2;
 	return TRUE;
 }

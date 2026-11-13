@@ -67,6 +67,7 @@ if(WIN32 OR MINGW)
         dll/MPQDraftDLL.cpp
         dll/Patcher.cpp
         dll/PluginServer.cpp
+        core/PluginLoader.cpp
         dll/ExceptionHandlers.cpp
         core/PatchLimits.cpp
         common/QDebug.cpp
@@ -150,6 +151,7 @@ if(BUILD_GUI)
     set(CORE_SOURCES
         sempq/SEMPQCreator.cpp
         core/PluginManager.cpp
+        core/PluginLoader.cpp
         core/GameData.cpp
         core/GameDetection.cpp
     )

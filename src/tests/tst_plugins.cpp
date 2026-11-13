@@ -6,7 +6,9 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// tst_plugins.cpp : Tests that a plugin giving unexpected module counts can't
+// tst_plugins.cpp : Tests loading plugins in MPQDraft itself, for the wizards.
+// Covers both old-style plugins (GetMPQDraftPlugin) and new-style ones
+// (GetMPQDraftPlugin2), and that a plugin giving unexpected module counts can't
 // overflow MPQDraft's buffers. The plugin interface has no capacity parameter,
 // so MPQDraft has to be careful about what it believes.
 
@@ -25,9 +27,21 @@ class PluginTests : public QObject
 	Q_OBJECT
 
 private:
-	static std::string pluginPath()
+	static std::string pluginPath(const QString& name = "TestPlugin.dll")
 	{
-		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/TestPlugin.dll").toStdString();
+		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + name).toStdString();
+	}
+
+	static std::string newStylePluginPath()
+	{
+		return pluginPath("TestPlugin2.dll");
+	}
+
+	static bool loads(const std::string& path)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		return manager.addPlugin(path, errorMessage);
 	}
 
 	static void setModuleCounts(int count, int returned)
@@ -36,16 +50,16 @@ private:
 	}
 
 	// Modules are fetched once per call, so each test gets its own manager
-	static std::vector<MPQDRAFTPLUGINMODULE> modulesWithCounts(int count, int returned)
+	static std::vector<MPQDRAFTPLUGINMODULE> modulesWithCounts(int count, int returned, const std::string& path = pluginPath())
 	{
 		setModuleCounts(count, returned);
 
 		PluginManager manager;
 		std::string errorMessage;
-		if (!manager.addPlugin(pluginPath(), errorMessage))
+		if (!manager.addPlugin(path, errorMessage))
 			qFatal("Could not load the test plugin: %s", errorMessage.c_str());
 
-		return manager.getPluginModules(pluginPath());
+		return manager.getPluginModules(path);
 	}
 
 private slots:
@@ -53,7 +67,70 @@ private slots:
 	{
 		qunsetenv("MPQDRAFT_TEST_MODULES");
 		qunsetenv("MPQDRAFT_TEST_UNTERMINATED");
+		qunsetenv("MPQDRAFT_TEST_STRUCT_SIZE");
+		qunsetenv("MPQDRAFT_TEST_NO_NAME");
 	}
+
+	// --- New-style plugins --------------------------------------------------
+
+	void newStylePluginsAreLoaded()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
+		QVERIFY(info);
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Test plugin 2"));
+		QCOMPARE(info->dwPluginID, (uint32_t)0x54455354);
+	}
+
+	void newStylePluginModulesAreReturned()
+	{
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(3, 3, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 4);
+		QVERIFY(modules[0].bExecute);
+		QCOMPARE(QByteArray(modules[3].szModuleFileName), QByteArray("module3.dat"));
+	}
+
+	// The test plugin leaves out all the optional functions
+	void newStylePluginsWithoutOptionalFunctionsWork()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.configurePlugin(newStylePluginPath(), nullptr));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+	}
+
+	void newStylePluginsWithATooSmallStructAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", "8");
+		QVERIFY(!loads(newStylePluginPath()));
+	}
+
+	// A plugin made for a later version of MPQDraft knows of more functions
+	void newStylePluginsWithALargerStructAreAccepted()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", QByteArray::number((int)sizeof(MPQDRAFTPLUGIN2) + 16));
+		QVERIFY(loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsMissingARequiredFunctionAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_NO_NAME", "1");
+		QVERIFY(!loads(newStylePluginPath()));
+	}
+
+	void oldStylePluginsStillWork()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath())->strPluginName), QString("Test plugin"));
+	}
+
+	// --- Module counts ------------------------------------------------------
 
 	void pluginWithoutModulesGivesOnlyItself()
 	{

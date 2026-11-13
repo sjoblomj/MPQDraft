@@ -1,0 +1,3 @@
+LIBRARY TestPlugin2
+EXPORTS
+    GetMPQDraftPlugin2=TestPlugin2Entry
