@@ -24,6 +24,10 @@
 // MPQDRAFT_TEST_MODULE_ID_ZERO gives its first module the ID 0, which is the
 // plugin's own.
 //
+// MPQDRAFT_TEST_GUARDED puts the new-style plugin's structure at the very end of
+// its memory, with only its first-version size, so MPQDraft crashes if it reads
+// past what the plugin says it has.
+//
 // MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE. The new-style
 // plugin then gives "No file chosen" from GetErrorMessage.
 //
@@ -194,7 +198,7 @@ static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDW
 
 static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 {
-	if (lpServer && lpServer->cbSize >= sizeof(MPQDRAFTSERVER2) && lpServer->GetPluginModule)
+	if (lpServer && lpServer->cbSize >= MPQDRAFTSERVER2_SIZE_V1 && lpServer->GetPluginModule)
 	{
 		report("plugin.server=valid");
 
@@ -237,7 +241,7 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 
 extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
 {
-	if (lpHost && lpHost->cbSize >= sizeof(MPQDRAFTHOST2))
+	if (lpHost && lpHost->cbSize >= MPQDRAFTHOST2_SIZE_V1)
 	{
 		char szLine[64];
 		sprintf(szLine, "host.version=%lu", (unsigned long)lpHost->dwVersion);
@@ -253,6 +257,22 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 		g_plugin2.cbSize = sizeof(MPQDRAFTPLUGIN2);
 	g_plugin2.GetPluginName = isSet("MPQDRAFT_TEST_NO_NAME") ? NULL : getPluginName2;
 	g_plugin2.ReadyForPatch = isSet("MPQDRAFT_TEST_NOT_READY") ? readyForPatch2 : NULL;
+
+	if (isSet("MPQDRAFT_TEST_GUARDED"))
+	{
+		// Two pages, of which the second can't be read
+		SYSTEM_INFO info;
+		GetSystemInfo(&info);
+		BYTE* pPages = (BYTE*)VirtualAlloc(NULL, info.dwPageSize * 2, MEM_COMMIT, PAGE_READWRITE);
+		DWORD dwOldProtect;
+		VirtualProtect(pPages + info.dwPageSize, info.dwPageSize, PAGE_NOACCESS, &dwOldProtect);
+
+		MPQDRAFTPLUGIN2* pGuarded = (MPQDRAFTPLUGIN2*)(pPages + info.dwPageSize - MPQDRAFTPLUGIN2_SIZE_V1);
+		memcpy(pGuarded, &g_plugin2, MPQDRAFTPLUGIN2_SIZE_V1);
+		pGuarded->cbSize = MPQDRAFTPLUGIN2_SIZE_V1;
+		*lppMPQDraftPlugin = pGuarded;
+		return TRUE;
+	}
 
 	*lppMPQDraftPlugin = &g_plugin2;
 	return TRUE;

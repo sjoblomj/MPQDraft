@@ -110,6 +110,8 @@
 #ifndef QDPLUGIN_H
 #define QDPLUGIN_H
 
+#include <stddef.h>	// For offsetof
+
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -499,6 +501,10 @@ struct MPQDRAFTHOST2
 	DWORD dwWhere;
 };
 
+// The size of the first version of MPQDRAFTHOST2. Later versions only add
+// members after dwWhere.
+#define MPQDRAFTHOST2_SIZE_V1 (offsetof(MPQDRAFTHOST2, dwWhere) + sizeof(DWORD))
+
 /*
 	MPQDRAFTMODULE2
 	A new-style plugin's data file, given by MPQDRAFTPLUGIN2::GetModules. See
@@ -532,11 +538,18 @@ struct MPQDRAFTSERVER2
 	BOOL (WINAPI *GetPluginModule)(DWORD dwPluginID, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
 };
 
+// The size of the first version of MPQDRAFTSERVER2. Later versions only add
+// members after GetPluginModule, so a plugin should check the server's cbSize
+// before using one of those.
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, GetPluginModule) + sizeof(void *))
+
 /*
 	MPQDRAFTPLUGIN2
 	A new-style plugin's functions. Functions marked optional may be NULL.
-	MPQDraft refuses a plugin whose cbSize is smaller than this first version
-	of the structure, or that leaves out a function that isn't optional.
+	MPQDraft refuses a plugin whose cbSize is smaller than
+	MPQDRAFTPLUGIN2_SIZE_V1, or that leaves out a function that isn't
+	optional. MPQDraft never reads beyond cbSize, and treats functions it
+	knows of beyond it as NULL.
 */
 struct MPQDRAFTPLUGIN2
 {
@@ -587,6 +600,11 @@ struct MPQDRAFTPLUGIN2
 	// Returns FALSE if there's nothing to say.
 	BOOL (WINAPI *GetErrorMessage)(LPSTR lpszMessage, DWORD nBufferSize);
 };
+
+// The size of the first version of MPQDRAFTPLUGIN2. Later versions only add
+// members after GetErrorMessage. A plugin built for the first version sets
+// cbSize to this, and MPQDraft refuses a plugin whose cbSize is smaller.
+#define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, GetErrorMessage) + sizeof(void *))
 
 /*
 	GetMPQDraftPlugin2

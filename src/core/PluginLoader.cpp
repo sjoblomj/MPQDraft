@@ -230,7 +230,7 @@ static const MPQDRAFTHOST2 GameHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION,
 static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 {
 	return lpPlugin
-		&& lpPlugin->cbSize >= sizeof(MPQDRAFTPLUGIN2)
+		&& lpPlugin->cbSize >= MPQDRAFTPLUGIN2_SIZE_V1
 		&& lpPlugin->Identify
 		&& lpPlugin->GetPluginName
 		&& lpPlugin->InitializePlugin;
@@ -247,9 +247,11 @@ CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDra
 		if (!pGetMPQDraftPlugin2(lpHost, &lpPlugin) || !IsUsablePlugin2(lpPlugin))
 			return NULL;
 
-		// Only the part of the structure this version of MPQDraft knows of is used
+		// Only what both the plugin and this version of MPQDraft know of is used. Functions
+		// added after the plugin was built are left as NULL.
 		MPQDRAFTPLUGIN2 plugin;
-		memcpy(&plugin, lpPlugin, sizeof(plugin));
+		memset(&plugin, 0, sizeof(plugin));
+		memcpy(&plugin, lpPlugin, lpPlugin->cbSize < sizeof(plugin) ? lpPlugin->cbSize : sizeof(plugin));
 		plugin.cbSize = sizeof(plugin);
 		return new CNewStylePlugin(plugin, lpServer2);
 	}

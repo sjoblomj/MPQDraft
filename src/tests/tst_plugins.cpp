@@ -16,6 +16,7 @@
 #include <windows.h>
 #include <QtTest>
 #include <QDir>
+#include <cstddef>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -75,6 +76,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
+		qunsetenv("MPQDRAFT_TEST_GUARDED");
 	}
 
 	// --- New-style plugins --------------------------------------------------
@@ -107,6 +109,31 @@ private slots:
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.configurePlugin(newStylePluginPath(), nullptr));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+	}
+
+	// Plugins built for this version must keep working in later ones, so these
+	// can never change once released. Later versions only add to the end.
+	void theFirstVersionsLayoutIsFixed()
+	{
+		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 12);
+		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 8);
+		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 36);
+		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
+		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 24);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 32);
+	}
+
+	void newStylePluginsAreOnlyReadUpToTheirSize()
+	{
+		qputenv("MPQDRAFT_TEST_GUARDED", "1");
+		QVERIFY(loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsOfTheFirstVersionAreAccepted()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", QByteArray::number((int)MPQDRAFTPLUGIN2_SIZE_V1));
+		QVERIFY(loads(newStylePluginPath()));
 	}
 
 	void newStylePluginsWithATooSmallStructAreRefused()
