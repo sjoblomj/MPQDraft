@@ -14,9 +14,12 @@
 	MPQDraft also supports a powerful plugin system to acommodate addition
 	methods of patching. These plugins are specially constructed DLLs which
 	1) Export the GetMPQDraftPlugin function, and 2) Impliment the
-	IMPQDraftPlugin interface. Up to 8 plugins may be loaded in one patching
-	session (although 8 is a rather arbitrary number, and may be changed in
-	later versions, if there is reason to do so).
+	IMPQDraftPlugin interface. New plugins can instead export
+	GetMPQDraftPlugin2 and fill in an MPQDRAFTPLUGIN2 structure; see
+	NEW-STYLE PLUGINS at the end of this file. Up to 8 plugins may be
+	loaded in one patching session (although 8 is a rather arbitrary
+	number, and may be changed in later versions, if there is reason to do
+	so).
 
 	- PLUGIN MODULES -
 	MPQDraft supports the creation of completely self-contained SEMPQs. But,
@@ -206,9 +209,8 @@ struct IMPQDraftServer
 	IMPQDraftPlugin
 
 	The primary gateway between the MPQDraft patching kernel and the plugin.
-	This interface must be fully implimented by every MPQDraft plugin (or at
-	least until it is superseded by IMPQDraftPlugin2, in a much later version
-	of MPQDraft). MPQDraft will obtain this interface when it calls
+	This interface must be fully implimented by every old-style MPQDraft
+	plugin. New-style plugins use MPQDRAFTPLUGIN2 instead. MPQDraft will obtain this interface when it calls
 	GetMPQDraftPlugin. It will then store the interface in its plugin
 	database, and use it in all subsequent calls to the plugin.
 
@@ -513,8 +515,9 @@ struct MPQDRAFTPLUGIN2
 
 	// InitializePlugin: As IMPQDraftPlugin::InitializePlugin, except that it
 	// gets an MPQDRAFTSERVER2. Returning FALSE stops the game. MPQDraft then
-	// closes the game without showing an error of its own, so the plugin
-	// should tell the user why before returning FALSE.
+	// closes the game without showing an error of its own in it, so the
+	// plugin should tell the user why before returning FALSE. MPQDraft's
+	// window, or the SEMPQ, may still say that the game didn't start.
 	BOOL (WINAPI *InitializePlugin)(const MPQDRAFTSERVER2 *lpMPQDraftServer);
 
 	// TerminatePlugin: Optional. As IMPQDraftPlugin::TerminatePlugin.

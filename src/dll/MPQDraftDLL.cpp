@@ -539,12 +539,15 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 		PluginServer.SetModules(lpModules, lpPatchContext->nModules);
 
-		bRetVal = LoadPlugins();
-		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d", bRetVal);
+		BOOL bStoppedByPlugin = FALSE;
+		bRetVal = LoadPlugins(&bStoppedByPlugin);
+		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d, stopped by plugin %d", bRetVal, bStoppedByPlugin);
 
 		if (!bRetVal)
 		{
-			MessageBox(NULL, "MPQDraft has encountered a fatal error: the plugins could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			// A new-style plugin that stops the game tells the user why itself
+			if (!bStoppedByPlugin)
+				MessageBox(NULL, "MPQDraft has encountered a fatal error: the plugins could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
 			bHideFailureMessage = TRUE;
 
 			return FALSE;
@@ -834,8 +837,11 @@ BOOL LoadPatchMPQs()
 }
 
 // Loads and initializes all plugins in the current process
-BOOL LoadPlugins()
+// Loads and initializes the plugins. lpbStoppedByPlugin is set if a new-style plugin's InitializePlugin failed, which means the plugin wants the game stopped, and has told the user why.
+BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 {
+	*lpbStoppedByPlugin = FALSE;
+
 	QDebugWriteEntry("LoadPlugins()");
 
 	// Plugins are treated exactly the same as any other auxilliary module, save that they're marked for execute. Only load modules having that flag
@@ -876,6 +882,7 @@ BOOL LoadPlugins()
 
 			if (!bRetVal)
 			{
+				*lpbStoppedByPlugin = loaded.bNewStyle;
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}

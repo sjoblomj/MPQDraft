@@ -194,6 +194,7 @@ private slots:
 	void cleanup()
 	{
 		tempDir.reset();
+		qunsetenv("MPQDRAFT_TEST_ABORT");
 	}
 
 	// --- Patch MPQs ---------------------------------------------------------
@@ -304,6 +305,26 @@ private slots:
 			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 2);
+	}
+
+	// The plugin shows its own error, so MPQDraft's would be a second one. A
+	// dialog would keep the game waiting until the test kills it.
+	void aNewStylePluginCanStopTheGameWithoutMPQDraftsError()
+	{
+		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QVERIFY(!run.report.contains("open"));
+		QVERIFY(!run.bHung);
+	}
+
+	void anOldStylePluginFailingStillGetsMPQDraftsError()
+	{
+		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")}, 0, 8000);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QVERIFY(!run.report.contains("open"));
+		QVERIFY(run.bHung);
 	}
 
 	// --- Storm variants -----------------------------------------------------
