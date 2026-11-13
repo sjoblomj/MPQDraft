@@ -360,6 +360,16 @@ private slots:
 		QCOMPARE(run.report.count("plugin.gameexit"), 1);
 	}
 
+	// So that a plugin can still use its data while saving
+	void newStylePluginsCanReadPatchMPQsWhenTheGameExits()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, {mod}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.read"), QString("from-mod"));
+	}
+
 	// Known plugins, such as ThunderGraft, don't survive TerminatePlugin
 	void oldStylePluginsAreNeverTerminated()
 	{

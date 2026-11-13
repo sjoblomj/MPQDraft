@@ -25,7 +25,8 @@
 // plugin's own.
 //
 // MPQDRAFT_TEST_ON_EXIT gives the new-style plugin an OnGameExit, which reports
-// "plugin.gameexit=1". Otherwise it's left out. The old-style plugin's
+// "plugin.gameexit=1", and then reads patch.txt through Storm, as
+// "plugin.gameexit.read=<contents>", or "(none)" if it can't. Otherwise it's left out. The old-style plugin's
 // TerminatePlugin reports "plugin.terminated=1", which should never happen.
 //
 // MPQDRAFT_TEST_GUARDED puts the new-style plugin's structure at the very end of
@@ -223,9 +224,41 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 	return initialize();
 }
 
+// Reads a file through Storm the way a game would, from whichever archive Storm
+// chooses. Storm's functions are only exported by ordinal.
+static void readThroughStorm(const char* lpszName, char* lpszContents, DWORD nSize)
+{
+	typedef BOOL (WINAPI *OpenFileExPtr)(HANDLE, LPCSTR, DWORD, HANDLE*);
+	typedef BOOL (WINAPI *ReadFilePtr)(HANDLE, LPVOID, DWORD, LPDWORD, LPVOID);
+	typedef BOOL (WINAPI *CloseFilePtr)(HANDLE);
+
+	strcpy(lpszContents, "(none)");
+	HMODULE hStorm = GetModuleHandleA("Storm.dll");
+	if (!hStorm)
+		return;
+
+	OpenFileExPtr pfnOpen = (OpenFileExPtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(268));
+	ReadFilePtr pfnRead = (ReadFilePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(269));
+	CloseFilePtr pfnClose = (CloseFilePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(253));
+	HANDLE hFile = NULL;
+	if (!pfnOpen || !pfnRead || !pfnClose || !pfnOpen(NULL, lpszName, 0, &hFile))
+		return;
+
+	DWORD nRead = 0;
+	pfnRead(hFile, lpszContents, nSize - 1, &nRead, NULL);
+	pfnClose(hFile);
+	lpszContents[nRead] = '\0';
+}
+
 static void WINAPI onGameExit2()
 {
 	report("plugin.gameexit=1");
+
+	char szContents[256];
+	readThroughStorm("patch.txt", szContents, sizeof(szContents));
+	char szLine[300];
+	snprintf(szLine, sizeof(szLine), "plugin.gameexit.read=%s", szContents);
+	report(szLine);
 }
 
 static BOOL WINAPI readyForPatch2()
