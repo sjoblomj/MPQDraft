@@ -195,6 +195,7 @@ private slots:
 	{
 		tempDir.reset();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
+		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 	}
 
 	// --- Patch MPQs ---------------------------------------------------------
@@ -336,6 +337,36 @@ private slots:
 			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 2);
+	}
+
+	// --- Exit ---------------------------------------------------------------
+
+	void newStylePluginsAreToldWhenTheGameCallsExitProcess()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("exiting"), QString("1"));
+		QCOMPARE(run.report.count("plugin.gameexit"), 1);
+	}
+
+	// The C runtime calls ExitProcess after main returns
+	void newStylePluginsAreToldWhenTheGameReturnsFromMain()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.report.count("plugin.gameexit"), 1);
+	}
+
+	// Known plugins, such as ThunderGraft, don't survive TerminatePlugin
+	void oldStylePluginsAreNeverTerminated()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, {}, {besideTests("TestPlugin.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("exiting"), QString("1"));
+		QVERIFY(!run.report.contains("plugin.terminated"));
 	}
 
 	// The plugin shows its own error, so MPQDraft's would be a second one. A

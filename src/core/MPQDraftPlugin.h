@@ -98,13 +98,13 @@
 	3. IMPQDraftPlugin::InitializePlugin gets called with a pointer to the
 	MPQDraft server interface, to allow the plugin to locate its data files.
 
-	Shutdown implementation is variable. Plugins should be prepared to
-	handle shutdown either through the DLL_PROCESS_DETACH notification or
-	the IMPQDraftPlugin::TerminatePlugin function. The plugin DLL itself is 
-	never unloaded. The plugin must beware of calls to functions it has hooked 
-	in other modules after both TerminatePlugin and DLL_PROCESS_DETACH are 
-	called, as it is possible these may still be called. This requires special
-	care in plugin development.
+	MPQDraft never calls IMPQDraftPlugin::TerminatePlugin, and the plugin
+	DLL itself is never unloaded. Unloading plugins turned out to be unsafe:
+	the game can still call functions a plugin has hooked, from any thread,
+	right up until the process ends. An old-style plugin that needs to clean
+	up must do so itself, when it gets DLL_PROCESS_DETACH. It must beware of
+	calls to the functions it has hooked even after that. New-style plugins
+	can instead be told when the game exits; see MPQDRAFTPLUGIN2::OnGameExit.
 */
 
 #ifndef QDPLUGIN_H
@@ -408,6 +408,9 @@ struct IMPQDraftPlugin
 	/*
 		IMPQDraftPlugin::TerminatePlugin
 
+		NOTE: MPQDraft never calls this. See PATCHING SIDE above. The
+		description below is the original intent, kept for reference.
+
 		Called by MPQDraft inside the patch target during the shutdown
 		process, to allow the plugin to unload any patches it made.
 
@@ -590,8 +593,22 @@ struct MPQDRAFTPLUGIN2
 	// window, or the SEMPQ, may still say that the game didn't start.
 	BOOL (WINAPI *InitializePlugin)(const MPQDRAFTSERVER2 *lpMPQDraftServer);
 
-	// TerminatePlugin: Optional. As IMPQDraftPlugin::TerminatePlugin.
-	BOOL (WINAPI *TerminatePlugin)();
+	// OnGameExit: Optional. Called once when the game exits normally, for
+	// the plugin to save settings, flush logs and the like. Unlike
+	// IMPQDraftPlugin::TerminatePlugin, it doesn't unload anything:
+	//   - It's called from MPQDraft's hook of ExitProcess, before the real
+	//     ExitProcess, so before any DLL gets DLL_PROCESS_DETACH, and not
+	//     under the loader lock. Every DLL is still intact.
+	//   - Other threads may still be running, and may call functions the
+	//     plugin has hooked, both during and after OnGameExit. The plugin
+	//     must not remove its hooks, and must not free anything its hooks
+	//     use. The plugin DLL is never unloaded.
+	//   - It's not called if the game crashes, is ended with
+	//     TerminateProcess (as by Task Manager), or ends in a way that
+	//     bypasses MPQDraft's hook, so don't rely on it for anything that
+	//     must happen.
+	//   - The game exits right after, so don't wait for other threads.
+	void (WINAPI *OnGameExit)();
 
 	// GetErrorMessage: Optional. Called after another of the plugin's
 	// functions returns FALSE, such as ReadyForPatch, to get a message for

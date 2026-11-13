@@ -24,6 +24,10 @@
 // MPQDRAFT_TEST_MODULE_ID_ZERO gives its first module the ID 0, which is the
 // plugin's own.
 //
+// MPQDRAFT_TEST_ON_EXIT gives the new-style plugin an OnGameExit, which reports
+// "plugin.gameexit=1". Otherwise it's left out. The old-style plugin's
+// TerminatePlugin reports "plugin.terminated=1", which should never happen.
+//
 // MPQDRAFT_TEST_GUARDED puts the new-style plugin's structure at the very end of
 // its memory, with only its first-version size, so MPQDraft crashes if it reads
 // past what the plugin says it has.
@@ -154,7 +158,11 @@ public:
 	BOOL WINAPI ReadyForPatch() override { return isSet("MPQDRAFT_TEST_NOT_READY") ? FALSE : TRUE; }
 	BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules) override { return getModules(lpModules, lpnNumModules); }
 	BOOL WINAPI InitializePlugin(IMPQDraftServer*) override { return initialize(); }
-	BOOL WINAPI TerminatePlugin() override { return TRUE; }
+	BOOL WINAPI TerminatePlugin() override
+	{
+		report("plugin.terminated=1");
+		return TRUE;
+	}
 };
 
 static TestPlugin g_plugin;
@@ -215,6 +223,11 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 	return initialize();
 }
 
+static void WINAPI onGameExit2()
+{
+	report("plugin.gameexit=1");
+}
+
 static BOOL WINAPI readyForPatch2()
 {
 	return FALSE;
@@ -235,7 +248,7 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	NULL,	// ReadyForPatch
 	getModules2,
 	initializePlugin2,
-	NULL,	// TerminatePlugin
+	NULL,	// OnGameExit
 	getErrorMessage2,
 };
 
@@ -257,6 +270,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 		g_plugin2.cbSize = sizeof(MPQDRAFTPLUGIN2);
 	g_plugin2.GetPluginName = isSet("MPQDRAFT_TEST_NO_NAME") ? NULL : getPluginName2;
 	g_plugin2.ReadyForPatch = isSet("MPQDRAFT_TEST_NOT_READY") ? readyForPatch2 : NULL;
+	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") ? onGameExit2 : NULL;
 
 	if (isSet("MPQDRAFT_TEST_GUARDED"))
 	{

@@ -382,21 +382,40 @@ BOOL WINAPI PatchCreateProcessA(
 	return bRetVal;
 }
 
-// We need to patch ExitProcess to correct a bug where the real ExitProcess would unload the DLLs in a different order than they were loaded, and when MPQDraft tried to unload its plugins, it would crash. So we'll intercept the ExitProcess call and unload the plugins before the real ExitProcess ever gets called.
+// Tells new-style plugins that the game is exiting, once, even if several threads call ExitProcess. Old-style plugins are never told, as TerminatePlugin was meant to unload a plugin, which isn't safe (see below), and some plugins, such as ThunderGraft, don't survive it.
+static void NotifyPluginsOfGameExit()
+{
+	static LONG nNotified = 0;
+	if (InterlockedExchange(&nNotified, 1))
+		return;
+
+	// In the opposite order they were loaded, as plugins loaded later may depend on earlier ones
+	for (long iCurPlugin = (long)nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
+	{
+		QDebugWriteEntry("NotifyPluginsOfGameExit : Plugin slot %d", iCurPlugin);
+		pPlugins[iCurPlugin]->OnGameExit();
+	}
+}
+
+/*
+	We hook ExitProcess so that MPQDraft can clean up, and tell plugins, while the process is still intact. Once the real ExitProcess starts, Windows ends every other thread wherever it is, possibly holding locks, and then sends DLL_PROCESS_DETACH to each DLL, in no particular order and under the loader lock.
+
+	Plugins are never unloaded, and the old-style TerminatePlugin, which was meant to undo a plugin's patches, is never called. The original plan was to call TerminatePlugin and unload plugins on DLL_PROCESS_DETACH, which fails for several reasons:
+	- There's no telling whether MPQDraft's DLL_PROCESS_DETACH comes before or after a plugin's, so a plugin might already be torn down.
+	- Little is safe in DllMain, due to the loader lock.
+	- Plugins hook functions in other modules. Another thread can read a hook's address, be preempted, and call it after the hook has been removed, so a plugin can never be sure no more calls arrive. Unloading the plugin's DLL would make such a call crash.
+
+	OnGameExit avoids these by only being a notification: it's called here, before the real ExitProcess, the plugin keeps its hooks working, and its DLL stays loaded. It's not called on a crash or TerminateProcess, as nothing here runs then.
+*/
 void WINAPI PatchExitProcess(IN DWORD nExitCode)
 {
 	QDebugWriteEntry("PatchExitProcess(%d)", nExitCode);
 
+	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
+	NotifyPluginsOfGameExit();
+
 	// Now there may be other threads still running, so we have to execute the shutdown atomically
 	EnterCriticalSection(&g_csDataLock);
-
-	/* Unloading plugins turned out to be a huge can of poorly-thought-out worms, and there still isn't really a good solution to the problem. There are several problems contributing to a huge mess, here. The way MPQDraft plugins were originally intended to work was that MPQDraft would call TerminatePlugin and unload the plugins when it received DLL_PROCESS_DETACH. This turned out to be a very poor idea for a couple reasons. First, there's no way we can ensure that DLL_PROCESS_DETACH will be sent to the MPQDraft DLL before it reaches plugin DLLs, meaning we might try to unload some plugin DLLs twice; that's bad. Second, it's always a bad idea to do too much in DllMain, due to the loader lock.
-	However, that's just the start of the problem, which turned out to be much larger. The problem is that we're patching things in other modules: hooking functions, etc. That means that there's always the possibility that functions in plugins could get called after the plugins have terminated.
-	While in theory we could avoid this problem by having TerminatePlugin unpatch the modules (as I initially envisioned), this idea is also flawed due to the possibility of multithreading: it's always possible that another thread could read our hook's address, get preempted, then get later call the hooked function, after the plugin has "removed" the hook.
-	This can be mitigated by some careful behavior: once TerminatePlugin is called, all hook functions must behave as if they were the original functions that are hooked. They will also need to be able to handle calls arriving AFTER the DLL has been "unloaded" by DLL_PROCESS_DETACH, as that will eventually get called in an indeterminate order. The plugin DLLs themselves, however, can never be unloaded, as an instant crash would result if a hooked function that is no longer in memory gets called.
-	As ANY code in a DLL executing after DLL_PROCESS_DETACH has been called is a bad thing, this is clearly not an ideal solution. It's merely the best of the available options. The problem with it is that it requires very delicate behavior by both the MPQDraft DLL and the plugins themselves, and I have no idea how many plugins would survive such a process (ThunderGraft sure doesn't ATM). Consequently, we currently take the ostrich approach and ignore the problem and hope nothing bad happens.
-	// Unload the plugins and modules in reverse order
-	UnloadPlugins(); */
 
 	UnloadPatchMPQs();
 
@@ -923,35 +942,6 @@ BOOL MPQDraftTerminate()
 		lpPatchContext = NULL;
 		hPatchMutex = NULL;
 	}
-
-	return TRUE;
-}
-
-// Tells plugins to unpatch the host process, and then unload them
-BOOL UnloadPlugins()
-{
-	QDebugWriteEntry("UnloadPlugins()");
-
-	// Unload plugins in the opposite order they were loaded, to attempt to roll back changes
-	for (long iCurPlugin = nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
-	{
-		assert(pPlugins[iCurPlugin]);
-		assert(hPluginModules[iCurPlugin]);
-
-		QDebugWriteEntry("UnloadPlugins : Terminating plugin slot %d, plugin 0x%X, HMODULE 0x%X", iCurPlugin, pPlugins[iCurPlugin], hPluginModules[iCurPlugin]);
-
-		// Tell it to terminate
-		pPlugins[iCurPlugin]->Terminate();
-
-		// Unload the DLL
-		delete pPlugins[iCurPlugin];
-		FreeLibrary(hPluginModules[iCurPlugin]);
-
-		pPlugins[iCurPlugin] = NULL;
-		hPluginModules[iCurPlugin] = NULL;
-	}
-
-	nNumPlugins = 0;
 
 	return TRUE;
 }

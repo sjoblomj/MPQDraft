@@ -104,9 +104,9 @@ public:
 		return m_lpServer && m_pPlugin->InitializePlugin(m_lpServer) ? true : false;
 	}
 
-	virtual bool Terminate()
+	// Some, such as ThunderGraft, don't survive TerminatePlugin
+	virtual void OnGameExit()
 	{
-		return m_pPlugin->TerminatePlugin() ? true : false;
 	}
 
 private:
@@ -210,9 +210,10 @@ public:
 		return m_lpServer2 && m_plugin.InitializePlugin(m_lpServer2);
 	}
 
-	virtual bool Terminate()
+	virtual void OnGameExit()
 	{
-		return !m_plugin.TerminatePlugin || m_plugin.TerminatePlugin();
+		if (m_plugin.OnGameExit)
+			m_plugin.OnGameExit();
 	}
 
 private:

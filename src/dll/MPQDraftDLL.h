@@ -27,7 +27,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
   BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin);
 
   BOOL MPQDraftTerminate();
-  BOOL UnloadPlugins();
   BOOL UnloadPatchMPQs();
 
 void MPQDraftAbort();

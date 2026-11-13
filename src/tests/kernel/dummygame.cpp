@@ -26,6 +26,8 @@
 //   openvia:<path>   Opens an archive using a pointer from GetProcAddress
 //   writableexec     Counts the memory blocks the process allocated itself that
 //                    are both writable and executable
+//   exit             Reports "exiting=1", then ends the game with ExitProcess,
+//                    without running any later commands
 //
 // The last line is "finished=1", if it gets that far.
 
@@ -162,6 +164,11 @@ int main(int argc, char** argv)
 			typedef BOOL (WINAPI *OpenArchivePtr)(LPCSTR, DWORD, DWORD, HANDLE*);
 			OpenArchivePtr pfnOpen = (OpenArchivePtr)lookUp(moduleNamed("storm"), "#266");
 			report("openvia", pfnOpen && pfnOpen(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "exit")
+		{
+			report("exiting", "1");
+			ExitProcess(0);
 		}
 		else if (name == "writableexec")
 			report("writableexec", std::to_string(countWritableExecutableMemory()));

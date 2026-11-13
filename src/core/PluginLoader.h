@@ -58,7 +58,10 @@ public:
 
 	// Only in the game
 	virtual bool Initialize() = 0;
-	virtual bool Terminate() = 0;
+
+	// Tells the plugin that the game is exiting. Only new-style plugins are
+	// told, as old-style plugins never get TerminatePlugin.
+	virtual void OnGameExit() = 0;
 
 protected:
 	CPlugin() : m_dwID(0) {}
