@@ -21,7 +21,8 @@
 //
 // When it's initialized in a game, it adds lines to the file named by
 // MPQDRAFT_TEST_REPORT: "plugin.initialized=1", and for the new-style plugin,
-// "plugin.server=valid" if it got a usable server.
+// "plugin.server=valid" if it got a usable server, and "plugin.ownmodule=found"
+// if the server could find the plugin's own file, as module 0.
 
 #include <windows.h>
 #include <stdio.h>
@@ -139,7 +140,13 @@ static BOOL WINAPI getPluginName2(LPSTR lpszPluginName, DWORD nNameBufferLength)
 static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 {
 	if (lpServer && lpServer->cbSize >= sizeof(MPQDRAFTSERVER2) && lpServer->GetPluginModule)
+	{
 		report("plugin.server=valid");
+
+		char szModule[MPQDRAFT_MAX_PATH] = "";
+		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szModule) && strstr(szModule, "TestPlugin2.dll")
+			? "plugin.ownmodule=found" : "plugin.ownmodule=missing");
+	}
 	return initialize();
 }
 

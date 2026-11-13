@@ -12,6 +12,7 @@
 #include "../common/QDebug.h"
 #include "MPQDraftDLL.h"
 #include "PatchLimits.h"
+#include "PluginLoader.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
@@ -58,6 +59,14 @@ HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
 
 // Plugin-related variables
 CPluginServer PluginServer; // Constant
+
+// What new-style plugins get in place of PluginServer
+static BOOL WINAPI Server2GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OUT LPSTR lpszFileName)
+{
+	return PluginServer.GetPluginModule(dwPluginID, dwModuleID, lpszFileName);
+}
+
+const MPQDRAFTSERVER2 PluginServer2 = { sizeof(MPQDRAFTSERVER2), Server2GetPluginModule }; // Constant
 
 // The number of plugins, their IMPQDraftPlugin interfaces, and their DLL handles
 DWORD nNumPlugins = 0; // Constant
@@ -848,26 +857,18 @@ BOOL LoadPlugins()
 			BOOL bRetVal = PatchModuleFunctions(hDLLModule);
 			QDebugWriteEntry("LoadPlugins : PatchModuleFunctions returned %d", bRetVal);
 
-			// Get the exported plugin function and get the IMPQDraftPlugin for the plugin
-			GetMPQDraftPluginPtr pGetMPQDraftPlugin = (GetMPQDraftPluginPtr)GetProcAddress(hDLLModule, "GetMPQDraftPlugin");
-			QDebugWriteEntry("LoadPlugins : GetProcAddress returned 0x%X", pGetMPQDraftPlugin);
-
-			IMPQDraftPlugin *pPlugin;
-
-			if (!pGetMPQDraftPlugin)
-			{
-				FreeLibrary(hDLLModule);
-				return FALSE;
-			}
-
-			bRetVal = pGetMPQDraftPlugin(&pPlugin);
-			QDebugWriteEntry("LoadPlugins : GetMPQDraftPlugin returned %d", bRetVal);
+			// Get the plugin's interface. New-style plugins get an adapter, which is never freed, as plugins are never unloaded.
+			LOADEDPLUGININTERFACE loaded;
+			bRetVal = LoadPluginInterface(hDLLModule, &PluginServer2, &loaded);
+			QDebugWriteEntry("LoadPlugins : LoadPluginInterface returned %d, new style %d", bRetVal, loaded.bNewStyle);
 
 			if (!bRetVal)
 			{
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
+
+			IMPQDraftPlugin *pPlugin = loaded.pPlugin;
 
 			// Finally, initialize the plugin to allow it to do any patching of the host it needs to, then add it to our list of plugins
 			bRetVal = pPlugin->InitializePlugin(&PluginServer);

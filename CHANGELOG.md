@@ -6,6 +6,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 ### Added
 - Automated tests, which run with every build on GitHub. These include running a stand-in game through the patcher.
+- A new kind of plugin, which can be written in any programming language that can make Windows DLLs, not only C++. Existing plugins keep working.
 
 ### Changed
 - MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.

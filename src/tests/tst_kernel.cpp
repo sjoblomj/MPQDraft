@@ -282,6 +282,30 @@ private slots:
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 	}
 
+	// TestPlugin2 only exports the new-style entry point
+	void newStylePluginsAreInitializedOnceInTheGame()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value("plugin.server"), QString("valid"));
+	}
+
+	void newStylePluginsCanFindTheirModules()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.ownmodule"), QString("found"));
+	}
+
+	void oldAndNewStylePluginsWorkTogether()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
+			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 2);
+	}
+
 	// --- Storm variants -----------------------------------------------------
 
 	void aStormWithoutTheOptionalFunctionsWorks()
