@@ -23,6 +23,10 @@
 // MPQDRAFT_TEST_REPORT: "plugin.initialized=1", and for the new-style plugin,
 // "plugin.server=valid" if it got a usable server, and "plugin.ownmodule=found"
 // if the server could find the plugin's own file, as module 0.
+//
+// The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
+// "host.version=<version>" and "host.where=setup" or "host.where=game", both
+// in the wizards and in the game.
 
 #include <windows.h>
 #include <stdio.h>
@@ -162,8 +166,17 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	NULL,	// TerminatePlugin
 };
 
-extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
+extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
 {
+	if (lpHost && lpHost->cbSize >= sizeof(MPQDRAFTHOST2))
+	{
+		char szLine[64];
+		sprintf(szLine, "host.version=%lu", (unsigned long)lpHost->dwVersion);
+		report(szLine);
+		report(lpHost->dwWhere == MPQDRAFT_HOST_SETUP ? "host.where=setup"
+			: lpHost->dwWhere == MPQDRAFT_HOST_GAME ? "host.where=game" : "host.where=unknown");
+	}
+
 	char szSize[32] = "";
 	if (GetEnvironmentVariableA("MPQDRAFT_TEST_STRUCT_SIZE", szSize, sizeof(szSize)))
 		g_plugin2.cbSize = (DWORD)strtoul(szSize, NULL, 10);

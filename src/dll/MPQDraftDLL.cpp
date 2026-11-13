@@ -864,7 +864,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			QDebugWriteEntry("LoadPlugins : PatchModuleFunctions returned %d", bRetVal);
 
 			// Get the plugin, of either style. It's never freed, as plugins are never unloaded.
-			CPlugin *pPlugin = LoadPlugin(hDLLModule, &PluginServer, &PluginServer2);
+			CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &PluginServer2);
 			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
 
 			if (!pPlugin)

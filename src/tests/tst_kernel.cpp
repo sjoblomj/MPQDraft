@@ -292,6 +292,13 @@ private slots:
 		QCOMPARE(run.value("plugin.server"), QString("valid"));
 	}
 
+	void newStylePluginsAreToldTheyAreInTheGame()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("host.where"), QString("game"));
+	}
+
 	void newStylePluginsCanFindTheirModules()
 	{
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});

@@ -24,7 +24,7 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo)
 		return false;
 
 	// Get the plugin, of either style
-	pluginInfo.pPlugin = LoadPlugin(pluginInfo.hDLLModule, nullptr, nullptr);
+	pluginInfo.pPlugin = LoadPlugin(pluginInfo.hDLLModule, MPQDRAFT_HOST_SETUP, nullptr, nullptr);
 	if (!pluginInfo.pPlugin) {
 		FreeLibrary(pluginInfo.hDLLModule);
 		pluginInfo.hDLLModule = nullptr;

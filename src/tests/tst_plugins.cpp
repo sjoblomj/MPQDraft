@@ -21,6 +21,9 @@
 #include <vector>
 #include "core/PluginManager.h"
 #include "dll/PatcherLimits.h"
+#include "version_rc.h"
+#include <QFile>
+#include <QTemporaryDir>
 
 class PluginTests : public QObject
 {
@@ -120,6 +123,22 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_NO_NAME", "1");
 		QVERIFY(!loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsAreToldAboutMPQDraft()
+	{
+		QTemporaryDir dir;
+		const QString reportPath = dir.filePath("report.txt");
+		qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(reportPath).toLocal8Bit());
+		QVERIFY(loads(newStylePluginPath()));
+		qunsetenv("MPQDRAFT_TEST_REPORT");
+
+		QFile report(reportPath);
+		QVERIFY(report.open(QIODevice::ReadOnly | QIODevice::Text));
+		const QString lines = QString::fromLatin1(report.readAll());
+		const int version = VER_MAJOR * 10000 + VER_MINOR * 100 + VER_PATCH;
+		QVERIFY2(lines.contains(QString("host.version=%1\n").arg(version)), qPrintable(lines));
+		QVERIFY2(lines.contains("host.where=setup\n"), qPrintable(lines));
 	}
 
 	void oldStylePluginsStillWork()

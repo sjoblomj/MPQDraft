@@ -11,9 +11,10 @@
 #include "PluginLoader.h"
 #include "PatcherApi.h"
 #include "dll/PatcherLimits.h"
+#include "version_rc.h"
 #include <string.h>
 
-typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(OUT const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
+typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(IN const MPQDRAFTHOST2 *lpHost, OUT const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
 
 // Room for any name a plugin gives, which is cut off if longer
 static const DWORD NAME_BUFFER_SIZE = 256;
@@ -193,6 +194,11 @@ private:
 	const MPQDRAFTSERVER2 *m_lpServer2;
 };
 
+// What new-style plugins are told about MPQDraft
+static const DWORD MPQDRAFT_VERSION = VER_MAJOR * 10000 + VER_MINOR * 100 + VER_PATCH;
+static const MPQDRAFTHOST2 SetupHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_SETUP };
+static const MPQDRAFTHOST2 GameHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_GAME };
+
 // Checks that a new-style plugin has everything that isn't optional
 static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 {
@@ -203,14 +209,15 @@ static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 		&& lpPlugin->InitializePlugin;
 }
 
-CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2)
+CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2)
 {
 	// New-style plugins come first, as a plugin may export both
 	GetMPQDraftPlugin2Ptr pGetMPQDraftPlugin2 = (GetMPQDraftPlugin2Ptr)GetProcAddress(hDLLModule, "GetMPQDraftPlugin2");
 	if (pGetMPQDraftPlugin2)
 	{
 		const MPQDRAFTPLUGIN2 *lpPlugin = NULL;
-		if (!pGetMPQDraftPlugin2(&lpPlugin) || !IsUsablePlugin2(lpPlugin))
+		const MPQDRAFTHOST2 *lpHost = dwWhere == MPQDRAFT_HOST_GAME ? &GameHost : &SetupHost;
+		if (!pGetMPQDraftPlugin2(lpHost, &lpPlugin) || !IsUsablePlugin2(lpPlugin))
 			return NULL;
 
 		// Only the part of the structure this version of MPQDraft knows of is used

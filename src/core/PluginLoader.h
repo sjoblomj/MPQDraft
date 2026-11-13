@@ -73,12 +73,14 @@ protected:
 
 	Parameters:
 		hDLLModule [in] - The plugin's DLL
+		dwWhere [in] - MPQDRAFT_HOST_SETUP or MPQDRAFT_HOST_GAME, which
+		new-style plugins are told
 		lpServer [in, optional] - What old-style plugins get in
 		InitializePlugin. Only needed inside the game.
 		lpServer2 [in, optional] - What new-style plugins get in
 		InitializePlugin. Only needed inside the game.
 */
-CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2);
+CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2);
 
 #endif // _WIN32
 

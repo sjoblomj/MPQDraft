@@ -470,6 +470,28 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	MPQDraft will draw them.
 */
 
+// Where a new-style plugin has been loaded, in MPQDRAFTHOST2::dwWhere
+#define MPQDRAFT_HOST_SETUP 1	// In MPQDraft itself, such as in its wizards
+#define MPQDRAFT_HOST_GAME 2	// Inside the game
+
+/*
+	MPQDRAFTHOST2
+	Given to a new-style plugin's GetMPQDraftPlugin2, both in MPQDraft itself
+	and in the game. It stays valid for as long as the plugin is loaded.
+*/
+struct MPQDRAFTHOST2
+{
+	// cbSize: The size of this structure, as MPQDraft knows it
+	DWORD cbSize;
+
+	// dwVersion: MPQDraft's version. Versions are dates, so this is the date
+	// as a decimal number, YYYYMMDD, such as 20261112 for 2026-11-12.
+	DWORD dwVersion;
+
+	// dwWhere: MPQDRAFT_HOST_SETUP or MPQDRAFT_HOST_GAME
+	DWORD dwWhere;
+};
+
 /*
 	MPQDRAFTSERVER2
 	Given to a new-style plugin's InitializePlugin. It stays valid for as
@@ -528,16 +550,19 @@ struct MPQDRAFTPLUGIN2
 	GetMPQDraftPlugin2
 
 	Exported by name from a new-style plugin's DLL, without any decoration
-	(not "_GetMPQDraftPlugin2@4"). Called by MPQDraft to obtain the plugin's
-	functions.
+	(not "_GetMPQDraftPlugin2@8"). Called by MPQDraft to obtain the plugin's
+	functions, both in MPQDraft itself and in the game. It's called before
+	any of the plugin's other functions.
 
 	Returns TRUE on success, and FALSE on failure.
 
 	Parameters:
+		lpHost [in] - Tells the plugin about MPQDraft, and where the plugin
+		has been loaded. Check its cbSize before using a member added later.
 		lppMPQDraftPlugin [out] - Receives a pointer to the plugin's
 		MPQDRAFTPLUGIN2. The structure must stay valid until the plugin is
 		unloaded, so a single global one is best.
 */
-BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
+BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTHOST2 *lpHost, const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
 
 #endif // #ifndef QDPLUGIN_H
