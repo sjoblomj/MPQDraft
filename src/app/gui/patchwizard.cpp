@@ -1604,6 +1604,12 @@ void PatchWizard::performPatch()
         return;
     }
 
+    // Plugins in the game are told the language MPQDraft is shown in. An older
+    // patcher DLL without this tells them nothing, which isn't worth stopping for.
+    MPQDraftSetLanguagePtr MPQDraftSetLanguage = (MPQDraftSetLanguagePtr)GetProcAddress(hDLL, "MPQDraftSetLanguage");
+    if (MPQDraftSetLanguage)
+        MPQDraftSetLanguage(PluginManager::getLanguage().c_str());
+
     // Load plugin modules
     std::vector<MPQDRAFTPLUGINMODULE> modules;
     if (!plugins.empty())

@@ -579,11 +579,24 @@ struct MPQDRAFTHOST2
 
 	// dwWhere: MPQDRAFT_HOST_SETUP or MPQDRAFT_HOST_GAME
 	DWORD dwWhere;
+
+	// szLanguage: The language the user reads, for the plugin's own messages,
+	// as a BCP 47 language tag such as "en", "sv" or "zh-CN". Plugins with
+	// translations per language rather than per country can compare only
+	// the part before the first '-'. It ends with a NULL within the array.
+	//   - In MPQDraft, it's the language MPQDraft is shown in. It changes in
+	//     place if the user picks another, so read it each time it's needed
+	//     rather than keeping a copy.
+	//   - In the game, it's the language MPQDraft was shown in when it
+	//     started the game. When that isn't known, such as when the game is
+	//     started from the command line or a SEMPQ, it's the Windows display
+	//     language, which then has a country, such as "en-US".
+	char szLanguage[16];
 };
 
 // The size of the first version of MPQDRAFTHOST2. Later versions only add
-// members after dwWhere.
-#define MPQDRAFTHOST2_SIZE_V1 (offsetof(MPQDRAFTHOST2, dwWhere) + sizeof(DWORD))
+// members after szLanguage.
+#define MPQDRAFTHOST2_SIZE_V1 (offsetof(MPQDRAFTHOST2, szLanguage) + 16)
 
 /*
 	MPQDRAFTMODULE2
@@ -700,7 +713,7 @@ struct MPQDRAFTPLUGIN2
 
 // The first version's layout. Plugins and games are 32-bit, so the structures
 // with function pointers are only checked there.
-MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 12);
+MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 28);
 MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 8);

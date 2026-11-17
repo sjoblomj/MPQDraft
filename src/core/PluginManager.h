@@ -115,6 +115,19 @@ public:
             - Failed plugins are tracked in failedPlugins set */
     bool addPlugin(const std::string &path, std::string &errorMessage);
 
+    /*	setLanguage
+        Sets the language new-style plugins are told MPQDraft is shown in, as a
+        BCP 47 language tag such as "sv" or "zh-CN", for every plugin, loaded or
+        not. An empty string goes back to the Windows display language, which
+        they're told until this is called. Returns false, and changes nothing,
+        if the language isn't a tag of at most 15 letters, digits and '-'. */
+    static bool setLanguage(const std::string &language);
+
+    /*	getLanguage
+        The language last given to setLanguage, or an empty string if none has
+        been. Used to tell plugins in the game the same language. */
+    static std::string getLanguage();
+
     /*	removePlugin
         Unloads a plugin and removes it from tracking.
 

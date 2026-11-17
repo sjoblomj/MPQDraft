@@ -889,6 +889,13 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 
 	QDebugWriteEntry("LoadPlugins()");
 
+	// New-style plugins are told the language MPQDraft was shown in, or else Windows'
+	char szLanguage[sizeof(lpPatchContext->szLanguage)];
+	memcpy(szLanguage, lpPatchContext->szLanguage, sizeof(szLanguage));
+	szLanguage[sizeof(szLanguage) - 1] = '\0';
+	if (!SetPluginLanguage(szLanguage))
+		SetPluginLanguage(NULL);
+
 	// Plugins are treated exactly the same as any other auxilliary module, save that they're marked for execute. Only load modules having that flag
 	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
 	for (DWORD iCurAuxModule = 0; iCurAuxModule < lpPatchContext->nModules; iCurAuxModule++)

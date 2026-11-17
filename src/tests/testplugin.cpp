@@ -53,7 +53,8 @@
 // file name it found for itself, as "plugin.ownmodule.file=<name>".
 //
 // The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
-// "host.version=<version>" and "host.where=setup" or "host.where=game", both
+// "host.version=<version>", "host.language=<language>" and "host.where=setup"
+// or "host.where=game", both
 // in the wizards and in the game.
 
 #include <windows.h>
@@ -188,8 +189,19 @@ extern "C" BOOL WINAPI TestPluginEntry(IMPQDraftPlugin** lppMPQDraftPlugin)
 
 // --- New style ----------------------------------------------------------------
 
+// The host from GetMPQDraftPlugin2, which stays valid while the plugin is loaded
+static const MPQDRAFTHOST2* g_lpHost = NULL;
+
+// Also reports the language it's told then, as "host.language.now=<language>"
 static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDWORD lpnModules)
 {
+	if (g_lpHost && g_lpHost->cbSize >= MPQDRAFTHOST2_SIZE_V1)
+	{
+		char szLine[64];
+		snprintf(szLine, sizeof(szLine), "host.language.now=%s", g_lpHost->szLanguage);
+		report(szLine);
+	}
+
 	DWORD count, returned;
 	getModuleCounts(count, returned);
 
@@ -303,6 +315,9 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 		char szLine[64];
 		sprintf(szLine, "host.version=%lu", (unsigned long)lpHost->dwVersion);
 		report(szLine);
+		snprintf(szLine, sizeof(szLine), "host.language=%s", lpHost->szLanguage);
+		report(szLine);
+		g_lpHost = lpHost;
 		report(lpHost->dwWhere == MPQDRAFT_HOST_SETUP ? "host.where=setup"
 			: lpHost->dwWhere == MPQDRAFT_HOST_GAME ? "host.where=game" : "host.where=unknown");
 	}

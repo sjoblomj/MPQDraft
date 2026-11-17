@@ -78,6 +78,19 @@ protected:
 // MPQDraft's version, as new-style plugins are told it, as YYYYMMDD
 DWORD GetMPQDraftVersion();
 
+// Whether text is a language tag new-style plugins can be told: 1 to 15
+// English letters, digits and '-', not starting with '-'
+bool IsLanguageTag(LPCSTR lpszLanguage);
+
+// The Windows display language, as a language tag such as "en-US"
+void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize);
+
+// Sets the language new-style plugins are told, in MPQDRAFTHOST2::szLanguage,
+// including those already loaded. NULL or an empty string sets the Windows
+// display language, which plugins are told until this is called. Returns
+// false, changing nothing, if it isn't a language tag.
+bool SetPluginLanguage(LPCSTR lpszLanguage);
+
 /*
 	LoadPlugin
 	Gets the plugin in an already loaded DLL. Prefers GetMPQDraftPlugin2 when a

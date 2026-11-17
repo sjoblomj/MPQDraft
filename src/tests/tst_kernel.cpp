@@ -62,6 +62,20 @@ static void killDummyGames()
 	CloseHandle(hSnapshot);
 }
 
+
+// The Windows display language, as plugins are told it when MPQDraft's own isn't
+// known, such as "en-US"
+static QString windowsLanguage()
+{
+	char szLanguage[16] = "", szCountry[16] = "";
+	const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO639LANGNAME, szLanguage, sizeof(szLanguage)))
+		return "en";
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO3166CTRYNAME, szCountry, sizeof(szCountry)))
+		return szLanguage;
+	return QString("%1-%2").arg(szLanguage, szCountry);
+}
+
 class KernelTests : public QObject
 {
 	Q_OBJECT
@@ -197,6 +211,30 @@ private slots:
 		tempDir.reset();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
+		setLanguage(NULL);
+	}
+
+	BOOL setLanguage(LPCSTR lpszLanguage)
+	{
+		MPQDraftSetLanguagePtr pfn = (MPQDraftSetLanguagePtr)GetProcAddress(hPatcherDLL, "MPQDraftSetLanguage");
+		return pfn && pfn(lpszLanguage);
+	}
+
+	// As the GUI does, with the language it's shown in
+	void newStylePluginsInTheGameAreToldTheLanguageGiven()
+	{
+		QVERIFY(setLanguage("ko"));
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("host.language"), QString("ko"));
+	}
+
+	// As the CLI and SEMPQs do
+	void withoutALanguageGivenPluginsInTheGameAreToldWindows()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("host.language"), windowsLanguage());
 	}
 
 	// --- Patch MPQs ---------------------------------------------------------

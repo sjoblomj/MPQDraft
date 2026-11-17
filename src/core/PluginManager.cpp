@@ -216,6 +216,23 @@ void freePluginInfo(PluginInfo *info) {
 #endif
 
 
+// The language last given to setLanguage
+static std::string chosenLanguage;
+
+bool PluginManager::setLanguage(const std::string &language) {
+#ifdef _WIN32
+    if (!SetPluginLanguage(language.c_str())) {
+        return false;
+    }
+#endif
+    chosenLanguage = language;
+    return true;
+}
+
+std::string PluginManager::getLanguage() {
+    return chosenLanguage;
+}
+
 bool PluginManager::addPlugin(const std::string &path, std::string &errorMessage) {
     // Don't add duplicates - silently filter them out
     if (loadedPlugins.find(path) != loadedPlugins.end() ||

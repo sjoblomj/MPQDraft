@@ -13,6 +13,7 @@
 #include "Patcher.h"
 #include "../core/PatcherApi.h"
 #include "../common/QInjectDLL.h"
+#include "../core/PluginLoader.h"
 
 // The maximum length of a patch context name
 #define CONTEXT_NAME_LENGTH 32
@@ -34,6 +35,26 @@ BOOL ReleaseContext(IN HANDLE hContextMutex)
 	assert(hContextMutex);
 
 	return ReleaseMutex(hContextMutex);
+}
+
+// The language plugins are told in the game, as given to MPQDraftSetLanguage
+static char szLaunchLanguage[16] = "";
+
+// Exported. Sets the language plugins in the games MPQDraftPatcher starts are
+// told, as a language tag such as "sv". NULL or an empty string tells them the
+// Windows display language, as they're told if this is never called. Returns
+// FALSE, changing nothing, if it isn't a language tag.
+extern "C" BOOL WINAPI MPQDraftSetLanguage(IN LPCSTR lpszLanguage)
+{
+	if (!lpszLanguage || !*lpszLanguage)
+	{
+		szLaunchLanguage[0] = '\0';
+		return TRUE;
+	}
+	if (!IsLanguageTag(lpszLanguage))
+		return FALSE;
+	strcpy(szLaunchLanguage, lpszLanguage);
+	return TRUE;
 }
 
 BOOL CreatePatchContext(
@@ -132,6 +153,7 @@ BOOL CreatePatchContext(
 			strncpy(pContext->szTargetPath, lpszTargetPath, MPQDRAFT_MAX_PATH);
 			pContext->szTargetPath[MPQDRAFT_MAX_PATH - 1] = '\0';
 			pContext->nShuntCount = /*pContext->nShuntRemaining =*/ nShuntCount;
+			strcpy(pContext->szLanguage, szLaunchLanguage);
 
 			// Compute offsets for the MPQs and modules from array sizes
 			pContext->dwMPQNamesOffset = sizeof(MPQDRAFTPATCHCONTEXT);

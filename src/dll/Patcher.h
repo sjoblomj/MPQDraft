@@ -44,6 +44,9 @@ struct MPQDRAFTPATCHCONTEXT
 	DWORD dwModulesOffset;	// Plugin module array, constant
 
 	// Modules must have been already extracted to files on disk by the caller, so we need only to pass the paths to the modules to the patch target.
+
+	// The language plugins are told in the game, as given to MPQDraftSetLanguage, or empty for the Windows display language. Constant.
+	char szLanguage[16];
 };
 
 // Claims ownership of the shared patch context simply by entering the mutex

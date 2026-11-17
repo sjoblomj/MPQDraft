@@ -103,6 +103,12 @@ typedef BOOL (WINAPI *MPQDraftPatcherPtr)(
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules
 );
 
+// Function pointer type for MPQDraftSetLanguage, exported by the patcher DLL. Sets
+// the language new-style plugins are told in the games MPQDraftPatcher starts, as
+// a language tag such as "sv", or NULL for the Windows display language, as they
+// get if it's never called. Returns FALSE if the language isn't a tag.
+typedef BOOL (WINAPI *MPQDraftSetLanguagePtr)(IN LPCSTR lpszLanguage);
+
 // Function pointer type for GetMPQDraftPlugin
 typedef BOOL (WINAPI *GetMPQDraftPluginPtr)(OUT IMPQDraftPlugin **lppMPQDraftPlugin);
 

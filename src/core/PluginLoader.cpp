@@ -214,8 +214,58 @@ private:
 
 // What new-style plugins are told about MPQDraft
 static const DWORD MPQDRAFT_VERSION = VER_MAJOR * 10000 + VER_MINOR * 100 + VER_PATCH;
-static const MPQDRAFTHOST2 SetupHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_SETUP };
-static const MPQDRAFTHOST2 GameHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_GAME };
+// The language in them is filled in by SetPluginLanguage, before any plugin gets them.
+static MPQDRAFTHOST2 SetupHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_SETUP, "" };
+static MPQDRAFTHOST2 GameHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_GAME, "" };
+
+bool IsLanguageTag(LPCSTR lpszLanguage)
+{
+	const size_t nLength = lpszLanguage ? strlen(lpszLanguage) : 0;
+	if (nLength == 0 || nLength >= sizeof(SetupHost.szLanguage) || lpszLanguage[0] == '-')
+		return false;
+	for (size_t i = 0; i < nLength; i++)
+	{
+		const char c = lpszLanguage[i];
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'))
+			return false;
+	}
+	return true;
+}
+
+void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize)
+{
+	char szLanguage[16] = "", szCountry[16] = "";
+	const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO639LANGNAME, szLanguage, sizeof(szLanguage)) || !IsLanguageTag(szLanguage))
+		strcpy(szLanguage, "en");
+
+	if (GetLocaleInfoA(lcid, LOCALE_SISO3166CTRYNAME, szCountry, sizeof(szCountry)) && IsLanguageTag(szCountry))
+		snprintf(lpszLanguage, nBufferSize, "%s-%s", szLanguage, szCountry);
+	else
+		snprintf(lpszLanguage, nBufferSize, "%s", szLanguage);
+}
+
+// Whether SetPluginLanguage has been called
+static bool bLanguageSet = false;
+
+bool SetPluginLanguage(LPCSTR lpszLanguage)
+{
+	char szLanguage[sizeof(SetupHost.szLanguage)] = "";
+	if (lpszLanguage && *lpszLanguage)
+	{
+		if (!IsLanguageTag(lpszLanguage))
+			return false;
+		strcpy(szLanguage, lpszLanguage);
+	}
+	else
+		GetWindowsLanguage(szLanguage, sizeof(szLanguage));
+
+	// In place, as plugins keep the host they're given
+	strcpy(SetupHost.szLanguage, szLanguage);
+	strcpy(GameHost.szLanguage, szLanguage);
+	bLanguageSet = true;
+	return true;
+}
 
 DWORD GetMPQDraftVersion()
 {
@@ -251,6 +301,8 @@ CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDra
 	if (pGetMPQDraftPlugin2)
 	{
 		const MPQDRAFTPLUGIN2 *lpPlugin = NULL;
+		if (!bLanguageSet)
+			SetPluginLanguage(NULL);
 		const MPQDRAFTHOST2 *lpHost = dwWhere == MPQDRAFT_HOST_GAME ? &GameHost : &SetupHost;
 		if (!pGetMPQDraftPlugin2(lpHost, &lpPlugin) || !IsUsablePlugin2(lpPlugin))
 			return NULL;

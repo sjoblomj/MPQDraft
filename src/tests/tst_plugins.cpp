@@ -27,6 +27,20 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+
+// The Windows display language, as plugins are told it when MPQDraft's own isn't
+// known, such as "en-US"
+static QString windowsLanguage()
+{
+	char szLanguage[16] = "", szCountry[16] = "";
+	const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO639LANGNAME, szLanguage, sizeof(szLanguage)))
+		return "en";
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO3166CTRYNAME, szCountry, sizeof(szCountry)))
+		return szLanguage;
+	return QString("%1-%2").arg(szLanguage, szCountry);
+}
+
 class PluginTests : public QObject
 {
 	Q_OBJECT
@@ -57,6 +71,23 @@ private:
 		QTemporaryDir dir;
 		Report() { qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit()); }
 		bool pluginRan() const { return QFile::exists(dir.filePath("report.txt")); }
+
+		// The last value reported for a key
+		QString value(const QString& key) const
+		{
+			QString value = "(not reported)";
+			QFile file(dir.filePath("report.txt"));
+			if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+			{
+				while (!file.atEnd())
+				{
+					const QString line = QString::fromUtf8(file.readLine()).trimmed();
+					if (line.startsWith(key + "="))
+						value = line.mid(key.length() + 1);
+				}
+			}
+			return value;
+		}
 	};
 
 	static void setModuleCounts(int count, int returned)
@@ -89,6 +120,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
 		qunsetenv("MPQDRAFT_TEST_GUARDED");
+		PluginManager::setLanguage("");
 	}
 
 	// --- New-style plugins --------------------------------------------------
@@ -266,6 +298,61 @@ private slots:
 		QVERIFY(manager.getPluginModules(newStylePluginPath()).empty());
 	}
 
+	// --- Language -----------------------------------------------------------
+
+	void pluginsAreToldTheWindowsLanguageUntilMPQDraftsIsKnown()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language"), windowsLanguage());
+	}
+
+	void pluginsAreToldTheLanguageMPQDraftIsShownIn()
+	{
+		Report report;
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language"), QString("sv"));
+	}
+
+	// The plugin keeps the host it was given, and reads the language from it in GetModules
+	void pluginsSeeTheLanguageChange()
+	{
+		Report report;
+		QVERIFY(PluginManager::setLanguage("sv"));
+		setModuleCounts(1, 1);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language.now"), QString("sv"));
+
+		QVERIFY(PluginManager::setLanguage("zh-CN"));
+		manager.getPluginModules(newStylePluginPath());
+		QCOMPARE(report.value("host.language.now"), QString("zh-CN"));
+	}
+
+	void onlyLanguageTagsAreAccepted()
+	{
+		QVERIFY(PluginManager::setLanguage("ko"));
+		QVERIFY(!PluginManager::setLanguage("not a language"));
+		QVERIFY(!PluginManager::setLanguage("sv;rm -rf"));
+		QVERIFY(!PluginManager::setLanguage("abcdefghijklmnop"));  // 16 characters, with no room for the final NULL
+
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language"), QString("ko"));
+	}
+
 	void oldStylePluginsHaveNoDescription()
 	{
 		bool found = true;
@@ -341,7 +428,9 @@ private slots:
 	// can never change once released. Later versions only add to the end.
 	void theFirstVersionsLayoutIsFixed()
 	{
-		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 12);
+		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 28);
+		QCOMPARE((int)offsetof(MPQDRAFTHOST2, szLanguage), 12);
+		QCOMPARE((int)sizeof(((MPQDRAFTHOST2*)0)->szLanguage), 16);
 		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 8);
 		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 28);
 		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
