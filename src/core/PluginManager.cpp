@@ -16,6 +16,8 @@
 #include <windows.h>
 #include "PluginLoader.h"
 
+static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error);
+
 // Helper function to load a plugin and retrieve its information
 bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error) {
     // A new-style plugin's description is read first, without running any of its
@@ -28,9 +30,24 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
     if (hasDescription && !ParsePluginDescription(descriptionText, GetMPQDraftVersion(), pluginInfo.description, error)) {
         return false;
     }
+    pluginInfo.strFileName = fileName;
 
-    // Load the plugin's module
-	pluginInfo.hDLLModule = LoadLibrary(fileName);
+    // A new-style plugin's description says all MPQDraft needs to list it, so its
+    // code is only loaded once it's used. See ensureLoaded.
+    if (hasDescription) {
+        pluginInfo.strPluginName = pluginInfo.description.name;
+        return true;
+    }
+
+    // An old-style plugin has to be loaded to learn its name
+    return LoadPluginCode(pluginInfo, error);
+}
+
+// Loads the plugin's DLL, which runs its code
+static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
+	const bool hasDescription = !pluginInfo.description.id.empty();
+
+	pluginInfo.hDLLModule = LoadLibrary(pluginInfo.strFileName.c_str());
 	if (!pluginInfo.hDLLModule)
 		return false;
 
@@ -46,17 +63,41 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
 	if (!pluginInfo.pPlugin) {
 		FreeLibrary(pluginInfo.hDLLModule);
 		pluginInfo.hDLLModule = nullptr;
-		pluginInfo.description = PluginDescription();
 		return false;
 	}
 
+	// A new-style plugin's name and number are already known
 	if (hasDescription) {
-		pluginInfo.pPlugin->SetName(pluginInfo.description.name);
+		pluginInfo.pPlugin->SetName(pluginInfo.strPluginName);
+		pluginInfo.pPlugin->SetID(pluginInfo.dwPluginID);
 	}
 	pluginInfo.dwPluginID = pluginInfo.pPlugin->GetID();
 	pluginInfo.strPluginName = pluginInfo.pPlugin->GetName();
-	pluginInfo.strFileName = fileName;
 	return true;
+}
+
+// Loads a new-style plugin's code the first time it's needed. Returns false if
+// it can't be, now or before, with the reason in strLoadError.
+static bool ensureLoaded(PluginInfo *info) {
+	if (!info) {
+		return false;
+	}
+	if (info->pPlugin) {
+		return true;
+	}
+	if (info->bLoadFailed) {
+		return false;
+	}
+
+	std::string error;
+	if (LoadPluginCode(*info, error)) {
+		return true;
+	}
+	info->bLoadFailed = true;
+	info->strLoadError = "The plugin '" + info->strPluginName + "' could not be loaded. " + (error.empty()
+		? "The file may not be a valid MPQDraft plugin, or it may be missing required dependencies."
+		: error);
+	return false;
 }
 
 bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
@@ -65,8 +106,12 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 		return false;
 	}
 
-	const PluginInfo *info = it->second;
-	if (!info || !info->pPlugin) {
+	// New-style plugins have nothing to configure this way, so aren't loaded for it
+	PluginInfo *info = it->second;
+	if (info && !info->description.id.empty()) {
+		return true;
+	}
+	if (!ensureLoaded(info)) {
 		return false;
 	}
 
@@ -75,8 +120,13 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 
 bool PluginManager::isPluginReadyForPatch(const std::string &path, std::string &reason) const {
     reason.clear();
-    const PluginInfo *info = getPluginInfo(path);
-    if (!info || !info->pPlugin) {
+    auto it = loadedPlugins.find(path);
+    if (it == loadedPlugins.end()) {
+        return false;
+    }
+    PluginInfo *info = it->second;
+    if (!ensureLoaded(info)) {
+        reason = info ? info->strLoadError : std::string();
         return false;
     }
     if (info->pPlugin->ReadyForPatch()) {
@@ -87,8 +137,8 @@ bool PluginManager::isPluginReadyForPatch(const std::string &path, std::string &
 }
 
 // Helper function to get the number of auxiliary modules for a plugin
-static int getAuxiliaryModuleCount(const PluginInfo *info) {
-    if (info && info->pPlugin) {
+static int getAuxiliaryModuleCount(PluginInfo *info) {
+    if (ensureLoaded(info)) {
 		return static_cast<int>(info->pPlugin->CountModules());
 	}
     return 0;
@@ -97,8 +147,8 @@ static int getAuxiliaryModuleCount(const PluginInfo *info) {
 // Helper function to get auxiliary modules for a plugin
 // Appends the modules to the provided vector. A plugin that gives inconsistent
 // counts is treated as failing.
-static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
-    if (!info || !info->pPlugin) {
+static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
+    if (!ensureLoaded(info)) {
         return false;
     }
     return info->pPlugin->GetModules(modules);
@@ -125,6 +175,12 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
     return false;
 }
 
+// Plugins can't be loaded on other platforms than Windows
+static bool ensureLoaded(PluginInfo *info) {
+    (void)info;
+    return false;
+}
+
 bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
     // Plugin configuration is not available on non-Windows platforms
     (void)path;
@@ -140,14 +196,14 @@ bool PluginManager::isPluginReadyForPatch(const std::string &path, std::string &
 
 // Helper function to get the number of auxiliary modules for a plugin
 // Returns 0 on non-Windows
-static int getAuxiliaryModuleCount(const PluginInfo *info) {
+static int getAuxiliaryModuleCount(PluginInfo *info) {
     (void)info;  // Suppress unused parameter warning
     return 0;
 }
 
 // Helper function to get auxiliary modules for a plugin
 // Returns true on non-Windows (no modules to get)
-static bool getAuxiliaryModules(const PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
+static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
     (void)info;
     (void)modules;
     return true;  // No modules on non-Windows
@@ -181,16 +237,14 @@ bool PluginManager::addPlugin(const std::string &path, std::string &errorMessage
         return false;
     }
 
-#ifdef _WIN32
-    // New-style plugins don't choose a number, so each gets its own
-    if (info->pPlugin->IsNewStyle()) {
+    // New-style plugins don't choose a number, so each gets its own. It's given
+    // to the plugin once it's loaded.
+    if (!info->description.id.empty()) {
         if (nextComponentNumber == MPQDRAFT_COMPONENT) {
             nextComponentNumber++;
         }
-        info->pPlugin->SetID(nextComponentNumber++);
-        info->dwPluginID = info->pPlugin->GetID();
+        info->dwPluginID = nextComponentNumber++;
     }
-#endif
 
     // Add to our map
     loadedPlugins[path] = info;
@@ -286,8 +340,13 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         // Each plugin counts as 1 module (the plugin DLL itself)
         result.totalModules++;
 
-        // Get the plugin info to count auxiliary modules
-        const PluginInfo *info = it->second;
+        // Get the plugin info to count auxiliary modules. This loads a
+        // new-style plugin, if it isn't already.
+        PluginInfo *info = it->second;
+        if (!ensureLoaded(info) && result.valid) {
+            result.valid = false;
+            result.errorMessage = info->strLoadError;
+        }
         result.totalModules += getAuxiliaryModuleCount(info);
 
         auto sameID = info->description.id.empty() ? byID.end() : byID.find(info->description.id);
@@ -331,8 +390,7 @@ int PluginManager::getPluginModuleCount(const std::string &path) const {
         return 0;
     }
 
-    const PluginInfo *info = it->second;
-    return getAuxiliaryModuleCount(info);
+    return getAuxiliaryModuleCount(it->second);
 }
 
 std::vector<MPQDRAFTPLUGINMODULE> PluginManager::getPluginModules(const std::string &path) const {
@@ -343,8 +401,8 @@ std::vector<MPQDRAFTPLUGINMODULE> PluginManager::getPluginModules(const std::str
         return modules;  // Empty vector if plugin not found
     }
 
-    const PluginInfo *info = it->second;
-    if (!info) {
+    PluginInfo *info = it->second;
+    if (!ensureLoaded(info)) {
         return modules;
     }
 

@@ -6,7 +6,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 ### Added
 - Automated tests, which run with every build on GitHub. These include running a stand-in game through the patcher.
-- A new kind of plugin, which can be written in any programming language that can make Windows DLLs, not only C++. Existing plugins keep working. New plugins can also stop the game with their own message, without MPQDraft adding a second error, and be told when the game exits. They can be written in plain C, and need no extra files to tell Windows what they provide. They describe themselves in a short text, so MPQDraft can tell what they are, and refuse one that needs a newer MPQDraft, without running them.
+- A new kind of plugin, which can be written in any programming language that can make Windows DLLs, not only C++. Existing plugins keep working. New plugins can also stop the game with their own message, without MPQDraft adding a second error, and be told when the game exits. They can be written in plain C, and need no extra files to tell Windows what they provide. They describe themselves in a short text, so MPQDraft can tell what they are, and refuse one that needs a newer MPQDraft, without running them. MPQDraft only runs them once they're ticked, so a broken one doesn't affect the plugin page until it's used.
 
 ### Changed
 - MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.

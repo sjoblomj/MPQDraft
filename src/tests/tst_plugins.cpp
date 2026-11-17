@@ -42,12 +42,22 @@ private:
 		return pluginPath("TestPlugin2.dll");
 	}
 
+	// Whether the plugin can be added and used. New-style plugins are only
+	// loaded once they're used, such as when they're selected.
 	static bool loads(const std::string& path)
 	{
 		PluginManager manager;
 		std::string errorMessage;
-		return manager.addPlugin(path, errorMessage);
+		return manager.addPlugin(path, errorMessage) && manager.validateSelection({path}).valid;
 	}
+
+	// Collects the plugins' reports, as TestPlugin2's DllMain does when it runs
+	struct Report
+	{
+		QTemporaryDir dir;
+		Report() { qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit()); }
+		bool pluginRan() const { return QFile::exists(dir.filePath("report.txt")); }
+	};
 
 	static void setModuleCounts(int count, int returned)
 	{
@@ -181,6 +191,79 @@ private slots:
 		QVERIFY(hPlugin);
 		FreeLibrary(hPlugin);
 		QVERIFY(QFile::exists(dir.filePath("report.txt")));
+	}
+
+	// --- Loading only when needed --------------------------------------------
+
+	void addingANewStylePluginRunsNone()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Test plugin 2"));
+		QVERIFY(!report.pluginRan());
+	}
+
+	void newStylePluginsRunOnceSelected()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QVERIFY(report.pluginRan());
+	}
+
+	void newStylePluginsRunWhenTheirModulesAreNeeded()
+	{
+		Report report;
+		setModuleCounts(2, 2);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE((int)manager.getPluginModules(newStylePluginPath()).size(), 3);
+		QVERIFY(report.pluginRan());
+	}
+
+	void newStylePluginsRunWhenAskedIfReady()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage, reason;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.isPluginReadyForPatch(newStylePluginPath(), reason));
+		QVERIFY(report.pluginRan());
+	}
+
+	// TestPluginC has no DllMain report, so only TestPlugin2 can be the one that ran
+	void pluginsThatArentSelectedDontRun()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(pluginPath("TestPluginC.dll"), errorMessage));
+		QVERIFY(manager.validateSelection({pluginPath("TestPluginC.dll")}).valid);
+		QVERIFY(!report.pluginRan());
+	}
+
+	// A plugin that turns out to be broken when it's loaded is reported then
+	void aNewStylePluginThatFailsToLoadSaysSoWhenUsed()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", "8");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath()});
+		QVERIFY(!result.valid);
+		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
+
+		std::string reason;
+		QVERIFY(!manager.isPluginReadyForPatch(newStylePluginPath(), reason));
+		QVERIFY(QString::fromStdString(reason).contains("Test plugin 2"));
+		QVERIFY(manager.getPluginModules(newStylePluginPath()).empty());
 	}
 
 	void oldStylePluginsHaveNoDescription()

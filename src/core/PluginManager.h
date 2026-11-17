@@ -50,17 +50,23 @@ struct PluginInfo
     // What a new-style plugin says about itself. Empty for old-style plugins.
     PluginDescription description;
 
-    // The plugin's DLL handle (caller is responsible for freeing)
+    // The plugin's DLL handle (caller is responsible for freeing). A new-style
+    // plugin's DLL is only loaded once it's needed, so this is null until then.
     HMODULE hDLLModule;
 
-    // The plugin, of either style (caller is responsible for cleanup).
-    // Always null on other platforms than Windows.
+    // The plugin, of either style (caller is responsible for cleanup). Null
+    // until the plugin is loaded, and always on other platforms than Windows.
     CPlugin *pPlugin;
+
+    // Whether loading the plugin's code failed, once it was needed, and why
+    bool bLoadFailed;
+    std::string strLoadError;
 
     PluginInfo()
             : dwPluginID(0)
             , hDLLModule(nullptr)
             , pPlugin(nullptr)
+            , bLoadFailed(false)
     {
     }
 };
@@ -100,7 +106,11 @@ public:
 
         Notes:
             - If the plugin is already loaded or failed, returns true (no-op)
-            - On Windows, actually loads the DLL and validates it
+            - On Windows, reads a new-style plugin's description, and only
+              loads its DLL once one of its functions is needed: when it's
+              selected (validateSelection), asked whether it's ready, or for its
+              modules. A plugin that fails then says why in those. An old-style
+              plugin's DLL is loaded and validated now.
             - On other platforms, it creates a dummy entry for UI testing
             - Failed plugins are tracked in failedPlugins set */
     bool addPlugin(const std::string &path, std::string &errorMessage);
