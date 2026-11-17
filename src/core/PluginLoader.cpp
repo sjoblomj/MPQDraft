@@ -123,12 +123,6 @@ public:
 	CNewStylePlugin(const MPQDRAFTPLUGIN2 &plugin, const MPQDRAFTSERVER2 *lpServer2)
 		: m_plugin(plugin), m_lpServer2(lpServer2)
 	{
-		char szName[NAME_BUFFER_SIZE] = "";
-		if (m_plugin.GetPluginName(szName, sizeof(szName)))
-		{
-			szName[sizeof(szName) - 1] = '\0';
-			m_name = szName;
-		}
 	}
 
 	virtual bool IsNewStyle() const { return true; }
@@ -223,12 +217,16 @@ static const DWORD MPQDRAFT_VERSION = VER_MAJOR * 10000 + VER_MINOR * 100 + VER_
 static const MPQDRAFTHOST2 SetupHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_SETUP };
 static const MPQDRAFTHOST2 GameHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_GAME };
 
+DWORD GetMPQDraftVersion()
+{
+	return MPQDRAFT_VERSION;
+}
+
 // Checks that a new-style plugin has everything that isn't optional
 static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 {
 	return lpPlugin
 		&& lpPlugin->cbSize >= MPQDRAFTPLUGIN2_SIZE_V1
-		&& lpPlugin->GetPluginName
 		&& lpPlugin->InitializePlugin;
 }
 

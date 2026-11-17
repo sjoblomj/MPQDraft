@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include "core/PluginManager.h"
+#include "core/PluginDescription.h"
 #include "dll/PatcherLimits.h"
 #include "version_rc.h"
 #include <QFile>
@@ -72,7 +73,8 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_MODULES");
 		qunsetenv("MPQDRAFT_TEST_UNTERMINATED");
 		qunsetenv("MPQDRAFT_TEST_STRUCT_SIZE");
-		qunsetenv("MPQDRAFT_TEST_NO_NAME");
+		qunsetenv("MPQDRAFT_TEST_NO_INIT");
+		qunsetenv("MPQDRAFT_TEST_REPORT");
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
@@ -118,7 +120,6 @@ private slots:
 			QCOMPARE(module.dwComponentID, secondModules[0].dwComponentID);
 		QVERIFY(firstModules[0].dwComponentID != secondModules[0].dwComponentID);
 		QVERIFY(firstModules[0].dwComponentID != MPQDRAFT_COMPONENT);
-		QVERIFY(manager.validateSelection({first, second}).valid);
 	}
 
 	// Old-style plugins choose their own IDs. Two with the same one would get
@@ -140,13 +141,90 @@ private slots:
 
 	// A plugin written in C, which exports GetMPQDraftPlugin2 with
 	// __declspec(dllexport) and no .def file. MinGW then names it
-	// "GetMPQDraftPlugin2@8".
+	// "GetMPQDraftPlugin2@8". Its name, from its description, is in UTF-8.
 	void newStylePluginsInCWithoutADefFileAreLoaded()
 	{
 		PluginManager manager;
 		std::string errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath("TestPluginC.dll"), errorMessage));
-		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPluginC.dll"))->strPluginName), QString("C test plugin"));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPluginC.dll"))->strPluginName), QString::fromUtf8("C test plugin \xC3\xA9"));
+	}
+
+	// --- Descriptions -------------------------------------------------------
+
+	void newStylePluginsTakeTheirNameAndIDFromTheirDescription()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Test plugin 2"));
+		QCOMPARE(QString::fromStdString(info->description.id), QString("org.mpqdraft.test2"));
+		QCOMPARE(QString::fromStdString(info->description.version), QString("2.0"));
+	}
+
+	// TestPlugin2's DllMain reports "plugin.loaded=1" when it runs
+	void readingADescriptionRunsNoPluginCode()
+	{
+		QTemporaryDir dir;
+		qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit());
+
+		bool found = false;
+		std::string text;
+		QVERIFY(ReadPluginDescriptionText(newStylePluginPath(), found, text));
+		QVERIFY(found);
+		QVERIFY(QString::fromStdString(text).contains("org.mpqdraft.test2"));
+		QVERIFY(!QFile::exists(dir.filePath("report.txt")));
+
+		// Checks that the report would have shown it
+		HMODULE hPlugin = LoadLibraryA(newStylePluginPath().c_str());
+		QVERIFY(hPlugin);
+		FreeLibrary(hPlugin);
+		QVERIFY(QFile::exists(dir.filePath("report.txt")));
+	}
+
+	void oldStylePluginsHaveNoDescription()
+	{
+		bool found = true;
+		std::string text;
+		QVERIFY(ReadPluginDescriptionText(pluginPath(), found, text));
+		QVERIFY(!found);
+	}
+
+	void newStylePluginsWithoutADescriptionAreRefused()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(!manager.addPlugin(pluginPath("TestPlugin2NoDescription.dll"), errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("description"));
+	}
+
+	// TestPluginFuture says it needs MPQDraft from 9999-12-31
+	void pluginsNeedingANewerMPQDraftAreRefusedWithoutRunningThem()
+	{
+		QTemporaryDir dir;
+		qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit());
+
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(!manager.addPlugin(pluginPath("TestPluginFuture.dll"), errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("9999-12-31"));
+		QVERIFY(!QFile::exists(dir.filePath("report.txt")));
+	}
+
+	void twoCopiesOfTheSamePluginCantBeSelectedTogether()
+	{
+		QTemporaryDir dir;
+		const std::string copy = QDir::toNativeSeparators(dir.filePath("Copy.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(copy)));
+
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(copy, errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), copy});
+		QVERIFY(!result.valid);
+		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
 	}
 
 	// The same, as Visual C++ names it: "_GetMPQDraftPlugin2@8"
@@ -182,11 +260,11 @@ private slots:
 	{
 		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 12);
 		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 8);
-		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 32);
+		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 28);
 		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
 		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 20);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 28);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 16);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 24);
 	}
 
 	void newStylePluginsAreOnlyReadUpToTheirSize()
@@ -216,7 +294,7 @@ private slots:
 
 	void newStylePluginsMissingARequiredFunctionAreRefused()
 	{
-		qputenv("MPQDRAFT_TEST_NO_NAME", "1");
+		qputenv("MPQDRAFT_TEST_NO_INIT", "1");
 		QVERIFY(!loads(newStylePluginPath()));
 	}
 
@@ -296,16 +374,6 @@ private slots:
 	// --- Text ---------------------------------------------------------------
 
 	// Names are kept in UTF-8, whichever style the plugin is
-	void newStylePluginNamesAreUTF8()
-	{
-		qputenv("MPQDRAFT_TEST_TEXT", "latin");
-		PluginManager manager;
-		std::string errorMessage;
-		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName),
-			QString::fromUtf8("Test plugin 2\xC3\xA9"));
-	}
-
 	void oldStylePluginNamesAreConvertedToUTF8()
 	{
 		if (GetACP() != 1252)

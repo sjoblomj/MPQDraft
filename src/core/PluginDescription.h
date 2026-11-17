@@ -1,0 +1,63 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// PluginDescription.h : Reads a new-style plugin's description, which says what
+// the plugin is without running any of its code. The format is described under
+// PLUGIN DESCRIPTION in MPQDraftPlugin.h.
+
+#ifndef PLUGINDESCRIPTION_H
+#define PLUGINDESCRIPTION_H
+
+#include <stdint.h>
+#include <string>
+#include <vector>
+
+// The name of the resource in a plugin's DLL that holds its description
+#define PLUGIN_DESCRIPTION_RESOURCE "MPQDRAFT_PLUGIN"
+
+// The most a description may hold, in bytes
+#define PLUGIN_DESCRIPTION_MAX_SIZE 65536
+
+// The longest name a plugin may have, in bytes of UTF-8
+#define PLUGIN_NAME_MAX_LENGTH 255
+
+// The longest ID a plugin may have
+#define PLUGIN_ID_MAX_LENGTH 64
+
+struct PluginDescription
+{
+	std::string id;           // Such as "com.example.stargraft"
+	std::string name;         // Shown to the user
+	std::string version;      // Free-form, such as "1.2.0". May be empty.
+	std::string author;       // May be empty
+	std::string description;  // May be empty
+	std::vector<std::string> games;  // The games the plugin is for, or empty for any
+	uint32_t minMPQDraftVersion = 0; // The oldest MPQDraft it works with, as YYYYMMDD, or 0
+};
+
+/*
+	ParsePluginDescription
+	Reads a description from its text, in UTF-8. Returns false if the text
+	isn't a valid description, or the plugin needs a version of MPQDraft newer
+	than mpqdraftVersion, with the reason in error, in English.
+*/
+bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, std::string &error);
+
+#ifdef _WIN32
+/*
+	ReadPluginDescriptionText
+	Reads the description resource from a plugin's DLL, without running any of
+	the plugin's code. The path is in the system code page. Returns false if
+	the DLL can't be read, or its description is larger than
+	PLUGIN_DESCRIPTION_MAX_SIZE. Otherwise found says whether it has one, and
+	text receives it.
+*/
+bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text);
+#endif
+
+#endif // PLUGINDESCRIPTION_H

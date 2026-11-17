@@ -17,7 +17,18 @@
 #include "PluginLoader.h"
 
 // Helper function to load a plugin and retrieve its information
-bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo) {
+bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error) {
+    // A new-style plugin's description is read first, without running any of its
+    // code, so a plugin MPQDraft can't use is refused before it runs
+    bool hasDescription = false;
+    std::string descriptionText;
+    if (!ReadPluginDescriptionText(fileName, hasDescription, descriptionText)) {
+        return false;
+    }
+    if (hasDescription && !ParsePluginDescription(descriptionText, GetMPQDraftVersion(), pluginInfo.description, error)) {
+        return false;
+    }
+
     // Load the plugin's module
 	pluginInfo.hDLLModule = LoadLibrary(fileName);
 	if (!pluginInfo.hDLLModule)
@@ -25,12 +36,23 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo)
 
 	// Get the plugin, of either style
 	pluginInfo.pPlugin = LoadPlugin(pluginInfo.hDLLModule, MPQDRAFT_HOST_SETUP, nullptr, nullptr);
+	if (pluginInfo.pPlugin && pluginInfo.pPlugin->IsNewStyle() != hasDescription) {
+		error = hasDescription
+			? "The plugin has a description, which only new-style plugins have, but doesn't export GetMPQDraftPlugin2."
+			: "The plugin is a new-style plugin, but has no description.";
+		delete pluginInfo.pPlugin;
+		pluginInfo.pPlugin = nullptr;
+	}
 	if (!pluginInfo.pPlugin) {
 		FreeLibrary(pluginInfo.hDLLModule);
 		pluginInfo.hDLLModule = nullptr;
+		pluginInfo.description = PluginDescription();
 		return false;
 	}
 
+	if (hasDescription) {
+		pluginInfo.pPlugin->SetName(pluginInfo.description.name);
+	}
 	pluginInfo.dwPluginID = pluginInfo.pPlugin->GetID();
 	pluginInfo.strPluginName = pluginInfo.pPlugin->GetName();
 	pluginInfo.strFileName = fileName;
@@ -93,12 +115,13 @@ void freePluginInfo(PluginInfo *info) {
 #else // Non-Windows stubs for plugin loading functions
 
 // Helper function to load a plugin and retrieve its information
-bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo) {
+bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error) {
 
     // Plugin loading is not supported on non-Windows platforms,
     // since plugins are Windows DLLs.
     (void)fileName;
     (void)pluginInfo;
+    (void)error;
     return false;
 }
 
@@ -146,13 +169,15 @@ bool PluginManager::addPlugin(const std::string &path, std::string &errorMessage
 
     // Try to load the plugin
     PluginInfo *info = new PluginInfo();
-    bool loadSuccess = LoadPluginInfo(path.c_str(), *info);
+    std::string reason;
+    bool loadSuccess = LoadPluginInfo(path.c_str(), *info, reason);
 
     if (!loadSuccess) {
         delete info;
         failedPlugins.insert(path);
-        errorMessage = "Failed to load plugin '" + path + "'. The file may not be a valid MPQDraft plugin, "
-                                                          "or it may be missing required dependencies.";
+        errorMessage = "Failed to load plugin '" + path + "'. " + (reason.empty()
+            ? "The file may not be a valid MPQDraft plugin, or it may be missing required dependencies."
+            : reason);
         return false;
     }
 
@@ -245,8 +270,9 @@ PluginManager::ValidationResult PluginManager::validateSelection(
     result.totalModules = 0;
     result.errorMessage = "";
 
-    // Which plugin has each component number, to find two with the same
+    // Which plugin has each component number and ID, to find two with the same
     std::map<uint32_t, const PluginInfo*> byNumber;
+    std::map<std::string, const PluginInfo*> byID;
 
     // Count selected plugins and modules
     for (const std::string &path : selectedPaths) {
@@ -263,6 +289,16 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         // Get the plugin info to count auxiliary modules
         const PluginInfo *info = it->second;
         result.totalModules += getAuxiliaryModuleCount(info);
+
+        auto sameID = info->description.id.empty() ? byID.end() : byID.find(info->description.id);
+        if (sameID != byID.end() && result.valid) {
+            result.valid = false;
+            result.errorMessage = "The plugins '" + sameID->second->strPluginName + "' and '" + info->strPluginName +
+                                  "' can't be used together, as they're the same plugin. Choose only one of them.";
+        }
+        if (!info->description.id.empty()) {
+            byID[info->description.id] = info;
+        }
 
         auto other = byNumber.find(info->dwPluginID);
         if (other != byNumber.end() && result.valid) {

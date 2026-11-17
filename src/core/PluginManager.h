@@ -25,6 +25,7 @@ typedef void* HMODULE;
 #include <set>
 #include <cstdint>
 #include "PatcherApi.h"
+#include "PluginDescription.h"
 
 class CPlugin;  // See PluginLoader.h
 
@@ -46,6 +47,8 @@ struct PluginInfo
 
     // The plugin's name, in UTF-8 whichever style the plugin is
     std::string strPluginName;
+    // What a new-style plugin says about itself. Empty for old-style plugins.
+    PluginDescription description;
 
     // The plugin's DLL handle (caller is responsible for freeing)
     HMODULE hDLLModule;
@@ -203,6 +206,8 @@ public:
             - Checks against MAX_AUXILIARY_MODULES limit
             - Checks that no two plugins have the same component number, as
               they would get each other's modules in the game
+            - Checks that no two new-style plugins have the same ID, such as
+              two versions of the same plugin
             - On Windows, calls GetModules() to count auxiliary modules
             - On other platforms, we can only count plugins (not auxiliary modules) */
     ValidationResult validateSelection(const std::vector<std::string> &selectedPaths) const;
@@ -275,8 +280,9 @@ private:
     // an old-style plugin's ID, and validateSelection refuses it if it does.
     uint32_t nextComponentNumber = 0x51440001;  // "QD", then a count
 
-    // Helper function to load a plugin DLL and retrieve its information
-    static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo);
+    // Helper function to load a plugin DLL and retrieve its information. error
+    // receives why it failed, or is left empty if there's nothing to add.
+    static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error);
 
     // Non-copyable
     PluginManager(const PluginManager&) = delete;

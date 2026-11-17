@@ -513,6 +513,50 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	MPQDraft numbers the plugins itself, and gives each plugin its own
 	MPQDRAFTSERVER2 in the game, which only finds that plugin's modules.
 	Module IDs only need to be unique within the plugin.
+
+	- PLUGIN DESCRIPTION -
+
+	Every new-style plugin has a description, which tells MPQDraft what the
+	plugin is without running any of its code. MPQDraft refuses a new-style
+	plugin without one. It's a resource of type RCDATA named
+	MPQDRAFT_PLUGIN in the plugin's DLL, which an .rc file can add from a
+	text file:
+
+		MPQDRAFT_PLUGIN RCDATA "plugin.ini"
+
+	The text is UTF-8, at most 64 KB, with one "key=value" on each line:
+
+		; Lines starting with ';' or '#' are comments
+		id=com.example.stargraft
+		name=StarGraft
+		version=1.2.0
+		author=Example Author
+		description=Replaces unit graphics
+		games=starcraft,diablo2
+		mpqdraft=20261201
+
+	id: Required. Tells plugins apart, so it must not change between
+	versions of the plugin, and must not be the same as another plugin's.
+	Starting it with a domain name you own, backwards, is one way. Lower-case
+	English letters, digits, and after the first character, '.', '-' and
+	'_'. At most 64 characters. MPQDraft won't use two plugins with the same
+	ID together, such as two versions of the same plugin.
+
+	name: Required. Shown to the user. At most 255 bytes.
+
+	version, author, description: Optional, shown to the user.
+
+	games: Optional. The games the plugin is for, separated by commas, by
+	the names the command line uses for them, such as "starcraft". Without
+	it, the plugin is for any game.
+
+	mpqdraft: Optional. The oldest version of MPQDraft the plugin works with,
+	as YYYYMMDD. Older versions refuse the plugin without running it.
+
+	Spaces around keys and values are ignored. Each key may only be given
+	once, and keys this version of MPQDraft doesn't know of are skipped, so
+	later versions can add more. Lines from a "[section]" line onwards are
+	skipped too; they're for settings, which later versions will read.
 */
 
 // Where a new-style plugin has been loaded, in MPQDRAFTHOST2::dwWhere
@@ -596,9 +640,6 @@ struct MPQDRAFTPLUGIN2
 	// cbSize: The size of this structure, as the plugin knows it
 	DWORD cbSize;
 
-	// GetPluginName: As IMPQDraftPlugin::GetPluginName
-	BOOL (WINAPI *GetPluginName)(LPSTR lpszPluginName, DWORD nNameBufferLength);
-
 	// CanPatchExecutable: Optional. As IMPQDraftPlugin::CanPatchExecutable.
 	// If NULL, the plugin is offered for every game.
 	BOOL (WINAPI *CanPatchExecutable)(LPCSTR lpszEXEFileName);
@@ -663,7 +704,7 @@ MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 12);
 MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 8);
-MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 32);
+MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif
 
 /*

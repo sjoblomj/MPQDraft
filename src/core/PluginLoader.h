@@ -38,8 +38,10 @@ public:
 	DWORD GetID() const { return m_dwID; }
 	void SetID(DWORD dwID) { m_dwID = dwID; }
 
-	// The plugin's name. Read once, when the plugin is loaded.
+	// The plugin's name. Old-style plugins give it when they're loaded, and
+	// new-style plugins' comes from their description, set with SetName.
 	const std::string &GetName() const { return m_name; }
+	void SetName(const std::string &name) { m_name = name; }
 
 	virtual bool CanPatchExecutable(const std::string &exePath) = 0;
 	virtual bool Configure(HWND hParentWnd) = 0;
@@ -72,6 +74,9 @@ protected:
 	DWORD m_dwID;
 	std::string m_name;
 };
+
+// MPQDraft's version, as new-style plugins are told it, as YYYYMMDD
+DWORD GetMPQDraftVersion();
 
 /*
 	LoadPlugin

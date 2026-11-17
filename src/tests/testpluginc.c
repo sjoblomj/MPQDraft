@@ -9,20 +9,12 @@
 // testpluginc.c : A new-style plugin written in C, for the unit tests. It shows
 // that MPQDraftPlugin.h works from C, and that a plugin can export
 // GetMPQDraftPlugin2 with __declspec(dllexport) alone, without a .def file.
-// It's named "C test plugin".
+// It's named "C test plugin" with an e with an acute accent, in its
+// description (testpluginc.ini).
 
 #include <windows.h>
 #include <string.h>
 #include "core/MPQDraftPlugin.h"
-
-static BOOL WINAPI GetPluginName(LPSTR lpszPluginName, DWORD nNameBufferLength)
-{
-	static const char szName[] = "C test plugin";
-	if (nNameBufferLength < sizeof(szName))
-		return FALSE;
-	memcpy(lpszPluginName, szName, sizeof(szName));
-	return TRUE;
-}
 
 static BOOL WINAPI InitializePlugin(const MPQDRAFTSERVER2 *lpMPQDraftServer)
 {
@@ -37,7 +29,6 @@ __declspec(dllexport) BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTHOST2 *lpHost
 	(void)lpHost;
 	memset(&Plugin, 0, sizeof(Plugin));
 	Plugin.cbSize = sizeof(Plugin);
-	Plugin.GetPluginName = GetPluginName;
 	Plugin.InitializePlugin = InitializePlugin;
 	*lppMPQDraftPlugin = &Plugin;
 	return TRUE;

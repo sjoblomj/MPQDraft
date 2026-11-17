@@ -10,14 +10,16 @@
 //
 // It's built twice: as TestPlugin.dll, an old-style plugin exporting
 // GetMPQDraftPlugin, and as TestPlugin2.dll, a new-style plugin exporting only
-// GetMPQDraftPlugin2. The two are named "Test plugin" and "Test plugin 2".
+// GetMPQDraftPlugin2. The two are named "Test plugin" and "Test plugin 2", the
+// latter in its description (testplugin2.ini). It's also built as other
+// new-style plugins, with other descriptions or none; see CMakeLists.txt.
 //
 // MPQDRAFT_TEST_MODULES says how many modules GetModules reports when asked for
 // the count, and how many it then returns, as "count,returned". Without it, the
 // plugin has no modules. MPQDRAFT_TEST_UNTERMINATED makes it fill the file names
 // without ending them. MPQDRAFT_TEST_ABORT makes InitializePlugin fail, and
 // MPQDRAFT_TEST_STRUCT_SIZE sets the new-style plugin's cbSize, and
-// MPQDRAFT_TEST_NO_NAME leaves out its GetPluginName, which isn't optional.
+// MPQDRAFT_TEST_NO_INIT leaves out its InitializePlugin, which isn't optional.
 //
 // The new-style plugin has as many modules as the first number in
 // MPQDRAFT_TEST_MODULES, and keeps to the capacity it's given.
@@ -144,6 +146,15 @@ static BOOL initialize()
 	return isSet("MPQDRAFT_TEST_ABORT") ? FALSE : TRUE;
 }
 
+// Reports "plugin.loaded=1" whenever the DLL is loaded to run, to check that
+// reading a plugin's description doesn't run it
+BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID)
+{
+	if (dwReason == DLL_PROCESS_ATTACH)
+		report("plugin.loaded=1");
+	return TRUE;
+}
+
 // --- Old style ----------------------------------------------------------------
 
 class TestPlugin : public IMPQDraftPlugin
@@ -176,12 +187,6 @@ extern "C" BOOL WINAPI TestPluginEntry(IMPQDraftPlugin** lppMPQDraftPlugin)
 }
 
 // --- New style ----------------------------------------------------------------
-
-static BOOL WINAPI getPluginName2(LPSTR lpszPluginName, DWORD nNameBufferLength)
-{
-	snprintf(lpszPluginName, nNameBufferLength, "Test plugin 2%s", testLetter(true));
-	return TRUE;
-}
 
 static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDWORD lpnModules)
 {
@@ -283,7 +288,6 @@ static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
 // The optional functions are left out, to check that MPQDraft copes
 static MPQDRAFTPLUGIN2 g_plugin2 = {
 	sizeof(MPQDRAFTPLUGIN2),
-	getPluginName2,
 	NULL,	// CanPatchExecutable
 	NULL,	// ReadyForPatch
 	getModules2,
@@ -308,7 +312,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 		g_plugin2.cbSize = (DWORD)strtoul(szSize, NULL, 10);
 	else
 		g_plugin2.cbSize = sizeof(MPQDRAFTPLUGIN2);
-	g_plugin2.GetPluginName = isSet("MPQDRAFT_TEST_NO_NAME") ? NULL : getPluginName2;
+	g_plugin2.InitializePlugin = isSet("MPQDRAFT_TEST_NO_INIT") ? NULL : initializePlugin2;
 	g_plugin2.ReadyForPatch = isSet("MPQDRAFT_TEST_NOT_READY") ? readyForPatch2 : NULL;
 	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") ? onGameExit2 : NULL;
 
