@@ -15,12 +15,6 @@
 #include <string.h>
 #include "core/MPQDraftPlugin.h"
 
-static BOOL WINAPI Identify(LPDWORD lpdwPluginID)
-{
-	*lpdwPluginID = 0x54455343;  // "TESC"
-	return TRUE;
-}
-
 static BOOL WINAPI GetPluginName(LPSTR lpszPluginName, DWORD nNameBufferLength)
 {
 	static const char szName[] = "C test plugin";
@@ -43,7 +37,6 @@ __declspec(dllexport) BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTHOST2 *lpHost
 	(void)lpHost;
 	memset(&Plugin, 0, sizeof(Plugin));
 	Plugin.cbSize = sizeof(Plugin);
-	Plugin.Identify = Identify;
 	Plugin.GetPluginName = GetPluginName;
 	Plugin.InitializePlugin = InitializePlugin;
 	*lppMPQDraftPlugin = &Plugin;

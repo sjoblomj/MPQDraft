@@ -61,11 +61,28 @@ HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
 // Plugin-related variables
 CPluginServer PluginServer; // Constant
 
-// What new-style plugins get in place of PluginServer
-static BOOL WINAPI Server2GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+// What each new-style plugin gets in place of PluginServer: its own server, which
+// knows the plugin's component number. The server is the first member, so the
+// rest can be found from the pointer the plugin passes back.
+struct PLUGINSERVER2ENTRY
 {
+	MPQDRAFTSERVER2 server;
+	DWORD dwComponentID;
+};
+static PLUGINSERVER2ENTRY PluginServers2[MAX_MPQDRAFT_PLUGINS]; // Set up by LoadPlugins, then constant
+
+static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+{
+	// Only servers MPQDraft gave out are accepted
+	const PLUGINSERVER2ENTRY *lpEntry = NULL;
+	for (DWORD i = 0; i < MAX_MPQDRAFT_PLUGINS; i++)
+	{
+		if (lpServer == &PluginServers2[i].server)
+			lpEntry = &PluginServers2[i];
+	}
+
 	char szFileName[MPQDRAFT_MAX_PATH] = "";
-	if (!lpszFileName || !PluginServer.GetPluginModule(dwPluginID, dwModuleID, szFileName))
+	if (!lpEntry || !lpszFileName || !PluginServer.GetPluginModule(lpEntry->dwComponentID, dwModuleID, szFileName))
 		return FALSE;
 
 	// New-style plugins use UTF-8
@@ -76,8 +93,6 @@ static BOOL WINAPI Server2GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModule
 	memcpy(lpszFileName, fileName.c_str(), fileName.length() + 1);
 	return TRUE;
 }
-
-const MPQDRAFTSERVER2 PluginServer2 = { sizeof(MPQDRAFTSERVER2), Server2GetPluginModule }; // Constant
 
 // The number of plugins, the plugins, and their DLL handles
 DWORD nNumPlugins = 0; // Constant
@@ -894,7 +909,11 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			QDebugWriteEntry("LoadPlugins : PatchModuleFunctions returned %d", bRetVal);
 
 			// Get the plugin, of either style. It's never freed, as plugins are never unloaded.
-			CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &PluginServer2);
+			PLUGINSERVER2ENTRY *lpServer2 = &PluginServers2[nNumPlugins];
+			lpServer2->server.cbSize = sizeof(MPQDRAFTSERVER2);
+			lpServer2->server.GetPluginModule = Server2GetPluginModule;
+			lpServer2->dwComponentID = lpModules[iCurAuxModule].dwComponentID;
+			CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
 			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
 
 			if (!pPlugin)

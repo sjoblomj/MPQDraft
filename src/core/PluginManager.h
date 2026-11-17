@@ -39,7 +39,9 @@ struct PluginInfo
     // The path of the plugin
     std::string strFileName;
 
-    // The plugin's ID from IMPQDraftPlugin
+    // The plugin's component number, which its modules are given. Old-style
+    // plugins choose it with Identify, and new-style plugins get it from
+    // PluginManager.
     uint32_t dwPluginID;
 
     // The plugin's name, in UTF-8 whichever style the plugin is
@@ -199,6 +201,8 @@ public:
         Notes:
             - Checks against MAX_MPQDRAFT_PLUGINS limit
             - Checks against MAX_AUXILIARY_MODULES limit
+            - Checks that no two plugins have the same component number, as
+              they would get each other's modules in the game
             - On Windows, calls GetModules() to count auxiliary modules
             - On other platforms, we can only count plugins (not auxiliary modules) */
     ValidationResult validateSelection(const std::vector<std::string> &selectedPaths) const;
@@ -266,6 +270,10 @@ private:
 
     // Set of plugin paths that failed to load
     std::set<std::string> failedPlugins;
+
+    // The component number the next new-style plugin gets. Unlikely to match
+    // an old-style plugin's ID, and validateSelection refuses it if it does.
+    uint32_t nextComponentNumber = 0x51440001;  // "QD", then a count
 
     // Helper function to load a plugin DLL and retrieve its information
     static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo);

@@ -47,7 +47,8 @@
 // if the server could find the plugin's own file, as module 0, and
 // "plugin.smallbuffer=refused" if the server refused to write the file name to
 // a buffer too small for it. If the plugin's own path has an e with an acute
-// accent in UTF-8, it reports "plugin.ownmodule.utf8=1".
+// accent in UTF-8, it reports "plugin.ownmodule.utf8=1". It also reports the
+// file name it found for itself, as "plugin.ownmodule.file=<name>".
 //
 // The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
 // "host.version=<version>" and "host.where=setup" or "host.where=game", both
@@ -212,13 +213,20 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 		report("plugin.server=valid");
 
 		char szModule[MPQDRAFT_MAX_PATH] = "";
-		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szModule, sizeof(szModule)) && strstr(szModule, "TestPlugin2.dll")
+		report(lpServer->GetPluginModule(lpServer, 0, szModule, sizeof(szModule)) && strstr(szModule, "TestPlugin2.dll")
 			? "plugin.ownmodule=found" : "plugin.ownmodule=missing");
 		if (strstr(szModule, "\xC3\xA9"))
 			report("plugin.ownmodule.utf8=1");
+		if (szModule[0])
+		{
+			const char* lpszBaseName = strrchr(szModule, '\\') ? strrchr(szModule, '\\') + 1 : szModule;
+			char szLine[MPQDRAFT_MAX_PATH + 32];
+			snprintf(szLine, sizeof(szLine), "plugin.ownmodule.file=%s", lpszBaseName);
+			report(szLine);
+		}
 
 		char szSmall[8] = "";
-		report(lpServer->GetPluginModule(TEST_PLUGIN_ID, 0, szSmall, sizeof(szSmall))
+		report(lpServer->GetPluginModule(lpServer, 0, szSmall, sizeof(szSmall))
 			? "plugin.smallbuffer=written" : "plugin.smallbuffer=refused");
 	}
 	return initialize();
@@ -275,7 +283,6 @@ static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
 // The optional functions are left out, to check that MPQDraft copes
 static MPQDRAFTPLUGIN2 g_plugin2 = {
 	sizeof(MPQDRAFTPLUGIN2),
-	identify,
 	getPluginName2,
 	NULL,	// CanPatchExecutable
 	NULL,	// ReadyForPatch

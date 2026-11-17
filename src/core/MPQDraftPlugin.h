@@ -508,6 +508,11 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	MPQDraft refuses file names that the system code page can't represent,
 	as the games can't open them. Configure is left out on purpose: new-style plugins will describe their settings as data, and
 	MPQDraft will draw them.
+
+	New-style plugins don't choose a plugin ID, so they have no Identify.
+	MPQDraft numbers the plugins itself, and gives each plugin its own
+	MPQDRAFTSERVER2 in the game, which only finds that plugin's modules.
+	Module IDs only need to be unique within the plugin.
 */
 
 // Where a new-style plugin has been loaded, in MPQDRAFTHOST2::dwWhere
@@ -554,7 +559,8 @@ struct MPQDRAFTMODULE2
 
 /*
 	MPQDRAFTSERVER2
-	Given to a new-style plugin's InitializePlugin. It stays valid for as
+	Given to a new-style plugin's InitializePlugin. Each plugin gets its own,
+	which it passes back to the server's functions. It stays valid for as
 	long as the game runs.
 */
 struct MPQDRAFTSERVER2
@@ -562,11 +568,14 @@ struct MPQDRAFTSERVER2
 	// cbSize: The size of this structure, as MPQDraft knows it
 	DWORD cbSize;
 
-	// GetPluginModule: As IMPQDraftServer::GetPluginModule, except that it
-	// takes the size of the buffer, including room for the final NULL, and
-	// fails if the file name doesn't fit. A buffer of MPQDRAFT_MAX_PATH_UTF8
-	// chars is always enough.
-	BOOL (WINAPI *GetPluginModule)(DWORD dwPluginID, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
+	// GetPluginModule: Finds one of the plugin's own modules, by the ID it
+	// gave in GetModules, or its own file with the ID 0. Writes the file name
+	// to lpszFileName, which has room for nBufferSize chars including the
+	// final NULL, and returns TRUE. Returns FALSE if there's no such module,
+	// or the file name doesn't fit. A buffer of MPQDRAFT_MAX_PATH_UTF8 chars
+	// is always enough.
+	//   lpServer [in] - The server the plugin got in InitializePlugin
+	BOOL (WINAPI *GetPluginModule)(const MPQDRAFTSERVER2 *lpServer, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
@@ -586,9 +595,6 @@ struct MPQDRAFTPLUGIN2
 {
 	// cbSize: The size of this structure, as the plugin knows it
 	DWORD cbSize;
-
-	// Identify: As IMPQDraftPlugin::Identify
-	BOOL (WINAPI *Identify)(LPDWORD lpdwPluginID);
 
 	// GetPluginName: As IMPQDraftPlugin::GetPluginName
 	BOOL (WINAPI *GetPluginName)(LPSTR lpszPluginName, DWORD nNameBufferLength);
@@ -657,7 +663,7 @@ MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 12);
 MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 8);
-MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
+MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 32);
 #endif
 
 /*

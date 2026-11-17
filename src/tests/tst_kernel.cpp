@@ -144,11 +144,12 @@ private:
 		for (const std::string& mpq : mpqStorage)
 			mpqPointers.push_back(mpq.c_str());
 
+		// Each plugin gets its own component number, as MPQDraft gives them
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
 		for (const QString& plugin : plugins)
 		{
 			MPQDRAFTPLUGINMODULE module = {};
-			module.dwComponentID = 0x54455354;
+			module.dwComponentID = 0x51440001 + (DWORD)modules.size();
 			module.bExecute = TRUE;
 			strncpy(module.szModuleFileName, plugin.toLocal8Bit().constData(), sizeof(module.szModuleFileName) - 1);
 			modules.push_back(module);
@@ -305,6 +306,20 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("plugin.ownmodule"), QString("found"));
+	}
+
+	// Each plugin gets its own server, which only finds that plugin's files
+	void eachNewStylePluginFindsItsOwnModules()
+	{
+		const QString first = inTemp("First.dll"), second = inTemp("Second.dll");
+		QVERIFY(QFile::copy(besideTests("TestPlugin2.dll"), first));
+		QVERIFY(QFile::copy(besideTests("TestPlugin2.dll"), second));
+
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {first, second});
+		QVERIFY(run.bFinished);
+		QStringList found = run.report.values("plugin.ownmodule.file");
+		found.sort();
+		QCOMPARE(found, QStringList({"First.dll", "Second.dll"}));
 	}
 
 	// The patcher keeps file names in the system code page

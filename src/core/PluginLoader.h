@@ -32,8 +32,11 @@ public:
 	// Whether the plugin exports GetMPQDraftPlugin2
 	virtual bool IsNewStyle() const = 0;
 
-	// The plugin's ID. Read once, when the plugin is loaded.
+	// The plugin's component number, which its modules are given. Old-style
+	// plugins choose theirs, read once when the plugin is loaded. New-style
+	// plugins are given one by MPQDraft with SetID.
 	DWORD GetID() const { return m_dwID; }
+	void SetID(DWORD dwID) { m_dwID = dwID; }
 
 	// The plugin's name. Read once, when the plugin is loaded.
 	const std::string &GetName() const { return m_name; }

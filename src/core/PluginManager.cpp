@@ -156,6 +156,17 @@ bool PluginManager::addPlugin(const std::string &path, std::string &errorMessage
         return false;
     }
 
+#ifdef _WIN32
+    // New-style plugins don't choose a number, so each gets its own
+    if (info->pPlugin->IsNewStyle()) {
+        if (nextComponentNumber == MPQDRAFT_COMPONENT) {
+            nextComponentNumber++;
+        }
+        info->pPlugin->SetID(nextComponentNumber++);
+        info->dwPluginID = info->pPlugin->GetID();
+    }
+#endif
+
     // Add to our map
     loadedPlugins[path] = info;
     return true;
@@ -234,6 +245,9 @@ PluginManager::ValidationResult PluginManager::validateSelection(
     result.totalModules = 0;
     result.errorMessage = "";
 
+    // Which plugin has each component number, to find two with the same
+    std::map<uint32_t, const PluginInfo*> byNumber;
+
     // Count selected plugins and modules
     for (const std::string &path : selectedPaths) {
         auto it = loadedPlugins.find(path);
@@ -249,10 +263,20 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         // Get the plugin info to count auxiliary modules
         const PluginInfo *info = it->second;
         result.totalModules += getAuxiliaryModuleCount(info);
+
+        auto other = byNumber.find(info->dwPluginID);
+        if (other != byNumber.end() && result.valid) {
+            result.valid = false;
+            result.errorMessage = "The plugins '" + other->second->strPluginName + "' and '" + info->strPluginName +
+                                  "' can't be used together, as they have the same ID. They may be two copies of the same plugin.";
+        }
+        byNumber[info->dwPluginID] = info;
     }
 
     // Check limits
-    if (result.selectedCount > MAX_MPQDRAFT_PLUGINS) {
+    if (!result.valid) {
+        // Two plugins with the same number, as set above
+    } else if (result.selectedCount > MAX_MPQDRAFT_PLUGINS) {
         result.valid = false;
         result.errorMessage = "Too many plugins selected. Maximum allowed: " +
                               std::to_string(MAX_MPQDRAFT_PLUGINS);

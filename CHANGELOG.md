@@ -22,6 +22,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Using more than 8 MPQs or plugins on the command line now gives a clear error, instead of crashing the game.
 - Very long paths and game parameters no longer cause crashes. Paths that are too long now give a clear error.
 - A plugin that reports the wrong number of files can no longer crash MPQDraft.
+- Two plugins that would mix up each other's files, such as two copies of the same plugin, can no longer be used together. MPQDraft now says which ones they are.
 - Damaged icon files are now rejected with a clear error when creating a SEMPQ.
 - Fixed crashes in games that look up certain system or Storm functions while patched.
 

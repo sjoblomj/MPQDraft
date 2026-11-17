@@ -123,10 +123,6 @@ public:
 	CNewStylePlugin(const MPQDRAFTPLUGIN2 &plugin, const MPQDRAFTSERVER2 *lpServer2)
 		: m_plugin(plugin), m_lpServer2(lpServer2)
 	{
-		DWORD dwID = 0;
-		if (m_plugin.Identify(&dwID))
-			m_dwID = dwID;
-
 		char szName[NAME_BUFFER_SIZE] = "";
 		if (m_plugin.GetPluginName(szName, sizeof(szName)))
 		{
@@ -232,7 +228,6 @@ static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 {
 	return lpPlugin
 		&& lpPlugin->cbSize >= MPQDRAFTPLUGIN2_SIZE_V1
-		&& lpPlugin->Identify
 		&& lpPlugin->GetPluginName
 		&& lpPlugin->InitializePlugin;
 }

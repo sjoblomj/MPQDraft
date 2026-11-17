@@ -90,7 +90,52 @@ private slots:
 		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
 		QVERIFY(info);
 		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Test plugin 2"));
-		QCOMPARE(info->dwPluginID, (uint32_t)0x54455354);
+	}
+
+	// MPQDraft gives each new-style plugin its own component number, which all
+	// its modules share, rather than the plugin choosing one
+	void newStylePluginsGetComponentNumbersFromMPQDraft()
+	{
+		QTemporaryDir dir;
+		const std::string first = QDir::toNativeSeparators(dir.filePath("First.dll")).toStdString();
+		const std::string second = QDir::toNativeSeparators(dir.filePath("Second.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(first)));
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(second)));
+
+		setModuleCounts(2, 2);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(first, errorMessage));
+		QVERIFY(manager.addPlugin(second, errorMessage));
+
+		const std::vector<MPQDRAFTPLUGINMODULE> firstModules = manager.getPluginModules(first);
+		const std::vector<MPQDRAFTPLUGINMODULE> secondModules = manager.getPluginModules(second);
+		QCOMPARE((int)firstModules.size(), 3);
+		QCOMPARE((int)secondModules.size(), 3);
+		for (const MPQDRAFTPLUGINMODULE& module : firstModules)
+			QCOMPARE(module.dwComponentID, firstModules[0].dwComponentID);
+		for (const MPQDRAFTPLUGINMODULE& module : secondModules)
+			QCOMPARE(module.dwComponentID, secondModules[0].dwComponentID);
+		QVERIFY(firstModules[0].dwComponentID != secondModules[0].dwComponentID);
+		QVERIFY(firstModules[0].dwComponentID != MPQDRAFT_COMPONENT);
+		QVERIFY(manager.validateSelection({first, second}).valid);
+	}
+
+	// Old-style plugins choose their own IDs. Two with the same one would get
+	// each other's files in the game.
+	void pluginsSharingAComponentNumberCantBeSelectedTogether()
+	{
+		QTemporaryDir dir;
+		const std::string copy = QDir::toNativeSeparators(dir.filePath("Copy.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(pluginPath()), QString::fromStdString(copy)));
+
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(copy, errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({pluginPath(), copy});
+		QVERIFY(!result.valid);
+		QVERIFY(!result.errorMessage.empty());
 	}
 
 	// A plugin written in C, which exports GetMPQDraftPlugin2 with
@@ -137,11 +182,11 @@ private slots:
 	{
 		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 12);
 		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 8);
-		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 36);
+		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 32);
 		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
 		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 24);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 32);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 20);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 28);
 	}
 
 	void newStylePluginsAreOnlyReadUpToTheirSize()
