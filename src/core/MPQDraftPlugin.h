@@ -668,6 +668,12 @@ struct MPQDRAFTPLUGININFO2
 	What MPQDRAFTPLUGIN2::CheckReady is given: what's about to be patched,
 	and a way to report problems. Only valid during the call. Text is UTF-8,
 	and never NULL: what isn't known is an empty string.
+
+	MPQDraft can't read files inside the MPQs here. A plugin that needs to
+	check what's in them should do so in the game, in InitializePlugin,
+	where it can read them through the game's own Storm.dll, and stop the
+	game with its own message if something is wrong. A later version of this
+	structure may add a way to read them here.
 */
 struct MPQDRAFTREADINESS2
 {

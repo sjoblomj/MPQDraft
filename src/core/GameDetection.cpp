@@ -286,3 +286,14 @@ std::vector<ApplicationEntry> buildInstalledApplicationList(const std::vector<Ap
 
     return result;
 }
+
+std::string locateInstalledProgram(const GameComponent& component) {
+    for (const SupportedGame& game : getSupportedGames()) {
+        for (const GameComponent& candidate : game.components) {
+            if (candidate.targetFileName == component.targetFileName && candidate.aliases == component.aliases) {
+                return locateComponent(game.registryKey, game.registryValue, component.targetFileName);
+            }
+        }
+    }
+    return std::string();
+}

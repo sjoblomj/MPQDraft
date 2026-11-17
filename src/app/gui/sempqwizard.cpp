@@ -11,6 +11,8 @@
 #include "sempqwizard.h"
 #include "pluginpage.h"
 #include "helpers/ansitext.h"
+#include "../../core/GameDetection.h"
+#include "../../core/GameData.h"
 #include "helpers/gamedata_qt.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "helpers/sempqparamsbuilder.h"
@@ -2397,6 +2399,32 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     addPage(targetPage);
     addPage(pluginPage);
     addPage(progressPage);
+
+    // The plugins are told what they'll be used with before the SEMPQ is written.
+    // Its players' copies of the game may differ from the one installed here.
+    pluginPage->setReadinessInput([this]() {
+        PluginManager::ReadinessInput input;
+        input.forSEMPQ = true;
+        std::string mpq;
+        if (!settingsPage->getMPQPath().trimmed().isEmpty() && toAnsiPath(settingsPage->getMPQPath().trimmed(), mpq)) {
+            input.mpqs.push_back(mpq);
+        }
+
+        const SEMPQTargetSettings target = targetPage->getTargetSettings();
+        if (target.mode == SEMPQTargetMode::SUPPORTED_GAME && target.selectedComponent) {
+            if (!target.selectedComponent->aliases.empty()) {
+                input.game = target.selectedComponent->aliases[0];
+            }
+            toAnsiPath(QString::fromStdString(locateInstalledProgram(*target.selectedComponent)), input.targetPath);
+        } else if (target.mode == SEMPQTargetMode::CUSTOM_PATH) {
+            // The settings hold the path in UTF-8
+            toAnsiPath(QString::fromStdString(target.customTargetPath), input.targetPath);
+            input.game = gameForProgram(target.customTargetPath);
+        } else {
+            input.game = gameForProgram(target.customRegistryTargetFile);
+        }
+        return input;
+    });
 
     // Set the minimum size
     setMinimumSize(900, 600);

@@ -38,6 +38,10 @@ struct ApplicationEntry {
 // Returns the full path to the component if found, empty string otherwise
 std::string locateComponent(const std::string& registryKey, const std::string& registryValue, const std::string& fileName);
 
+// The program of a supported game's component as installed on this computer, in
+// UTF-8, found through its game's registry entry, or an empty string if it isn't
+std::string locateInstalledProgram(const GameComponent& component);
+
 // Get list of installed games (only games that are actually detected on the system)
 std::vector<const SupportedGame*> getInstalledGames();
 

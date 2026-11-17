@@ -264,6 +264,50 @@ void PluginPage::loadSettings()
     settings.endGroup();
 }
 
+bool PluginPage::validatePage()
+{
+    const std::vector<std::string> selected = getSelectedPluginPaths();
+    if (selected.empty()) {
+        return true;
+    }
+
+    PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
+    input.plugins = selected;
+    std::vector<PluginManager::ReadinessMessage> messages;
+    const bool ready = pluginManager->checkReadiness(input, messages);
+    if (messages.empty()) {
+        return true;
+    }
+
+    // Every message, errors first, each with its plugin's name. Plugins' text is
+    // shown as it is, not as HTML.
+    QString list;
+    for (bool errors : {true, false}) {
+        for (const PluginManager::ReadinessMessage &message : messages) {
+            if (message.error != errors) {
+                continue;
+            }
+            list += QString("<li><b>%1</b> (%2): %3</li>")
+                .arg(QString::fromStdString(message.pluginName).toHtmlEscaped(),
+                     message.error ? tr("error") : tr("warning"),
+                     QString::fromStdString(message.text).toHtmlEscaped());
+        }
+    }
+    list = "<ul>" + list + "</ul>";
+
+    if (!ready) {
+        QMessageBox::critical(this, tr("Plugins Not Ready"),
+                              tr("These plugins can't be used as things are:") + list
+                              + tr("Change what's selected, configure the plugins, or untick them."));
+        return false;
+    }
+
+    return QMessageBox::warning(this, tr("Plugin Warnings"),
+                                tr("These plugins warn about possible problems:") + list
+                                + tr("Do you want to continue?"),
+                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+}
+
 void PluginPage::validatePluginSelection()
 {
     PluginManager::ValidationResult result = pluginManager->validateSelection(getSelectedPluginPaths());

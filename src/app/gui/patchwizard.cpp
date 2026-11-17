@@ -1541,6 +1541,23 @@ PatchWizard::PatchWizard(QWidget *parent)
     addPage(mpqPage);
     addPage(pluginPage);
 
+    // The plugins are told what they'll be used with when the user presses Launch
+    pluginPage->setReadinessInput([this]() {
+        PluginManager::ReadinessInput input;
+        if (toAnsiPath(targetPage->getTargetPath(), input.targetPath)) {
+            input.game = gameForProgram(input.targetPath);
+        }
+        // Higher up in the list takes priority, and the plugins get the lowest first
+        const QStringList mpqs = mpqPage->getSelectedMPQs();
+        for (int i = mpqs.size() - 1; i >= 0; --i) {
+            std::string mpq;
+            if (toAnsiPath(mpqs[i], mpq)) {
+                input.mpqs.push_back(mpq);
+            }
+        }
+        return input;
+    });
+
     setMinimumSize(600, 550);
 }
 
@@ -1632,19 +1649,6 @@ void PatchWizard::performPatch()
                 QMessageBox::critical(this, tr("Error"),
                     tr("Failed to get plugin info for: %1").arg(fromAnsi(pluginPath)));
                 qDebug("Failed to get plugin info for: %s", pluginPath.c_str());
-                return;
-            }
-
-            PluginManager::ReadinessInput input;
-            input.plugins = {pluginPath};
-            std::vector<PluginManager::ReadinessMessage> messages;
-            if (!pluginManager.checkReadiness(input, messages))
-            {
-                QString message = tr("The plugin %1 is not ready. Configure it, and try again.")
-                    .arg(QString::fromStdString(pluginInfo->strPluginName));
-                for (const PluginManager::ReadinessMessage &m : messages)
-                    message += "\n\n" + QString::fromStdString(m.text);
-                QMessageBox::critical(this, tr("Error"), message);
                 return;
             }
 
