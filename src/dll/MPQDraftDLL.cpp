@@ -51,7 +51,7 @@ BOOL bHideFailureMessage = FALSE; // *Constant
 
 // MPQ-loading variables
 
-// The number of MPQs the host process has opened. This is used to determine when we should active and load our MPQs, and later unload them. Our MPQs are not actually loaded until the host tries to open the first MPQ, for historical reasons relating to Windows 9x. The MPQs are then unloaded when the host unloads its last MPQ.
+// The number of MPQs the host process has opened. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again.
 DWORD nOpenHostMPQs = 0; // Protected by g_csDataLock
 // Whether we've loaded our patch MPQs yet
 BOOL bMPQsLoaded = FALSE; // *Protected by g_csDataLock
@@ -213,7 +213,7 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 	return TRUE;
 }
 
-// SFileOpenArchive: the first of the Storm MPQ functions we need to patch. Really, we're not interested in changing the way this function operates, as opening MPQs (or closing them, for that matter), doesn't affect how MPQDraft works. We hook it, however, because we need to know when the first MPQ is opened, so that we can open our MPQs. The reason for this is historical. Using the injection method MPQDraft does, on Windows 9x, it's possible that the patching function will get called before any of the DllMains get called. If Storm's DllMain hasn't been called and we call SFileOpenArchive, that would be bad. That one was a major pain to debug (in fact, as I couldn't get it to reproduce on any computer I had access to, I had to have the one person who had this problem debug it themselves), and it wasn't until years later that I learned the exact mechanism of this occurring (or rather, of DllMain not occurring); I think I posted this information on my blog at one point.
+// SFileOpenArchive: the first of the Storm MPQ functions we need to patch. Really, we're not interested in changing the way this function operates, as opening MPQs (or closing them, for that matter), doesn't affect how MPQDraft works. We hook it to reload our MPQs if the host closed all of its MPQs, which unloaded ours, and then opens one again. Our MPQs are first loaded in MPQDraftInitialize. They used to wait for the host's first SFileOpenArchive, because on Windows 9x, MPQDraftInitialize could run before Storm's DllMain had been called, and MPQDraft no longer supports Windows 9x.
 BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ)
 {
 	QDebugWriteEntry("PatchOpenArchive(\"%s\", %d, 0x%X, x)", lpFileName, dwMPQPriority, dwFlags);
@@ -575,6 +575,23 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		bHideFailureMessage = TRUE;
 
 		return FALSE;
+	}
+
+	// Load our MPQs now, before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now.
+	if (bLoadMPQs)
+	{
+		EnterCriticalSection(&g_csDataLock);
+		bRetVal = LoadPatchMPQs();
+		LeaveCriticalSection(&g_csDataLock);
+		QDebugWriteEntry("MPQDraftInitialize : LoadPatchMPQs returned %d", bRetVal);
+
+		if (!bRetVal)
+		{
+			MessageBox(NULL, "MPQDraft has encountered a fatal error: the patch MPQs could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			bHideFailureMessage = TRUE;
+
+			return FALSE;
+		}
 	}
 
 	if (bLoadPlugins)

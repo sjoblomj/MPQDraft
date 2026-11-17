@@ -46,6 +46,10 @@
 // zhe. The old-style plugin uses code page 1252, which only has the first, and
 // the new-style plugin UTF-8.
 //
+// MPQDRAFT_TEST_INIT_READ makes either plugin read patch.txt through Storm when
+// it's initialized in a game, and report "plugin.init.read=<contents>", or
+// "(none)" if it can't.
+//
 // When it's initialized in a game, it adds lines to the file named by
 // MPQDRAFT_TEST_REPORT: "plugin.initialized=1", and for the new-style plugin,
 // "plugin.server=valid" if it got a usable server, "plugin.ownmodule=found"
@@ -145,9 +149,19 @@ static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumMod
 	return TRUE;
 }
 
+static void readThroughStorm(const char* lpszName, char* lpszContents, DWORD nSize);
+
 static BOOL initialize()
 {
 	report("plugin.initialized=1");
+	if (isSet("MPQDRAFT_TEST_INIT_READ"))
+	{
+		char szContents[256];
+		readThroughStorm("patch.txt", szContents, sizeof(szContents));
+		char szLine[300];
+		snprintf(szLine, sizeof(szLine), "plugin.init.read=%s", szContents);
+		report(szLine);
+	}
 	return isSet("MPQDRAFT_TEST_ABORT") ? FALSE : TRUE;
 }
 

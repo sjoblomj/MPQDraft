@@ -211,6 +211,7 @@ private slots:
 		tempDir.reset();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
+		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		setLanguage(NULL);
 	}
 
@@ -263,12 +264,21 @@ private slots:
 		QCOMPARE(run.value("read.missing.txt"), QString("(none)"));
 	}
 
-	void patchMPQsAreOnlyAvailableOnceTheGameOpensAnArchive()
+	// They're opened before any of the game's code runs
+	void patchMPQsAreAvailableBeforeTheGameOpensAnArchive()
 	{
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
 		const GameRun run = runGame("full", {"read:patch.txt"}, {mod});
 		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("read.patch.txt"), QString("(none)"));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
+	void patchMPQsReopenWhenTheGameOpensAnArchiveAgain()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "close", "open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
 	}
 
 	// The wizard reverses its list to make the top entry win, so this order matters
@@ -414,6 +424,34 @@ private slots:
 	}
 
 	// So that a plugin can still use its data while saving
+	void newStylePluginsCanReadPatchMPQsWhenTheyStart()
+	{
+		qputenv("MPQDRAFT_TEST_INIT_READ", "1");
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {mod}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.read"), QString("from-mod"));
+	}
+
+	void oldStylePluginsCanReadPatchMPQsWhenTheyStart()
+	{
+		qputenv("MPQDRAFT_TEST_INIT_READ", "1");
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {mod}, {besideTests("TestPlugin.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.read"), QString("from-mod"));
+	}
+
+	// Plugins aren't initialized again when the patch MPQs are reopened
+	void pluginsAreInitializedOnceWhenTheGameReopensItsArchives()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "close", "open:" + writeBaseArchive()}, {mod},
+			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 2);
+	}
+
 	void newStylePluginsCanReadPatchMPQsWhenTheGameExits()
 	{
 		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");

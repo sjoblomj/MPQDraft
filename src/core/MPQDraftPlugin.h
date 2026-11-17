@@ -91,8 +91,10 @@
 
 	Order and timing of calls to patching-side plugin functions:
 
-	After MPQDraft performs its own initializations, it will load each
-	selected plugin (this is done before any MPQs are loaded):
+	After MPQDraft performs its own initializations, and opens the patch
+	MPQs, it will load each selected plugin. The game hasn't opened any MPQs
+	of its own yet, so through Storm a plugin finds only what's in the patch
+	MPQs:
 	1. LoadLibrary gets called to load the plugin inside the patch target.
 	2. GetMPQDraftPlugin gets called to obtain an IMPQDraftPlugin interface.
 	3. IMPQDraftPlugin::InitializePlugin gets called with a pointer to the
@@ -671,8 +673,9 @@ struct MPQDRAFTPLUGININFO2
 
 	MPQDraft can't read files inside the MPQs here. A plugin that needs to
 	check what's in them should do so in the game, in InitializePlugin,
-	where it can read them through the game's own Storm.dll, and stop the
-	game with its own message if something is wrong. A later version of this
+	where the patch MPQs are open and it can read them through the game's
+	own Storm.dll, and stop the game with its own message if something is
+	wrong. A later version of this
 	structure may add a way to read them here.
 */
 struct MPQDRAFTREADINESS2
@@ -759,7 +762,9 @@ struct MPQDRAFTPLUGIN2
 	// gets an MPQDRAFTSERVER2. Returning FALSE stops the game. MPQDraft then
 	// closes the game without showing an error of its own in it, so the
 	// plugin should tell the user why before returning FALSE. MPQDraft's
-	// window, or the SEMPQ, may still say that the game didn't start.
+	// window, or the SEMPQ, may still say that the game didn't start. The
+	// patch MPQs are open by then, so the plugin can read them through the
+	// game's Storm.dll, such as to check that a mod has what it needs.
 	BOOL (WINAPI *InitializePlugin)(const MPQDRAFTSERVER2 *lpMPQDraftServer);
 
 	// OnGameExit: Optional. Called once when the game exits normally, for
