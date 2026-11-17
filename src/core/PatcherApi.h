@@ -13,13 +13,14 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
-// Stub types for non-Windows builds
+// Stub types for non-Windows builds, the same size as Windows' own
+#include <stdint.h>
 typedef void* LPVOID;
 typedef void* LPSECURITY_ATTRIBUTES;
 typedef const char* LPCSTR;
 typedef char* LPSTR;
-typedef unsigned long DWORD;
-typedef int BOOL;
+typedef uint32_t DWORD;
+typedef int32_t BOOL;
 
 struct STARTUPINFO {
     DWORD cb;

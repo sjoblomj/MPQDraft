@@ -96,8 +96,9 @@ add_mpqdraft_test(PluginTests
 )
 
 # Plugins for the tests, which can misbehave on request. They have to be next to
-# them. Both are built from the same source: TestPlugin is an old-style plugin,
-# and TestPlugin2 a new-style one.
+# them. All three are built from the same source: TestPlugin is an old-style
+# plugin, TestPlugin2 a new-style one, and TestPlugin2MSVC the same new-style
+# one, exported under the name Visual C++ gives it.
 function(add_test_plugin name def)
     add_library(${name} SHARED testplugin.cpp ${def})
     set_target_properties(${name} PROPERTIES PREFIX "")
@@ -110,6 +111,13 @@ endfunction()
 
 add_test_plugin(TestPlugin testplugin.def)
 add_test_plugin(TestPlugin2 testplugin2.def)
+add_test_plugin(TestPlugin2MSVC testplugin2msvc.def)
+
+# A new-style plugin written in C, exported without a .def file
+add_library(TestPluginC SHARED testpluginc.c)
+set_target_properties(TestPluginC PROPERTIES PREFIX "")
+target_include_directories(TestPluginC PRIVATE ${COMMON_INCLUDE_DIRS})
+target_compile_definitions(TestPluginC PRIVATE ${COMMON_DEFINITIONS})
 
 #############################################################################
 # Tests of the patching kernel, which run a dummy game through the real patcher
@@ -170,7 +178,7 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE_DIR:KernelTests>
-    DEPENDS MPQDraftDLL MPQStub TestPlugin TestPlugin2 DummyGame FakeStormFull FakeStormMinimal KernelTests
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPluginC> $<TARGET_FILE_DIR:KernelTests>
+    DEPENDS MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPluginC DummyGame FakeStormFull FakeStormMinimal KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

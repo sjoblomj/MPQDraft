@@ -93,6 +93,26 @@ private slots:
 		QCOMPARE(info->dwPluginID, (uint32_t)0x54455354);
 	}
 
+	// A plugin written in C, which exports GetMPQDraftPlugin2 with
+	// __declspec(dllexport) and no .def file. MinGW then names it
+	// "GetMPQDraftPlugin2@8".
+	void newStylePluginsInCWithoutADefFileAreLoaded()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath("TestPluginC.dll"), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPluginC.dll"))->strPluginName), QString("C test plugin"));
+	}
+
+	// The same, as Visual C++ names it: "_GetMPQDraftPlugin2@8"
+	void newStylePluginsWithVisualCDecorationAreLoaded()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath("TestPlugin2MSVC.dll"), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPlugin2MSVC.dll"))->strPluginName), QString("Test plugin 2"));
+	}
+
 	void newStylePluginModulesAreReturned()
 	{
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(3, 3, newStylePluginPath());

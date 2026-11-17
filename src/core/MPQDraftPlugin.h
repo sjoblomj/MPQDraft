@@ -115,10 +115,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
-// Stub types for non-Windows builds
+// Stub types for non-Windows builds, the same size as Windows' own
+#include <stdint.h>
 typedef void* HWND;
-typedef int BOOL;
-typedef unsigned long DWORD;
+typedef int32_t BOOL;
+typedef uint32_t DWORD;
 typedef char* LPSTR;
 typedef const char* LPCSTR;
 typedef DWORD* LPDWORD;
@@ -127,6 +128,25 @@ typedef DWORD* LPDWORD;
 #define OUT
 #define OPTIONAL
 #endif
+
+// Checks a condition when compiling. Works in both C and C++, of any version.
+#define MPQDRAFT_CHECK(name, condition) typedef char name[(condition) ? 1 : -1]
+
+MPQDRAFT_CHECK(MPQDraftCheckDWORD, sizeof(DWORD) == 4);
+MPQDRAFT_CHECK(MPQDraftCheckBOOL, sizeof(BOOL) == 4);
+
+#ifdef __cplusplus
+#define MPQDRAFT_EXTERN_C extern "C"
+#else
+#define MPQDRAFT_EXTERN_C
+#endif
+
+// The structures, so C can name them without "struct"
+typedef struct MPQDRAFTPLUGINMODULE MPQDRAFTPLUGINMODULE;
+typedef struct MPQDRAFTHOST2 MPQDRAFTHOST2;
+typedef struct MPQDRAFTMODULE2 MPQDRAFTMODULE2;
+typedef struct MPQDRAFTSERVER2 MPQDRAFTSERVER2;
+typedef struct MPQDRAFTPLUGIN2 MPQDRAFTPLUGIN2;
 
 // The maximum length of a plugin module's filename. INCLUDES final NULL.
 #define MPQDRAFT_MAX_PATH 264
@@ -169,6 +189,12 @@ struct MPQDRAFTPLUGINMODULE
 #ifdef _WIN32
 #include <poppack.h>
 #endif
+
+MPQDRAFT_CHECK(MPQDraftCheckPluginModule, sizeof(MPQDRAFTPLUGINMODULE) == 276);
+
+// Old-style plugins are C++ classes, so the old interface is only there in C++.
+// C programs can only use the new-style interface, MPQDRAFTPLUGIN2.
+#ifdef __cplusplus
 
 /*
 	IMPQDraftServer
@@ -453,6 +479,8 @@ struct IMPQDraftPlugin
 */
 BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 
+#endif // #ifdef __cplusplus
+
 /*
 	- NEW-STYLE PLUGINS -
 
@@ -461,7 +489,7 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	IMPQDraftPlugin interface. These are plain C structures of function
 	pointers, so plugins can be written in any language that can make a
 	32-bit Windows DLL, without depending on how a C++ compiler lays out its
-	classes.
+	classes. This header can be used from both C and C++.
 
 	The structures will grow in later versions of MPQDraft, by adding new
 	function pointers at the end. Each starts with cbSize, the size of the
@@ -571,7 +599,7 @@ struct MPQDRAFTPLUGIN2
 
 	// ReadyForPatch: Optional. As IMPQDraftPlugin::ReadyForPatch. If NULL,
 	// the plugin is always ready.
-	BOOL (WINAPI *ReadyForPatch)();
+	BOOL (WINAPI *ReadyForPatch)(void);
 
 	// GetModules: Optional. Gets the plugin's data files, as described under
 	// PLUGIN MODULES and IMPQDraftPlugin::GetModules. If NULL, the plugin has
@@ -608,7 +636,7 @@ struct MPQDRAFTPLUGIN2
 	//     bypasses MPQDraft's hook, so don't rely on it for anything that
 	//     must happen.
 	//   - The game exits right after, so don't wait for other threads.
-	void (WINAPI *OnGameExit)();
+	void (WINAPI *OnGameExit)(void);
 
 	// GetErrorMessage: Optional. Called after another of the plugin's
 	// functions returns FALSE, such as ReadyForPatch, to get a message for
@@ -623,11 +651,23 @@ struct MPQDRAFTPLUGIN2
 // cbSize to this, and MPQDraft refuses a plugin whose cbSize is smaller.
 #define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, GetErrorMessage) + sizeof(void *))
 
+// The first version's layout. Plugins and games are 32-bit, so the structures
+// with function pointers are only checked there.
+MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 12);
+MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
+#if defined(_WIN32) && !defined(_WIN64)
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 8);
+MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
+#endif
+
 /*
 	GetMPQDraftPlugin2
 
-	Exported by name from a new-style plugin's DLL, without any decoration
-	(not "_GetMPQDraftPlugin2@8"). Called by MPQDraft to obtain the plugin's
+	Exported by name from a new-style plugin's DLL. It's declared as C, not
+	C++, so __declspec(dllexport) is enough to export it, and no .def file
+	is needed. MPQDraft finds it under its plain name, and also as compilers
+	name a C function with WINAPI: "GetMPQDraftPlugin2@8" for MinGW and
+	"_GetMPQDraftPlugin2@8" for Visual C++. Called by MPQDraft to obtain the plugin's
 	functions, both in MPQDraft itself and in the game. It's called before
 	any of the plugin's other functions.
 
@@ -640,6 +680,6 @@ struct MPQDRAFTPLUGIN2
 		MPQDRAFTPLUGIN2. The structure must stay valid until the plugin is
 		unloaded, so a single global one is best.
 */
-BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTHOST2 *lpHost, const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
+MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTHOST2 *lpHost, const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
 
 #endif // #ifndef QDPLUGIN_H

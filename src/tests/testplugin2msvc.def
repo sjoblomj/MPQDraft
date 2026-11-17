@@ -1,0 +1,3 @@
+LIBRARY TestPlugin2MSVC
+EXPORTS
+    _GetMPQDraftPlugin2@8=TestPlugin2Entry

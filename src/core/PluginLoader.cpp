@@ -237,10 +237,24 @@ static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 		&& lpPlugin->InitializePlugin;
 }
 
+// Finds GetMPQDraftPlugin2 under its plain name, or as MinGW or Visual C++ name
+// a WINAPI function exported with __declspec(dllexport)
+static GetMPQDraftPlugin2Ptr FindGetMPQDraftPlugin2(IN HMODULE hDLLModule)
+{
+	static const char *const names[] = { "GetMPQDraftPlugin2", "GetMPQDraftPlugin2@8", "_GetMPQDraftPlugin2@8" };
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+	{
+		FARPROC pfn = GetProcAddress(hDLLModule, names[i]);
+		if (pfn)
+			return (GetMPQDraftPlugin2Ptr)pfn;
+	}
+	return NULL;
+}
+
 CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2)
 {
 	// New-style plugins come first, as a plugin may export both
-	GetMPQDraftPlugin2Ptr pGetMPQDraftPlugin2 = (GetMPQDraftPlugin2Ptr)GetProcAddress(hDLLModule, "GetMPQDraftPlugin2");
+	GetMPQDraftPlugin2Ptr pGetMPQDraftPlugin2 = FindGetMPQDraftPlugin2(hDLLModule);
 	if (pGetMPQDraftPlugin2)
 	{
 		const MPQDRAFTPLUGIN2 *lpPlugin = NULL;
