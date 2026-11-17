@@ -90,6 +90,13 @@ private:
 		}
 	};
 
+	static PluginManager::ReadinessInput readinessFor(const std::vector<std::string>& plugins)
+	{
+		PluginManager::ReadinessInput input;
+		input.plugins = plugins;
+		return input;
+	}
+
 	static void setModuleCounts(int count, int returned)
 	{
 		qputenv("MPQDRAFT_TEST_MODULES", QString("%1,%2").arg(count).arg(returned).toLatin1());
@@ -119,6 +126,8 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
+		qunsetenv("MPQDRAFT_TEST_WARN");
+		qunsetenv("MPQDRAFT_TEST_NO_CHECK");
 		qunsetenv("MPQDRAFT_TEST_GUARDED");
 		PluginManager::setLanguage("");
 	}
@@ -262,9 +271,10 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage, reason;
+		std::string errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		QVERIFY(manager.isPluginReadyForPatch(newStylePluginPath(), reason));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
 		QVERIFY(report.pluginRan());
 	}
 
@@ -292,9 +302,11 @@ private slots:
 		QVERIFY(!result.valid);
 		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
 
-		std::string reason;
-		QVERIFY(!manager.isPluginReadyForPatch(newStylePluginPath(), reason));
-		QVERIFY(QString::fromStdString(reason).contains("Test plugin 2"));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QVERIFY(QString::fromStdString(messages[0].text).contains("Test plugin 2"));
 		QVERIFY(manager.getPluginModules(newStylePluginPath()).empty());
 	}
 
@@ -437,6 +449,9 @@ private slots:
 		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 16);
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 24);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, CheckReady), 8);
+		QCOMPARE((int)sizeof(MPQDRAFTPLUGININFO2), 12);
+		QCOMPARE((int)MPQDRAFTREADINESS2_SIZE_V1, 44);
 	}
 
 	void newStylePluginsAreOnlyReadUpToTheirSize()
@@ -507,40 +522,144 @@ private slots:
 
 	// --- Readiness ----------------------------------------------------------
 
-	void newStylePluginsCanSayWhyTheyAreNotReady()
+	// --- Readiness ----------------------------------------------------------
+
+	void pluginsAreToldWhatTheyAreUsedWith()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		PluginManager::ReadinessInput input = readinessFor({pluginPath(), newStylePluginPath()});
+		input.game = "starcraft";
+		input.targetPath = "C:\\Games\\StarCraft.exe";
+		input.mpqs = {"C:\\Mods\\low.mpq", "C:\\Mods\\high.mpq"};
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(input, messages));
+		QVERIFY(messages.empty());
+
+		QCOMPARE(report.value("ready.game"), QString("starcraft"));
+		QCOMPARE(report.value("ready.target"), QString("C:\\Games\\StarCraft.exe"));
+		QCOMPARE(report.value("ready.version"), QString(""));  // No such file
+		QCOMPARE(report.value("ready.flags"), QString("0"));
+		QCOMPARE(report.value("ready.mpqs"), QString("C:\\Mods\\low.mpq|C:\\Mods\\high.mpq"));
+		QCOMPARE(report.value("ready.plugins"), QString(":Test plugin:|org.mpqdraft.test2:Test plugin 2:2.0"));
+	}
+
+	void nothingKnownIsEmpty()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE(report.value("ready.game"), QString(""));
+		QCOMPARE(report.value("ready.target"), QString(""));
+		QCOMPARE(report.value("ready.mpqs"), QString(""));
+	}
+
+	void SEMPQsAndTheCommandLineAreFlagged()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		PluginManager::ReadinessInput input = readinessFor({newStylePluginPath()});
+		input.forSEMPQ = true;
+		input.noUI = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(input, messages));
+		QCOMPARE(report.value("ready.flags"), QString::number(MPQDRAFT_READY_SEMPQ | MPQDRAFT_READY_NO_UI));
+	}
+
+	// MPQDraftDLL.dll has version information, as a game's program would
+	void theGamesVersionIsReadFromItsProgram()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		PluginManager::ReadinessInput input = readinessFor({newStylePluginPath()});
+		input.targetPath = pluginPath("MPQDraftDLL.dll");
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(input, messages));
+		QCOMPARE(report.value("ready.version"), QString("%1.%2.%3.%4").arg(VER_MAJOR).arg(VER_MINOR).arg(VER_PATCH).arg(VER_BUILD));
+	}
+
+	void pluginsCanReportErrors()
 	{
 		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
 		PluginManager manager;
 		std::string errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
-		std::string reason;
-		QVERIFY(!manager.isPluginReadyForPatch(newStylePluginPath(), reason));
-		QCOMPARE(QString::fromStdString(reason), QString("No file chosen"));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin 2"));
+		QCOMPARE(QString::fromStdString(messages[0].text), QString("No file chosen"));
 	}
 
-	void oldStylePluginsGiveNoReason()
+	void warningsDontStopThePlugin()
+	{
+		qputenv("MPQDRAFT_TEST_WARN", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 2);
+		QVERIFY(!messages[0].error);
+		QCOMPARE(QString::fromStdString(messages[0].text), QString("Untested game version"));
+		QCOMPARE(QString::fromStdString(messages[1].text), QString::fromUtf8("Caf\xC3\xA9"));
+	}
+
+	void everyPluginIsAsked()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({pluginPath(), newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 2);
+		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin"));
+		QCOMPARE(QString::fromStdString(messages[1].pluginName), QString("Test plugin 2"));
+	}
+
+	// Old-style plugins can only say whether they're ready
+	void oldStylePluginsThatArentReadyGetAGeneralError()
 	{
 		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
 		PluginManager manager;
 		std::string errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 
-		std::string reason;
-		QVERIFY(!manager.isPluginReadyForPatch(pluginPath(), reason));
-		QVERIFY(reason.empty());
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({pluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QVERIFY(!messages[0].text.empty());
 	}
 
 	void pluginsAreReadyByDefault()
 	{
+		qputenv("MPQDRAFT_TEST_NO_CHECK", "1");
 		PluginManager manager;
 		std::string errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
-		std::string reason;
-		QVERIFY(manager.isPluginReadyForPatch(pluginPath(), reason));
-		QVERIFY(manager.isPluginReadyForPatch(newStylePluginPath(), reason));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({pluginPath(), newStylePluginPath()}), messages));
+		QVERIFY(messages.empty());
 	}
 
 	// --- Text ---------------------------------------------------------------

@@ -1635,13 +1635,15 @@ void PatchWizard::performPatch()
                 return;
             }
 
-            std::string notReadyReason;
-            if (!pluginManager.isPluginReadyForPatch(pluginPath, notReadyReason))
+            PluginManager::ReadinessInput input;
+            input.plugins = {pluginPath};
+            std::vector<PluginManager::ReadinessMessage> messages;
+            if (!pluginManager.checkReadiness(input, messages))
             {
                 QString message = tr("The plugin %1 is not ready. Configure it, and try again.")
                     .arg(QString::fromStdString(pluginInfo->strPluginName));
-                if (!notReadyReason.empty())
-                    message += "\n\n" + QString::fromStdString(notReadyReason);
+                for (const PluginManager::ReadinessMessage &m : messages)
+                    message += "\n\n" + QString::fromStdString(m.text);
                 QMessageBox::critical(this, tr("Error"), message);
                 return;
             }

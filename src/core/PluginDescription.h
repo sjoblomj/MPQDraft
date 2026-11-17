@@ -48,6 +48,9 @@ struct PluginDescription
 */
 bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, std::string &error);
 
+// Whether text is valid UTF-8, without overlong forms or surrogates
+bool IsValidUtf8(const std::string &text);
+
 #ifdef _WIN32
 /*
 	ReadPluginDescriptionText

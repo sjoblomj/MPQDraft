@@ -16,8 +16,7 @@
 #include <windows.h>
 #endif
 
-// Whether text is valid UTF-8, without overlong forms or surrogates
-static bool isValidUtf8(const std::string &text)
+bool IsValidUtf8(const std::string &text)
 {
 	size_t i = 0;
 	while (i < text.size())
@@ -125,7 +124,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	description = PluginDescription();
 	error.clear();
 
-	if (!isValidUtf8(text))
+	if (!IsValidUtf8(text))
 	{
 		error = "The plugin's description isn't valid UTF-8 text.";
 		return false;

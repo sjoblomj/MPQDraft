@@ -45,7 +45,9 @@ public:
 
 	virtual bool CanPatchExecutable(const std::string &exePath) = 0;
 	virtual bool Configure(HWND hParentWnd) = 0;
-	virtual bool ReadyForPatch() = 0;
+	// Asks the plugin whether it's ready, as MPQDRAFTPLUGIN2::CheckReady.
+	// Problems are reported through lpContext.
+	virtual void CheckReady(const MPQDRAFTREADINESS2 *lpContext) = 0;
 
 	// How many data files the plugin says it has, not counting itself. Used to
 	// check the selection against MPQDraft's limits, so a plugin that says it

@@ -100,6 +100,7 @@ add_mpqdraft_test(PluginTests
     ../core/PluginDescription.cpp
     ../core/TextEncoding.cpp
 )
+target_link_libraries(PluginTests PRIVATE version)
 
 # Gives a test plugin a description, from an .ini file, as plugin authors would
 # with an .rc file

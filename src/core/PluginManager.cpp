@@ -15,6 +15,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include "PluginLoader.h"
+#include "TextEncoding.h"
 
 static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error);
 
@@ -118,22 +119,127 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 	return info->pPlugin->Configure((HWND)hwnd);
 }
 
-bool PluginManager::isPluginReadyForPatch(const std::string &path, std::string &reason) const {
-    reason.clear();
-    auto it = loadedPlugins.find(path);
-    if (it == loadedPlugins.end()) {
-        return false;
+// A program's version from its version information, such as "1.16.1.1", or an
+// empty string if it has none
+static std::string getProgramVersion(const std::string &path) {
+    if (path.empty()) {
+        return std::string();
     }
-    PluginInfo *info = it->second;
-    if (!ensureLoaded(info)) {
-        reason = info ? info->strLoadError : std::string();
-        return false;
+    DWORD dwHandle = 0;
+    const DWORD nSize = GetFileVersionInfoSizeA(path.c_str(), &dwHandle);
+    if (nSize == 0) {
+        return std::string();
     }
-    if (info->pPlugin->ReadyForPatch()) {
-        return true;
+    std::vector<char> data(nSize);
+    VS_FIXEDFILEINFO *lpInfo = nullptr;
+    UINT nInfoSize = 0;
+    if (!GetFileVersionInfoA(path.c_str(), 0, nSize, data.data())
+        || !VerQueryValueA(data.data(), "\\", (LPVOID *)&lpInfo, &nInfoSize)
+        || !lpInfo || nInfoSize < sizeof(VS_FIXEDFILEINFO)) {
+        return std::string();
     }
-    reason = info->pPlugin->GetErrorMessage();
-    return false;
+    return std::to_string(HIWORD(lpInfo->dwFileVersionMS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionMS)) + "."
+        + std::to_string(HIWORD(lpInfo->dwFileVersionLS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionLS));
+}
+
+// What a plugin's CheckReady is given, with where its reports go. The context is
+// the first member, so Report can find the rest.
+struct ReadinessCall {
+    MPQDRAFTREADINESS2 context;
+    std::vector<PluginManager::ReadinessMessage> *messages;
+    std::string pluginName;
+};
+
+// The call under way, so Report only accepts the context it belongs to
+static const ReadinessCall *activeReadinessCall = nullptr;
+
+// The longest message a plugin may report, in bytes; longer ones are cut off
+static const size_t MAX_READINESS_MESSAGE = 4096;
+
+static void WINAPI reportReadiness(const MPQDRAFTREADINESS2 *lpContext, DWORD dwSeverity, LPCSTR lpszMessage) {
+    if (!activeReadinessCall || lpContext != &activeReadinessCall->context || !lpszMessage) {
+        return;
+    }
+    size_t length = 0;
+    while (length < MAX_READINESS_MESSAGE && lpszMessage[length]) {
+        length++;
+    }
+    std::string text(lpszMessage, length);
+    if (!IsValidUtf8(text)) {
+        text = "(The plugin gave a message that isn't valid UTF-8 text.)";
+    }
+    activeReadinessCall->messages->push_back({activeReadinessCall->pluginName, dwSeverity != MPQDRAFT_REPORT_WARNING, text});
+}
+
+bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const {
+    messages.clear();
+
+    // What every plugin is told, in UTF-8. The strings mustn't move once pointed to.
+    const std::string targetPath = ansiToUtf8(input.targetPath);
+    const std::string gameVersion = getProgramVersion(input.targetPath);
+    std::vector<std::string> mpqs;
+    for (const std::string &mpq : input.mpqs) {
+        mpqs.push_back(ansiToUtf8(mpq));
+    }
+    std::vector<LPCSTR> mpqPointers;
+    for (const std::string &mpq : mpqs) {
+        mpqPointers.push_back(mpq.c_str());
+    }
+
+    std::vector<PluginInfo *> plugins;
+    std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
+    static const char *const empty = "";
+    for (const std::string &path : input.plugins) {
+        auto it = loadedPlugins.find(path);
+        PluginInfo *info = it == loadedPlugins.end() ? nullptr : it->second;
+        plugins.push_back(info);
+        MPQDRAFTPLUGININFO2 pluginInfo = { empty, empty, empty };
+        if (info) {
+            pluginInfo.lpszID = info->description.id.c_str();
+            pluginInfo.lpszName = info->strPluginName.c_str();
+            pluginInfo.lpszVersion = info->description.version.c_str();
+        }
+        pluginInfos.push_back(pluginInfo);
+    }
+
+    for (size_t i = 0; i < plugins.size(); i++) {
+        PluginInfo *info = plugins[i];
+        if (!info) {
+            messages.push_back({ansiToUtf8(input.plugins[i]), true, "The plugin hasn't been added."});
+            continue;
+        }
+        if (!ensureLoaded(info)) {
+            messages.push_back({info->strPluginName, true, info->strLoadError});
+            continue;
+        }
+
+        ReadinessCall call;
+        memset(&call.context, 0, sizeof(call.context));
+        call.context.cbSize = sizeof(call.context);
+        call.context.dwFlags = (input.forSEMPQ ? MPQDRAFT_READY_SEMPQ : 0) | (input.noUI ? MPQDRAFT_READY_NO_UI : 0);
+        call.context.lpszGame = input.game.c_str();
+        call.context.lpszTargetPath = targetPath.c_str();
+        call.context.lpszGameVersion = gameVersion.c_str();
+        call.context.nMPQs = (DWORD)mpqPointers.size();
+        call.context.lplpszMPQs = mpqPointers.empty() ? nullptr : mpqPointers.data();
+        call.context.nPlugins = (DWORD)pluginInfos.size();
+        call.context.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
+        call.context.lpPlugins = pluginInfos.data();
+        call.context.Report = reportReadiness;
+        call.messages = &messages;
+        call.pluginName = info->strPluginName;
+
+        activeReadinessCall = &call;
+        info->pPlugin->CheckReady(&call.context);
+        activeReadinessCall = nullptr;
+    }
+
+    for (const ReadinessMessage &message : messages) {
+        if (message.error) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Helper function to get the number of auxiliary modules for a plugin
@@ -188,9 +294,9 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
     return false;
 }
 
-bool PluginManager::isPluginReadyForPatch(const std::string &path, std::string &reason) const {
-    (void)path;
-    reason.clear();
+bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const {
+    (void)input;
+    messages.clear();
     return false;
 }
 

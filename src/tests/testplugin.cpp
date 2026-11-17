@@ -35,8 +35,11 @@
 // its memory, with only its first-version size, so MPQDraft crashes if it reads
 // past what the plugin says it has.
 //
-// MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE. The new-style
-// plugin then gives "No file chosen" from GetErrorMessage.
+// MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE, and the new-style
+// plugin's CheckReady report the error "No file chosen". MPQDRAFT_TEST_WARN
+// makes CheckReady report two warnings, "Untested game version" and "Café".
+// CheckReady also reports what it's told, as "ready.<what>=<value>"; see
+// checkReady2. MPQDRAFT_TEST_NO_CHECK leaves out CheckReady.
 //
 // MPQDRAFT_TEST_TEXT puts a non-English letter in the names and module file
 // names: "latin" for an e with an acute accent, and "cyrillic" for the letter
@@ -61,6 +64,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include "core/MPQDraftPlugin.h"
 
 static const DWORD TEST_PLUGIN_ID = 0x54455354;
@@ -286,9 +290,39 @@ static void WINAPI onGameExit2()
 	report(szLine);
 }
 
-static BOOL WINAPI readyForPatch2()
+// Reports what it's told, joining lists with '|', and reports an error or a
+// warning to MPQDraft if asked to
+static void WINAPI checkReady2(const MPQDRAFTREADINESS2* lpContext)
 {
-	return FALSE;
+	std::string line = "ready.game=" + std::string(lpContext->lpszGame);
+	report(line.c_str());
+	line = "ready.target=" + std::string(lpContext->lpszTargetPath);
+	report(line.c_str());
+	line = "ready.version=" + std::string(lpContext->lpszGameVersion);
+	report(line.c_str());
+	line = "ready.flags=" + std::to_string(lpContext->dwFlags);
+	report(line.c_str());
+
+	line = "ready.mpqs=";
+	for (DWORD i = 0; i < lpContext->nMPQs; i++)
+		line += (i ? "|" : "") + std::string(lpContext->lplpszMPQs[i]);
+	report(line.c_str());
+
+	line = "ready.plugins=";
+	for (DWORD i = 0; i < lpContext->nPlugins; i++)
+	{
+		const MPQDRAFTPLUGININFO2* lpInfo = (const MPQDRAFTPLUGININFO2*)((const BYTE*)lpContext->lpPlugins + i * lpContext->cbPluginInfo);
+		line += (i ? "|" : "") + std::string(lpInfo->lpszID) + ":" + lpInfo->lpszName + ":" + lpInfo->lpszVersion;
+	}
+	report(line.c_str());
+
+	if (isSet("MPQDRAFT_TEST_NOT_READY"))
+		lpContext->Report(lpContext, MPQDRAFT_REPORT_ERROR, "No file chosen");
+	if (isSet("MPQDRAFT_TEST_WARN"))
+	{
+		lpContext->Report(lpContext, MPQDRAFT_REPORT_WARNING, "Untested game version");
+		lpContext->Report(lpContext, MPQDRAFT_REPORT_WARNING, "Caf\xC3\xA9");
+	}
 }
 
 static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
@@ -301,7 +335,7 @@ static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
 static MPQDRAFTPLUGIN2 g_plugin2 = {
 	sizeof(MPQDRAFTPLUGIN2),
 	NULL,	// CanPatchExecutable
-	NULL,	// ReadyForPatch
+	NULL,	// CheckReady
 	getModules2,
 	initializePlugin2,
 	NULL,	// OnGameExit
@@ -328,7 +362,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	else
 		g_plugin2.cbSize = sizeof(MPQDRAFTPLUGIN2);
 	g_plugin2.InitializePlugin = isSet("MPQDRAFT_TEST_NO_INIT") ? NULL : initializePlugin2;
-	g_plugin2.ReadyForPatch = isSet("MPQDRAFT_TEST_NOT_READY") ? readyForPatch2 : NULL;
+	g_plugin2.CheckReady = isSet("MPQDRAFT_TEST_NO_CHECK") ? NULL : checkReady2;
 	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") ? onGameExit2 : NULL;
 
 	if (isSet("MPQDRAFT_TEST_GUARDED"))

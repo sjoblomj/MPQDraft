@@ -26,6 +26,7 @@
 #include "testhelpers.h"
 #include "app/gui/helpers/ansitext.h"
 #include "core/GameDetection.h"
+#include "core/GameData.h"
 
 // A folder name the system code page can represent, or an empty string if the
 // tests don't know this code page.
@@ -102,6 +103,29 @@ private:
 	}
 
 private slots:
+	// --- Telling which game a program is ------------------------------------
+
+	void aGamesProgramIsKnownByItsFileName()
+	{
+		QCOMPARE(QString::fromStdString(gameForProgram("C:\\Games\\StarCraft\\StarCraft.exe")), QString("starcraft"));
+		QCOMPARE(QString::fromStdString(gameForProgram("C:\\Games\\StarCraft\\STAREDIT.EXE")), QString("staredit"));
+		QCOMPARE(QString::fromStdString(gameForProgram("Diablo.exe")), QString("diablo"));
+		QCOMPARE(QString::fromStdString(gameForProgram("C:/Games/Diablo II/Game.exe")), QString("diablo2"));
+	}
+
+	void otherProgramsAreNoGame()
+	{
+		QVERIFY(gameForProgram("C:\\Games\\Other\\Other.exe").empty());
+		QVERIFY(gameForProgram("").empty());
+		QVERIFY(gameForProgram("C:\\Games\\StarCraft").empty());
+	}
+
+	// Reign of Chaos and The Frozen Throne share their program
+	void aProgramOfSeveralGamesIsNoGame()
+	{
+		QVERIFY(gameForProgram("C:\\Games\\Warcraft III\\War3.exe").empty());
+	}
+
 	void init()
 	{
 		tempDir.reset(new QTemporaryDir());

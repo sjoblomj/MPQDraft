@@ -192,3 +192,34 @@ std::vector<SupportedGame> getSupportedGames() {
 
     return games;
 }
+
+std::string gameForProgram(const std::string& path) {
+    const size_t separator = path.find_last_of("\\/");
+    const std::string fileName = separator == std::string::npos ? path : path.substr(separator + 1);
+    if (fileName.empty()) {
+        return std::string();
+    }
+
+    auto lower = [](std::string text) {
+        for (char& c : text) {
+            if (c >= 'A' && c <= 'Z') {
+                c = (char)(c - 'A' + 'a');
+            }
+        }
+        return text;
+    };
+
+    std::string found;
+    for (const SupportedGame& game : getSupportedGames()) {
+        for (const GameComponent& component : game.components) {
+            if (lower(component.targetFileName) != lower(fileName) || component.aliases.empty()) {
+                continue;
+            }
+            if (!found.empty()) {
+                return std::string();  // More than one game has this program
+            }
+            found = component.aliases[0];
+        }
+    }
+    return found;
+}

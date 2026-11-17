@@ -273,7 +273,7 @@ if(BUILD_GUI)
 
     if(WIN32 OR MINGW)
         target_compile_definitions(MPQDraft PRIVATE MPQDRAFT_INTEGRATED_BUILD ${COMMON_DEFINITIONS})
-        target_link_libraries(MPQDraft PRIVATE shlwapi psapi)
+        target_link_libraries(MPQDraft PRIVATE shlwapi psapi version)
         add_dependencies(MPQDraft MPQDraftDLL MPQStub)
     endif()
 

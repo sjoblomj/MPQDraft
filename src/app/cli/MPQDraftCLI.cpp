@@ -21,6 +21,7 @@
 #include "../../core/PluginManager.h"
 #include "../../core/TextEncoding.h"
 #include "../../core/GameData.h"
+#include "../../core/GameDetection.h"
 #include "../../core/PatcherFlags.h"
 #include "../../core/PatchLimits.h"
 #include "../../core/LaunchPaths.h"
@@ -106,7 +107,12 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	std::vector<MPQDRAFTPLUGINMODULE> modules;
 	if (!cmd.plugins.empty())
 	{
-		if (!LoadPluginModules(cmd.plugins, modules))
+		// The last --mpq has the highest priority
+		PluginManager::ReadinessInput readiness;
+		readiness.targetPath = cmd.target;
+		readiness.game = gameForProgram(cmd.target);
+		readiness.mpqs = cmd.mpqs;
+		if (!LoadPluginModules(cmd.plugins, readiness, modules))
 		{
 			printf("Failed to load plugin modules\n");
 			QDebugOut("Failed to load plugin modules");
@@ -156,6 +162,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 
 BOOL CMPQDraftCLI::LoadPluginModules(
 	IN const std::vector<std::string>& qdpPaths,
+	IN PluginManager::ReadinessInput readiness,
 	OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 )
 {
@@ -196,32 +203,33 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 			pluginInfo->dwPluginID,
 			pluginName.c_str());
 
-		// Check if the plugin is ready for patching
-		std::string notReadyReason;
-		if (!pluginManager.isPluginReadyForPatch(pluginPath, notReadyReason))
-		{
-			printf("ERROR: Plugin '%s' is not configured or not ready for patching.\n",
-				pluginName.c_str());
-			if (!notReadyReason.empty())
-			{
-				std::string reason;
-				utf8ToAnsi(notReadyReason, reason);
-				printf("       %s\n", reason.c_str());
-			}
-			printf("       Please run the GUI version of MPQDraft to configure this plugin first.\n");
-			QDebugOut("ERROR: Plugin '%s' is not ready for patching", pluginName.c_str());
-			return FALSE;
-		}
+	}
 
-		printf("Plugin '%s' is ready for patching.\n", pluginName.c_str());
-		QDebugOut("Plugin '%s' is ready for patching", pluginName.c_str());
+	// Ask the plugins whether they're ready, all at once, so every problem is shown
+	readiness.noUI = true;
+	readiness.plugins = qdpPaths;
+	std::vector<PluginManager::ReadinessMessage> messages;
+	const bool ready = pluginManager.checkReadiness(readiness, messages);
+	for (const PluginManager::ReadinessMessage& message : messages)
+	{
+		// Letters the console's code page lacks become question marks
+		std::string pluginName, text;
+		utf8ToAnsi(message.pluginName, pluginName);
+		utf8ToAnsi(message.text, text);
+		printf("%s: Plugin '%s': %s\n", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
+		QDebugOut("%s: Plugin '%s': %s", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
+	}
+	if (!ready)
+	{
+		printf("       The plugins aren't ready. Please run the GUI version of MPQDraft to configure them.\n");
+		return FALSE;
+	}
 
-		// Get all modules for this plugin (plugin DLL + any auxiliary modules)
+	// Get all modules for each plugin (plugin DLL + any auxiliary modules)
+	for (const std::string& pluginPath : qdpPaths)
+	{
 		std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager.getPluginModules(pluginPath);
-		for (const auto& m : pluginModules)
-		{
-			modules.push_back(m);
-		}
+		modules.insert(modules.end(), pluginModules.begin(), pluginModules.end());
 	}
 
 	PluginManager::ValidationResult validation = pluginManager.validateSelection(qdpPaths);
@@ -443,7 +451,27 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 	// Load plugins
 	if (!cmd.plugins.empty())
 	{
-		if (!LoadPluginModules(cmd.plugins, params.pluginModules))
+		// The plugins are told about the game as installed here, if it is
+		PluginManager::ReadinessInput readiness;
+		readiness.forSEMPQ = true;
+		if (!cmd.mpqPath.empty())
+			readiness.mpqs = {cmd.mpqPath};
+		const SupportedGame* game = nullptr;
+		const GameComponent* comp = nullptr;
+		if (cmd.mode == SEMPQTargetMode::SupportedGame && findGameByAlias(cmd.gameName, &game, &comp))
+		{
+			readiness.game = comp->aliases.empty() ? std::string() : comp->aliases[0];
+			utf8ToAnsi(locateComponent(game->registryKey, game->registryValue, comp->targetFileName), readiness.targetPath);
+		}
+		else if (cmd.mode == SEMPQTargetMode::CustomTarget)
+		{
+			readiness.targetPath = cmd.targetPath;
+			readiness.game = gameForProgram(cmd.targetPath);
+		}
+		else
+			readiness.game = gameForProgram(cmd.targetFileName);
+
+		if (!LoadPluginModules(cmd.plugins, readiness, params.pluginModules))
 		{
 			printf("Failed to load plugin modules\n");
 			QDebugOut("Failed to load plugin modules");

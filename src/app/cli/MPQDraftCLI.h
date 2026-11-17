@@ -16,6 +16,7 @@
 
 #include <windows.h>
 #include <vector>
+#include "../../core/PluginManager.h"
 #include <string>
 #include "../../core/PatcherApi.h"
 #include "CommandParser.h"
@@ -41,9 +42,11 @@ public:
 	);
 
 private:
-	// Load plugin modules from file paths
+	// Load plugin modules from file paths, after checking that the plugins are
+	// ready for what's described in readiness, which this fills in the plugins of
 	BOOL LoadPluginModules(
 		IN const std::vector<std::string>& qdpPaths,
+		IN PluginManager::ReadinessInput readiness,
 		OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 	);
 

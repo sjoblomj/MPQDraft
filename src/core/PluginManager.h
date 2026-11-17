@@ -254,11 +254,33 @@ public:
             - Plugin must be successfully loaded */
     bool configurePlugin(const std::string &path, void *hwnd);
 
-    /*	isPluginReadyForPatch
-        Asks the plugin whether it's configured and ready for a patch.
-        Returns false if it isn't, or isn't loaded. reason receives the
-        plugin's explanation, in UTF-8, or is empty if it gives none. */
-    bool isPluginReadyForPatch(const std::string &path, std::string &reason) const;
+    /*	ReadinessInput
+        What's about to be patched, for checkReadiness. Paths are in the
+        system code page. */
+    struct ReadinessInput {
+        bool forSEMPQ = false;            // Making a SEMPQ, rather than starting the game
+        bool noUI = false;                // From the command line
+        std::string game;                 // As the command line names it, or empty
+        std::string targetPath;           // The game's program, or empty
+        std::vector<std::string> mpqs;    // Lowest priority first
+        std::vector<std::string> plugins; // The selected plugins, in load order
+    };
+
+    /*	ReadinessMessage
+        A problem a plugin reported, or one MPQDraft found with it. */
+    struct ReadinessMessage {
+        std::string pluginName;  // UTF-8
+        bool error;              // Otherwise a warning
+        std::string text;        // UTF-8
+    };
+
+    /*	checkReadiness
+        Asks each selected plugin whether it's ready to be used with what's
+        selected, loading it first if needed. Returns true if none reported an
+        error. messages receives every error and warning, in plugin order.
+        An old-style plugin that isn't ready gets a general error, and a
+        plugin that can't be loaded an error saying why. */
+    bool checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const;
 
     /*	getPluginModuleCount
         Gets the number of auxiliary modules for a plugin.

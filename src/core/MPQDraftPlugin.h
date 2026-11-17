@@ -147,6 +147,8 @@ typedef struct MPQDRAFTHOST2 MPQDRAFTHOST2;
 typedef struct MPQDRAFTMODULE2 MPQDRAFTMODULE2;
 typedef struct MPQDRAFTSERVER2 MPQDRAFTSERVER2;
 typedef struct MPQDRAFTPLUGIN2 MPQDRAFTPLUGIN2;
+typedef struct MPQDRAFTPLUGININFO2 MPQDRAFTPLUGININFO2;
+typedef struct MPQDRAFTREADINESS2 MPQDRAFTREADINESS2;
 
 // The maximum length of a plugin module's filename. INCLUDES final NULL.
 #define MPQDRAFT_MAX_PATH 264
@@ -641,6 +643,76 @@ struct MPQDRAFTSERVER2
 #define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, GetPluginModule) + sizeof(void *))
 
 /*
+	MPQDRAFTPLUGININFO2
+	One of the plugins selected along with a plugin, in
+	MPQDRAFTREADINESS2::lpPlugins. Text is UTF-8, and never NULL: what isn't
+	known is an empty string.
+*/
+struct MPQDRAFTPLUGININFO2
+{
+	LPCSTR lpszID;       // The ID from its description, or "" for an old-style plugin
+	LPCSTR lpszName;
+	LPCSTR lpszVersion;  // From its description, or "" if it gives none
+};
+
+// What a readiness check is for, in MPQDRAFTREADINESS2::dwFlags
+#define MPQDRAFT_READY_SEMPQ 0x1	// Creating a SEMPQ, rather than starting the game now
+#define MPQDRAFT_READY_NO_UI 0x2	// From the command line, so the plugin mustn't show any windows
+
+// How serious a reported problem is, for MPQDRAFTREADINESS2::Report
+#define MPQDRAFT_REPORT_ERROR 1		// Stops the game from starting, or the SEMPQ from being made
+#define MPQDRAFT_REPORT_WARNING 2	// Shown to the user, who can choose to go on
+
+/*
+	MPQDRAFTREADINESS2
+	What MPQDRAFTPLUGIN2::CheckReady is given: what's about to be patched,
+	and a way to report problems. Only valid during the call. Text is UTF-8,
+	and never NULL: what isn't known is an empty string.
+*/
+struct MPQDRAFTREADINESS2
+{
+	// cbSize: The size of this structure, as MPQDraft knows it. Check it
+	// before using a member added after the first version.
+	DWORD cbSize;
+
+	// dwFlags: MPQDRAFT_READY_SEMPQ and MPQDRAFT_READY_NO_UI
+	DWORD dwFlags;
+
+	// lpszGame: The game, by the name the command line uses for it, such as
+	// "starcraft", or "" if it isn't one MPQDraft knows.
+	LPCSTR lpszGame;
+
+	// lpszTargetPath: The game's program. For a SEMPQ, it's the copy
+	// installed on this computer, which may not be the version players
+	// have, or "" if there's none.
+	LPCSTR lpszTargetPath;
+
+	// lpszGameVersion: The program's version, from its version information,
+	// such as "1.16.1.1", or "" if it has none.
+	LPCSTR lpszGameVersion;
+
+	// The selected MPQs, the one with the lowest priority first
+	DWORD nMPQs;
+	const LPCSTR *lplpszMPQs;
+
+	// The selected plugins, including this one, in the order they're loaded.
+	// Each entry is cbPluginInfo bytes, which may be more than
+	// sizeof(MPQDRAFTPLUGININFO2) in later versions.
+	DWORD nPlugins;
+	DWORD cbPluginInfo;
+	const MPQDRAFTPLUGININFO2 *lpPlugins;
+
+	// Report: Tells the user about a problem, in a message in UTF-8. May be
+	// called any number of times. dwSeverity is MPQDRAFT_REPORT_ERROR or
+	// MPQDRAFT_REPORT_WARNING; anything else counts as an error.
+	//   lpContext [in] - The structure the plugin was given
+	void (WINAPI *Report)(const MPQDRAFTREADINESS2 *lpContext, DWORD dwSeverity, LPCSTR lpszMessage);
+};
+
+// The size of the first version of MPQDRAFTREADINESS2
+#define MPQDRAFTREADINESS2_SIZE_V1 (offsetof(MPQDRAFTREADINESS2, Report) + sizeof(void *))
+
+/*
 	MPQDRAFTPLUGIN2
 	A new-style plugin's functions. Functions marked optional may be NULL.
 	MPQDraft refuses a plugin whose cbSize is smaller than
@@ -657,9 +729,12 @@ struct MPQDRAFTPLUGIN2
 	// If NULL, the plugin is offered for every game.
 	BOOL (WINAPI *CanPatchExecutable)(LPCSTR lpszEXEFileName);
 
-	// ReadyForPatch: Optional. As IMPQDraftPlugin::ReadyForPatch. If NULL,
-	// the plugin is always ready.
-	BOOL (WINAPI *ReadyForPatch)(void);
+	// CheckReady: Optional. Called when the user is about to start the game
+	// or make a SEMPQ, in MPQDraft itself, to check that the plugin can be
+	// used with what's selected, and is set up. The plugin tells the user
+	// about any problems with lpContext->Report. It's ready unless it
+	// reports an error. If NULL, the plugin is always ready.
+	void (WINAPI *CheckReady)(const MPQDRAFTREADINESS2 *lpContext);
 
 	// GetModules: Optional. Gets the plugin's data files, as described under
 	// PLUGIN MODULES and IMPQDraftPlugin::GetModules. If NULL, the plugin has
@@ -699,7 +774,7 @@ struct MPQDRAFTPLUGIN2
 	void (WINAPI *OnGameExit)(void);
 
 	// GetErrorMessage: Optional. Called after another of the plugin's
-	// functions returns FALSE, such as ReadyForPatch, to get a message for
+	// functions returns FALSE, such as GetModules, to get a message for
 	// the user about why. Writes the message to lpszMessage, which has room
 	// for nBufferSize chars including the final NULL, and returns TRUE.
 	// Returns FALSE if there's nothing to say.
@@ -716,6 +791,8 @@ struct MPQDRAFTPLUGIN2
 MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 28);
 MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
 #if defined(_WIN32) && !defined(_WIN64)
+MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
+MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 44);
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 8);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif

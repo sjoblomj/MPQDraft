@@ -57,9 +57,12 @@ public:
 		return m_pPlugin->Configure(hParentWnd) ? true : false;
 	}
 
-	virtual bool ReadyForPatch()
+	// Old-style plugins can only say whether they're ready
+	virtual void CheckReady(const MPQDRAFTREADINESS2 *lpContext)
 	{
-		return m_pPlugin->ReadyForPatch() ? true : false;
+		if (!m_pPlugin->ReadyForPatch())
+			lpContext->Report(lpContext, MPQDRAFT_REPORT_ERROR,
+				"The plugin isn't set up, or can't be used with what's selected. Try configuring it.");
 	}
 
 	virtual DWORD CountModules()
@@ -140,9 +143,10 @@ public:
 		return true;
 	}
 
-	virtual bool ReadyForPatch()
+	virtual void CheckReady(const MPQDRAFTREADINESS2 *lpContext)
 	{
-		return !m_plugin.ReadyForPatch || m_plugin.ReadyForPatch();
+		if (m_plugin.CheckReady)
+			m_plugin.CheckReady(lpContext);
 	}
 
 	virtual DWORD CountModules()
