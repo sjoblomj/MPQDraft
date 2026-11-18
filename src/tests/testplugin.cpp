@@ -201,11 +201,14 @@ static BOOL initialize()
 }
 
 // Reports "plugin.loaded=1" whenever the DLL is loaded to run, to check that
-// reading a plugin's description doesn't run it
-BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID)
+// reading a plugin's description doesn't run it, and "plugin.unloaded=1" when
+// it's unloaded again, other than when its process ends
+BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID lpReserved)
 {
 	if (dwReason == DLL_PROCESS_ATTACH)
 		report("plugin.loaded=1");
+	else if (dwReason == DLL_PROCESS_DETACH && !lpReserved)
+		report("plugin.unloaded=1");
 	return TRUE;
 }
 

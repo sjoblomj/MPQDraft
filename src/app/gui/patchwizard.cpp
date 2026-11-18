@@ -1260,50 +1260,16 @@ void PatchWizard::performPatch()
     if (MPQDraftSetLanguage)
         MPQDraftSetLanguage(PluginManager::getLanguage().c_str());
 
-    // Load plugin modules
+    // The plugins' modules, from the plugin page, which keeps the plugins loaded, as they're
+    // promised, and the files carrying their settings, until the game has ended
     std::vector<MPQDRAFTPLUGINMODULE> modules;
     if (!plugins.empty())
     {
-        PluginManager pluginManager;
-        for (const std::string& pluginPath : plugins)
+        QString modulesError;
+        if (!pluginPage->getSelectedPluginModules(modules, modulesError))
         {
-            std::string errorMessage;
-            if (!pluginManager.addPlugin(pluginPath, errorMessage))
-            {
-                QMessageBox::critical(this, tr("Error"),
-                    tr("Failed to load plugin: %1\n%2").arg(fromAnsi(pluginPath), fromAnsi(errorMessage)));
-                qDebug("Failed to load plugin: %s - %s", pluginPath.c_str(), errorMessage.c_str());
-                return;
-            }
-
-            const PluginInfo* pluginInfo = pluginManager.getPluginInfo(pluginPath);
-            if (!pluginInfo)
-            {
-                QMessageBox::critical(this, tr("Error"),
-                    tr("Failed to get plugin info for: %1").arg(fromAnsi(pluginPath)));
-                qDebug("Failed to get plugin info for: %s", pluginPath.c_str());
-                return;
-            }
-
-            // Get all modules for this plugin, and those carrying its settings into the game. Their
-            // folder lasts as long as the plugin page, so until the game has ended.
-            // A plugin that can't give its files would be missing them in the game
-            std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
-            std::string settingsFolder, modulesError;
-            if (!pluginPage->getSettingsFolder(settingsFolder))
-                modulesError = tr("A folder for temporary files couldn't be made.").toStdString();
-            else if (pluginManager.getPluginModules(pluginPath, pluginModules, modulesError))
-                pluginManager.getSettingModules(pluginPath, pluginPage->getSettingValues(pluginPath), settingsFolder, pluginModules, modulesError);
-            if (!modulesError.empty())
-            {
-                QMessageBox::critical(this, tr("Error"), tr("Plugin '%1': %2").arg(
-                    QString::fromStdString(pluginInfo->strPluginName), QString::fromStdString(modulesError)));
-                return;
-            }
-            for (const auto& m : pluginModules)
-            {
-                modules.push_back(m);
-            }
+            QMessageBox::critical(this, tr("Error"), modulesError);
+            return;
         }
     }
 

@@ -46,7 +46,10 @@ private:
 	// ready for what's described in readiness, which this fills in the plugins
 	// and settings of. The settings are given as on the command line. Files
 	// carrying them into the game are written to tempDir.
+	// The plugins are loaded into pluginManager, which must keep them loaded
+	// until the game has ended, or the SEMPQ is made, as plugins are promised.
 	BOOL LoadPluginModules(
+		IN PluginManager& pluginManager,
 		IN const std::vector<std::string>& qdpPaths,
 		IN const std::vector<std::string>& pluginOptions,
 		IN PluginManager::ReadinessInput readiness,

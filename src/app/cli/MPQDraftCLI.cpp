@@ -140,7 +140,9 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	QDebugOut("MPQs = %d", (int)cmd.mpqs.size());
 	QDebugOut("Plugins = %d", (int)cmd.plugins.size());
 
-	// Load plugin modules. The files with their settings must last until the game has ended.
+	// Load plugin modules. The plugins stay loaded, and the files with their settings last,
+	// until the game has ended. The plugins are unloaded last.
+	PluginManager pluginManager;
 	TemporaryFolder tempFolder;
 	std::vector<MPQDRAFTPLUGINMODULE> modules;
 	if (!cmd.plugins.empty())
@@ -150,7 +152,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		readiness.targetPath = cmd.target;
 		readiness.game = gameForProgram(cmd.target);
 		readiness.mpqs = cmd.mpqs;
-		if (!LoadPluginModules(cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, modules))
+		if (!LoadPluginModules(pluginManager, cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, modules))
 		{
 			printf("Failed to load plugin modules\n");
 			QDebugOut("Failed to load plugin modules");
@@ -199,6 +201,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 
 
 BOOL CMPQDraftCLI::LoadPluginModules(
+	IN PluginManager& pluginManager,
 	IN const std::vector<std::string>& qdpPaths,
 	IN const std::vector<std::string>& pluginOptions,
 	IN PluginManager::ReadinessInput readiness,
@@ -206,7 +209,6 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 )
 {
-	PluginManager pluginManager;
 
 	for (size_t i = 0; i < qdpPaths.size(); i++)
 	{
@@ -325,10 +327,6 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		QDebugOut("ERROR: %s", validation.errorMessage.c_str());
 		return FALSE;
 	}
-
-	// Note: PluginManager's destructor will call FreeLibrary on the plugin DLLs.
-	// This is fine because the patcher spawns a new process and loads the DLLs
-	// there based on the file paths in the MPQDRAFTPLUGINMODULE entries.
 
 	return TRUE;
 }
@@ -534,7 +532,8 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 			break;
 	}
 
-	// Load plugins. The files with their settings must last until the SEMPQ is made.
+	// Load plugins. They stay loaded, and the files with their settings last, until the SEMPQ is made.
+	PluginManager pluginManager;
 	TemporaryFolder tempFolder;
 	if (!cmd.plugins.empty())
 	{
@@ -558,7 +557,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		else
 			readiness.game = gameForProgram(cmd.targetFileName);
 
-		if (!LoadPluginModules(cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, params.pluginModules))
+		if (!LoadPluginModules(pluginManager, cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, params.pluginModules))
 		{
 			printf("Failed to load plugin modules\n");
 			QDebugOut("Failed to load plugin modules");
