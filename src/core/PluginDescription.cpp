@@ -119,6 +119,183 @@ static bool splitGames(const std::string &value, std::vector<std::string> &games
 	}
 }
 
+// Setting names, and the values of a choice setting's choices
+static bool isValidSettingName(const std::string &name)
+{
+	if (name.empty() || name.length() > PLUGIN_SETTING_NAME_MAX_LENGTH || name[0] < 'a' || name[0] > 'z')
+		return false;
+	for (size_t i = 0; i < name.length(); i++)
+	{
+		const char c = name[i];
+		if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
+			return false;
+	}
+	return true;
+}
+
+static bool splitExtensions(const std::string &value, std::vector<std::string> &extensions)
+{
+	if (!splitGames(value, extensions))
+		return false;
+	for (size_t i = 0; i < extensions.size(); i++)
+	{
+		for (size_t j = 0; j < extensions[i].length(); j++)
+		{
+			const char c = extensions[i][j];
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+				return false;
+		}
+	}
+	return true;
+}
+
+static bool parseYesNo(const std::string &value, bool &result)
+{
+	if (value == "yes")
+		result = true;
+	else if (value == "no")
+		result = false;
+	else
+		return false;
+	return true;
+}
+
+// Reads one field of a [setting] section into the setting. Unknown fields are left for later versions of MPQDraft.
+static bool parseSettingField(PluginSetting &setting, std::set<std::string> &seen, const std::string &key, const std::string &value, std::string &error)
+{
+	const std::string where = "The plugin's setting '" + setting.name + "'";
+	const bool bChoice = key.compare(0, 7, "choice.") == 0;
+	if (!bChoice && key != "type" && key != "label" && key != "description" && key != "required" && key != "default" && key != "extensions")
+		return true;
+
+	if (!seen.insert(key).second)
+	{
+		error = where + " gives '" + key + "' more than once.";
+		return false;
+	}
+
+	if (key == "type")
+	{
+		if (value == "file") setting.type = PluginSetting::File;
+		else if (value == "text") setting.type = PluginSetting::Text;
+		else if (value == "bool") setting.type = PluginSetting::Bool;
+		else if (value == "choice") setting.type = PluginSetting::Choice;
+		else
+		{
+			error = where + " has the type '" + value + "', which this version of MPQDraft doesn't know.";
+			return false;
+		}
+	}
+	else if (key == "label")
+		setting.label = value;
+	else if (key == "description")
+		setting.description = value;
+	else if (key == "required")
+	{
+		if (!parseYesNo(value, setting.required))
+		{
+			error = where + " gives 'required' as '" + value + "', rather than 'yes' or 'no'.";
+			return false;
+		}
+	}
+	else if (key == "default")
+		setting.defaultValue = value;
+	else if (key == "extensions")
+	{
+		if (!splitExtensions(value, setting.extensions))
+		{
+			error = where + " has an extension that isn't only English letters and digits, without a '.'.";
+			return false;
+		}
+	}
+	else
+	{
+		PluginSettingChoice choice;
+		choice.value = key.substr(7);
+		choice.label = value;
+		if (!isValidSettingName(choice.value) || choice.label.empty())
+		{
+			error = where + " has the choice '" + choice.value + "', which needs a label, and a name like a setting's.";
+			return false;
+		}
+		setting.choices.push_back(choice);
+	}
+	return true;
+}
+
+// Checks a setting once its section has been read, and fills in its default
+static bool checkSetting(PluginSetting &setting, const std::set<std::string> &seen, std::string &error)
+{
+	const std::string where = "The plugin's setting '" + setting.name + "'";
+	if (!seen.count("type"))
+	{
+		error = where + " has no 'type'.";
+		return false;
+	}
+	if (setting.label.empty())
+	{
+		error = where + " has no 'label'.";
+		return false;
+	}
+	if (!setting.extensions.empty() && setting.type != PluginSetting::File)
+	{
+		error = where + " has 'extensions', which only file settings can have.";
+		return false;
+	}
+	if (!setting.choices.empty() && setting.type != PluginSetting::Choice)
+	{
+		error = where + " has choices, which only choice settings can have.";
+		return false;
+	}
+
+	switch (setting.type)
+	{
+	case PluginSetting::File:
+		if (seen.count("default"))
+		{
+			error = where + " is a file, which can't have a 'default'.";
+			return false;
+		}
+		break;
+	case PluginSetting::Bool:
+	{
+		if (seen.count("required"))
+		{
+			error = where + " is yes or no, which always has a value, so it can't have 'required'.";
+			return false;
+		}
+		bool bDefault = false;
+		if (seen.count("default") && !parseYesNo(setting.defaultValue, bDefault))
+		{
+			error = where + " gives 'default' as '" + setting.defaultValue + "', rather than 'yes' or 'no'.";
+			return false;
+		}
+		setting.defaultValue = bDefault ? "1" : "0";
+		break;
+	}
+	case PluginSetting::Choice:
+	{
+		if (setting.choices.empty())
+		{
+			error = where + " is a choice, but has no choices.";
+			return false;
+		}
+		bool bFound = !seen.count("default");
+		for (size_t i = 0; i < setting.choices.size(); i++)
+			bFound = bFound || setting.choices[i].value == setting.defaultValue;
+		if (!bFound)
+		{
+			error = where + " has the default '" + setting.defaultValue + "', which isn't one of its choices.";
+			return false;
+		}
+		break;
+	}
+	case PluginSetting::Text:
+		break;
+	}
+	return true;
+}
+
 bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, std::string &error)
 {
 	description = PluginDescription();
@@ -134,7 +311,10 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	size_t position = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
 
 	std::set<std::string> seen;
-	bool bInSection = false;
+	// The section being read: none, a setting, or one this version doesn't know of, which is skipped
+	enum { TOP, SETTING, OTHER } section = TOP;
+	std::set<std::string> seenInSetting;
+	std::set<std::string> settingNames;
 	int lineNumber = 0;
 	while (position <= text.size())
 	{
@@ -148,13 +328,43 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 		if (line.empty() || line[0] == ';' || line[0] == '#')
 			continue;
 
-		// Sections are for settings, which this version doesn't read yet
+		// A section ends the one before it
 		if (line[0] == '[')
 		{
-			bInSection = true;
+			if (section == SETTING && !checkSetting(description.settings.back(), seenInSetting, error))
+				return false;
+
+			const std::string header = line[line.size() - 1] == ']' ? trim(line.substr(1, line.size() - 2)) : std::string();
+			if (header != "setting" && header.compare(0, 8, "setting ") != 0)
+			{
+				section = OTHER;
+				continue;
+			}
+
+			PluginSetting setting;
+			setting.name = trim(header.substr(7));
+			if (!isValidSettingName(setting.name))
+			{
+				error = "The plugin's setting '" + setting.name + "' needs a name of at most " + std::to_string(PLUGIN_SETTING_NAME_MAX_LENGTH)
+					+ " lower-case English letters, digits and '_', starting with a letter.";
+				return false;
+			}
+			if (!settingNames.insert(setting.name).second)
+			{
+				error = "The plugin declares the setting '" + setting.name + "' more than once.";
+				return false;
+			}
+			if (description.settings.size() >= PLUGIN_MAX_SETTINGS)
+			{
+				error = "The plugin has more than " + std::to_string(PLUGIN_MAX_SETTINGS) + " settings.";
+				return false;
+			}
+			description.settings.push_back(setting);
+			seenInSetting.clear();
+			section = SETTING;
 			continue;
 		}
-		if (bInSection)
+		if (section == OTHER)
 			continue;
 
 		const size_t equals = line.find('=');
@@ -166,6 +376,13 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 
 		const std::string key = trim(line.substr(0, equals));
 		const std::string value = trim(line.substr(equals + 1));
+
+		if (section == SETTING)
+		{
+			if (!parseSettingField(description.settings.back(), seenInSetting, key, value, error))
+				return false;
+			continue;
+		}
 
 		std::string *lpField = NULL;
 		if (key == "id") lpField = &description.id;
@@ -198,6 +415,9 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 			return false;
 		}
 	}
+
+	if (section == SETTING && !checkSetting(description.settings.back(), seenInSetting, error))
+		return false;
 
 	if (description.id.empty())
 	{

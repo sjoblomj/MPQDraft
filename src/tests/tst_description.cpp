@@ -151,13 +151,195 @@ private slots:
 		QVERIFY(parses("id=a\nname=Example\nwebsite=https://example.com\n"));
 	}
 
-	// Sections are for settings, which this version doesn't read yet
-	void sectionsAreSkipped()
+	// --- Settings -----------------------------------------------------------
+
+	void aDescriptionNeedNotHaveSettings()
 	{
 		PluginDescription description;
 		std::string error;
-		QVERIFY(parse("id=a\nname=Example\n[setting mod_file]\nname=Mod file\ntype=file\n", description, error));
-		QCOMPARE(QString::fromStdString(description.name), QString("Example"));
+		QVERIFY(parse("id=a\nname=Example\n", description, error));
+		QVERIFY(description.settings.empty());
+	}
+
+	void aFileSettingIsRead()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n"
+			"[setting mod_file]\n"
+			"type=file\n"
+			"label=Mod file\n"
+			"description=The mod to load\n"
+			"required=yes\n"
+			"extensions=mpq, scx\n", description, error), error.c_str());
+		QCOMPARE((int)description.settings.size(), 1);
+		const PluginSetting &setting = description.settings[0];
+		QCOMPARE(QString::fromStdString(setting.name), QString("mod_file"));
+		QCOMPARE(setting.type, PluginSetting::File);
+		QCOMPARE(QString::fromStdString(setting.label), QString("Mod file"));
+		QCOMPARE(QString::fromStdString(setting.description), QString("The mod to load"));
+		QVERIFY(setting.required);
+		QCOMPARE((int)setting.extensions.size(), 2);
+		QCOMPARE(QString::fromStdString(setting.extensions[0]), QString("mpq"));
+		QCOMPARE(QString::fromStdString(setting.extensions[1]), QString("scx"));
+	}
+
+	void aTextSettingIsRead()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n[setting player]\ntype=text\nlabel=Player name\ndefault=Raynor\n", description, error), error.c_str());
+		const PluginSetting &setting = description.settings.at(0);
+		QCOMPARE(setting.type, PluginSetting::Text);
+		QCOMPARE(QString::fromStdString(setting.defaultValue), QString("Raynor"));
+		QVERIFY(!setting.required);
+	}
+
+	// Plugins are given "1" or "0"
+	void aYesNoSettingIsRead()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n"
+			"[setting fast]\ntype=bool\nlabel=Fast\ndefault=yes\n"
+			"[setting slow]\ntype=bool\nlabel=Slow\n", description, error), error.c_str());
+		QCOMPARE(description.settings.at(0).type, PluginSetting::Bool);
+		QCOMPARE(QString::fromStdString(description.settings.at(0).defaultValue), QString("1"));
+		QCOMPARE(QString::fromStdString(description.settings.at(1).defaultValue), QString("0"));
+	}
+
+	void aChoiceSettingKeepsItsChoicesInOrder()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n[setting quality]\ntype=choice\nlabel=Quality\n"
+			"choice.low=Low\nchoice.high=High quality\nchoice.medium=Medium\ndefault=medium\n", description, error), error.c_str());
+		const PluginSetting &setting = description.settings.at(0);
+		QCOMPARE(setting.type, PluginSetting::Choice);
+		QCOMPARE((int)setting.choices.size(), 3);
+		QCOMPARE(QString::fromStdString(setting.choices[0].value), QString("low"));
+		QCOMPARE(QString::fromStdString(setting.choices[1].value), QString("high"));
+		QCOMPARE(QString::fromStdString(setting.choices[1].label), QString("High quality"));
+		QCOMPARE(QString::fromStdString(setting.choices[2].value), QString("medium"));
+		QCOMPARE(QString::fromStdString(setting.defaultValue), QString("medium"));
+	}
+
+	void settingsKeepTheirOrder()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n[setting zeta]\ntype=text\nlabel=Z\n[setting alpha]\ntype=text\nlabel=A\n",
+			description, error), error.c_str());
+		QCOMPARE(QString::fromStdString(description.settings.at(0).name), QString("zeta"));
+		QCOMPARE(QString::fromStdString(description.settings.at(1).name), QString("alpha"));
+	}
+
+	void aSettingNeedsATypeAndALabel()
+	{
+		QVERIFY(QString::fromStdString(errorFor("id=a\nname=Example\n[setting s]\nlabel=S\n")).contains("type"));
+		QVERIFY(QString::fromStdString(errorFor("id=a\nname=Example\n[setting s]\ntype=text\n")).contains("label"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=\n"));
+	}
+
+	// A plugin using a later type should say it needs a later MPQDraft
+	void anUnknownTypeIsRefused()
+	{
+		QVERIFY(QString::fromStdString(errorFor("id=a\nname=Example\n[setting s]\ntype=colour\nlabel=S\n")).contains("colour"));
+	}
+
+	void settingNamesAreLowerCaseLettersDigitsAndUnderscores()
+	{
+		QVERIFY(parses("id=a\nname=Example\n[setting mod_file2]\ntype=text\nlabel=S\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting Mod]\ntype=text\nlabel=S\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting 2mod]\ntype=text\nlabel=S\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting mod-file]\ntype=text\nlabel=S\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting]\ntype=text\nlabel=S\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting " + std::string(PLUGIN_SETTING_NAME_MAX_LENGTH + 1, 'a') + "]\ntype=text\nlabel=S\n"));
+		QVERIFY(parses("id=a\nname=Example\n[setting " + std::string(PLUGIN_SETTING_NAME_MAX_LENGTH, 'a') + "]\ntype=text\nlabel=S\n"));
+	}
+
+	void aSettingDeclaredTwiceIsRefused()
+	{
+		QVERIFY(QString::fromStdString(errorFor("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\n[setting s]\ntype=text\nlabel=T\n")).contains("s"));
+	}
+
+	void aFieldGivenTwiceInASettingIsRefused()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nlabel=T\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\nchoice.a=A\nchoice.a=B\n"));
+	}
+
+	void tooManySettingsAreRefused()
+	{
+		std::string text = "id=a\nname=Example\n";
+		for (int i = 0; i < PLUGIN_MAX_SETTINGS; i++)
+			text += "[setting s" + std::to_string(i) + "]\ntype=text\nlabel=S\n";
+		QVERIFY(parses(text));
+		QVERIFY(!parses(text + "[setting extra]\ntype=text\nlabel=S\n"));
+	}
+
+	void aChoiceNeedsChoicesAndADefaultAmongThem()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\nchoice.a=A\ndefault=b\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\nchoice.A=A\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\nchoice.a=\n"));
+	}
+
+	// A path written in the description would only work on the author's computer
+	void aFileSettingCantHaveADefault()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=file\nlabel=S\ndefault=C:\\mod.mpq\n"));
+	}
+
+	void yesAndNoAreWrittenAsSuch()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=bool\nlabel=S\ndefault=true\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nrequired=1\n"));
+		QVERIFY(parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nrequired=no\n"));
+	}
+
+	// A yes/no setting always has a value
+	void aYesNoSettingCantBeRequired()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=bool\nlabel=S\nrequired=yes\n"));
+	}
+
+	void fieldsForOtherTypesAreRefused()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nextensions=mpq\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nchoice.a=A\n"));
+	}
+
+	void extensionsAreLettersAndDigits()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=file\nlabel=S\nextensions=.mpq\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=file\nlabel=S\nextensions=mpq,,scx\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=file\nlabel=S\nextensions=*\n"));
+	}
+
+	void aLineWithoutAnEqualsSignInASettingIsRefused()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel S\n"));
+	}
+
+	// Later versions may add fields, and sections for other things
+	void unknownFieldsAndSectionsAreIgnored()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nlabel.sv=T\n[other thing]\nwhatever=1\nno equals sign\n",
+			description, error), error.c_str());
+		QCOMPARE((int)description.settings.size(), 1);
+	}
+
+	// Each section ends the fields before it
+	void fieldsAfterASectionBelongToIt()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nversion=2.0\n", description, error));
+		QVERIFY(description.version.empty());
 	}
 
 	void anEmptyGameIsRefused()

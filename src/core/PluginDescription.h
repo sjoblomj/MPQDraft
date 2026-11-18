@@ -29,6 +29,33 @@
 // The longest ID a plugin may have
 #define PLUGIN_ID_MAX_LENGTH 64
 
+// The longest name a setting, or one of a choice setting's choices, may have
+#define PLUGIN_SETTING_NAME_MAX_LENGTH 64
+
+// The most settings a plugin may have
+#define PLUGIN_MAX_SETTINGS 32
+
+struct PluginSettingChoice
+{
+	std::string value;  // What the plugin is given, a name like a setting's
+	std::string label;  // Shown to the user
+};
+
+// A setting a plugin declares in its description, which MPQDraft shows the user
+struct PluginSetting
+{
+	enum Type { File, Text, Bool, Choice };
+
+	std::string name;           // Lower-case letters, digits and '_', starting with a letter
+	Type type = Text;
+	std::string label;          // Shown to the user
+	std::string description;    // Shown to the user, may be empty
+	bool required = false;      // Never for Bool
+	std::string defaultValue;   // "1" or "0" for Bool, which always has one. Empty if none, and always for File.
+	std::vector<PluginSettingChoice> choices;  // For Choice, in order
+	std::vector<std::string> extensions;       // For File, such as "mpq". Empty for any file.
+};
+
 struct PluginDescription
 {
 	std::string id;           // Such as "com.example.stargraft"
@@ -38,6 +65,7 @@ struct PluginDescription
 	std::string description;  // May be empty
 	std::vector<std::string> games;  // The games the plugin is for, or empty for any
 	uint32_t minMPQDraftVersion = 0; // The oldest MPQDraft it works with, as YYYYMMDD, or 0
+	std::vector<PluginSetting> settings;  // In the order they're declared
 };
 
 /*

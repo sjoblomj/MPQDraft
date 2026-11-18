@@ -589,8 +589,53 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 
 	Spaces around keys and values are ignored. Each key may only be given
 	once, and keys this version of MPQDraft doesn't know of are skipped, so
-	later versions can add more. Lines from a "[section]" line onwards are
-	skipped too; they're for settings, which later versions will read.
+	later versions can add more.
+
+	- PLUGIN SETTINGS -
+	A plugin's settings are declared in its description, after the fields
+	above, and MPQDraft shows them to the user. Each has a section of its
+	own, which starts with a "[setting <name>]" line and ends at the next
+	section:
+		[setting mod_file]
+		type=file
+		label=Mod file
+		description=The mod whose units to use
+		required=yes
+		extensions=mpq,scx
+
+		[setting quality]
+		type=choice
+		label=Quality
+		choice.low=Low
+		choice.high=High
+		default=high
+	The name tells the setting apart from the plugin's others. Lower-case
+	English letters, digits and '_', starting with a letter, and at most 64
+	characters. A plugin may have at most 32 settings, which are shown in
+	the order they're declared.
+	type: Required. One of:
+	  - file: A file the user chooses. MPQDraft packs it into SEMPQs, as it
+	    does modules.
+	  - text: A line of text.
+	  - bool: Yes or no.
+	  - choice: One of the choices the plugin gives.
+	label: Required. Shown to the user.
+	description: Optional, shown to the user as help.
+	required: "yes" if the user must give a value, or "no", which is the
+	default. Not for bool settings, which always have a value.
+	default: Optional. The value the setting starts with: "yes" or "no" for
+	bool settings, which are otherwise "no", and the name of one of the
+	choices for choice settings. Not for file settings.
+	extensions: For file settings only. The extensions of the files the user
+	may choose, without the '.', separated by commas. Without it, any file.
+	choice.<name>: For choice settings, which need at least one. The label
+	of a choice, shown to the user, in the order given. The name is what
+	the plugin is given, and follows the rules of setting names.
+	Each key may only be given once in a section. Keys MPQDraft doesn't
+	know of are skipped, as are sections other than "[setting ...]", so
+	later versions can add more. A plugin using a type that a version of
+	MPQDraft doesn't know is refused by it, so a plugin using a type added
+	later should say so with "mpqdraft".
 */
 
 // Where a new-style plugin has been loaded, in MPQDRAFTHOST2::dwWhere
