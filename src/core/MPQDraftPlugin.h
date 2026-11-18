@@ -151,6 +151,7 @@ typedef struct MPQDRAFTSERVER2 MPQDRAFTSERVER2;
 typedef struct MPQDRAFTPLUGIN2 MPQDRAFTPLUGIN2;
 typedef struct MPQDRAFTPLUGININFO2 MPQDRAFTPLUGININFO2;
 typedef struct MPQDRAFTREADINESS2 MPQDRAFTREADINESS2;
+typedef struct MPQDRAFTSETTING2 MPQDRAFTSETTING2;
 
 // The maximum length of a plugin module's filename. INCLUDES final NULL.
 #define MPQDRAFT_MAX_PATH 264
@@ -802,6 +803,25 @@ struct MPQDRAFTPLUGININFO2
 	LPCSTR lpszVersion;  // From its description, or "" if it gives none
 };
 
+/*
+	MPQDRAFTSETTING2
+	The value of one of a plugin's settings, which the plugin declares in its
+	description (see PLUGIN SETTINGS). Text is UTF-8, and never NULL. The
+	value depends on the setting's type:
+	  - file: The file's full path, or "" if none was chosen
+	  - text: The text, on one line, which may be ""
+	  - bool: "1" for yes, or "0" for no
+	  - choice: The name of the chosen choice, or "" if none was chosen
+	A required setting is never "". MPQDraft checks the values before the
+	plugin is told them: that files exist and have one of the extensions
+	given, and that choices are among those given.
+*/
+struct MPQDRAFTSETTING2
+{
+	LPCSTR lpszName;   // The name from the "[setting <name>]" line
+	LPCSTR lpszValue;
+};
+
 // What a readiness check is for, in MPQDRAFTREADINESS2::dwFlags
 #define MPQDRAFT_READY_SEMPQ 0x1	// Creating a SEMPQ, rather than starting the game now
 #define MPQDRAFT_READY_NO_UI 0x2	// From the command line, so the plugin mustn't show any windows
@@ -861,10 +881,16 @@ struct MPQDRAFTREADINESS2
 	// MPQDRAFT_REPORT_WARNING; anything else counts as an error.
 	//   lpContext [in] - The structure the plugin was given
 	void (WINAPI *Report)(const MPQDRAFTREADINESS2 *lpContext, DWORD dwSeverity, LPCSTR lpszMessage);
+	// The values of the plugin's settings, one for each it declares, in the
+	// order it declares them. Each entry is cbSetting bytes, which may be
+	// more than sizeof(MPQDRAFTSETTING2) in later versions.
+	DWORD nSettings;
+	DWORD cbSetting;
+	const MPQDRAFTSETTING2 *lpSettings;
 };
 
 // The size of the first version of MPQDRAFTREADINESS2
-#define MPQDRAFTREADINESS2_SIZE_V1 (offsetof(MPQDRAFTREADINESS2, Report) + sizeof(void *))
+#define MPQDRAFTREADINESS2_SIZE_V1 (offsetof(MPQDRAFTREADINESS2, lpSettings) + sizeof(void *))
 
 /*
 	MPQDRAFTPLUGIN2
@@ -949,7 +975,8 @@ MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 28);
 MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
-MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 44);
+MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
+MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 44);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif

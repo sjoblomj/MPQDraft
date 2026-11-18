@@ -15,6 +15,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <shlwapi.h>
 #include "PluginLoader.h"
 #include "TextEncoding.h"
 
@@ -191,6 +192,17 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
             continue;
         }
 
+        // The plugin is only asked with settings it can use
+        std::vector<std::pair<std::string, std::string>> settingValues;
+        auto given = input.settings.find(input.plugins[i]);
+        if (!resolveSettings(input.plugins[i], given == input.settings.end() ? SettingValues() : given->second, settingValues, messages)) {
+            continue;
+        }
+        std::vector<MPQDRAFTSETTING2> settings;
+        for (const auto &value : settingValues) {
+            settings.push_back({value.first.c_str(), value.second.c_str()});
+        }
+
         ReadinessCall call;
         memset(&call.context, 0, sizeof(call.context));
         call.context.cbSize = sizeof(call.context);
@@ -204,6 +216,9 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
         call.context.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
         call.context.lpPlugins = pluginInfos.data();
         call.context.Report = reportReadiness;
+        call.context.nSettings = (DWORD)settings.size();
+        call.context.cbSetting = sizeof(MPQDRAFTSETTING2);
+        call.context.lpSettings = settings.empty() ? nullptr : settings.data();
         call.messages = &messages;
         call.pluginName = info->strPluginName;
 
@@ -299,6 +314,136 @@ void freePluginInfo(PluginInfo *info) {
 }
 #endif
 
+
+// Lower-case, for comparing extensions
+static std::string toLowerAscii(std::string text) {
+    for (char &c : text) {
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+    }
+    return text;
+}
+
+// Checks a file setting's value, which isn't empty. Returns an empty string if
+// it's fine, or else what's wrong.
+static std::string checkSettingFile(const PluginSetting &setting, const std::string &value) {
+    const std::string where = "'" + setting.label + "': ";
+#ifdef _WIN32
+    const std::wstring wide = utf8ToWide(value);
+    if (PathIsRelativeW(wide.c_str())) {
+        return where + "the file's path, " + value + ", isn't a full path.";
+    }
+    const DWORD dwAttributes = GetFileAttributesW(wide.c_str());
+    if (dwAttributes == INVALID_FILE_ATTRIBUTES || (dwAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        return where + "there's no file " + value + ".";
+    }
+    // The games can only open files named in the system code page
+    std::string ansi;
+    if (!utf8ToAnsi(value, ansi)) {
+        return where + "the file " + value + " has a name that can't be used with this computer's language settings.";
+    }
+#endif
+    if (setting.extensions.empty()) {
+        return std::string();
+    }
+    const size_t dot = value.find_last_of('.');
+    const size_t slash = value.find_last_of("\\/");
+    const std::string extension = dot == std::string::npos || (slash != std::string::npos && dot < slash)
+        ? std::string() : toLowerAscii(value.substr(dot + 1));
+    std::string allowed;
+    for (const std::string &candidate : setting.extensions) {
+        if (toLowerAscii(candidate) == extension) {
+            return std::string();
+        }
+        allowed += (allowed.empty() ? "" : ", ") + ("." + candidate);
+    }
+    return where + "the file must be a " + allowed + " file.";
+}
+
+bool PluginManager::resolveSettings(const std::string &path, const SettingValues &given,
+                                    std::vector<std::pair<std::string, std::string>> &values,
+                                    std::vector<ReadinessMessage> &messages) const {
+    values.clear();
+    auto it = loadedPlugins.find(path);
+    if (it == loadedPlugins.end()) {
+#ifdef _WIN32
+        messages.push_back({ansiToUtf8(path), true, "The plugin hasn't been added."});
+#else
+        messages.push_back({path, true, "The plugin hasn't been added."});
+#endif
+        return false;
+    }
+    const PluginInfo *info = it->second;
+    const std::vector<PluginSetting> &settings = info->description.settings;
+    bool bValid = true;
+    auto fail = [&](const std::string &text) {
+        messages.push_back({info->strPluginName, true, text});
+        bValid = false;
+    };
+
+    for (const auto &entry : given) {
+        bool bKnown = false;
+        for (const PluginSetting &setting : settings) {
+            bKnown = bKnown || setting.name == entry.first;
+        }
+        if (!bKnown) {
+            fail("The plugin has no setting '" + entry.first + "'.");
+        }
+    }
+
+    for (const PluginSetting &setting : settings) {
+        auto value = given.find(setting.name);
+        std::string text = value == given.end() ? setting.defaultValue : value->second;
+        const std::string where = "'" + setting.label + "' ";
+
+        switch (setting.type) {
+        case PluginSetting::Bool:
+            if (text == "yes" || text == "1") {
+                text = "1";
+            } else if (text == "no" || text == "0") {
+                text = "0";
+            } else {
+                fail(where + "must be yes or no, not '" + text + "'.");
+            }
+            break;
+        case PluginSetting::Choice:
+            if (!text.empty()) {
+                bool bFound = false;
+                std::string choices;
+                for (const PluginSettingChoice &choice : setting.choices) {
+                    bFound = bFound || choice.value == text;
+                    choices += (choices.empty() ? "" : ", ") + choice.value;
+                }
+                if (!bFound) {
+                    fail(where + "must be one of " + choices + ", not '" + text + "'.");
+                }
+            }
+            break;
+        case PluginSetting::Text:
+            if (text.find_first_of("\r\n") != std::string::npos) {
+                fail(where + "must be on one line.");
+            } else if (!IsValidUtf8(text)) {
+                fail(where + "isn't valid UTF-8 text.");
+            }
+            break;
+        case PluginSetting::File:
+            if (!text.empty()) {
+                const std::string problem = checkSettingFile(setting, text);
+                if (!problem.empty()) {
+                    fail(problem);
+                }
+            }
+            break;
+        }
+
+        if (setting.required && text.empty()) {
+            fail(where + "needs a value.");
+        }
+        values.push_back({setting.name, text});
+    }
+    return bValid;
+}
 
 // The language last given to setLanguage
 static std::string chosenLanguage;

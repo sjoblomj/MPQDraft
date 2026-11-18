@@ -254,6 +254,10 @@ public:
             - Plugin must be successfully loaded */
     bool configurePlugin(const std::string &path, void *hwnd);
 
+    // The values of a plugin's settings, by name, in UTF-8. File settings are
+    // full paths.
+    typedef std::map<std::string, std::string> SettingValues;
+
     /*	ReadinessInput
         What's about to be patched, for checkReadiness. Paths are in the
         system code page. */
@@ -264,6 +268,7 @@ public:
         std::string targetPath;           // The game's program, or empty
         std::vector<std::string> mpqs;    // Lowest priority first
         std::vector<std::string> plugins; // The selected plugins, in load order
+        std::map<std::string, SettingValues> settings;  // By plugin path. Settings not given get their defaults.
     };
 
     /*	ReadinessMessage
@@ -281,6 +286,17 @@ public:
         An old-style plugin that isn't ready gets a general error, and a
         plugin that can't be loaded an error saying why. */
     bool checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const;
+
+    /*	resolveSettings
+        The values a plugin's settings will have, in the order the plugin
+        declares them: those given, with yes and no as "1" and "0", and the
+        defaults of the rest, as MPQDRAFTSETTING2 describes. Adds an error to
+        messages for each problem: a value that isn't valid, a required
+        setting without one, or a setting the plugin doesn't have. Returns
+        true if there were none. Old-style plugins have no settings. */
+    bool resolveSettings(const std::string &path, const SettingValues &given,
+                         std::vector<std::pair<std::string, std::string>> &values,
+                         std::vector<ReadinessMessage> &messages) const;
 
     /*	getPluginModuleCount
         Gets the number of auxiliary modules for a plugin.

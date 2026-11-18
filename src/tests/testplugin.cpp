@@ -39,7 +39,8 @@
 // plugin's CheckReady report the error "No file chosen". MPQDRAFT_TEST_WARN
 // makes CheckReady report two warnings, "Untested game version" and "Café".
 // CheckReady also reports what it's told, as "ready.<what>=<value>"; see
-// checkReady2. MPQDRAFT_TEST_NO_CHECK leaves out CheckReady.
+// checkReady2, and its settings as "ready.settings=<name>=<value>|...".
+// MPQDRAFT_TEST_NO_CHECK leaves out CheckReady.
 //
 // MPQDRAFT_TEST_TEXT puts a non-English letter in the names and module file
 // names: "latin" for an e with an acute accent, and "cyrillic" for the letter
@@ -468,6 +469,17 @@ static void WINAPI checkReady2(const MPQDRAFTREADINESS2* lpContext)
 		line += (i ? "|" : "") + std::string(lpInfo->lpszID) + ":" + lpInfo->lpszName + ":" + lpInfo->lpszVersion;
 	}
 	report(line.c_str());
+
+	if (lpContext->cbSize >= MPQDRAFTREADINESS2_SIZE_V1)
+	{
+		line = "ready.settings=";
+		for (DWORD i = 0; i < lpContext->nSettings; i++)
+		{
+			const MPQDRAFTSETTING2* lpSetting = (const MPQDRAFTSETTING2*)((const BYTE*)lpContext->lpSettings + i * lpContext->cbSetting);
+			line += (i ? "|" : "") + std::string(lpSetting->lpszName) + "=" + lpSetting->lpszValue;
+		}
+		report(line.c_str());
+	}
 
 	if (isSet("MPQDRAFT_TEST_NOT_READY"))
 		lpContext->Report(lpContext, MPQDRAFT_REPORT_ERROR, "No file chosen");

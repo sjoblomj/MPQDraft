@@ -451,7 +451,7 @@ private slots:
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 24);
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, CheckReady), 8);
 		QCOMPARE((int)sizeof(MPQDRAFTPLUGININFO2), 12);
-		QCOMPARE((int)MPQDRAFTREADINESS2_SIZE_V1, 44);
+		QCOMPARE((int)MPQDRAFTREADINESS2_SIZE_V1, 56);
 	}
 
 	void newStylePluginsAreOnlyReadUpToTheirSize()
@@ -587,6 +587,139 @@ private slots:
 		std::vector<PluginManager::ReadinessMessage> messages;
 		QVERIFY(manager.checkReadiness(input, messages));
 		QCOMPARE(report.value("ready.version"), QString("%1.%2.%3.%4").arg(VER_MAJOR).arg(VER_MINOR).arg(VER_PATCH).arg(VER_BUILD));
+	}
+
+	// --- Settings -----------------------------------------------------------
+
+	static std::string requiredPluginPath()
+	{
+		return pluginPath("TestPluginRequired.dll");
+	}
+
+	// Asks the plugin if it's ready with these settings, and returns what it was told
+	static QString settingsToldWith(const PluginManager::SettingValues& given, bool* lpbReady = nullptr,
+		std::vector<PluginManager::ReadinessMessage>* lpMessages = nullptr, const std::string& path = newStylePluginPath())
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		if (!manager.addPlugin(path, errorMessage))
+			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		PluginManager::ReadinessInput input = readinessFor({path});
+		input.settings[path] = given;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		const bool bReady = manager.checkReadiness(input, messages);
+		if (lpbReady)
+			*lpbReady = bReady;
+		if (lpMessages)
+			*lpMessages = messages;
+		return report.value("ready.settings");
+	}
+
+	// A file that exists, in a temporary folder
+	static QString existingFile(const QTemporaryDir& dir, const QString& name)
+	{
+		const QString path = QDir::toNativeSeparators(dir.filePath(name));
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a file");
+		return path;
+	}
+
+	void pluginsAreToldTheirSettingsWhenAskedIfReady()
+	{
+		bool bReady = false;
+		QCOMPARE(settingsToldWith({{"player", "Zeratul"}, {"fast", "1"}, {"quality", "low"}}, &bReady),
+			QString("mod_file=|player=Zeratul|fast=1|quality=low"));
+		QVERIFY(bReady);
+	}
+
+	void settingsNotGivenGetTheirDefaults()
+	{
+		QCOMPARE(settingsToldWith({}), QString("mod_file=|player=Raynor|fast=0|quality=high"));
+	}
+
+	void yesAndNoBecomeOneAndZero()
+	{
+		QCOMPARE(settingsToldWith({{"fast", "yes"}}), QString("mod_file=|player=Raynor|fast=1|quality=high"));
+		QCOMPARE(settingsToldWith({{"fast", "no"}}), QString("mod_file=|player=Raynor|fast=0|quality=high"));
+	}
+
+	void aFileSettingIsGivenItsFullPath()
+	{
+		QTemporaryDir dir;
+		const QString file = existingFile(dir, "mod.mpq");
+		QCOMPARE(settingsToldWith({{"mod_file", file.toStdString()}}), "mod_file=" + file + "|player=Raynor|fast=0|quality=high");
+	}
+
+	// Each problem is an error, and the plugin isn't asked with values it doesn't expect
+	void invalidSettingsAreErrors_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("value");
+		QTest::addColumn<QString>("inError");
+
+		QTest::newRow("not a choice") << "quality" << "medium" << "Quality";
+		QTest::newRow("not yes or no") << "fast" << "maybe" << "Fast";
+		QTest::newRow("several lines") << "player" << "Raynor\nKerrigan" << "Player";
+		QTest::newRow("missing file") << "mod_file" << "C:\\No such folder\\mod.mpq" << "Mod file";
+		QTest::newRow("no such setting") << "colour" << "red" << "colour";
+	}
+
+	void invalidSettingsAreErrors()
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, value);
+		QFETCH(QString, inError);
+
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QCOMPARE(settingsToldWith({{name.toStdString(), value.toStdString()}}, &bReady, &messages), QString("(not reported)"));
+		QVERIFY(!bReady);
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin 2"));
+		QVERIFY2(QString::fromStdString(messages[0].text).contains(inError), messages[0].text.c_str());
+	}
+
+	void aFileMustHaveOneOfTheExtensionsGiven()
+	{
+		QTemporaryDir dir;
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		settingsToldWith({{"mod_file", existingFile(dir, "mod.txt").toStdString()}}, &bReady, &messages);
+		QVERIFY(!bReady);
+		QVERIFY(QString::fromStdString(messages.at(0).text).contains(".mpq"));
+
+		// In any case
+		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "MOD.SCX").toStdString()}}).startsWith("("));
+	}
+
+	void aRequiredSettingNeedsAValue()
+	{
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		settingsToldWith({}, &bReady, &messages, requiredPluginPath());
+		QVERIFY(!bReady);
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(QString::fromStdString(messages[0].text).contains("Mod file"));
+
+		QTemporaryDir dir;
+		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "anything.dat").toStdString()}}, &bReady, nullptr, requiredPluginPath()).startsWith("("));
+		QVERIFY(bReady);
+	}
+
+	void oldStylePluginsHaveNoSettings()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		std::vector<std::pair<std::string, std::string>> values;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.resolveSettings(pluginPath(), {}, values, messages));
+		QVERIFY(values.empty());
+		QVERIFY(!manager.resolveSettings(pluginPath(), {{"anything", "1"}}, values, messages));
+		QCOMPARE((int)messages.size(), 1);
 	}
 
 	void pluginsCanReportErrors()
