@@ -53,7 +53,8 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
 static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
 	const bool hasDescription = !pluginInfo.description.id.empty();
 
-	pluginInfo.hDLLModule = LoadLibrary(pluginInfo.strFileName.c_str());
+	// The DLLs the plugin imports are looked for beside it first, as it may ship some of its own
+	pluginInfo.hDLLModule = LoadLibraryExA(pluginInfo.strFileName.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 	if (!pluginInfo.hDLLModule)
 		return false;
 

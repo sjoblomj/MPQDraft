@@ -25,6 +25,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Very long paths and game parameters no longer cause crashes. Paths that are too long now give a clear error.
 - A plugin that reports the wrong number of files can no longer crash MPQDraft.
 - Plugins that can't be used with the chosen game are greyed out, with the reason, as the original MPQDraft did by hiding them. A plugin can say which games it's for, or refuse a game's program when asked. The command line refuses such plugins.
+- Plugins that come with DLLs of their own, beside them, now load, rather than failing because Windows looked for those DLLs in the game's folder.
 - A plugin that can't give the files it needs now stops the game from starting, or the SEMPQ from being made, with its reason, instead of running without them.
 - MPQs and plugins that are missing, such as on a drive that isn't connected, or plugins that fail to load, now stay in the wizards' lists with their ticks, rather than being forgotten. A ticked MPQ that's missing keeps the wizard from going on, and says so, as the game would otherwise start without part of the mod.
 - The MPQ page now says at once why Next is disabled, such as when too many MPQs are ticked.

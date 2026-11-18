@@ -535,6 +535,14 @@ private slots:
 		QCOMPARE(run.value("game.settings"), QString("mod_file=|player=Raynor|fast=0|quality=high"));
 	}
 
+	// A plugin may ship a DLL of its own beside it, which the game's folder doesn't have
+	void aPluginsOwnDLLsAreFoundBesideIt()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("helped/TestPluginHelped.dll")}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.helper"), QString("42"));
+	}
+
 	// --- Exit ---------------------------------------------------------------
 
 	void newStylePluginsAreToldWhenTheGameCallsExitProcess()

@@ -194,6 +194,18 @@ target_include_directories(TestPluginC PRIVATE ${COMMON_INCLUDE_DIRS})
 target_compile_definitions(TestPluginC PRIVATE ${COMMON_DEFINITIONS})
 add_plugin_description(TestPluginC testpluginc.ini)
 
+# A plugin importing a DLL of its own, both in a folder of their own, so the
+# helper is only found by looking beside the plugin
+add_library(TestHelper SHARED testhelper.c)
+set_target_properties(TestHelper PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helped
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helped)
+add_library(TestPluginHelped SHARED testpluginhelped.c)
+set_target_properties(TestPluginHelped PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helped)
+target_include_directories(TestPluginHelped PRIVATE ${COMMON_INCLUDE_DIRS})
+target_compile_definitions(TestPluginHelped PRIVATE ${COMMON_DEFINITIONS})
+target_link_libraries(TestPluginHelped PRIVATE TestHelper)
+add_plugin_description(TestPluginHelped testpluginhelped.ini)
+
 #############################################################################
 # Tests of the patching kernel, which run a dummy game through the real patcher
 #############################################################################
@@ -255,6 +267,8 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginC> $<TARGET_FILE_DIR:KernelTests>
-    DEPENDS MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginC DummyGame FakeStormFull FakeStormMinimal KernelTests
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/helped
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelTests>/helped
+    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginC DummyGame FakeStormFull FakeStormMinimal KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

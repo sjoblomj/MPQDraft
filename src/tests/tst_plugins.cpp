@@ -656,6 +656,12 @@ private slots:
 		QVERIFY(QString::fromStdString(error).contains("files"));
 	}
 
+	// A plugin may ship a DLL of its own beside it, which MPQDraft's folder doesn't have
+	void aPluginsOwnDLLsAreFoundBesideIt()
+	{
+		QVERIFY(loads(pluginPath("helped/TestPluginHelped.dll")));
+	}
+
 	// --- Compatibility ------------------------------------------------------
 
 	static PluginManager::Compatibility compatibility(const std::string& path, const std::string& game,

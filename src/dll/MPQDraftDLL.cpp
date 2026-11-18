@@ -1183,8 +1183,8 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 
 		if (lpModules[iCurAuxModule].bExecute)
 		{
-			// First of all, load the DLL containing the plugin
-			HMODULE hDLLModule = LoadLibrary(lpModules[iCurAuxModule].szModuleFileName);
+			// First of all, load the DLL containing the plugin. The DLLs it imports are looked for beside it first, as it may ship some of its own.
+			HMODULE hDLLModule = LoadLibraryExA(lpModules[iCurAuxModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 			QDebugWriteEntry("LoadPlugins : LoadLibrary returned 0x%X on \"%s\"", hDLLModule, lpModules[iCurAuxModule].szModuleFileName);
 
 			if (!hDLLModule)
