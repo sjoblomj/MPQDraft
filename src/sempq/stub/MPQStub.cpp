@@ -15,6 +15,12 @@
 #include "../SEMPQData.h"
 #include "../../core/PatcherApi.h"
 #include "../../core/LaunchPaths.h"
+#include "../../core/ModuleNames.h"
+#include "../../core/PatcherFlags.h"
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
 
 // Get the stub data in fully usable in-memory form
 BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
@@ -134,8 +140,71 @@ DWORD GetNumAuxFiles(IN EFSHANDLEFORREAD hEFSFile)
 	return GetNumEFSFiles(hEFSFile);
 }
 
+// The folder plugins' modules are unpacked into under their own names, and what's in it, so it can all be deleted afterwards
+struct UNPACKFOLDER
+{
+	std::string path;					// Empty until it's made
+	std::vector<std::string> files;		// In the order they were unpacked
+	std::vector<std::string> folders;	// In the order they were made, the folder itself first
+	std::set<std::string> usedPaths;	// For ModuleUnpackPath
+};
+
+// Makes a folder, if it isn't there yet, and remembers it to delete
+static BOOL MakeFolder(IN const std::string &path, IN OUT UNPACKFOLDER &folder)
+{
+	if (CreateDirectoryA(path.c_str(), NULL))
+	{
+		folder.folders.push_back(path);
+		return TRUE;
+	}
+	return GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+// Unpacks a module under its name, in a folder for its plugin. Returns FALSE if it can't, and it should be unpacked under a temporary name instead.
+static BOOL UnpackNamed(IN EFSHANDLEFORREAD hEFSFile, IN ModuleKey key, IN const std::string &name, IN OUT UNPACKFOLDER &folder, OUT LPSTR lpszFileName)
+{
+	if (folder.path.empty())
+	{
+		char szTempDir[MAX_PATH], szPath[MAX_PATH];
+		// GetTempFileName makes a file with a unique name, which becomes the folder
+		if (!GetTempPathA(sizeof(szTempDir), szTempDir) || !GetTempFileNameA(szTempDir, "MQD", 0, szPath))
+			return FALSE;
+		DeleteFileA(szPath);
+		if (!MakeFolder(szPath, folder))
+			return FALSE;
+		folder.path = szPath;
+	}
+
+	const std::string path = ModuleUnpackPath(folder.path, key, name, folder.usedPaths);
+	if (path.size() >= MAX_PATH)
+		return FALSE;
+
+	// The plugin's folder, and the module's own if its name was used already
+	for (size_t slash = path.find('\\', folder.path.size() + 1); slash != std::string::npos; slash = path.find('\\', slash + 1))
+	{
+		if (!MakeFolder(path.substr(0, slash), folder))
+			return FALSE;
+	}
+
+	if (!ExtractEFSFile(hEFSFile, key.first, key.second, path.c_str()))
+		return FALSE;
+	folder.files.push_back(path);
+	strcpy(lpszFileName, path.c_str());
+	return TRUE;
+}
+
+// Deletes what UnpackAuxFiles unpacked under modules' names
+static void DeleteUnpackFolder(IN const UNPACKFOLDER &folder)
+{
+	for (size_t i = 0; i < folder.files.size(); i++)
+		DeleteFileA(folder.files[i].c_str());
+	for (size_t i = folder.folders.size(); i > 0; i--)
+		RemoveDirectoryA(folder.folders[i - 1].c_str());
+}
+
 // The patcher DLL expects all modules to already exist in files on the hard drive. While this may seem wasteful, there is reason to it; while plugins may not require this for all of their modules, Windows will definitely require at least the DLLs to be loaded to be extracted, so we might as well just do it all now.
-BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxModules, IN DWORD dwNumAuxFiles, OUT LPSTR lpszDLLFileName)
+// Plugins' modules are unpacked under their own names, each plugin's into a folder of its own, if the SEMPQ has their names, so that a plugin finds DLLs of its own beside it. Others get temporary names. lpnModules receives how many modules there are, without the list of names.
+BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxModules, IN DWORD dwNumAuxFiles, OUT LPSTR lpszDLLFileName, OUT LPDWORD lpnModules, IN OUT UNPACKFOLDER &folder)
 {
 	assert(hEFSFile);
 	assert(pAuxModules);
@@ -143,17 +212,34 @@ BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxM
 
 	BOOL bFoundDLL = FALSE;
 
-	for (DWORD iCurModule = 0; iCurModule < dwNumAuxFiles; iCurModule++)
+	// The modules' names. Ones that could lead out of the folder are left out.
+	std::map<ModuleKey, std::string> names;
+	LPCVOID lpNames = NULL;
+	DWORD nNamesSize = 0;
+	if (LookupEFSFile(hEFSFile, MPQDRAFT_COMPONENT, MPQDRAFT_NAMES_MODULE, &lpNames, &nNamesSize, NULL))
+		names = ParseModuleNames(std::string((const char *)lpNames, nNamesSize));
+
+	DWORD nModules = 0;
+	for (DWORD iCurFile = 0; iCurFile < dwNumAuxFiles; iCurFile++)
 	{
 		DWORD dwComponentID, dwFileID, dwFileData;
 		char szFileName[MAX_PATH + 1];
 
+		if (!EnumEFSFiles(hEFSFile, iCurFile, &dwComponentID, &dwFileID, &dwFileData, NULL))
+			return FALSE;
+		if (dwComponentID == MPQDRAFT_COMPONENT && dwFileID == MPQDRAFT_NAMES_MODULE)
+			continue;
+
 		// Extract the module
-		if (!EnumEFSFiles(hEFSFile, iCurModule, &dwComponentID, &dwFileID, &dwFileData, NULL)
-			|| !ExtractTempEFSFile(hEFSFile, dwComponentID, dwFileID, szFileName))
+		const ModuleKey key(dwComponentID, dwFileID);
+		std::map<ModuleKey, std::string>::const_iterator name = names.find(key);
+		if ((name == names.end() || !UnpackNamed(hEFSFile, key, name->second, folder, szFileName))
+			&& !ExtractTempEFSFile(hEFSFile, dwComponentID, dwFileID, szFileName))
 			return FALSE;
 
 		// Pass the module info back to the caller
+		const DWORD iCurModule = nModules++;
+		*lpnModules = nModules;
 		pAuxModules[iCurModule].dwComponentID = dwComponentID;
 		pAuxModules[iCurModule].dwModuleID = dwFileID;
 		strcpy(pAuxModules[iCurModule].szModuleFileName, szFileName);
@@ -270,12 +356,13 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	if (FindEFSFile(szMPQPath, &lpvSEMPQMapping, hEFSFile))
 	{
 		// Get the number of modules, allocate the array for them
-		DWORD nNumAuxFiles = GetNumEFSFiles(hEFSFile);
+		DWORD nNumAuxFiles = GetNumEFSFiles(hEFSFile), nModules = 0;
 		MPQDRAFTPLUGINMODULE *pAuxModules = NULL;
+		UNPACKFOLDER unpackFolder;
 		if (nNumAuxFiles && (pAuxModules = new MPQDRAFTPLUGINMODULE[nNumAuxFiles]))
 		{
 			// Unpack the modules
-			if (UnpackAuxFiles(hEFSFile, pAuxModules, nNumAuxFiles, szDLLPath))
+			if (UnpackAuxFiles(hEFSFile, pAuxModules, nNumAuxFiles, szDLLPath, &nModules, unpackFolder))
 			{
 				// Finally, do the patch
 				STARTUPINFO si;
@@ -292,7 +379,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 					NULL, FALSE, 0, NULL, szCurrentDir, &si,
 					lpStubData->patchTarget.grfFlags, szCurrentDir,
 					szTargetPath,lpStubData->patchTarget.nShuntCount, nPatchMPQs,
-					nNumAuxFiles, lplpszMPQNames, pAuxModules))
+					nModules, lplpszMPQNames, pAuxModules))
 					MessageBox(NULL, "The patch was unsuccessful.", lpStubData->szCustomName, MB_OK | MB_ICONEXCLAMATION);
 
 				bCorrupted = FALSE;
@@ -300,6 +387,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 
 			delete [] pAuxModules;
 		}
+		DeleteUnpackFolder(unpackFolder);
 
 		UnmapViewOfFile(lpvSEMPQMapping);
 	}

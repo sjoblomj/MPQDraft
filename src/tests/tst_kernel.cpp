@@ -13,9 +13,12 @@
 #define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
 #include <windows.h>
 #include <tlhelp32.h>
+// Before Qt's headers, as Qt's qresource.h uses the same include guard
+#include "common/QResource.h"
 #include <QtTest>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMap>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -25,6 +28,7 @@
 #include "core/PatcherApi.h"
 #include "core/PatcherFlags.h"
 #include "core/PluginSettings.h"
+#include "sempq/SEMPQCreator.h"
 
 static const int DEFAULT_TIMEOUT_MS = 30000;
 
@@ -222,6 +226,14 @@ private slots:
 	{
 		hPatcherDLL = LoadLibraryA(besideTests("MPQDraftDLL.dll").toLocal8Bit().constData());
 		QVERIFY2(hPatcherDLL, "Could not load the patcher DLL");
+		// The SEMPQ creator keeps a list of temporary files, as MPQDraft does
+		QResourceInitialize();
+	}
+
+	void cleanupTestCase()
+	{
+		DeleteTemporaryFiles();
+		QResourceDestroy();
 	}
 
 	void init()
@@ -541,6 +553,91 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("helped/TestPluginHelped.dll")}, 0, 8000);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("plugin.helper"), QString("42"));
+	}
+
+	// --- SEMPQs -------------------------------------------------------------
+
+	// Makes a SEMPQ for the dummy game, with the plugins' modules given, and
+	// runs it. Returns what was reported.
+	GameRun runSEMPQ(const QStringList& commands, const std::vector<MPQDRAFTPLUGINMODULE>& modules)
+	{
+		SEMPQCreationParams params;
+		params.outputPath = inTemp("mod.exe").toStdString();
+		params.sempqName = "Mod";
+		params.useRegistry = false;
+		params.valueIsFullPath = false;
+		params.targetPath = besideTests("kernel/full/DummyGame.exe").toStdString();
+		params.shuntCount = 0;
+		params.flags = 0;
+		params.parameters = commands.join(' ').toStdString();
+		params.pluginModules = modules;
+
+		GameRun run;
+		SEMPQCreator creator;
+		std::string error;
+		if (!creator.createSEMPQ(params, nullptr, nullptr, error))
+		{
+			qWarning("Could not make the SEMPQ: %s", error.c_str());
+			return run;
+		}
+
+		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
+		STARTUPINFOA si = {};
+		si.cb = sizeof(si);
+		PROCESS_INFORMATION pi = {};
+		std::string commandLine = "\"" + params.outputPath + "\"";
+		if (!CreateProcessA(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, nativePath(tempDir->path()).toLocal8Bit().constData(), &si, &pi))
+			return run;
+		if (WaitForSingleObject(pi.hProcess, DEFAULT_TIMEOUT_MS) != WAIT_OBJECT_0)
+		{
+			run.bHung = true;
+			killDummyGames();
+			TerminateProcess(pi.hProcess, 1);
+			WaitForSingleObject(pi.hProcess, 5000);
+		}
+		CloseHandle(pi.hThread);
+		CloseHandle(pi.hProcess);
+
+		run.report = readReport();
+		run.bFinished = run.report.contains("finished");
+		return run;
+	}
+
+	static MPQDRAFTPLUGINMODULE module(DWORD dwComponentID, DWORD dwModuleID, const QString& path, BOOL bExecute)
+	{
+		MPQDRAFTPLUGINMODULE result = {};
+		result.dwComponentID = dwComponentID;
+		result.dwModuleID = dwModuleID;
+		result.bExecute = bExecute;
+		strncpy(result.szModuleFileName, path.toLocal8Bit().constData(), sizeof(result.szModuleFileName) - 1);
+		return result;
+	}
+
+	void aSEMPQRunsItsPlugins()
+	{
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	// So that a plugin's DLL finds DLLs of its own beside it, and files keep their extensions
+	void aSEMPQUnpacksAPluginsFilesUnderTheirNames()
+	{
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {
+			module(0x51440001, 0, besideTests("helped/TestPluginHelped.dll"), TRUE),
+			module(0x51440001, 1, besideTests("helped/TestHelper.dll"), FALSE)});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.helper"), QString("42"));
+		QCOMPARE(run.value("plugin.helperfile"), QString("TestHelper.dll"));
+
+		// In a folder of its own, which is gone once the game has ended
+		const QFileInfo self(QString::fromUtf8(run.value("plugin.self").toUtf8()));
+		QCOMPARE(self.fileName(), QString("TestPluginHelped.dll"));
+		QVERIFY2(!self.exists(), qPrintable(self.filePath()));
+		QVERIFY2(!self.dir().exists(), qPrintable(self.dir().path()));
+		QVERIFY2(!QDir(self.dir().path() + "/..").exists(), qPrintable(self.dir().path() + "/.."));
 	}
 
 	// --- Exit ---------------------------------------------------------------

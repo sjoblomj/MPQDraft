@@ -13,6 +13,8 @@
 // Component and module IDs for MPQDraft modules
 #define MPQDRAFT_COMPONENT 0x2f0b5f48
 #define MPQDRAFTDLL_MODULE 0xa0fcc4e7
+// The file names of plugins' modules in a SEMPQ; see ModuleNames.h
+#define MPQDRAFT_NAMES_MODULE 0x9e3a6c21
 
 // Patching flags
 // Redirect file open attempts that explicitly specify an archive to open the file in

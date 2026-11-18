@@ -932,7 +932,11 @@ struct MPQDRAFTPLUGIN2
 
 	// GetModules: Optional. Gets the plugin's data files, as described under
 	// PLUGIN MODULES and IMPQDraftPlugin::GetModules. If NULL, the plugin has
-	// no modules.
+	// no modules. In the game, a SEMPQ's modules are unpacked under the same
+	// file names, each plugin's into a folder of its own, and the plugin's DLL
+	// is loaded so that DLLs it imports are looked for beside it first. A
+	// plugin can ship DLLs of its own by giving them as modules, from the
+	// same folder as itself, with names unique within the plugin.
 	//   lpModules [out] - An array of nCapacity entries to fill, or NULL to
 	//   only ask how many modules there are
 	//   nCapacity [in] - How many entries lpModules has room for

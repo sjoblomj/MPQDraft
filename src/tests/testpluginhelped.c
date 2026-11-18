@@ -11,7 +11,8 @@
 // their own do. Both are built into a folder of their own, so that only being
 // looked for beside the plugin finds the helper. In the game, it reports
 // "plugin.helper=<value>" to the file named by MPQDRAFT_TEST_REPORT, from the
-// helper, and "plugin.helperfile=<name>" with the file name of its module 1.
+// helper, "plugin.helperfile=<name>" with the file name of its module 1, and
+// "plugin.self=<path>" with its own path.
 
 #include <windows.h>
 #include <stdio.h>
@@ -50,6 +51,11 @@ static BOOL WINAPI InitializePlugin(const MPQDRAFTSERVER2 *lpServer)
 	const char *lpszName;
 	sprintf(szLine, "plugin.helper=%d", TestHelperValue());
 	report(szLine);
+	if (lpServer->GetPluginModule(lpServer, 0, szModule, sizeof(szModule)))
+	{
+		sprintf(szLine, "plugin.self=%s", szModule);
+		report(szLine);
+	}
 	if (lpServer->GetPluginModule(lpServer, 1, szModule, sizeof(szModule)))
 	{
 		lpszName = strrchr(szModule, '\\') ? strrchr(szModule, '\\') + 1 : szModule;

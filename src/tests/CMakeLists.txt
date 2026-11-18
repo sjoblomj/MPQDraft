@@ -49,6 +49,7 @@ add_mpqdraft_test(LimitTests
     ../core/PatchLimits.cpp
     ../sempq/IconFile.cpp
     ../sempq/SEMPQCreator.cpp
+    ../core/ModuleNames.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
 )
@@ -63,6 +64,7 @@ add_mpqdraft_test(LaunchTests
     ../core/PatchLimits.cpp
     ../sempq/IconFile.cpp
     ../sempq/SEMPQCreator.cpp
+    ../core/ModuleNames.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
 )
@@ -73,12 +75,14 @@ add_mpqdraft_test(IconTests
     ../core/PatchLimits.cpp
     ../sempq/IconFile.cpp
     ../sempq/SEMPQCreator.cpp
+    ../core/ModuleNames.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
 )
 
 add_mpqdraft_test(EFSTests
     tst_efs.cpp
+    ../core/ModuleNames.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
 )
@@ -251,7 +255,24 @@ add_executable(DummyGame kernel/dummygame.cpp kernel/dummygame.rc)
 target_compile_definitions(DummyGame PRIVATE ${COMMON_DEFINITIONS})
 target_link_libraries(DummyGame PRIVATE FakeStormFull)
 
-add_mpqdraft_test(KernelTests tst_kernel.cpp)
+# KernelTests also makes SEMPQs, which takes the patcher DLL and the stub from
+# its own resources, as MPQDraft does
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc CONTENT
+    "#include \"${CMAKE_SOURCE_DIR}/app/resource_ids.h\"\nIDR_PATCHERDLL DLL \"$<TARGET_FILE:MPQDraftDLL>\"\nIDR_SEMPQSTUB EXE \"$<TARGET_FILE:MPQStub>\"\n")
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc PROPERTIES
+    OBJECT_DEPENDS "${EMBEDDED_BINARIES_DIR}/MPQDraftDLL.dll;${EMBEDDED_BINARIES_DIR}/MPQStub.exe")
+add_mpqdraft_test(KernelTests
+    tst_kernel.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
+    ../sempq/SEMPQCreator.cpp
+    ../core/ModuleNames.cpp
+    ../sempq/IconFile.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+    ../core/PatchLimits.cpp
+    ../core/LaunchPaths.cpp
+)
+add_dependencies(KernelTests MPQDraftDLL MPQStub)
 set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
 
 #############################################################################

@@ -102,6 +102,7 @@ if(WIN32 OR MINGW)
     add_executable(MPQStub WIN32
         sempq/stub/MPQStub.cpp
         sempq/stub/Stub.rc
+        core/ModuleNames.cpp
         common/QDebug.cpp
         common/QInjectDLL.cpp
         common/QResource.cpp
@@ -157,6 +158,7 @@ if(BUILD_GUI)
 
     set(CORE_SOURCES
         sempq/SEMPQCreator.cpp
+        core/ModuleNames.cpp
         core/PluginManager.cpp
         core/PluginLoader.cpp
         core/PluginDescription.cpp

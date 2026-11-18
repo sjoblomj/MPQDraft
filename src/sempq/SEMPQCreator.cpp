@@ -16,6 +16,7 @@
 #include "../core/PatcherFlags.h"
 #include "../core/PatchLimits.h"
 #include "../core/LaunchPaths.h"
+#include "../core/ModuleNames.h"
 #include "IconFile.h"
 #include "../common/QResource.h"
 #include "../app/resource_ids.h"
@@ -300,8 +301,37 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 		}
 	}
 
+	// The modules' file names, so that the stub can unpack them under those
+	bool bNamesWritten = false;
+	if (iCurModule == params.pluginModules.size())
+	{
+		std::vector<NamedModule> named;
+		for (const MPQDRAFTPLUGINMODULE& module : params.pluginModules)
+		{
+			NamedModule entry;
+			entry.key = ModuleKey(module.dwComponentID, module.dwModuleID);
+			entry.path = module.szModuleFileName;
+			named.push_back(entry);
+		}
+		const std::string text = FormatModuleNames(named);
+
+		char szTempDir[MAX_PATH], szNamesPath[MAX_PATH];
+		if (GetTempPathA(sizeof(szTempDir), szTempDir) && GetTempFileNameA(szTempDir, "MQD", 0, szNamesPath))
+		{
+			HANDLE hNames = CreateFileA(szNamesPath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+			DWORD nWritten = 0;
+			if (hNames != INVALID_HANDLE_VALUE)
+			{
+				bNamesWritten = WriteFile(hNames, text.data(), (DWORD)text.size(), &nWritten, NULL) && nWritten == text.size();
+				CloseHandle(hNames);
+			}
+			bNamesWritten = bNamesWritten && AddToEFSFile(hEFSFile, szNamesPath, MPQDRAFT_COMPONENT, MPQDRAFT_NAMES_MODULE, FALSE, 0);
+			DeleteFileA(szNamesPath);
+		}
+	}
+
 	// Success is whether we were able to write all modules
-	if (iCurModule == params.pluginModules.size()) {
+	if (iCurModule == params.pluginModules.size() && bNamesWritten) {
 		bRetVal = true;
 	} else if (!bCancel) {
 		errorMessage = "Unable to write plugins to file: " + params.outputPath;
