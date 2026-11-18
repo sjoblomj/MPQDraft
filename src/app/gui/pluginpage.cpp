@@ -435,10 +435,25 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
         return false;  // Shouldn't happen
     }
 
-    QString displayName = QString::fromStdString(info->strPluginName);  // Always UTF-8
+    // The name, its version and its file, so two versions of a plugin can be told apart.
+    // Plugins' text is always UTF-8.
+    QString displayName = QString::fromStdString(info->strPluginName);
     if (displayName.isEmpty()) {
         displayName = QFileInfo(path).fileName();
+    } else {
+        if (!info->description.version.empty()) {
+            displayName = tr("%1 %2", "A plugin's name and version").arg(displayName, QString::fromStdString(info->description.version));
+        }
+        displayName = tr("%1 (%2)", "A plugin and its file name").arg(displayName, QFileInfo(path).fileName());
     }
+    QStringList tooltip;
+    if (!info->description.author.empty()) {
+        tooltip << tr("By %1").arg(QString::fromStdString(info->description.author));
+    }
+    if (!info->description.description.empty()) {
+        tooltip << QString::fromStdString(info->description.description);
+    }
+    tooltip << QDir::toNativeSeparators(path);
 
 #ifndef _WIN32
     // On non-Windows, show an informational message on the first manual add
@@ -461,6 +476,11 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     item->setCheckState(showMessages ? Qt::Checked : Qt::Unchecked);
     item->setData(Qt::UserRole, path);
     item->setIcon(QIcon(":/icons/plugin.svg"));
+    // Qt would show text that looks like HTML as HTML, so plugins' text is escaped
+    for (QString &line : tooltip) {
+        line = line.toHtmlEscaped();
+    }
+    item->setToolTip("<qt>" + tooltip.join("<br>") + "</qt>");
 
     if (showMessages) {
         pluginListWidget->setCurrentItem(item);

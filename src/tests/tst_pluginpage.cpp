@@ -98,6 +98,38 @@ private slots:
 		QCOMPARE(list(patch)->count(), 0);
 	}
 
+	// Seeds the patch wizard's list with these plugins, ticked
+	static void rememberPlugins(const QStringList& names)
+	{
+		QSettings settings;
+		for (int i = 0; i < names.size(); i++)
+		{
+			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/path").arg(i), besideTests(names[i]));
+			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/checked").arg(i), true);
+		}
+		settings.sync();
+	}
+
+	// So that two versions of a plugin can be told apart
+	void pluginsAreListedWithTheirVersionAndFileName()
+	{
+		rememberPlugins({"TestPlugin.dll", "TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		QCOMPARE(list(w)->count(), 2);
+		QCOMPARE(list(w)->item(0)->text(), QString("Test plugin (TestPlugin.dll)"));
+		QCOMPARE(list(w)->item(1)->text(), QString("Test plugin 2 2.0 (TestPlugin2.dll)"));
+	}
+
+	void aPluginsAuthorDescriptionAndPathAreInItsTooltip()
+	{
+		rememberPlugins({"TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		const QString tooltip = list(w)->item(0)->toolTip();
+		QVERIFY2(tooltip.contains("MPQDraft"), qPrintable(tooltip));
+		QVERIFY2(tooltip.contains("A plugin for the unit tests"), qPrintable(tooltip));
+		QVERIFY2(tooltip.contains(besideTests("TestPlugin2.dll")), qPrintable(tooltip));
+	}
+
 	// The SEMPQ wizard needs a plugin when it has no MPQ
 	void aPluginCanBeRequired()
 	{
