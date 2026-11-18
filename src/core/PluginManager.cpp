@@ -10,6 +10,8 @@
 
 #include "PluginManager.h"
 #include "ProgramVersion.h"
+#include "PluginSettings.h"
+#include <fstream>
 #include "../dll/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
 
@@ -359,6 +361,80 @@ static std::string checkSettingFile(const PluginSetting &setting, const std::str
         allowed += (allowed.empty() ? "" : ", ") + ("." + candidate);
     }
     return where + "the file must be a " + allowed + " file.";
+}
+
+// A module of the plugin, or false if its path is too long for one
+static bool makeModule(uint32_t dwPluginID, uint32_t dwModuleID, const std::string &ansiPath, MPQDRAFTPLUGINMODULE &module) {
+    if (ansiPath.length() >= MPQDRAFT_MAX_PATH) {
+        return false;
+    }
+    memset(&module, 0, sizeof(module));
+    module.dwComponentID = dwPluginID;
+    module.dwModuleID = dwModuleID;
+    module.bExecute = 0;
+    strcpy(module.szModuleFileName, ansiPath.c_str());
+    return true;
+}
+
+bool PluginManager::getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
+                                      std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const {
+    error.clear();
+    std::vector<std::pair<std::string, std::string>> values;
+    std::vector<ReadinessMessage> messages;
+    if (!resolveSettings(path, given, values, messages)) {
+        for (const ReadinessMessage &message : messages) {
+            error += (error.empty() ? "" : "\n") + message.text;
+        }
+        return false;
+    }
+    const PluginInfo *info = loadedPlugins.find(path)->second;
+    const std::vector<PluginSetting> &settings = info->description.settings;
+    if (settings.empty()) {
+        return true;
+    }
+
+    std::vector<MPQDRAFTPLUGINMODULE> settingModules;
+    std::vector<std::pair<std::string, std::string>> otherValues;
+    for (size_t i = 0; i < settings.size(); i++) {
+        if (settings[i].type != PluginSetting::File) {
+            otherValues.push_back(values[i]);
+            continue;
+        }
+        if (values[i].second.empty()) {
+            continue;
+        }
+        std::string ansiPath = values[i].second;
+#ifdef _WIN32
+        utf8ToAnsi(values[i].second, ansiPath);  // resolveSettings has checked that it can be
+#endif
+        MPQDRAFTPLUGINMODULE module;
+        if (!makeModule(info->dwPluginID, settingFileModuleID((uint32_t)i), ansiPath, module)) {
+            error = "'" + settings[i].label + "': the file's path is too long.";
+            return false;
+        }
+        settingModules.push_back(module);
+    }
+
+    char szName[32];
+    snprintf(szName, sizeof(szName), "settings-%08X.txt", (unsigned)info->dwPluginID);
+    const std::string valuesPath = tempDir + (tempDir.empty() || tempDir.back() == '\\' ? "" : "\\") + szName;
+    MPQDRAFTPLUGINMODULE valuesModule;
+    if (!makeModule(info->dwPluginID, SETTINGS_VALUES_MODULE_ID, valuesPath, valuesModule)) {
+        error = "The folder for temporary files has too long a path.";
+        return false;
+    }
+    std::ofstream file(valuesPath.c_str(), std::ios::binary | std::ios::trunc);
+    const std::string text = FormatSettingValues(otherValues);
+    file.write(text.data(), (std::streamsize)text.size());
+    file.close();
+    if (!file) {
+        error = "The plugin's settings couldn't be written to " + valuesPath + ".";
+        return false;
+    }
+
+    modules.push_back(valuesModule);
+    modules.insert(modules.end(), settingModules.begin(), settingModules.end());
+    return true;
 }
 
 bool PluginManager::resolveSettings(const std::string &path, const SettingValues &given,

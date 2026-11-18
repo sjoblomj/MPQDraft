@@ -639,6 +639,9 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	later should say so with "mpqdraft".
 */
 
+// The lowest module ID a new-style plugin's own modules can't have
+#define MPQDRAFT_FIRST_RESERVED_MODULE_ID 0xFFFF0000u
+
 // Where a new-style plugin has been loaded, in MPQDRAFTHOST2::dwWhere
 #define MPQDRAFT_HOST_SETUP 1	// In MPQDraft itself, such as in its wizards
 #define MPQDRAFT_HOST_GAME 2	// Inside the game
@@ -686,7 +689,8 @@ struct MPQDRAFTHOST2
 struct MPQDRAFTMODULE2
 {
 	// dwModuleID: The module's ID, unique within the plugin. Must not be 0,
-	// which is the plugin's own file.
+	// which is the plugin's own file, nor MPQDRAFT_FIRST_RESERVED_MODULE_ID
+	// or above, which MPQDraft uses for the plugin's settings.
 	DWORD dwModuleID;
 
 	// szFileName: The absolute path of the file. Must end with a NULL within
@@ -783,12 +787,21 @@ struct MPQDRAFTSERVER2
 	DWORD nPlugins;
 	DWORD cbPluginInfo;
 	const MPQDRAFTPLUGININFO2 *lpPlugins;
+	// The values of the plugin's settings, as CheckReady was told them, one
+	// for each it declares, in the order it declares them. Each entry is
+	// cbSetting bytes, which may be more than sizeof(MPQDRAFTSETTING2) in
+	// later versions. A file setting's value is where the file is now, which
+	// for a SEMPQ is where it was unpacked to, rather than where the user
+	// chose it from.
+	DWORD nSettings;
+	DWORD cbSetting;
+	const MPQDRAFTSETTING2 *lpSettings;
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after lpPlugins, so a plugin should check the server's cbSize before
-// using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, lpPlugins) + sizeof(void *))
+// members after lpSettings, so a plugin should check the server's cbSize
+// before using one of those.
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, lpSettings) + sizeof(void *))
 
 /*
 	MPQDRAFTPLUGININFO2
@@ -977,7 +990,7 @@ MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 44);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif
 

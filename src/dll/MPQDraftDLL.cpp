@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <crtdbg.h>
 #include <algorithm>
+#include <map>
 #include <vector>
 #include "../common/QDebug.h"
 #include "MPQDraftDLL.h"
@@ -18,6 +19,7 @@
 #include "TextEncoding.h"
 #include "GameData.h"
 #include "PluginDescription.h"
+#include "PluginSettings.h"
 #include "ProgramVersion.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
@@ -1059,6 +1061,7 @@ static BOOL WINAPI Server2ReadPatchMPQFile(IN const MPQDRAFTSERVER2 *lpServer, I
 struct PLUGINTEXT
 {
 	std::string id, name, version;
+	std::vector<PluginSetting> settings;
 };
 static std::string gameName, targetPath, gameVersion;
 static std::vector<PLUGINTEXT> pluginTexts;
@@ -1089,6 +1092,7 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 			text.id = description.id;
 			text.name = description.name;
 			text.version = description.version;
+			text.settings = description.settings;
 		}
 		pluginTexts.push_back(text);
 	}
@@ -1100,6 +1104,59 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 	}
 
 	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", gameName.c_str(), gameVersion.c_str(), (int)pluginInfos.size());
+}
+
+// The values of each new-style plugin's settings, by its place in the list of plugins. Set up by LoadPlugins, then constant. The strings mustn't move once pointed to.
+struct PLUGINSETTINGS
+{
+	std::vector<std::pair<std::string, std::string> > values;
+	std::vector<MPQDRAFTSETTING2> settings;
+};
+static PLUGINSETTINGS PluginSettings2[MAX_MPQDRAFT_PLUGINS];
+
+// Reads a whole file, or returns an empty string
+static std::string ReadWholeFile(IN LPCSTR lpszPath)
+{
+	std::string text;
+	HANDLE hFile = CreateFileA(lpszPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
+		return text;
+
+	char buffer[4096];
+	DWORD nRead = 0;
+	while (ReadFile(hFile, buffer, sizeof(buffer), &nRead, NULL) && nRead)
+		text.append(buffer, nRead);
+	CloseHandle(hFile);
+	return text;
+}
+
+// Finds the values of a plugin's settings from the modules MPQDraft gave it, as PluginSettings.h describes. Settings without one get their defaults.
+static void FindPluginSettings(IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, OUT PLUGINSETTINGS &found)
+{
+	char szFileName[MPQDRAFT_MAX_PATH] = "";
+	std::map<std::string, std::string> given;
+	if (PluginServer.GetPluginModule(dwComponentID, SETTINGS_VALUES_MODULE_ID, szFileName))
+		given = ParseSettingValues(ReadWholeFile(szFileName));
+
+	for (size_t i = 0; i < declared.size(); i++)
+	{
+		std::string value = declared[i].defaultValue;
+		if (declared[i].type == PluginSetting::File)
+		{
+			value.clear();
+			if (PluginServer.GetPluginModule(dwComponentID, settingFileModuleID((uint32_t)i), szFileName))
+				value = ansiToUtf8(szFileName);
+		}
+		else if (given.count(declared[i].name))
+			value = given[declared[i].name];
+		found.values.push_back(std::make_pair(declared[i].name, value));
+	}
+
+	for (size_t i = 0; i < found.values.size(); i++)
+	{
+		MPQDRAFTSETTING2 setting = { found.values[i].first.c_str(), found.values[i].second.c_str() };
+		found.settings.push_back(setting);
+	}
 }
 
 // Loads and initializes all plugins in the current process
@@ -1150,6 +1207,11 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.nPlugins = (DWORD)pluginInfos.size();
 			lpServer2->server.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
 			lpServer2->server.lpPlugins = pluginInfos.empty() ? NULL : &pluginInfos[0];
+			PLUGINSETTINGS &settings = PluginSettings2[nNumPlugins];
+			FindPluginSettings(lpModules[iCurAuxModule].dwComponentID, pluginTexts[nNumPlugins].settings, settings);
+			lpServer2->server.nSettings = (DWORD)settings.settings.size();
+			lpServer2->server.cbSetting = sizeof(MPQDRAFTSETTING2);
+			lpServer2->server.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
 			lpServer2->dwComponentID = lpModules[iCurAuxModule].dwComponentID;
 			CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
 			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());

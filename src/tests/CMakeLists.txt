@@ -97,6 +97,7 @@ add_mpqdraft_test(PluginTests
     tst_plugins.cpp
     ../core/PluginManager.cpp
     ../core/ProgramVersion.cpp
+    ../core/PluginSettings.cpp
     ../core/PluginLoader.cpp
     ../core/PluginDescription.cpp
     ../core/TextEncoding.cpp

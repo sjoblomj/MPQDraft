@@ -22,6 +22,7 @@
 #include <vector>
 #include "core/PluginManager.h"
 #include "core/PluginDescription.h"
+#include "core/PluginSettings.h"
 #include "dll/PatcherLimits.h"
 #include "version_rc.h"
 #include <QFile>
@@ -124,6 +125,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_NO_INIT");
 		qunsetenv("MPQDRAFT_TEST_REPORT");
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
+		qunsetenv("MPQDRAFT_TEST_FIRST_MODULE_ID");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
 		qunsetenv("MPQDRAFT_TEST_WARN");
@@ -443,7 +445,7 @@ private slots:
 		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 28);
 		QCOMPARE((int)offsetof(MPQDRAFTHOST2, szLanguage), 12);
 		QCOMPARE((int)sizeof(((MPQDRAFTHOST2*)0)->szLanguage), 16);
-		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 44);
+		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 56);
 		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 28);
 		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
 		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
@@ -510,6 +512,15 @@ private slots:
 		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(2, 0, newStylePluginPath());
 		QCOMPARE((int)modules.size(), 1);
+	}
+
+	// They're for the plugin's settings
+	void newStylePluginModulesWithReservedIDsAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_FIRST_MODULE_ID", "0xFFFF0000");
+		QCOMPARE((int)modulesWithCounts(2, 0, newStylePluginPath()).size(), 1);
+		qputenv("MPQDRAFT_TEST_FIRST_MODULE_ID", "0xFFFEFFFF");
+		QCOMPARE((int)modulesWithCounts(2, 0, newStylePluginPath()).size(), 3);
 	}
 
 	// Cutting the name off would name a different file
@@ -707,6 +718,73 @@ private slots:
 		QTemporaryDir dir;
 		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "anything.dat").toStdString()}}, &bReady, nullptr, requiredPluginPath()).startsWith("("));
 		QVERIFY(bReady);
+	}
+
+	static QString readFile(const char* lpszPath)
+	{
+		QFile file(QString::fromLocal8Bit(lpszPath));
+		return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString("(missing)");
+	}
+
+	// The settings reach the game as modules: the values in one, and each file in one of its own
+	void settingsBecomeModules()
+	{
+		QTemporaryDir files, temp;
+		const QString modFile = existingFile(files, "mod.mpq");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const uint32_t dwPluginID = manager.getPluginInfo(newStylePluginPath())->dwPluginID;
+
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY2(manager.getSettingModules(newStylePluginPath(), {{"player", "Zeratul"}, {"mod_file", modFile.toStdString()}},
+			QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage), errorMessage.c_str());
+		QCOMPARE((int)modules.size(), 2);
+
+		QCOMPARE(modules[0].dwComponentID, dwPluginID);
+		QCOMPARE(modules[0].dwModuleID, (DWORD)SETTINGS_VALUES_MODULE_ID);
+		QVERIFY(!modules[0].bExecute);
+		QVERIFY(QString::fromLocal8Bit(modules[0].szModuleFileName).startsWith(QDir::toNativeSeparators(temp.path())));
+		QCOMPARE(readFile(modules[0].szModuleFileName), QString("player=Zeratul\nfast=0\nquality=high\n"));
+
+		QCOMPARE(modules[1].dwComponentID, dwPluginID);
+		QCOMPARE(modules[1].dwModuleID, (DWORD)settingFileModuleID(0));
+		QVERIFY(!modules[1].bExecute);
+		QCOMPARE(QString::fromLocal8Bit(modules[1].szModuleFileName), modFile);
+	}
+
+	void aFileSettingWithoutAFileHasNoModule()
+	{
+		QTemporaryDir temp;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(manager.getSettingModules(newStylePluginPath(), {}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
+		QCOMPARE((int)modules.size(), 1);
+	}
+
+	void invalidSettingsGiveNoModules()
+	{
+		QTemporaryDir temp;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(!manager.getSettingModules(newStylePluginPath(), {{"fast", "maybe"}}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("Fast"));
+		QVERIFY(modules.empty());
+	}
+
+	void oldStylePluginsHaveNoSettingModules()
+	{
+		QTemporaryDir temp;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(manager.getSettingModules(pluginPath(), {}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
+		QVERIFY(modules.empty());
 	}
 
 	void oldStylePluginsHaveNoSettings()

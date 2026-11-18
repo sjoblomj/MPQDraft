@@ -70,6 +70,7 @@ if(WIN32 OR MINGW)
         core/PluginLoader.cpp
         core/PluginDescription.cpp
         core/ProgramVersion.cpp
+        core/PluginSettings.cpp
         core/TextEncoding.cpp
         dll/ExceptionHandlers.cpp
         core/PatchLimits.cpp
@@ -158,6 +159,7 @@ if(BUILD_GUI)
         core/PluginLoader.cpp
         core/PluginDescription.cpp
         core/ProgramVersion.cpp
+        core/PluginSettings.cpp
         core/TextEncoding.cpp
         core/GameData.cpp
         core/GameDetection.cpp

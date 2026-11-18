@@ -287,6 +287,18 @@ public:
         plugin that can't be loaded an error saying why. */
     bool checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const;
 
+    /*	getSettingModules
+        The modules that carry a new-style plugin's settings into the game,
+        as PluginSettings.h describes: one with the values, written to a new
+        file in tempDir, and one for each file setting that has a file. The
+        caller deletes tempDir once the game has ended, or the SEMPQ has been
+        made. Appends to modules and returns true, or returns false with the
+        reasons in error, in English, if the settings aren't valid or the file
+        can't be written. Old-style plugins have none. tempDir is in the
+        system code page. */
+    bool getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
+                           std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const;
+
     /*	resolveSettings
         The values a plugin's settings will have, in the order the plugin
         declares them: those given, with yes and no as "1" and "0", and the

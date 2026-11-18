@@ -24,6 +24,7 @@
 #include <vector>
 #include "core/PatcherApi.h"
 #include "core/PatcherFlags.h"
+#include "core/PluginSettings.h"
 
 static const int DEFAULT_TIMEOUT_MS = 30000;
 
@@ -88,6 +89,8 @@ private:
 	// StarCraft.exe, from a folder in tempDir. Only DummyGame.exe and
 	// StarCraft.exe can be ended if they hang.
 	QString gameName;
+	// Modules runGame adds for the first plugin, by module ID
+	QList<QPair<DWORD, QString>> firstPluginModules;
 
 	static QString nativePath(const QString& path)
 	{
@@ -181,6 +184,14 @@ private:
 			strncpy(module.szModuleFileName, plugin.toLocal8Bit().constData(), sizeof(module.szModuleFileName) - 1);
 			modules.push_back(module);
 		}
+		for (const auto& extra : firstPluginModules)
+		{
+			MPQDRAFTPLUGINMODULE module = {};
+			module.dwComponentID = 0x51440001;
+			module.dwModuleID = extra.first;
+			strncpy(module.szModuleFileName, extra.second.toLocal8Bit().constData(), sizeof(module.szModuleFileName) - 1);
+			modules.push_back(module);
+		}
 
 		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
 
@@ -223,6 +234,7 @@ private slots:
 	{
 		tempDir.reset();
 		gameName.clear();
+		firstPluginModules.clear();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
@@ -496,6 +508,31 @@ private slots:
 			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("game.plugins"), QString("::|org.mpqdraft.test2:Test plugin 2:2.0"));
+	}
+
+	// The values and the file reach the game as modules, as MPQDraft gives them
+	void newStylePluginsInTheGameAreToldTheirSettings()
+	{
+		QFile values(inTemp("values.txt"));
+		QVERIFY(values.open(QIODevice::WriteOnly));
+		values.write("player=Zeratul\nfast=1\nquality=low\n");
+		values.close();
+		QFile modFile(inTemp("mod-setting.dat"));
+		QVERIFY(modFile.open(QIODevice::WriteOnly));
+		modFile.write("the mod");
+		modFile.close();
+		firstPluginModules = {{SETTINGS_VALUES_MODULE_ID, inTemp("values.txt")}, {settingFileModuleID(0), inTemp("mod-setting.dat")}};
+
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.settings"), QString("mod_file=the mod|player=Zeratul|fast=1|quality=low"));
+	}
+
+	void withoutSettingModulesPluginsInTheGameGetTheDefaults()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.settings"), QString("mod_file=|player=Raynor|fast=0|quality=high"));
 	}
 
 	// --- Exit ---------------------------------------------------------------

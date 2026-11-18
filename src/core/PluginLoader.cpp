@@ -165,12 +165,12 @@ public:
 		if (!m_plugin.GetModules(buffer.data(), (DWORD)buffer.size(), &nModules) || nModules > buffer.size())
 			return false;
 
-		// ID 0 is the plugin's own file, and a name cut off would name a different file.
+		// ID 0 is the plugin's own file, the highest IDs are for its settings, and a name cut off would name a different file.
 		// The patcher and the game need the names in the system code page.
 		std::vector<MPQDRAFTPLUGINMODULE> converted;
 		for (DWORD i = 0; i < nModules; i++)
 		{
-			if (buffer[i].dwModuleID == 0 || !memchr(buffer[i].szFileName, '\0', sizeof(buffer[i].szFileName)))
+			if (buffer[i].dwModuleID == 0 || buffer[i].dwModuleID >= MPQDRAFT_FIRST_RESERVED_MODULE_ID || !memchr(buffer[i].szFileName, '\0', sizeof(buffer[i].szFileName)))
 				return false;
 
 			std::string fileName;

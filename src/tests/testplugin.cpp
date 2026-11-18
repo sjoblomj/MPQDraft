@@ -23,6 +23,8 @@
 //
 // The new-style plugin has as many modules as the first number in
 // MPQDRAFT_TEST_MODULES, and keeps to the capacity it's given.
+// MPQDRAFT_TEST_FIRST_MODULE_ID gives its first module that ID, as a number
+// in C's notation, such as 0xFFFF0000.
 // MPQDRAFT_TEST_MODULE_ID_ZERO gives its first module the ID 0, which is the
 // plugin's own.
 //
@@ -81,7 +83,9 @@
 //
 // In the game, the new-style plugin reports what its server says it's used
 // with, as CheckReady does below: "game.game=<game>", "game.target=<file name>",
-// "game.version=<version>" and "game.plugins=<id>:<name>:<version>|...".
+// "game.version=<version>", "game.plugins=<id>:<name>:<version>|..." and
+// "game.settings=<name>=<value>|...". File settings are given as the file's
+// contents, or "(missing <path>)" if it can't be read.
 //
 // The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
 // "host.version=<version>", "host.language=<language>" and "host.where=setup"
@@ -261,6 +265,9 @@ static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDW
 	for (DWORD i = 0; i < count; i++)
 	{
 		lpModules[i].dwModuleID = i == 0 && isSet("MPQDRAFT_TEST_MODULE_ID_ZERO") ? 0 : i + 1;
+		char szFirstID[32] = "";
+		if (i == 0 && GetEnvironmentVariableA("MPQDRAFT_TEST_FIRST_MODULE_ID", szFirstID, sizeof(szFirstID)))
+			lpModules[i].dwModuleID = (DWORD)strtoul(szFirstID, NULL, 0);
 		if (bUnterminated)
 			memset(lpModules[i].szFileName, 'x', sizeof(lpModules[i].szFileName));
 		else
@@ -292,6 +299,24 @@ static void reportGameContext(const MPQDRAFTSERVER2* lpServer)
 	{
 		const MPQDRAFTPLUGININFO2* lpInfo = (const MPQDRAFTPLUGININFO2*)((const BYTE*)lpServer->lpPlugins + i * lpServer->cbPluginInfo);
 		line += (i ? "|" : "") + std::string(lpInfo->lpszID) + ":" + lpInfo->lpszName + ":" + lpInfo->lpszVersion;
+	}
+	report(line.c_str());
+
+	line = "game.settings=";
+	for (DWORD i = 0; i < lpServer->nSettings; i++)
+	{
+		const MPQDRAFTSETTING2* lpSetting = (const MPQDRAFTSETTING2*)((const BYTE*)lpServer->lpSettings + i * lpServer->cbSetting);
+		std::string value = lpSetting->lpszValue;
+		if (!strcmp(lpSetting->lpszName, "mod_file") && !value.empty())
+		{
+			FILE* pFile = fopen(value.c_str(), "rb");
+			char szContents[256] = "";
+			const size_t nRead = pFile ? fread(szContents, 1, sizeof(szContents) - 1, pFile) : 0;
+			if (pFile)
+				fclose(pFile);
+			value = pFile ? std::string(szContents, nRead) : "(missing " + value + ")";
+		}
+		line += (i ? "|" : "") + std::string(lpSetting->lpszName) + "=" + value;
 	}
 	report(line.c_str());
 }
