@@ -22,6 +22,9 @@ typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPrio
 typedef BOOL (WINAPI *SFileCloseArchivePtr)(IN HANDLE hMPQ);
 
 typedef BOOL (WINAPI *SFileOpenFileExPtr)(IN HANDLE hMPQ, IN LPCSTR lpFileName, IN DWORD dwSearchScope, OUT HANDLE *lphFile);
+typedef DWORD (WINAPI *SFileGetFileSizePtr)(IN HANDLE hFile, OUT OPTIONAL LPDWORD lpFileSizeHigh);
+typedef BOOL (WINAPI *SFileReadFilePtr)(IN HANDLE hFile, OUT LPVOID lpBuffer, IN DWORD nBytes, OUT LPDWORD lpnBytesRead, IN OPTIONAL LPVOID lpOverlapped);
+typedef BOOL (WINAPI *SFileCloseFilePtr)(IN HANDLE hFile);
 
 typedef BOOL (WINAPI *SFileLoadFileExPtr)(IN HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, IN DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7);
 typedef BOOL (WINAPI *SFileLoadFileEx2Ptr)(IN HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, IN DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7, DWORD dwParam8);
@@ -95,15 +98,20 @@ struct PLUGINSERVER2ENTRY
 };
 static PLUGINSERVER2ENTRY PluginServers2[MAX_MPQDRAFT_PLUGINS]; // Set up by LoadPlugins, then constant
 
-static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+// Only servers MPQDraft gave out are accepted. Returns NULL for any other.
+static const PLUGINSERVER2ENTRY *FindServer2(IN const MPQDRAFTSERVER2 *lpServer)
 {
-	// Only servers MPQDraft gave out are accepted
-	const PLUGINSERVER2ENTRY *lpEntry = NULL;
 	for (DWORD i = 0; i < MAX_MPQDRAFT_PLUGINS; i++)
 	{
 		if (lpServer == &PluginServers2[i].server)
-			lpEntry = &PluginServers2[i];
+			return &PluginServers2[i];
 	}
+	return NULL;
+}
+
+static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+{
+	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
 
 	char szFileName[MPQDRAFT_MAX_PATH] = "";
 	if (!lpEntry || !lpszFileName || !PluginServer.GetPluginModule(lpEntry->dwComponentID, dwModuleID, szFileName))
@@ -142,6 +150,15 @@ SFileOpenArchivePtr SFileOpenArchive = NULL; // Constant
 SFileCloseArchivePtr SFileCloseArchive = NULL; // Constant
 
 SFileOpenFileExPtr SFileOpenFileEx = NULL; // Constant
+
+// Used only to read the patch MPQs for plugins, so they aren't required, though every Storm seen so far has them
+const DWORD nGetFileSizeOrd = 0x109;
+const DWORD nReadFileOrd = 0x10D;
+const DWORD nCloseFileOrd = 0xFD;
+
+SFileGetFileSizePtr SFileGetFileSize = NULL; // Constant
+SFileReadFilePtr SFileReadFile = NULL; // Constant
+SFileCloseFilePtr SFileCloseFile = NULL; // Constant
 
 HMODULE hKernel32 = NULL;	// Constant
 
@@ -804,6 +821,10 @@ BOOL GetFunctionPointers()
 
 	SFileOpenFileEx = (SFileOpenFileExPtr)GetProcAddress(hStormDLL, (LPCSTR)nOpenFileExOrd);
 
+	SFileGetFileSize = (SFileGetFileSizePtr)GetProcAddress(hStormDLL, (LPCSTR)nGetFileSizeOrd);
+	SFileReadFile = (SFileReadFilePtr)GetProcAddress(hStormDLL, (LPCSTR)nReadFileOrd);
+	SFileCloseFile = (SFileCloseFilePtr)GetProcAddress(hStormDLL, (LPCSTR)nCloseFileOrd);
+
 	SFileLoadFileEx = (SFileLoadFileExPtr)GetProcAddress(hStormDLL, (LPCSTR)nLoadFileExOrd);
 	SFileLoadFileEx2 = (SFileLoadFileEx2Ptr)GetProcAddress(hStormDLL, (LPCSTR)nLoadFileEx2Ord);
 
@@ -814,6 +835,7 @@ BOOL GetFunctionPointers()
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileCloseArchive);
 
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileOpenFileEx);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X, 0x%X, 0x%X for reading files", SFileGetFileSize, SFileReadFile, SFileCloseFile);
 
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileLoadFileEx);
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileLoadFileEx2);
@@ -925,6 +947,111 @@ BOOL LoadPatchMPQs()
 	return TRUE;
 }
 
+// The patch MPQs, for new-style plugins. They hold g_csDataLock while using a patch MPQ, so it can't close meanwhile.
+
+static DWORD WINAPI Server2GetPatchMPQCount(IN const MPQDRAFTSERVER2 *lpServer)
+{
+	if (!FindServer2(lpServer))
+		return 0;
+
+	EnterCriticalSection(&g_csDataLock);
+	const DWORD nMPQs = nOpenPatchMPQs;
+	LeaveCriticalSection(&g_csDataLock);
+	return nMPQs;
+}
+
+static BOOL WINAPI Server2GetPatchMPQName(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwIndex, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+{
+	if (!FindServer2(lpServer) || !lpszFileName)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	EnterCriticalSection(&g_csDataLock);
+	const BOOL bOpen = dwIndex < nOpenPatchMPQs;
+	LeaveCriticalSection(&g_csDataLock);
+	if (!bOpen)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	// The patch MPQs are opened in the order of their names in the context, which never changes
+	LPCSTR lpszMPQName = (LPCSTR)lpPatchContext + lpPatchContext->dwMPQNamesOffset + dwIndex * MPQDRAFT_MAX_PATH;
+	const std::string fileName = ansiToUtf8(lpszMPQName);
+	if (fileName.length() >= nBufferSize)
+	{
+		SetLastError(ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
+
+	memcpy(lpszFileName, fileName.c_str(), fileName.length() + 1);
+	return TRUE;
+}
+
+// Reads a file from one MPQ only, as Server2ReadPatchMPQFile. Returns a Windows error code, or ERROR_SUCCESS.
+static DWORD ReadFileFromMPQ(IN HANDLE hMPQ, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize)
+{
+	// Given an MPQ, Storm looks in that MPQ only. These are the real Storm functions, not our hooks, which would search every MPQ.
+	HANDLE hFile = NULL;
+	if (!SFileOpenFileEx(hMPQ, lpszFileName, 0, &hFile))
+		return ERROR_FILE_NOT_FOUND;
+
+	DWORD dwError = ERROR_SUCCESS;
+	const DWORD nFileSize = SFileGetFileSize(hFile, NULL);
+	if (nFileSize == INVALID_FILE_SIZE)
+		dwError = ERROR_READ_FAULT;
+	else
+	{
+		*lpnFileSize = nFileSize;
+		if (lpBuffer && nFileSize > nBufferSize)
+			dwError = ERROR_INSUFFICIENT_BUFFER;
+		else if (lpBuffer && nFileSize)
+		{
+			DWORD nRead = 0;
+			if (!SFileReadFile(hFile, lpBuffer, nFileSize, &nRead, NULL) || nRead != nFileSize)
+				dwError = ERROR_READ_FAULT;
+		}
+	}
+
+	SFileCloseFile(hFile);
+	return dwError;
+}
+
+static BOOL WINAPI Server2ReadPatchMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwIndex, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize)
+{
+	if (!FindServer2(lpServer) || !lpszFileName || !lpnFileSize)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	// Names in MPQs are in the system code page, like everything Storm takes. A name it can't represent can't be in an MPQ either.
+	std::string ansiName;
+	if (!utf8ToAnsi(lpszFileName, ansiName))
+	{
+		SetLastError(ERROR_FILE_NOT_FOUND);
+		return FALSE;
+	}
+
+	EnterCriticalSection(&g_csDataLock);
+
+	DWORD dwError;
+	if (dwIndex >= nOpenPatchMPQs)
+		dwError = ERROR_INVALID_PARAMETER;
+	else if (!SFileGetFileSize || !SFileReadFile || !SFileCloseFile)
+		dwError = ERROR_CALL_NOT_IMPLEMENTED;
+	else
+		dwError = ReadFileFromMPQ(hOpenPatchMPQs[dwIndex], ansiName.c_str(), lpBuffer, nBufferSize, lpnFileSize);
+
+	LeaveCriticalSection(&g_csDataLock);
+
+	QDebugWriteEntry("Server2ReadPatchMPQFile : MPQ %d, \"%s\", error %d", dwIndex, ansiName.c_str(), dwError);
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
 // Loads and initializes all plugins in the current process
 // Loads and initializes the plugins. lpbStoppedByPlugin is set if a new-style plugin's InitializePlugin failed, which means the plugin wants the game stopped, and has told the user why.
 BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
@@ -963,6 +1090,9 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			PLUGINSERVER2ENTRY *lpServer2 = &PluginServers2[nNumPlugins];
 			lpServer2->server.cbSize = sizeof(MPQDRAFTSERVER2);
 			lpServer2->server.GetPluginModule = Server2GetPluginModule;
+			lpServer2->server.GetPatchMPQCount = Server2GetPatchMPQCount;
+			lpServer2->server.GetPatchMPQName = Server2GetPatchMPQName;
+			lpServer2->server.ReadPatchMPQFile = Server2ReadPatchMPQFile;
 			lpServer2->dwComponentID = lpModules[iCurAuxModule].dwComponentID;
 			CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
 			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());

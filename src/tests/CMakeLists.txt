@@ -149,7 +149,7 @@ add_plugin_description(TestPluginC testpluginc.ini)
 # Storm's functions are exported by ordinal only. Each entry is the name, the
 # size of its parameters (which MinGW's linker needs) and the ordinal.
 set(FAKE_STORM_REQUIRED
-    "SFileCloseArchive 4 252" "SFileCloseFile 4 253" "SFileOpenArchive 16 266"
+    "SFileCloseArchive 4 252" "SFileCloseFile 4 253" "SFileGetFileSize 8 265" "SFileOpenArchive 16 266"
     "SFileOpenFileEx 16 268" "SFileReadFile 20 269"
 )
 set(FAKE_STORM_OPTIONAL

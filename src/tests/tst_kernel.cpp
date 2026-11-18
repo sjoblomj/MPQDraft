@@ -213,6 +213,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");
+		qunsetenv("MPQDRAFT_TEST_PER_MPQ");
 		setLanguage(NULL);
 	}
 
@@ -505,6 +506,95 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, {mod}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.gameexit.read"), QString("from-mod"));
+	}
+
+	// --- Reading each patch MPQ on its own ---------------------------------
+
+	// Three MPQs, of which the middle one doesn't have patch.txt
+	QStringList writeThreeMods() const
+	{
+		return {writeArchive("a.mpq", {{"patch.txt", "from-a"}}), writeArchive("b.mpq", {{"other.txt", "other"}}),
+			writeArchive("c.mpq", {{"patch.txt", "from-c"}})};
+	}
+
+	// Storm alone would only give the copy in c.mpq
+	void aPluginCanReadAFileFromEachPatchMPQ()
+	{
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.mpqs"), QString("3"));
+		QCOMPARE(run.value("plugin.init.permpq"), QString("a.mpq:from-a|b.mpq:(none)|c.mpq:from-c"));
+	}
+
+	void aFileInNoPatchMPQIsNotFoundInAny()
+	{
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "missing.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.permpq"), QString("a.mpq:(none)|b.mpq:(none)|c.mpq:(none)"));
+	}
+
+	// The game's own MPQs aren't patch MPQs
+	void aFileOnlyInTheGamesMPQsIsNotFound()
+	{
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "only-base.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.permpq"), QString("a.mpq:(none)|b.mpq:(none)|c.mpq:(none)"));
+	}
+
+	void aPluginCanAskTheSizeOfAFileInAPatchMPQ()
+	{
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.permpq.size"), QString("6"));
+	}
+
+	void theServerWontOverflowABufferForAFileInAPatchMPQ()
+	{
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.permpq.small"), QString("refused:6"));
+	}
+
+	void readingFromAPatchMPQThatIsNotThereFails()
+	{
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.permpq.outofrange"), QString("invalid"));
+	}
+
+	void withoutPatchMPQsThereAreNoneToRead()
+	{
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.mpqs"), QString("0"));
+		QCOMPARE(run.value("plugin.init.permpq.outofrange"), QString("invalid"));
+	}
+
+	void patchMPQsCanBeReadOneByOneWhenTheGameExits()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.permpq"), QString("a.mpq:from-a|b.mpq:(none)|c.mpq:from-c"));
+	}
+
+	// They close when the game closes all its own MPQs
+	void closedPatchMPQsCannotBeRead()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "close", "exit"}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.mpqs"), QString("0"));
+		QCOMPARE(run.value("plugin.gameexit.permpq.size"), QString("invalid"));
 	}
 
 	// Known plugins, such as ThunderGraft, don't survive TerminatePlugin

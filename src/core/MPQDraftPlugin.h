@@ -637,12 +637,54 @@ struct MPQDRAFTSERVER2
 	// is always enough.
 	//   lpServer [in] - The server the plugin got in InitializePlugin
 	BOOL (WINAPI *GetPluginModule)(const MPQDRAFTSERVER2 *lpServer, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
+
+	/*
+		The patch MPQs: the MPQs the user chose, which MPQDraft opens in the
+		game. A file the game reads comes from the one with the highest
+		priority that has it, so a plugin reading through Storm only sees that
+		copy. These functions read each MPQ on its own, such as to merge files
+		that several MPQs have.
+
+		The patch MPQs are open from before InitializePlugin until the game
+		exits, and OnGameExit can still read them. If the game closes all of
+		its own MPQs, MPQDraft closes the patch MPQs too, and opens them again
+		when the game opens one. While they're closed, GetPatchMPQCount
+		returns 0 and the others fail. They can be called from any thread.
+
+		On failure, the functions return FALSE, and GetLastError tells why:
+		  - ERROR_INVALID_PARAMETER: No patch MPQ dwIndex is open, which is
+		    also the case while the patch MPQs are closed. Or a parameter is
+		    NULL that mustn't be.
+		  - ERROR_FILE_NOT_FOUND: That MPQ doesn't have the file.
+		  - ERROR_INSUFFICIENT_BUFFER: The buffer is too small.
+		  - Other codes: Storm couldn't read the file.
+	*/
+
+	// GetPatchMPQCount: The number of patch MPQs open now. They're numbered
+	// from 0, the one with the lowest priority, in the order given to
+	// CheckReady.
+	DWORD (WINAPI *GetPatchMPQCount)(const MPQDRAFTSERVER2 *lpServer);
+	// GetPatchMPQName: Writes the path of patch MPQ dwIndex to lpszFileName,
+	// which has room for nBufferSize chars including the final NULL. A buffer
+	// of MPQDRAFT_MAX_PATH_UTF8 chars is always enough.
+	BOOL (WINAPI *GetPatchMPQName)(const MPQDRAFTSERVER2 *lpServer, DWORD dwIndex, LPSTR lpszFileName, DWORD nBufferSize);
+	// ReadPatchMPQFile: Reads a file from patch MPQ dwIndex only.
+	//   lpszFileName [in] - The file's name in the MPQ, such as
+	//   "unit\\terran\\marine.grp"
+	//   lpBuffer [out] - Receives the file's contents, or NULL to only ask its
+	//   size
+	//   nBufferSize [in] - The size of lpBuffer in bytes
+	//   lpnFileSize [out] - Receives the file's size in bytes, if the MPQ has
+	//   the file, even if it doesn't fit
+	// Returns TRUE if the MPQ has the file, and it was read into lpBuffer, or
+	// lpBuffer is NULL. Nothing is written to lpBuffer if it's too small.
+	BOOL (WINAPI *ReadPatchMPQFile)(const MPQDRAFTSERVER2 *lpServer, DWORD dwIndex, LPCSTR lpszFileName, LPVOID lpBuffer, DWORD nBufferSize, LPDWORD lpnFileSize);
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after GetPluginModule, so a plugin should check the server's cbSize
+// members after ReadPatchMPQFile, so a plugin should check the server's cbSize
 // before using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, GetPluginModule) + sizeof(void *))
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, ReadPatchMPQFile) + sizeof(void *))
 
 /*
 	MPQDRAFTPLUGININFO2
@@ -674,9 +716,9 @@ struct MPQDRAFTPLUGININFO2
 	MPQDraft can't read files inside the MPQs here. A plugin that needs to
 	check what's in them should do so in the game, in InitializePlugin,
 	where the patch MPQs are open and it can read them through the game's
-	own Storm.dll, and stop the game with its own message if something is
-	wrong. A later version of this
-	structure may add a way to read them here.
+	own Storm.dll, or one by one with MPQDRAFTSERVER2::ReadPatchMPQFile, and
+	stop the game with its own message if something is wrong. A later
+	version of this structure may add a way to read them here.
 */
 struct MPQDRAFTREADINESS2
 {
@@ -764,7 +806,8 @@ struct MPQDRAFTPLUGIN2
 	// plugin should tell the user why before returning FALSE. MPQDraft's
 	// window, or the SEMPQ, may still say that the game didn't start. The
 	// patch MPQs are open by then, so the plugin can read them through the
-	// game's Storm.dll, such as to check that a mod has what it needs.
+	// game's Storm.dll, or one by one through the server, such as to check
+	// that a mod has what it needs.
 	BOOL (WINAPI *InitializePlugin)(const MPQDRAFTSERVER2 *lpMPQDraftServer);
 
 	// OnGameExit: Optional. Called once when the game exits normally, for
@@ -804,7 +847,7 @@ MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 44);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 8);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 20);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif
 

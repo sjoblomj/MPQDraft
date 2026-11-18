@@ -50,6 +50,21 @@
 // it's initialized in a game, and report "plugin.init.read=<contents>", or
 // "(none)" if it can't.
 //
+// MPQDRAFT_TEST_PER_MPQ makes the new-style plugin read the file it names from
+// each patch MPQ on its own, when it's initialized in a game, and again in
+// OnGameExit if it has one. It reports, with the prefix "plugin.init" or
+// "plugin.gameexit":
+//   <prefix>.mpqs=<count>  The number of patch MPQs open
+//   <prefix>.permpq=<mpq>:<contents>|...  Each MPQ's file name and the file's
+//                    contents, "(none)" if it doesn't have the file, or
+//                    "(error <code>)"
+//   <prefix>.permpq.size=<size>  The size of the file in the first MPQ, from
+//                    asking without a buffer, or why it failed
+//   <prefix>.permpq.small=refused:<size>  What happened when reading it from
+//                    the first MPQ into a 1-byte buffer
+//   <prefix>.permpq.outofrange=invalid  What happened when asking for the MPQ
+//                    after the last
+//
 // MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
 // through Storm when it's initialized in a game, and close it again, reporting
 // "plugin.init.archive=1" if both worked.
@@ -249,8 +264,14 @@ static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDW
 	return TRUE;
 }
 
+// The server from InitializePlugin, which stays valid while the game runs
+static const MPQDRAFTSERVER2* g_lpServer = NULL;
+
+static void reportPerMPQ(const char* lpszPrefix);
+
 static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 {
+	g_lpServer = lpServer;
 	if (lpServer && lpServer->cbSize >= MPQDRAFTSERVER2_SIZE_V1 && lpServer->GetPluginModule)
 	{
 		report("plugin.server=valid");
@@ -272,6 +293,7 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 		report(lpServer->GetPluginModule(lpServer, 0, szSmall, sizeof(szSmall))
 			? "plugin.smallbuffer=written" : "plugin.smallbuffer=refused");
 	}
+	reportPerMPQ("plugin.init");
 	return initialize();
 }
 
@@ -320,9 +342,72 @@ static bool openAndCloseThroughStorm(const char* lpszArchive)
 	return pfnClose(hMPQ) != FALSE;
 }
 
+static std::string readError()
+{
+	const DWORD dwError = GetLastError();
+	if (dwError == ERROR_FILE_NOT_FOUND)
+		return "(none)";
+	if (dwError == ERROR_INSUFFICIENT_BUFFER)
+		return "refused";
+	if (dwError == ERROR_INVALID_PARAMETER)
+		return "invalid";
+	return "(error " + std::to_string(dwError) + ")";
+}
+
+static void reportPerMPQ(const char* lpszPrefix)
+{
+	char szName[MAX_PATH] = "";
+	if (!GetEnvironmentVariableA("MPQDRAFT_TEST_PER_MPQ", szName, sizeof(szName)))
+		return;
+
+	const std::string prefix = lpszPrefix;
+	if (!g_lpServer || g_lpServer->cbSize < MPQDRAFTSERVER2_SIZE_V1 || !g_lpServer->GetPatchMPQCount
+		|| !g_lpServer->GetPatchMPQName || !g_lpServer->ReadPatchMPQFile)
+	{
+		report((prefix + ".mpqs=unsupported").c_str());
+		return;
+	}
+
+	const DWORD nMPQs = g_lpServer->GetPatchMPQCount(g_lpServer);
+	report((prefix + ".mpqs=" + std::to_string(nMPQs)).c_str());
+
+	std::string line = prefix + ".permpq=";
+	for (DWORD i = 0; i < nMPQs; i++)
+	{
+		char szMPQ[MPQDRAFT_MAX_PATH_UTF8] = "";
+		std::string mpq = "(no name)";
+		if (g_lpServer->GetPatchMPQName(g_lpServer, i, szMPQ, sizeof(szMPQ)))
+			mpq = strrchr(szMPQ, '\\') ? strrchr(szMPQ, '\\') + 1 : szMPQ;
+
+		char szContents[256];
+		DWORD nSize = 0;
+		std::string contents;
+		if (g_lpServer->ReadPatchMPQFile(g_lpServer, i, szName, szContents, sizeof(szContents) - 1, &nSize))
+			contents.assign(szContents, nSize);
+		else
+			contents = readError();
+		line += (i ? "|" : "") + mpq + ":" + contents;
+	}
+	report(line.c_str());
+
+	DWORD nSize = 0;
+	report((prefix + ".permpq.size=" + (g_lpServer->ReadPatchMPQFile(g_lpServer, 0, szName, NULL, 0, &nSize)
+		? std::to_string(nSize) : readError())).c_str());
+
+	char cSmall = 0;
+	nSize = 0;
+	report((prefix + ".permpq.small=" + (g_lpServer->ReadPatchMPQFile(g_lpServer, 0, szName, &cSmall, 1, &nSize)
+		? std::string("written") : readError() + ":" + std::to_string(nSize))).c_str());
+
+	char szContents[256];
+	report((prefix + ".permpq.outofrange=" + (g_lpServer->ReadPatchMPQFile(g_lpServer, nMPQs, szName, szContents, sizeof(szContents), &nSize)
+		? std::string("read") : readError())).c_str());
+}
+
 static void WINAPI onGameExit2()
 {
 	report("plugin.gameexit=1");
+	reportPerMPQ("plugin.gameexit");
 
 	char szContents[256];
 	readThroughStorm("patch.txt", szContents, sizeof(szContents));

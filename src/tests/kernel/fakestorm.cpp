@@ -116,6 +116,13 @@ BOOL WINAPI SFileOpenFileEx(HANDLE hMPQ, LPCSTR lpFileName, DWORD, HANDLE* lphFi
 	return TRUE;
 }
 
+DWORD WINAPI SFileGetFileSize(HANDLE hFile, LPDWORD lpFileSizeHigh)
+{
+	if (lpFileSizeHigh)
+		*lpFileSizeHigh = 0;
+	return (DWORD)((FakeFile*)hFile)->contents.size();
+}
+
 BOOL WINAPI SFileReadFile(HANDLE hFile, LPVOID lpBuffer, DWORD nBytes, LPDWORD lpnBytesRead, LPVOID)
 {
 	FakeFile* pFile = (FakeFile*)hFile;
