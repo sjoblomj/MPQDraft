@@ -107,6 +107,7 @@ add_mpqdraft_test(PluginTests
     ../core/PluginLoader.cpp
     ../core/PluginDescription.cpp
     ../core/TextEncoding.cpp
+    ../core/GameData.cpp
 )
 target_link_libraries(PluginTests PRIVATE version)
 
@@ -121,6 +122,7 @@ add_mpqdraft_test(SettingsDialogTests
     ../core/PluginSettings.cpp
     ../core/ProgramVersion.cpp
     ../core/TextEncoding.cpp
+    ../core/GameData.cpp
 )
 target_link_libraries(SettingsDialogTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 
@@ -135,6 +137,7 @@ add_mpqdraft_test(PluginPageTests
     ../core/PluginSettings.cpp
     ../core/ProgramVersion.cpp
     ../core/TextEncoding.cpp
+    ../core/GameData.cpp
 )
 target_link_libraries(PluginPageTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 
@@ -152,7 +155,8 @@ endfunction()
 # old-style plugin, and the others new-style ones. TestPlugin2MSVC is exported
 # under the name Visual C++ gives it, TestPlugin2NoDescription has no
 # description, TestPluginFuture's says it needs a newer MPQDraft, and
-# TestPluginRequired has a setting the user must give.
+# TestPluginRequired has a setting the user must give, and TestPluginDiablo is
+# for Diablo II only.
 function(add_test_plugin name def)
     add_library(${name} SHARED testplugin.cpp ${def})
     set_target_properties(${name} PROPERTIES PREFIX "")
@@ -169,6 +173,8 @@ add_plugin_description(TestPlugin2 testplugin2.ini)
 add_test_plugin(TestPlugin2MSVC testplugin2msvc.def)
 add_plugin_description(TestPlugin2MSVC testplugin2.ini)
 add_test_plugin(TestPlugin2NoDescription testplugin2.def)
+add_test_plugin(TestPluginDiablo testplugin2.def)
+add_plugin_description(TestPluginDiablo testplugindiablo.ini)
 add_test_plugin(TestPluginRequired testplugin2.def)
 add_plugin_description(TestPluginRequired testpluginrequired.ini)
 add_test_plugin(TestPluginFuture testplugin2.def)
@@ -241,7 +247,7 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginC> $<TARGET_FILE_DIR:KernelTests>
-    DEPENDS MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginC DummyGame FakeStormFull FakeStormMinimal KernelTests
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginC> $<TARGET_FILE_DIR:KernelTests>
+    DEPENDS MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginC DummyGame FakeStormFull FakeStormMinimal KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

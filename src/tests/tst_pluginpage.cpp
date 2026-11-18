@@ -130,6 +130,99 @@ private slots:
 		QVERIFY2(tooltip.contains(besideTests("TestPlugin2.dll")), qPrintable(tooltip));
 	}
 
+	// --- Plugins for other games ---------------------------------------------
+
+	// TestPluginDiablo's description says it's for Diablo II only
+	void pluginsForOtherGamesCantBeTicked()
+	{
+		rememberPlugins({"TestPluginDiablo.dll", "TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		std::string game = "starcraft";
+		w.page->setReadinessInput([&game]() { PluginManager::ReadinessInput input; input.game = game; return input; });
+		w.page->initializePage();
+
+		QListWidgetItem* diablo = list(w)->item(0);
+		QCOMPARE(diablo->checkState(), Qt::Unchecked);
+		QVERIFY(!(diablo->flags() & Qt::ItemIsUserCheckable));
+		QVERIFY2(diablo->text().contains("Diablo II"), qPrintable(diablo->text()));
+		// It can still be selected, to be removed
+		QVERIFY(diablo->flags() & Qt::ItemIsEnabled);
+		QCOMPARE(list(w)->item(1)->checkState(), Qt::Checked);
+		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+
+		// The tick comes back with the game
+		game = "d2";
+		w.page->initializePage();
+		QCOMPARE(diablo->checkState(), Qt::Checked);
+		QVERIFY(diablo->flags() & Qt::ItemIsUserCheckable);
+		QCOMPARE(diablo->text(), QString("Test plugin for Diablo II (TestPluginDiablo.dll)"));
+		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 2);
+	}
+
+	// The user ticked it, so it stays ticked for when the game changes back
+	void aPluginForAnotherGameKeepsItsTickInTheSettings()
+	{
+		rememberPlugins({"TestPluginDiablo.dll", "TestPlugin2.dll"});
+		{
+			Wizard w(PluginPage::Mode::Patch, "Anything");
+			w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.game = "starcraft"; return input; });
+			w.page->initializePage();
+			QCOMPARE(list(w)->item(0)->checkState(), Qt::Unchecked);
+			// Which saves the list
+			list(w)->item(1)->setCheckState(Qt::Unchecked);
+		}
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
+	}
+
+	// Old-style plugins are loaded when they're added, so they're asked
+	void pluginsThatRefuseTheProgramCantBeTicked()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		rememberPlugins({"TestPlugin.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.targetPath = "C:\\Games\\StarCraft.exe"; return input; });
+		w.page->initializePage();
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		QCOMPARE(list(w)->item(0)->checkState(), Qt::Unchecked);
+		QVERIFY(!(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable));
+	}
+
+	// New-style plugins are only asked once they're ticked, as that's when they're loaded
+	void aNewStylePluginRefusingTheProgramIsUntickedWhenTicked()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		QSettings settings;
+		settings.setValue("PatchWizard/Plugin/plugins/0/path", besideTests("TestPlugin2.dll"));
+		settings.setValue("PatchWizard/Plugin/plugins/0/checked", false);
+		settings.sync();
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.targetPath = "C:\\Games\\StarCraft.exe"; return input; });
+		w.page->initializePage();
+		QListWidgetItem* item = list(w)->item(0);
+		QVERIFY(item->flags() & Qt::ItemIsUserCheckable);
+
+		item->setCheckState(Qt::Checked);
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		QCOMPARE(item->checkState(), Qt::Unchecked);
+		QVERIFY(!(item->flags() & Qt::ItemIsUserCheckable));
+	}
+
+	// Players may have another version of the game, which may not be installed here
+	void theSEMPQWizardOnlyChecksTheGames()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		QSettings settings;
+		settings.setValue("SEMPQWizard/Plugin/plugins/0/path", besideTests("TestPlugin.dll"));
+		settings.setValue("SEMPQWizard/Plugin/plugins/0/checked", true);
+		settings.sync();
+		Wizard w(PluginPage::Mode::SEMPQ, "Anything");
+		w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.targetPath = "C:\\Games\\StarCraft.exe"; return input; });
+		w.page->initializePage();
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
+	}
+
 	// The SEMPQ wizard needs a plugin when it has no MPQ
 	void aPluginCanBeRequired()
 	{

@@ -24,6 +24,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Using more than 8 MPQs or plugins on the command line now gives a clear error, instead of crashing the game.
 - Very long paths and game parameters no longer cause crashes. Paths that are too long now give a clear error.
 - A plugin that reports the wrong number of files can no longer crash MPQDraft.
+- Plugins that can't be used with the chosen game are greyed out, with the reason, as the original MPQDraft did by hiding them. A plugin can say which games it's for, or refuse a game's program when asked. The command line refuses such plugins.
 - The plugin list shows each plugin's version and file name again, so two versions of a plugin can be told apart, and its author and description when pointed at.
 - The patch wizard's last button now says Launch in every language, not only in English.
 - A SEMPQ whose plugins carry MPQ files of their own can no longer load one of those in place of its own mod.

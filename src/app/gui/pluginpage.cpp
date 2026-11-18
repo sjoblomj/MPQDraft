@@ -85,6 +85,14 @@ PluginPage::~PluginPage()
     delete pluginManager;
 }
 
+// What the list's items hold, besides the path in Qt::UserRole
+enum {
+    // The item's text without why the plugin can't be used, for plugins that loaded
+    BaseTextRole = Qt::UserRole + 1,
+    // For a plugin that can't be used with what's chosen: whether the user had ticked it
+    WantedRole = Qt::UserRole + 2
+};
+
 // PluginManager identifies plugins by the ANSI path it loaded them from. A path
 // that can't be converted never loads, so its key simply won't be found.
 static std::string pluginKey(const QString &path)
@@ -199,6 +207,9 @@ void PluginPage::initializePage()
         wizard()->setButtonText(QWizard::FinishButton, tr("&Launch"));
     }
 
+    // The game may have changed since the page was last shown
+    updateCompatibility();
+
     // Validate plugin selection to show any warnings (e.g., no MPQ and no plugins)
     validatePluginSelection();
 
@@ -237,7 +248,9 @@ void PluginPage::saveSettings()
         QListWidgetItem *item = pluginListWidget->item(i);
         QString pluginPath = item->data(Qt::UserRole).toString();
         settings.setValue("path", pluginPath);
-        settings.setValue("checked", item->checkState() == Qt::Checked);
+        // A plugin that can't be used with the game keeps the tick the user gave it
+        const QVariant wanted = item->data(WantedRole);
+        settings.setValue("checked", wanted.isValid() ? wanted.toBool() : item->checkState() == Qt::Checked);
         const PluginManager::SettingValues values = getSettingValues(pluginKey(pluginPath));
         settings.beginGroup("settings");
         for (const auto &value : values) {
@@ -380,9 +393,56 @@ void PluginPage::validatePluginSelection()
     warningText->hide();
 }
 
+void PluginPage::updateCompatibility()
+{
+    // Players of a SEMPQ may have another version of the game than this one, if
+    // any, so only the games the plugins are for are checked then
+    const PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
+    const std::string program = mode == Mode::SEMPQ ? std::string() : input.targetPath;
+
+    const bool bBlocked = pluginListWidget->blockSignals(true);
+    for (int i = 0; i < pluginListWidget->count(); ++i) {
+        QListWidgetItem *item = pluginListWidget->item(i);
+        const QString baseText = item->data(BaseTextRole).toString();
+        if (baseText.isEmpty()) {
+            continue;  // It didn't load
+        }
+
+        // Ticked plugins are loaded to be used anyway, but others aren't run only to ask them
+        const PluginManager::Compatibility compatibility = pluginManager->checkCompatibility(
+            pluginKey(item->data(Qt::UserRole).toString()), input.game, program, item->checkState() == Qt::Checked);
+        const bool bWasIncompatible = item->data(WantedRole).isValid();
+        if (!compatibility.compatible) {
+            if (!bWasIncompatible) {
+                item->setData(WantedRole, item->checkState() == Qt::Checked);
+            }
+            QStringList games;
+            for (const std::string &game : compatibility.otherGames) {
+                games << QString::fromStdString(game);
+            }
+            const QString reason = compatibility.refusesProgram
+                ? tr("can't be used with this program") : tr("only for %1").arg(games.join(", "));
+            item->setText(tr("%1 - %2", "A plugin, and why it can't be used").arg(baseText, reason));
+            item->setCheckState(Qt::Unchecked);
+            // Still selectable, so it can be removed
+            item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+            item->setForeground(palette().brush(QPalette::Disabled, QPalette::Text));
+        } else if (bWasIncompatible) {
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(item->data(WantedRole).toBool() ? Qt::Checked : Qt::Unchecked);
+            item->setData(WantedRole, QVariant());
+            item->setText(baseText);
+            item->setData(Qt::ForegroundRole, QVariant());
+        }
+    }
+    pluginListWidget->blockSignals(bBlocked);
+}
+
 void PluginPage::onItemChanged(QListWidgetItem *item)
 {
     Q_UNUSED(item);
+    // A plugin just ticked can now be asked about the program
+    updateCompatibility();
     validatePluginSelection();
     emit completeChanged();
     saveSettings();  // Save whenever items change (check state, etc.)
@@ -475,6 +535,7 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
     item->setCheckState(showMessages ? Qt::Checked : Qt::Unchecked);
     item->setData(Qt::UserRole, path);
+    item->setData(BaseTextRole, displayName);
     item->setIcon(QIcon(":/icons/plugin.svg"));
     // Qt would show text that looks like HTML as HTML, so plugins' text is escaped
     for (QString &line : tooltip) {

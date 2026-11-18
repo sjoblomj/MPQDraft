@@ -68,6 +68,9 @@ private:
     bool addPlugin(const QString &path, bool showMessages = true);
     void validatePluginSelection();
     void updateSettingsSummary();
+    // Greys out the plugins that can't be used with what the wizard is set to,
+    // and gives back the ticks of those that can again
+    void updateCompatibility();
     void saveSettings();
     void loadSettings();
 

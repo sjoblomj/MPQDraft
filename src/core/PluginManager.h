@@ -287,6 +287,27 @@ public:
         plugin that can't be loaded an error saying why. */
     bool checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const;
 
+    /*	Compatibility
+        Whether a plugin can be used with a game, from checkCompatibility. */
+    struct Compatibility {
+        bool compatible = true;
+        // The games the plugin is for instead, as shown to the user, if that's why
+        std::vector<std::string> otherGames;
+        // Whether the plugin's CanPatchExecutable refused the program
+        bool refusesProgram = false;
+    };
+
+    /*	checkCompatibility
+        Whether a plugin can be used with a game, which is named as the
+        command line names it, as in ReadinessInput, and its program, in the
+        system code page. A plugin whose description lists games is only for
+        those, unless the game is empty, as it isn't one MPQDraft knows. If
+        program isn't empty, the plugin's CanPatchExecutable is also asked,
+        but only if the plugin is loaded already, or loadIfNeeded is set, so
+        that checking doesn't run new-style plugins that aren't used. */
+    Compatibility checkCompatibility(const std::string &path, const std::string &game,
+                                     const std::string &program, bool loadIfNeeded) const;
+
     /*	getSettingModules
         The modules that carry a new-style plugin's settings into the game,
         as PluginSettings.h describes: one with the values, written to a new

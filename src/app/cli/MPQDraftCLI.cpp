@@ -245,6 +245,30 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 
 	}
 
+	// Plugins for other games, or that refuse the program, can't be used. A SEMPQ's
+	// players may have another version of the game, so only the games are checked then.
+	const std::string program = readiness.forSEMPQ ? std::string() : readiness.targetPath;
+	bool bAllCompatible = true;
+	for (const std::string& pluginPath : qdpPaths)
+	{
+		const PluginManager::Compatibility compatibility = pluginManager.checkCompatibility(pluginPath, readiness.game, program, true);
+		if (compatibility.compatible)
+			continue;
+
+		std::string pluginName, games;
+		utf8ToAnsi(pluginManager.getPluginInfo(pluginPath)->strPluginName, pluginName);
+		for (const std::string& game : compatibility.otherGames)
+			games += (games.empty() ? "" : ", ") + game;
+		if (compatibility.refusesProgram)
+			printf("ERROR: Plugin '%s' can't be used with %s.\n", pluginName.c_str(), program.c_str());
+		else
+			printf("ERROR: Plugin '%s' is only for %s.\n", pluginName.c_str(), games.c_str());
+		QDebugOut("ERROR: Plugin '%s' isn't compatible", pluginName.c_str());
+		bAllCompatible = false;
+	}
+	if (!bAllCompatible)
+		return FALSE;
+
 	// The plugins' settings, which the plugins are checked with
 	std::string optionError;
 	if (!pluginManager.assignSettingOptions(qdpPaths, pluginOptions, readiness.settings, optionError))

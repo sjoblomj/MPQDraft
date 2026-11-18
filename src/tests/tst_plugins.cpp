@@ -126,6 +126,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_REPORT");
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
 		qunsetenv("MPQDRAFT_TEST_FIRST_MODULE_ID");
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
 		qunsetenv("MPQDRAFT_TEST_WARN");
@@ -598,6 +599,63 @@ private slots:
 		std::vector<PluginManager::ReadinessMessage> messages;
 		QVERIFY(manager.checkReadiness(input, messages));
 		QCOMPARE(report.value("ready.version"), QString("%1.%2.%3.%4").arg(VER_MAJOR).arg(VER_MINOR).arg(VER_PATCH).arg(VER_BUILD));
+	}
+
+	// --- Compatibility ------------------------------------------------------
+
+	static PluginManager::Compatibility compatibility(const std::string& path, const std::string& game,
+		const std::string& program = std::string(), bool loadIfNeeded = false)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		if (!manager.addPlugin(path, errorMessage))
+			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		return manager.checkCompatibility(path, game, program, loadIfNeeded);
+	}
+
+	void aPluginIsForTheGamesItLists()
+	{
+		QVERIFY(compatibility(pluginPath("TestPluginDiablo.dll"), "diablo2").compatible);
+	}
+
+	void aPluginIsntForOtherGames()
+	{
+		const PluginManager::Compatibility result = compatibility(pluginPath("TestPluginDiablo.dll"), "starcraft");
+		QVERIFY(!result.compatible);
+		QVERIFY(!result.refusesProgram);
+		QCOMPARE((int)result.otherGames.size(), 1);
+		QCOMPARE(QString::fromStdString(result.otherGames[0]), QString("Diablo II"));
+	}
+
+	// It could be any game
+	void anUnknownGameIsntChecked()
+	{
+		QVERIFY(compatibility(pluginPath("TestPluginDiablo.dll"), "").compatible);
+	}
+
+	void pluginsWithoutGamesAreForAny()
+	{
+		QVERIFY(compatibility(newStylePluginPath(), "starcraft").compatible);
+		QVERIFY(compatibility(pluginPath(), "starcraft").compatible);
+	}
+
+	// Old-style plugins are loaded when they're added
+	void aPluginCanRefuseTheProgram()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		const PluginManager::Compatibility result = compatibility(pluginPath(), "starcraft", "C:\\Games\\StarCraft.exe");
+		QVERIFY(!result.compatible);
+		QVERIFY(result.refusesProgram);
+		QVERIFY(compatibility(pluginPath(), "starcraft").compatible);
+	}
+
+	void newStylePluginsArentRunOnlyToCheck()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		Report report;
+		QVERIFY(compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe").compatible);
+		QVERIFY(!report.pluginRan());
+		QVERIFY(compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe", true).refusesProgram);
 	}
 
 	// --- Settings -----------------------------------------------------------

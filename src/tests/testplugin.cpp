@@ -37,6 +37,9 @@
 // its memory, with only its first-version size, so MPQDraft crashes if it reads
 // past what the plugin says it has.
 //
+// MPQDRAFT_TEST_CANT_PATCH makes CanPatchExecutable return FALSE in either
+// plugin. The new-style plugin otherwise leaves it out.
+//
 // MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE, and the new-style
 // plugin's CheckReady report the error "No file chosen". MPQDRAFT_TEST_WARN
 // makes CheckReady report two warnings, "Untested game version" and "Café".
@@ -217,7 +220,7 @@ public:
 		snprintf(lpszPluginName, nNameBufferLength, "Test plugin%s", testLetter(false));
 		return TRUE;
 	}
-	BOOL WINAPI CanPatchExecutable(LPCSTR) override { return TRUE; }
+	BOOL WINAPI CanPatchExecutable(LPCSTR) override { return isSet("MPQDRAFT_TEST_CANT_PATCH") ? FALSE : TRUE; }
 	BOOL WINAPI Configure(HWND) override { return TRUE; }
 	BOOL WINAPI ReadyForPatch() override { return isSet("MPQDRAFT_TEST_NOT_READY") ? FALSE : TRUE; }
 	BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules) override { return getModules(lpModules, lpnNumModules); }
@@ -532,6 +535,11 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	getErrorMessage2,
 };
 
+static BOOL WINAPI cantPatch2(LPCSTR)
+{
+	return FALSE;
+}
+
 extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
 {
 	if (lpHost && lpHost->cbSize >= MPQDRAFTHOST2_SIZE_V1)
@@ -553,6 +561,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 		g_plugin2.cbSize = sizeof(MPQDRAFTPLUGIN2);
 	g_plugin2.InitializePlugin = isSet("MPQDRAFT_TEST_NO_INIT") ? NULL : initializePlugin2;
 	g_plugin2.CheckReady = isSet("MPQDRAFT_TEST_NO_CHECK") ? NULL : checkReady2;
+	g_plugin2.CanPatchExecutable = isSet("MPQDRAFT_TEST_CANT_PATCH") ? cantPatch2 : NULL;
 	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") ? onGameExit2 : NULL;
 
 	if (isSet("MPQDRAFT_TEST_GUARDED"))

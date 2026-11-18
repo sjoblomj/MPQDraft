@@ -583,7 +583,8 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 
 	games: Optional. The games the plugin is for, separated by commas, by
 	the names the command line uses for them, such as "starcraft". Without
-	it, the plugin is for any game.
+	it, the plugin is for any game. MPQDraft won't use the plugin with
+	another game it knows, and shows it greyed out in the wizards.
 
 	mpqdraft: Optional. The oldest version of MPQDraft the plugin works with,
 	as YYYYMMDD. Older versions refuse the plugin without running it.

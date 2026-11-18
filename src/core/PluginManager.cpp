@@ -11,6 +11,7 @@
 #include "PluginManager.h"
 #include "ProgramVersion.h"
 #include "PluginSettings.h"
+#include "GameData.h"
 #include <fstream>
 #include "../dll/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
@@ -374,6 +375,75 @@ static bool makeModule(uint32_t dwPluginID, uint32_t dwModuleID, const std::stri
     module.bExecute = 0;
     strcpy(module.szModuleFileName, ansiPath.c_str());
     return true;
+}
+
+PluginManager::Compatibility PluginManager::checkCompatibility(const std::string &path, const std::string &game,
+                                                               const std::string &program, bool loadIfNeeded) const {
+    Compatibility result;
+    auto it = loadedPlugins.find(path);
+    if (it == loadedPlugins.end()) {
+        return result;
+    }
+    PluginInfo *info = it->second;
+
+    // A plugin lists games by any of their names on the command line
+    const std::vector<std::string> &games = info->description.games;
+    if (!games.empty() && !game.empty()) {
+        const std::string wanted = toLowerAscii(game);
+        const std::vector<SupportedGame> supported = getSupportedGames();
+        const GameComponent *chosen = nullptr;
+        for (const SupportedGame &candidate : supported) {
+            for (const GameComponent &component : candidate.components) {
+                for (const std::string &alias : component.aliases) {
+                    if (toLowerAscii(alias) == wanted) {
+                        chosen = &component;
+                    }
+                }
+            }
+        }
+
+        bool bListed = false;
+        for (const std::string &listed : games) {
+            const std::string name = toLowerAscii(listed);
+            bListed = bListed || name == wanted;
+            if (chosen) {
+                for (const std::string &alias : chosen->aliases) {
+                    bListed = bListed || toLowerAscii(alias) == name;
+                }
+            }
+        }
+        if (!bListed) {
+            result.compatible = false;
+            // Shown by the names the user knows them by, such as "Starcraft: Campaign Editor"
+            for (const std::string &listed : games) {
+                std::string shown = listed;
+                for (const SupportedGame &candidate : supported) {
+                    for (const GameComponent &component : candidate.components) {
+                        for (const std::string &alias : component.aliases) {
+                            if (toLowerAscii(alias) == toLowerAscii(listed)) {
+                                shown = component.componentName.compare(0, candidate.gameName.size(), candidate.gameName) == 0
+                                    ? component.componentName : candidate.gameName + ": " + component.componentName;
+                            }
+                        }
+                    }
+                }
+                result.otherGames.push_back(shown);
+            }
+            return result;
+        }
+    }
+
+#ifdef _WIN32
+    if (!program.empty() && (info->pPlugin || loadIfNeeded) && ensureLoaded(info)
+        && !info->pPlugin->CanPatchExecutable(program)) {
+        result.compatible = false;
+        result.refusesProgram = true;
+    }
+#else
+    (void)program;
+    (void)loadIfNeeded;
+#endif
+    return result;
 }
 
 bool PluginManager::getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
