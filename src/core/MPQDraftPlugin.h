@@ -518,6 +518,36 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	MPQDRAFTSERVER2 in the game, which only finds that plugin's modules.
 	Module IDs only need to be unique within the plugin.
 
+	- WHEN AND WHERE NEW-STYLE PLUGINS ARE CALLED -
+	A new-style plugin is loaded in two places, which MPQDRAFTHOST2::dwWhere
+	tells apart: in MPQDraft itself (or the command line version), and in the
+	game. Each is a separate process, so nothing the plugin keeps in memory
+	in one is seen by the other.
+
+	In MPQDraft, GetMPQDraftPlugin2, CanPatchExecutable, CheckReady,
+	GetModules and GetErrorMessage are called on MPQDraft's main thread,
+	one at a time, and the plugin may be asked several times. MPQDraft may
+	load a plugin without calling anything but GetMPQDraftPlugin2, and may
+	unload it at any time when none of its functions is running.
+
+	In the game, MPQDraft calls, in order:
+	  1. GetMPQDraftPlugin2, then InitializePlugin, on the game's main
+	     thread, before any of the game's own code runs, not even its C
+	     runtime's start-up. The DLLs the game imports, such as Storm.dll,
+	     have been initialized, and the patch MPQs are open. The plugins are
+	     called in the order they're loaded, so a plugin's InitializePlugin
+	     returns before the next plugin's DLL is loaded. This is the earliest
+	     point a plugin can act, and the game can't start until it returns,
+	     so a plugin mustn't wait there for anything the game does. Later
+	     versions may add calls for later points, such as when the game's
+	     window appears, without changing this one.
+	  2. OnGameExit, on whichever thread calls ExitProcess, once.
+	The plugin is never unloaded from the game.
+
+	MPQDRAFTSERVER2 can be used from any thread in the game, including
+	threads the plugin starts, from InitializePlugin until the game exits.
+	MPQDRAFTREADINESS2 can only be used during CheckReady, on its thread.
+
 	- PLUGIN DESCRIPTION -
 
 	Every new-style plugin has a description, which tells MPQDraft what the
