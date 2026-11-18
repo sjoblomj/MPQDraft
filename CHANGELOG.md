@@ -15,6 +15,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - MPQDraft's files, and the SEMPQs it creates, are now much smaller and say what they are, which also makes antivirus software less likely to flag them.
 - Standard buttons and dialogs, such as the wizards' Next and Cancel buttons, are now translated in every release.
 - Releases are no longer packed with Enigma Virtual Box, which made many antivirus programs flag MPQDraft.
+- The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.

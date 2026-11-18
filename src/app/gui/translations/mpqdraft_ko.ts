@@ -5,7 +5,7 @@
     <name>AnsiText</name>
     <message>
         <source>&quot;%1&quot; contains characters that can&apos;t be used with this system&apos;s language settings. Rename it, or change the system locale in Windows.</source>
-        <translation type="unfinished"></translation>
+        <translation>&quot;%1&quot;에 이 시스템의 언어 설정에서 사용할 수 없는 문자가 포함되어 있습니다. 이름을 바꾸거나 Windows에서 시스템 로캘을 변경하십시오.</translation>
     </message>
 </context>
 <context>
@@ -55,6 +55,10 @@
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;경고:&lt;/b&gt; 너무 많은 MPQ 파일이 선택되었습니다 (%1/%2). 일부 파일의 선택을 해제해 주십시오.&lt;/font&gt;</translation>
     </message>
     <message>
+        <source>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Warning:&lt;/b&gt; Some ticked MPQ files do not exist: %1. Untick or remove them to continue.&lt;/font&gt;</source>
+        <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;경고:&lt;/b&gt; 선택된 일부 MPQ 파일이 존재하지 않습니다: %1. 계속하려면 선택을 해제하거나 제거하십시오.&lt;/font&gt;</translation>
+    </message>
+    <message>
         <source>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Warning:&lt;/b&gt; Some MPQ files do not exist: %1&lt;/font&gt;</source>
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;경고:&lt;/b&gt; 일부 MPQ 파일이 존재하지 않습니다: %1&lt;/font&gt;</translation>
     </message>
@@ -95,7 +99,7 @@
     </message>
     <message>
         <source>Choose the application language</source>
-        <translation type="unfinished"></translation>
+        <translation>애플리케이션 언어를 선택하십시오</translation>
     </message>
 </context>
 <context>
@@ -136,22 +140,8 @@
         <translation>MPQDraftPatcher 함수 가져오기 실패</translation>
     </message>
     <message>
-        <source>Failed to load plugin: %1
-%2</source>
-        <translation>플러그인 로드 실패: %1
-%2</translation>
-    </message>
-    <message>
-        <source>Failed to get plugin info for: %1</source>
-        <translation>다음 플러그인 정보 가져오기 실패: %1</translation>
-    </message>
-    <message>
         <source>MPQDraftPatcher failed</source>
         <translation>MPQDraftPatcher 실패</translation>
-    </message>
-    <message>
-        <source>The plugin %1 is not ready. Configure it, and try again.</source>
-        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -193,12 +183,73 @@
         <translation>SEMPQ 생성(&amp;S)</translation>
     </message>
     <message>
+        <source>A folder for temporary files couldn&apos;t be made.</source>
+        <translation>임시 파일용 폴더를 만들 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Plugin &apos;%1&apos;: %2</source>
+        <translation>플러그인 &apos;%1&apos;: %2</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Settings: %1</source>
+        <translation>설정: %1</translation>
+    </message>
+    <message>
         <source>&amp;Next &gt;</source>
         <translation>다음(&amp;N) &gt;</translation>
     </message>
     <message>
         <source>&amp;Finish</source>
         <translation>마침(&amp;F)</translation>
+    </message>
+    <message>
+        <source>error</source>
+        <translation>오류</translation>
+    </message>
+    <message>
+        <source>warning</source>
+        <translation>경고</translation>
+    </message>
+    <message>
+        <source>Plugins Not Ready</source>
+        <translation>플러그인 준비 안 됨</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used as things are:</source>
+        <translation>현재 상태로는 다음 플러그인을 사용할 수 없습니다:</translation>
+    </message>
+    <message>
+        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
+        <translation>선택 항목을 변경하거나, 플러그인을 설정하거나, 선택을 해제하십시오.</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>플러그인 경고</translation>
+    </message>
+    <message>
+        <source>These plugins warn about possible problems:</source>
+        <translation>다음 플러그인이 발생할 수 있는 문제를 경고합니다:</translation>
+    </message>
+    <message>
+        <source>Do you want to continue?</source>
+        <translation>계속하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>can&apos;t be used with this program</source>
+        <translation>이 프로그램에서 사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>only for %1</source>
+        <translation>%1 전용</translation>
+    </message>
+    <message>
+        <source>%1 - %2</source>
+        <comment>A plugin, and why it can&apos;t be used</comment>
+        <translation>%1 - %2</translation>
     </message>
     <message>
         <source> (failed to load)</source>
@@ -217,6 +268,20 @@
 %1
 
 %2</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>A plugin&apos;s name and version</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>A plugin and its file name</comment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>제작자: %1</translation>
     </message>
     <message>
         <source>Plugin Loading Not Available</source>
@@ -239,6 +304,18 @@ File: %1</source>
         <translation> (로드되지 않음)</translation>
     </message>
     <message>
+        <source>%1 (not found)</source>
+        <translation>%1 (찾을 수 없음)</translation>
+    </message>
+    <message>
+        <source>No Settings</source>
+        <translation>설정 없음</translation>
+    </message>
+    <message>
+        <source>This plugin has no settings.</source>
+        <translation>이 플러그인에는 설정이 없습니다.</translation>
+    </message>
+    <message>
         <source>Configuration Failed</source>
         <translation>설정 실패</translation>
     </message>
@@ -257,6 +334,49 @@ File: %1</source>
     <message>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
         <translation>지정된 MPQ가 없습니다. 적어도 하나의 MPQ 또는 플러그인을 선택해야 합니다.</translation>
+    </message>
+</context>
+<context>
+    <name>PluginSettingsDialog</name>
+    <message>
+        <source>Settings for %1</source>
+        <translation>%1 설정</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (필수)</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>찾아보기...</translation>
+    </message>
+    <message>
+        <source>All Files (*.*)</source>
+        <translation>모든 파일 (*.*)</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Choose a File</source>
+        <translation>파일 선택</translation>
+    </message>
+    <message>
+        <source>(None)</source>
+        <translation>(없음)</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>예</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>아니요</translation>
+    </message>
+    <message>
+        <source>Settings Not Valid</source>
+        <translation>잘못된 설정</translation>
     </message>
 </context>
 <context>

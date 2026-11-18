@@ -5,7 +5,7 @@
     <name>AnsiText</name>
     <message>
         <source>&quot;%1&quot; contains characters that can&apos;t be used with this system&apos;s language settings. Rename it, or change the system locale in Windows.</source>
-        <translation type="unfinished"></translation>
+        <translation>&quot;%1&quot; innehåller tecken som inte kan användas med det här systemets språkinställningar. Byt namn på den, eller ändra systemets nationella inställningar i Windows.</translation>
     </message>
 </context>
 <context>
@@ -55,6 +55,10 @@
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Varning:&lt;/b&gt; För många MPQ-filer valda (%1/%2). Vänligen avmarkera några filer.&lt;/font&gt;</translation>
     </message>
     <message>
+        <source>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Warning:&lt;/b&gt; Some ticked MPQ files do not exist: %1. Untick or remove them to continue.&lt;/font&gt;</source>
+        <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Varning:&lt;/b&gt; Vissa markerade MPQ-filer existerar inte: %1. Avmarkera eller ta bort dem för att fortsätta.&lt;/font&gt;</translation>
+    </message>
+    <message>
         <source>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Warning:&lt;/b&gt; Some MPQ files do not exist: %1&lt;/font&gt;</source>
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Varning:&lt;/b&gt; Vissa MPQ-filer existerar inte: %1&lt;/font&gt;</translation>
     </message>
@@ -95,7 +99,7 @@
     </message>
     <message>
         <source>Choose the application language</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj programmets språk</translation>
     </message>
 </context>
 <context>
@@ -136,22 +140,8 @@
         <translation>Misslyckades med att hämta MPQDraftPatcher-funktionen</translation>
     </message>
     <message>
-        <source>Failed to load plugin: %1
-%2</source>
-        <translation>Misslyckades med att ladda insticksmodul: %1
-%2</translation>
-    </message>
-    <message>
-        <source>Failed to get plugin info for: %1</source>
-        <translation>Misslyckades med att hämta info för insticksmodul: %1</translation>
-    </message>
-    <message>
         <source>MPQDraftPatcher failed</source>
         <translation>MPQDraftPatcher misslyckades</translation>
-    </message>
-    <message>
-        <source>The plugin %1 is not ready. Configure it, and try again.</source>
-        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -193,12 +183,73 @@
         <translation>Skapa &amp;SEMPQ</translation>
     </message>
     <message>
+        <source>A folder for temporary files couldn&apos;t be made.</source>
+        <translation>Det gick inte att skapa en mapp för temporära filer.</translation>
+    </message>
+    <message>
+        <source>Plugin &apos;%1&apos;: %2</source>
+        <translation>Insticksmodulen &apos;%1&apos;: %2</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Settings: %1</source>
+        <translation>Inställningar: %1</translation>
+    </message>
+    <message>
         <source>&amp;Next &gt;</source>
         <translation>&amp;Nästa &gt;</translation>
     </message>
     <message>
         <source>&amp;Finish</source>
         <translation>&amp;Slutför</translation>
+    </message>
+    <message>
+        <source>error</source>
+        <translation>fel</translation>
+    </message>
+    <message>
+        <source>warning</source>
+        <translation>varning</translation>
+    </message>
+    <message>
+        <source>Plugins Not Ready</source>
+        <translation>Insticksmoduler inte redo</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used as things are:</source>
+        <translation>De här insticksmodulerna kan inte användas som det ser ut nu:</translation>
+    </message>
+    <message>
+        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
+        <translation>Ändra det som är valt, konfigurera insticksmodulerna eller avmarkera dem.</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>Varningar från insticksmoduler</translation>
+    </message>
+    <message>
+        <source>These plugins warn about possible problems:</source>
+        <translation>De här insticksmodulerna varnar för möjliga problem:</translation>
+    </message>
+    <message>
+        <source>Do you want to continue?</source>
+        <translation>Vill du fortsätta?</translation>
+    </message>
+    <message>
+        <source>can&apos;t be used with this program</source>
+        <translation>kan inte användas med det här programmet</translation>
+    </message>
+    <message>
+        <source>only for %1</source>
+        <translation>endast för %1</translation>
+    </message>
+    <message>
+        <source>%1 - %2</source>
+        <comment>A plugin, and why it can&apos;t be used</comment>
+        <translation>%1 - %2</translation>
     </message>
     <message>
         <source> (failed to load)</source>
@@ -217,6 +268,20 @@
 %1
 
 %2</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>A plugin&apos;s name and version</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>A plugin and its file name</comment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Av %1</translation>
     </message>
     <message>
         <source>Plugin Loading Not Available</source>
@@ -239,6 +304,18 @@ Fil: %1</translation>
         <translation> (ej laddad)</translation>
     </message>
     <message>
+        <source>%1 (not found)</source>
+        <translation>%1 (hittades inte)</translation>
+    </message>
+    <message>
+        <source>No Settings</source>
+        <translation>Inga inställningar</translation>
+    </message>
+    <message>
+        <source>This plugin has no settings.</source>
+        <translation>Den här insticksmodulen har inga inställningar.</translation>
+    </message>
+    <message>
         <source>Configuration Failed</source>
         <translation>Konfiguration misslyckades</translation>
     </message>
@@ -257,6 +334,49 @@ Fil: %1</translation>
     <message>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
         <translation>Ingen MPQ angiven. Minst en MPQ eller en insticksmodul måste väljas.</translation>
+    </message>
+</context>
+<context>
+    <name>PluginSettingsDialog</name>
+    <message>
+        <source>Settings for %1</source>
+        <translation>Inställningar för %1</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (krävs)</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>Bläddra...</translation>
+    </message>
+    <message>
+        <source>All Files (*.*)</source>
+        <translation>Alla filer (*.*)</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Choose a File</source>
+        <translation>Välj en fil</translation>
+    </message>
+    <message>
+        <source>(None)</source>
+        <translation>(Ingen)</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nej</translation>
+    </message>
+    <message>
+        <source>Settings Not Valid</source>
+        <translation>Ogiltiga inställningar</translation>
     </message>
 </context>
 <context>
