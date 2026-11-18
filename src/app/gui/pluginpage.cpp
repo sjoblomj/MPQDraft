@@ -11,7 +11,6 @@
 #include "pluginpage.h"
 #include "pluginsettingsdialog.h"
 #include "helpers/ansitext.h"
-#include "sempqwizard.h"
 #include "../../dll/PatcherLimits.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -23,9 +22,10 @@
 #include <QIcon>
 #include <QSettings>
 
-PluginPage::PluginPage(QWidget *parent)
+PluginPage::PluginPage(Mode mode, QWidget *parent)
     : QWizardPage(parent),
-      pluginManager(new PluginManager())
+      pluginManager(new PluginManager()),
+      mode(mode)
 {
     setTitle(tr("Select Plugins"));
     setSubTitle(tr("Choose plugins to load. Plugins can add custom patching functionality."));
@@ -176,27 +176,12 @@ bool PluginPage::isComplete() const
         return false;
     }
 
-    // For SEMPQ wizard: check if we need at least one plugin (when no MPQ is specified)
-    QString windowTitle = wizard()->windowTitle();
-    if (windowTitle.contains("SEMPQ")) {
-        // Find the settings page to check if an MPQ was specified
-        for (int pageId : wizard()->pageIds()) {
-            QWizardPage *page = wizard()->page(pageId);
-            SEMPQSettingsPage *settingsPage = qobject_cast<SEMPQSettingsPage*>(page);
-            if (settingsPage) {
-                QString mpqPath = settingsPage->getMPQPath().trimmed();
-                if (mpqPath.isEmpty()) {
-                    // No MPQ specified - require at least one plugin
-                    if (getSelectedPluginPaths().empty()) {
-                        return false;
-                    }
-                }
-                break;
-            }
-        }
-    }
+    return !(pluginRequired && pluginRequired() && getSelectedPluginPaths().empty());
+}
 
-    return true;
+QString PluginPage::settingsGroup() const
+{
+    return (mode == Mode::SEMPQ ? "SEMPQWizard" : "PatchWizard") + QString("/Plugin");
 }
 
 void PluginPage::initializePage()
@@ -205,13 +190,11 @@ void PluginPage::initializePage()
     loadSettings();
 
     // Set the button text based on which wizard is using this page
-    QString windowTitle = wizard()->windowTitle();
-
-    if (windowTitle.contains("SEMPQ")) {
+    if (mode == Mode::SEMPQ) {
         // SEMPQ Wizard - this is NOT the last page (the progress page follows),
         // so change Next button to "Create SEMPQ"
         wizard()->setButtonText(QWizard::NextButton, tr("Create &SEMPQ"));
-    } else if (windowTitle.contains("Patch")) {
+    } else {
         // Patch Wizard - this IS the last page, so change Finish button to "Launch"
         wizard()->setButtonText(QWizard::FinishButton, tr("&Launch"));
     }
@@ -225,12 +208,10 @@ void PluginPage::initializePage()
 void PluginPage::cleanupPage()
 {
     // Reset button text to default when leaving the page
-    QString windowTitle = wizard()->windowTitle();
-
-    if (windowTitle.contains("SEMPQ")) {
+    if (mode == Mode::SEMPQ) {
         // Reset Next button to default "Next >"
         wizard()->setButtonText(QWizard::NextButton, tr("&Next >"));
-    } else if (windowTitle.contains("Patch")) {
+    } else {
         // Reset Finish button to default "Finish"
         wizard()->setButtonText(QWizard::FinishButton, tr("&Finish"));
     }
@@ -241,8 +222,7 @@ void PluginPage::cleanupPage()
 void PluginPage::saveSettings()
 {
     QSettings settings;
-    QString wizardName = wizard()->windowTitle().contains("SEMPQ") ? "SEMPQWizard" : "PatchWizard";
-    settings.beginGroup(wizardName + "/Plugin");
+    settings.beginGroup(settingsGroup());
 
     // Save last plugin directory
     settings.setValue("lastDirectory", lastPluginDirectory);
@@ -274,8 +254,7 @@ void PluginPage::saveSettings()
 void PluginPage::loadSettings()
 {
     QSettings settings;
-    QString wizardName = wizard()->windowTitle().contains("SEMPQ") ? "SEMPQWizard" : "PatchWizard";
-    settings.beginGroup(wizardName + "/Plugin");
+    settings.beginGroup(settingsGroup());
 
     // Block signals while loading to avoid triggering saves
     pluginListWidget->blockSignals(true);
@@ -389,25 +368,13 @@ void PluginPage::validatePluginSelection()
         return;
     }
 
-    // For SEMPQ wizard: check if we need at least one plugin (when no MPQ is specified)
-    QString windowTitle = wizard()->windowTitle();
-    if (windowTitle.contains("SEMPQ")) {
-        // Find the settings page to check if an MPQ was specified
-        for (int pageId : wizard()->pageIds()) {
-            QWizardPage *page = wizard()->page(pageId);
-            SEMPQSettingsPage *settingsPage = qobject_cast<SEMPQSettingsPage*>(page);
-            if (settingsPage) {
-                QString mpqPath = settingsPage->getMPQPath().trimmed();
-                if (mpqPath.isEmpty() && getSelectedPluginPaths().empty()) {
-                    QString errorMsg = QString("<font color='#d32f2f'><b>Warning:</b> %1</font>")
-                                          .arg(tr("No MPQ specified. At least one MPQ or one plugin must be selected."));
-                    warningText->setText(errorMsg);
-                    warningText->show();
-                    return;
-                }
-                break;
-            }
-        }
+    // Such as for a SEMPQ without an MPQ
+    if (pluginRequired && pluginRequired() && getSelectedPluginPaths().empty()) {
+        QString errorMsg = QString("<font color='#d32f2f'><b>Warning:</b> %1</font>")
+                              .arg(tr("No MPQ specified. At least one MPQ or one plugin must be selected."));
+        warningText->setText(errorMsg);
+        warningText->show();
+        return;
     }
 
     warningText->hide();

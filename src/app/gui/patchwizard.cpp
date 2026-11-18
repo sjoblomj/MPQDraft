@@ -1534,7 +1534,7 @@ PatchWizard::PatchWizard(QWidget *parent)
     introPage  = new PatchIntroPage(this);
     targetPage = new TargetSelectionPage(this);
     mpqPage    = new MPQSelectionPage(this);
-    pluginPage = new PluginPage(this);
+    pluginPage = new PluginPage(PluginPage::Mode::Patch, this);
 
     addPage(introPage);
     addPage(targetPage);

@@ -124,6 +124,20 @@ add_mpqdraft_test(SettingsDialogTests
 )
 target_link_libraries(SettingsDialogTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 
+# The plugin page both wizards share
+add_mpqdraft_test(PluginPageTests
+    tst_pluginpage.cpp
+    ../app/gui/pluginpage.cpp
+    ../app/gui/pluginsettingsdialog.cpp
+    ../core/PluginManager.cpp
+    ../core/PluginLoader.cpp
+    ../core/PluginDescription.cpp
+    ../core/PluginSettings.cpp
+    ../core/ProgramVersion.cpp
+    ../core/TextEncoding.cpp
+)
+target_link_libraries(PluginPageTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
+
 # Gives a test plugin a description, from an .ini file, as plugin authors would
 # with an .rc file
 function(add_plugin_description target ini)

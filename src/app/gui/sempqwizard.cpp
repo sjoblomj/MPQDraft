@@ -2395,7 +2395,7 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     introPage    = new SEMPQIntroPage(this);
     settingsPage = new SEMPQSettingsPage(this);
     targetPage   = new SEMPQTargetPage(this);
-    pluginPage   = new PluginPage(this);
+    pluginPage   = new PluginPage(PluginPage::Mode::SEMPQ, this);
     progressPage = new SEMPQProgressPage(this);
 
     // Add pages
@@ -2404,6 +2404,9 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     addPage(targetPage);
     addPage(pluginPage);
     addPage(progressPage);
+
+    // A SEMPQ without an MPQ needs a plugin to do anything
+    pluginPage->setPluginRequired([this]() { return settingsPage->getMPQPath().trimmed().isEmpty(); });
 
     // The plugins are told what they'll be used with before the SEMPQ is written.
     // Its players' copies of the game may differ from the one installed here.

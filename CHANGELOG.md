@@ -24,6 +24,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Using more than 8 MPQs or plugins on the command line now gives a clear error, instead of crashing the game.
 - Very long paths and game parameters no longer cause crashes. Paths that are too long now give a clear error.
 - A plugin that reports the wrong number of files can no longer crash MPQDraft.
+- The patch wizard's last button now says Launch in every language, not only in English.
 - A SEMPQ whose plugins carry MPQ files of their own can no longer load one of those in place of its own mod.
 - A mod's MPQs no longer stop working when a plugin opens and closes an MPQ of its own as it starts, or when the game closes an MPQ in a way MPQDraft didn't expect.
 - The SEMPQ wizard now checks that plugins are ready before making a SEMPQ, as the patch wizard does. A plugin that isn't ready no longer closes the patch wizard; it now stays open on the plugin page.

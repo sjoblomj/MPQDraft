@@ -27,7 +27,10 @@ class PluginPage : public QWizardPage
     Q_OBJECT
 
 public:
-    explicit PluginPage(QWidget *parent = nullptr);
+    // Which wizard the page is in
+    enum class Mode { Patch, SEMPQ };
+
+    PluginPage(Mode mode, QWidget *parent = nullptr);
     ~PluginPage();
 
     std::vector<std::string> getSelectedPluginPaths() const;
@@ -48,6 +51,9 @@ public:
 
     // Set by the wizard: what the plugins will be used with, for their check
     void setReadinessInput(std::function<PluginManager::ReadinessInput()> provider) { readinessInput = provider; }
+    // Set by the wizard: whether at least one plugin must be ticked, such as for
+    // a SEMPQ without an MPQ
+    void setPluginRequired(std::function<bool()> required) { pluginRequired = required; }
     void initializePage() override;
     void cleanupPage() override;
 
@@ -82,6 +88,11 @@ private:
     PluginManager *pluginManager;
 
     std::function<PluginManager::ReadinessInput()> readinessInput;
+    std::function<bool()> pluginRequired;
+    Mode mode;
+
+    // The group the page's settings are kept in, which is the wizard's own
+    QString settingsGroup() const;
 };
 
 #endif // PLUGINPAGE_H
