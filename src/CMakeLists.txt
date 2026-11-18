@@ -281,6 +281,17 @@ if(BUILD_GUI)
         target_compile_definitions(MPQDraft PRIVATE MPQDRAFT_INTEGRATED_BUILD ${COMMON_DEFINITIONS})
         target_link_libraries(MPQDraft PRIVATE shlwapi psapi version)
         add_dependencies(MPQDraft MPQDraftDLL MPQStub)
+        # MPQDraft.rc embeds the patcher DLL and the SEMPQ stub, so it must be
+        # compiled again when either changes. Otherwise MPQDraft keeps old copies.
+        # Makefiles don't expand generator expressions here, so these are the
+        # paths the two are built to (see configure_windows_target).
+        if(MSVC)
+            set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+        else()
+            set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
+        endif()
+        set_source_files_properties(MPQDraft.rc PROPERTIES
+            OBJECT_DEPENDS "${EMBEDDED_BINARIES_DIR}/MPQDraftDLL.dll;${EMBEDDED_BINARIES_DIR}/MPQStub.exe")
     endif()
 
     if(MINGW)
