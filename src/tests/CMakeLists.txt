@@ -126,6 +126,13 @@ add_mpqdraft_test(SettingsDialogTests
 )
 target_link_libraries(SettingsDialogTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 
+# The patch wizard's MPQ page
+add_mpqdraft_test(MPQPageTests
+    tst_mpqpage.cpp
+    ../app/gui/mpqpage.cpp
+)
+target_link_libraries(MPQPageTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
+
 # The plugin page both wizards share
 add_mpqdraft_test(PluginPageTests
     tst_pluginpage.cpp

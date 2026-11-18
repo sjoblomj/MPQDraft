@@ -298,17 +298,21 @@ void PluginPage::loadSettings()
             settingValues[pluginKey(path)] = values;
         }
 
-        // Only add if file still exists
-        if (QFileInfo::exists(path)) {
+        // A plugin that's missing, or fails to load, keeps its place and its tick, for when it's back
+        if (!QFileInfo::exists(path)) {
+            addMissingPlugin(path, checked);
+        } else {
             bool added = addPlugin(path, false);  // Don't show messages during load
-            if (added) {
-                // Find the item we just added and set its check state
-                for (int j = 0; j < pluginListWidget->count(); ++j) {
-                    QListWidgetItem *item = pluginListWidget->item(j);
-                    if (item->data(Qt::UserRole).toString() == path) {
+            // Find the item we just added and set its check state
+            for (int j = 0; j < pluginListWidget->count(); ++j) {
+                QListWidgetItem *item = pluginListWidget->item(j);
+                if (item->data(Qt::UserRole).toString() == path) {
+                    if (added) {
                         item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
-                        break;
+                    } else {
+                        item->setData(WantedRole, checked);
                     }
+                    break;
                 }
             }
         }
@@ -548,6 +552,17 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     }
 
     return true;
+}
+
+void PluginPage::addMissingPlugin(const QString &path, bool checked)
+{
+    QListWidgetItem *item = new QListWidgetItem(tr("%1 (not found)").arg(QFileInfo(path).fileName()), pluginListWidget);
+    item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+    item->setData(Qt::UserRole, path);
+    item->setData(WantedRole, checked);
+    item->setForeground(Qt::red);
+    item->setIcon(QIcon(":/icons/plugin.svg"));
+    item->setToolTip("<qt>" + QDir::toNativeSeparators(path).toHtmlEscaped() + "</qt>");
 }
 
 void PluginPage::onBrowseClicked()

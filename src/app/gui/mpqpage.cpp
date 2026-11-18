@@ -91,8 +91,15 @@ QStringList MPQSelectionPage::getSelectedMPQs() const
 
 bool MPQSelectionPage::isComplete() const
 {
-    // Page is complete if we don't have too many MPQs selected
-    return getSelectedMPQs().count() <= MAX_PATCH_MPQS;
+    // Page is complete if we don't have too many MPQs selected, and they all exist.
+    // The game would otherwise start without part of the mod.
+    const QStringList selected = getSelectedMPQs();
+    for (const QString &mpq : selected) {
+        if (!QFileInfo::exists(mpq)) {
+            return false;
+        }
+    }
+    return selected.count() <= MAX_PATCH_MPQS;
 }
 
 bool MPQSelectionPage::validatePage()
@@ -117,6 +124,8 @@ bool MPQSelectionPage::validatePage()
 void MPQSelectionPage::initializePage()
 {
     loadSettings();
+    // Explains at once why Next may be disabled
+    validateMPQList();
     QWizardPage::initializePage();
 }
 
@@ -175,10 +184,8 @@ void MPQSelectionPage::loadSettings()
         bool checked = settings.value("checked", true).toBool();
         settings.endGroup();
 
-        // Only add if the file still exists
-        if (QFileInfo::exists(path)) {
-            addMPQFile(path, checked);
-        }
+        // Even if the file doesn't exist now, as it may be on a drive that isn't there
+        addMPQFile(path, checked);
 
         ++i;
     }
@@ -196,7 +203,7 @@ void MPQSelectionPage::validateMPQList()
     int checkedCount = 0;
 
     // Count checked MPQs and check for missing files
-    QStringList missingFiles;
+    QStringList missingFiles, missingTicked;
     for (int i = 0; i < mpqCount; ++i) {
         QListWidgetItem *item = mpqListWidget->item(i);
         QString mpqPath = item->text();
@@ -208,6 +215,9 @@ void MPQSelectionPage::validateMPQList()
 
         if (!fileInfo.exists()) {
             missingFiles.append(QFileInfo(mpqPath).fileName());
+            if (item->checkState() == Qt::Checked) {
+                missingTicked.append(QFileInfo(mpqPath).fileName());
+            }
             item->setForeground(Qt::red);
             item->setToolTip(tr("File does not exist"));
         } else {
@@ -225,7 +235,12 @@ void MPQSelectionPage::validateMPQList()
         return;
     }
 
-    if (!missingFiles.isEmpty()) {
+    if (!missingTicked.isEmpty()) {
+        warningLabel->setText(tr("<font color='#d32f2f'><b>Warning:</b> Some ticked MPQ files do not exist: %1. "
+                                 "Untick or remove them to continue.</font>")
+                            .arg(missingTicked.join(", ").toHtmlEscaped()));
+        warningLabel->show();
+    } else if (!missingFiles.isEmpty()) {
         warningLabel->setText(tr("<font color='#d32f2f'><b>Warning:</b> Some MPQ files do not exist: %1</font>")
                             .arg(missingFiles.join(", ")));
         warningLabel->show();

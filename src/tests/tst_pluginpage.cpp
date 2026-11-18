@@ -17,6 +17,8 @@
 #include <QWizard>
 #include <QListWidget>
 #include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 #include "app/gui/pluginpage.h"
 
 class PluginPageTests : public QObject
@@ -221,6 +223,69 @@ private slots:
 		w.page->initializePage();
 		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
 		QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
+	}
+
+	// --- Plugins that can't be loaded -----------------------------------------
+
+	static QStringList rememberedPluginPaths()
+	{
+		QSettings settings;
+		QStringList paths;
+		for (int i = 0; settings.contains(QString("PatchWizard/Plugin/plugins/%1/path").arg(i)); i++)
+			paths << settings.value(QString("PatchWizard/Plugin/plugins/%1/path").arg(i)).toString();
+		return paths;
+	}
+
+	static bool rememberedTick(int i)
+	{
+		return QSettings().value(QString("PatchWizard/Plugin/plugins/%1/checked").arg(i)).toBool();
+	}
+
+	// It may load next time, such as once a file it needs is back
+	void aPluginThatFailsToLoadKeepsItsTick()
+	{
+		QTemporaryDir dir;
+		const QString broken = QDir::toNativeSeparators(dir.filePath("Broken.dll"));
+		QFile file(broken);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("Not a DLL");
+		file.close();
+
+		QSettings settings;
+		settings.setValue("PatchWizard/Plugin/plugins/0/path", broken);
+		settings.setValue("PatchWizard/Plugin/plugins/0/checked", true);
+		settings.setValue("PatchWizard/Plugin/plugins/1/path", besideTests("TestPlugin2.dll"));
+		settings.setValue("PatchWizard/Plugin/plugins/1/checked", true);
+		settings.sync();
+
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		QCOMPARE(list(w)->count(), 2);
+		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+		list(w)->item(1)->setCheckState(Qt::Unchecked);  // Which saves the list
+		QVERIFY(rememberedTick(0));
+	}
+
+	// Such as on a removable drive that isn't there now
+	void aMissingPluginStaysInTheList()
+	{
+		QTemporaryDir dir;
+		const QString away = QDir::toNativeSeparators(dir.filePath("Away.dll"));
+		QSettings settings;
+		settings.setValue("PatchWizard/Plugin/plugins/0/path", away);
+		settings.setValue("PatchWizard/Plugin/plugins/0/checked", true);
+		settings.setValue("PatchWizard/Plugin/plugins/1/path", besideTests("TestPlugin2.dll"));
+		settings.setValue("PatchWizard/Plugin/plugins/1/checked", true);
+		settings.sync();
+
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		QCOMPARE(list(w)->count(), 2);
+		QVERIFY2(list(w)->item(0)->text().contains("Away.dll"), qPrintable(list(w)->item(0)->text()));
+		QVERIFY(!(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable));
+		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+
+		list(w)->item(1)->setCheckState(Qt::Unchecked);  // Which saves the list
+		QCOMPARE(rememberedPluginPaths(), QStringList({away, besideTests("TestPlugin2.dll")}));
+		QVERIFY(rememberedTick(0));
 	}
 
 	// The SEMPQ wizard needs a plugin when it has no MPQ

@@ -66,6 +66,8 @@ private slots:
 
 private:
     bool addPlugin(const QString &path, bool showMessages = true);
+    // Lists a plugin whose file isn't there now, so it isn't forgotten
+    void addMissingPlugin(const QString &path, bool checked);
     void validatePluginSelection();
     void updateSettingsSummary();
     // Greys out the plugins that can't be used with what the wizard is set to,
