@@ -601,6 +601,61 @@ private slots:
 		QCOMPARE(report.value("ready.version"), QString("%1.%2.%3.%4").arg(VER_MAJOR).arg(VER_MINOR).arg(VER_PATCH).arg(VER_BUILD));
 	}
 
+	// --- Failing to give modules ----------------------------------------------
+
+	static bool modulesOrError(const std::string& path, std::vector<MPQDRAFTPLUGINMODULE>& modules, std::string& error)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		if (!manager.addPlugin(path, errorMessage))
+			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		return manager.getPluginModules(path, modules, error);
+	}
+
+	void aPluginsModulesCanBeGot()
+	{
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY2(modulesOrError(newStylePluginPath(), modules, error), error.c_str());
+		QCOMPARE((int)modules.size(), 3);
+		QVERIFY(modulesOrError(pluginPath(), modules, error));
+		QCOMPARE((int)modules.size(), 6);
+	}
+
+	// The plugin would be missing its files in the game
+	void aFailedGetModulesIsAnError()
+	{
+		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(newStylePluginPath(), modules, error));
+		QVERIFY(modules.empty());
+		QVERIFY2(QString::fromStdString(error).contains("files"), error.c_str());
+		// TestPlugin2's own message
+		QVERIFY2(QString::fromStdString(error).contains("No file chosen"), error.c_str());
+	}
+
+	void unusableModulesAreAnError()
+	{
+		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
+		setModuleCounts(1, 0);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(newStylePluginPath(), modules, error));
+		QVERIFY(!error.empty());
+	}
+
+	// More than it said it has
+	void oldStylePluginsGivingTooManyModulesAreAnError()
+	{
+		setModuleCounts(2, 20);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(pluginPath(), modules, error));
+		QVERIFY(QString::fromStdString(error).contains("files"));
+	}
+
 	// --- Compatibility ------------------------------------------------------
 
 	static PluginManager::Compatibility compatibility(const std::string& path, const std::string& game,

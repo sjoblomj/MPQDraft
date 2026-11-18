@@ -446,6 +446,45 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
     return result;
 }
 
+bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const {
+    error.clear();
+    auto it = loadedPlugins.find(path);
+    if (it == loadedPlugins.end()) {
+        error = "The plugin hasn't been added.";
+        return false;
+    }
+#ifdef _WIN32
+    PluginInfo *info = it->second;
+    if (!ensureLoaded(info)) {
+        error = info->strLoadError;
+        return false;
+    }
+
+    // First the plugin's own file, as module 0, which is the one run
+    std::vector<MPQDRAFTPLUGINMODULE> found(1);
+    memset(&found[0], 0, sizeof(found[0]));
+    found[0].dwComponentID = info->dwPluginID;
+    found[0].dwModuleID = 0;
+    found[0].bExecute = 1;
+    strncpy(found[0].szModuleFileName, info->strFileName.c_str(), MPQDRAFT_MAX_PATH - 1);
+
+    if (!getAuxiliaryModules(info, found)) {
+        error = "The plugin couldn't give the files it needs in the game.";
+        const std::string message = info->pPlugin->GetErrorMessage();
+        if (!message.empty()) {
+            error += " " + message;
+        }
+        return false;
+    }
+    modules.insert(modules.end(), found.begin(), found.end());
+    return true;
+#else
+    (void)modules;
+    error = "Plugins can only be used on Windows.";
+    return false;
+#endif
+}
+
 bool PluginManager::getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
                                       std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const {
     error.clear();

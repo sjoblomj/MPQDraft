@@ -125,10 +125,13 @@ bool PluginPage::getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &mod
 
     for (const std::string &pathStr : getSelectedPluginPaths()) {
         // Get all modules for this plugin (plugin DLL + any auxiliary data files), and those carrying its settings
-        std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager->getPluginModules(pathStr);
-        std::string settingsError;
-        if (!pluginManager->getSettingModules(pathStr, getSettingValues(pathStr), folder, pluginModules, settingsError)) {
-            error = QString::fromStdString(settingsError);
+        std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
+        std::string modulesError;
+        if (!pluginManager->getPluginModules(pathStr, pluginModules, modulesError)
+            || !pluginManager->getSettingModules(pathStr, getSettingValues(pathStr), folder, pluginModules, modulesError)) {
+            const PluginInfo *info = pluginManager->getPluginInfo(pathStr);
+            error = tr("Plugin '%1': %2").arg(info ? QString::fromStdString(info->strPluginName) : fromAnsi(pathStr),
+                                               QString::fromStdString(modulesError));
             return false;
         }
 

@@ -303,13 +303,15 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	// Get all modules for each plugin (plugin DLL + any auxiliary modules), and those carrying its settings
 	for (const std::string& pluginPath : qdpPaths)
 	{
-		std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager.getPluginModules(pluginPath);
+		std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
 		std::string settingsError;
-		if (!pluginManager.getSettingModules(pluginPath, readiness.settings[pluginPath], tempDir, pluginModules, settingsError))
+		if (!pluginManager.getPluginModules(pluginPath, pluginModules, settingsError)
+			|| !pluginManager.getSettingModules(pluginPath, readiness.settings[pluginPath], tempDir, pluginModules, settingsError))
 		{
-			std::string text;
+			std::string text, pluginName;
 			utf8ToAnsi(settingsError, text);
-			printf("ERROR: %s\n", text.c_str());
+			utf8ToAnsi(pluginManager.getPluginInfo(pluginPath)->strPluginName, pluginName);
+			printf("ERROR: Plugin '%s': %s\n", pluginName.c_str(), text.c_str());
 			QDebugOut("ERROR: %s", text.c_str());
 			return FALSE;
 		}

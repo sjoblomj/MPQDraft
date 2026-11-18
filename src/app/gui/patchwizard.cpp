@@ -1287,15 +1287,17 @@ void PatchWizard::performPatch()
 
             // Get all modules for this plugin, and those carrying its settings into the game. Their
             // folder lasts as long as the plugin page, so until the game has ended.
-            std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager.getPluginModules(pluginPath);
-            std::string settingsFolder, settingsError;
+            // A plugin that can't give its files would be missing them in the game
+            std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
+            std::string settingsFolder, modulesError;
             if (!pluginPage->getSettingsFolder(settingsFolder))
-                settingsError = tr("A folder for temporary files couldn't be made.").toStdString();
-            else
-                pluginManager.getSettingModules(pluginPath, pluginPage->getSettingValues(pluginPath), settingsFolder, pluginModules, settingsError);
-            if (!settingsError.empty())
+                modulesError = tr("A folder for temporary files couldn't be made.").toStdString();
+            else if (pluginManager.getPluginModules(pluginPath, pluginModules, modulesError))
+                pluginManager.getSettingModules(pluginPath, pluginPage->getSettingValues(pluginPath), settingsFolder, pluginModules, modulesError);
+            if (!modulesError.empty())
             {
-                QMessageBox::critical(this, tr("Error"), QString::fromStdString(settingsError));
+                QMessageBox::critical(this, tr("Error"), tr("Plugin '%1': %2").arg(
+                    QString::fromStdString(pluginInfo->strPluginName), QString::fromStdString(modulesError)));
                 return;
             }
             for (const auto& m : pluginModules)

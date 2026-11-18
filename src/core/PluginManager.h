@@ -374,6 +374,15 @@ public:
             - On other platforms, only returns the plugin DLL entry */
     std::vector<MPQDRAFTPLUGINMODULE> getPluginModules(const std::string &path) const;
 
+    /*	getPluginModules
+        Appends a plugin's modules, as above, and returns true. If the plugin
+        can't be loaded, or its GetModules fails or gives modules that can't
+        be used, appends nothing and returns false, with why in error, in
+        English, including the plugin's own message if it gives one. The
+        plugin would be missing its files in the game, so the patch should
+        stop. */
+    bool getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const;
+
 private:
     // Map of plugin paths to their loaded info
     std::map<std::string, PluginInfo*> loadedPlugins;
