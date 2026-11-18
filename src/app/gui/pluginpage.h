@@ -17,7 +17,10 @@
 #include <QLabel>
 #include "../../core/PluginManager.h"
 #include "../../sempq/SEMPQCreator.h"  // For MPQDRAFTPLUGINMODULE
+#include <QScopedPointer>
+#include <QTemporaryDir>
 #include <functional>
+#include <map>
 
 class PluginPage : public QWizardPage
 {
@@ -28,7 +31,15 @@ public:
     ~PluginPage();
 
     std::vector<std::string> getSelectedPluginPaths() const;
-    std::vector<MPQDRAFTPLUGINMODULE> getSelectedPluginModules() const;
+    // The selected plugins' modules, including those carrying their settings.
+    // Returns false with why in error if those can't be made.
+    bool getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QString &error);
+    // The values the user gave a plugin's settings, by its path in the system
+    // code page. Settings without one get their defaults.
+    PluginManager::SettingValues getSettingValues(const std::string &path) const;
+    // A folder for the files that carry plugins' settings into the game, which
+    // lasts as long as the page. Returns false if it can't be made.
+    bool getSettingsFolder(std::string &folder);
     bool isComplete() const override;
 
     // Asks the selected plugins whether they're ready, when the user goes on from
@@ -50,6 +61,7 @@ private slots:
 private:
     bool addPlugin(const QString &path, bool showMessages = true);
     void validatePluginSelection();
+    void updateSettingsSummary();
     void saveSettings();
     void loadSettings();
 
@@ -60,6 +72,11 @@ private:
     QPushButton *removeButton;
     QPushButton *configureButton;
     QLabel *warningText;
+    QLabel *settingsSummary;  // The selected plugin's settings, so none is used unnoticed
+
+    // The values the user gave plugins' settings, by plugin path in the system code page
+    std::map<std::string, PluginManager::SettingValues> settingValues;
+    QScopedPointer<QTemporaryDir> settingsFolder;
 
     // Plugin business logic manager
     PluginManager *pluginManager;

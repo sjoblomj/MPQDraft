@@ -9,6 +9,7 @@
 */
 
 #include "pluginpage.h"
+#include "pluginsettingsdialog.h"
 #include "helpers/ansitext.h"
 #include "sempqwizard.h"
 #include "../../dll/PatcherLimits.h"
@@ -70,6 +71,12 @@ PluginPage::PluginPage(QWidget *parent)
 
     contentLayout->addLayout(buttonLayout);
     mainLayout->addLayout(contentLayout);
+
+    settingsSummary = new QLabel(this);
+    settingsSummary->setTextFormat(Qt::PlainText);
+    settingsSummary->setWordWrap(true);
+    settingsSummary->hide();
+    mainLayout->addWidget(settingsSummary);
 }
 
 PluginPage::~PluginPage()
@@ -99,19 +106,64 @@ std::vector<std::string> PluginPage::getSelectedPluginPaths() const
     return selectedPaths;
 }
 
-std::vector<MPQDRAFTPLUGINMODULE> PluginPage::getSelectedPluginModules() const
+bool PluginPage::getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QString &error)
 {
-    std::vector<MPQDRAFTPLUGINMODULE> modules;
+    modules.clear();
+    std::string folder;
+    if (!getSettingsFolder(folder)) {
+        error = tr("A folder for temporary files couldn't be made.");
+        return false;
+    }
 
     for (const std::string &pathStr : getSelectedPluginPaths()) {
-        // Get all modules for this plugin (plugin DLL + any auxiliary data files)
+        // Get all modules for this plugin (plugin DLL + any auxiliary data files), and those carrying its settings
         std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager->getPluginModules(pathStr);
+        std::string settingsError;
+        if (!pluginManager->getSettingModules(pathStr, getSettingValues(pathStr), folder, pluginModules, settingsError)) {
+            error = QString::fromStdString(settingsError);
+            return false;
+        }
 
         // Append to our result
         modules.insert(modules.end(), pluginModules.begin(), pluginModules.end());
     }
 
-    return modules;
+    return true;
+}
+
+PluginManager::SettingValues PluginPage::getSettingValues(const std::string &path) const
+{
+    auto it = settingValues.find(path);
+    return it == settingValues.end() ? PluginManager::SettingValues() : it->second;
+}
+
+bool PluginPage::getSettingsFolder(std::string &folder)
+{
+    if (!settingsFolder) {
+        settingsFolder.reset(new QTemporaryDir());
+    }
+    return settingsFolder->isValid() && toAnsiPath(settingsFolder->path(), folder);
+}
+
+void PluginPage::updateSettingsSummary()
+{
+    QListWidgetItem *item = pluginListWidget->selectedItems().count() == 1 ? pluginListWidget->currentItem() : nullptr;
+    const std::string key = item ? pluginKey(item->data(Qt::UserRole).toString()) : std::string();
+    const PluginInfo *info = item ? pluginManager->getPluginInfo(key) : nullptr;
+    if (!info || info->description.settings.empty()) {
+        settingsSummary->hide();
+        return;
+    }
+
+    const PluginManager::SettingValues values = getSettingValues(key);
+    QStringList parts;
+    for (const PluginSetting &setting : info->description.settings) {
+        auto given = values.find(setting.name);
+        const std::string value = given == values.end() ? setting.defaultValue : given->second;
+        parts << tr("%1: %2").arg(QString::fromStdString(setting.label), PluginSettingsDialog::displayValue(setting, value));
+    }
+    settingsSummary->setText(tr("Settings: %1").arg(parts.join("; ")));
+    settingsSummary->show();
 }
 
 // QWizardPage override. Returns true if the page is complete and the user can proceed.
@@ -206,6 +258,12 @@ void PluginPage::saveSettings()
         QString pluginPath = item->data(Qt::UserRole).toString();
         settings.setValue("path", pluginPath);
         settings.setValue("checked", item->checkState() == Qt::Checked);
+        const PluginManager::SettingValues values = getSettingValues(pluginKey(pluginPath));
+        settings.beginGroup("settings");
+        for (const auto &value : values) {
+            settings.setValue(QString::fromStdString(value.first), QString::fromStdString(value.second));
+        }
+        settings.endGroup();
         settings.endGroup();
     }
     settings.endGroup();
@@ -237,7 +295,16 @@ void PluginPage::loadSettings()
 
         QString path = settings.value("path").toString();
         bool checked = settings.value("checked", true).toBool();
+        PluginManager::SettingValues values;
+        settings.beginGroup("settings");
+        for (const QString &name : settings.childKeys()) {
+            values[name.toStdString()] = settings.value(name).toString().toStdString();
+        }
         settings.endGroup();
+        settings.endGroup();
+        if (!values.empty()) {
+            settingValues[pluginKey(path)] = values;
+        }
 
         // Only add if file still exists
         if (QFileInfo::exists(path)) {
@@ -273,6 +340,7 @@ bool PluginPage::validatePage()
 
     PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
     input.plugins = selected;
+    input.settings = settingValues;
     std::vector<PluginManager::ReadinessMessage> messages;
     const bool ready = pluginManager->checkReadiness(input, messages);
     if (messages.empty()) {
@@ -484,6 +552,35 @@ void PluginPage::onConfigureClicked()
     }
 
     QString pluginPath = currentItem->data(Qt::UserRole).toString();
+    const std::string key = pluginKey(pluginPath);
+
+    // New-style plugins describe their settings, and MPQDraft shows them
+    const PluginInfo *info = pluginManager->getPluginInfo(key);
+    if (info && !info->description.id.empty()) {
+        if (info->description.settings.empty()) {
+            QMessageBox::information(this, tr("No Settings"), tr("This plugin has no settings."));
+            return;
+        }
+        PluginManager *manager = pluginManager;
+        PluginSettingsDialog dialog(QString::fromStdString(info->strPluginName), info->description.settings, getSettingValues(key),
+            [manager, key](const PluginManager::SettingValues &values) {
+                std::vector<std::pair<std::string, std::string>> resolved;
+                std::vector<PluginManager::ReadinessMessage> messages;
+                QStringList problems;
+                if (!manager->resolveSettings(key, values, resolved, messages)) {
+                    for (const PluginManager::ReadinessMessage &message : messages) {
+                        problems << QString::fromStdString(message.text);
+                    }
+                }
+                return problems.join("\n");
+            }, this);
+        if (dialog.exec() == QDialog::Accepted) {
+            settingValues[key] = dialog.values();
+            saveSettings();
+            updateSettingsSummary();
+        }
+        return;
+    }
 
 #ifdef _WIN32
     // Get the native window handle for the plugin to use
@@ -517,4 +614,5 @@ void PluginPage::onItemSelectionChanged()
         enableConfigure = pluginManager->isPluginLoaded(pluginKey(pluginPath));
     }
     configureButton->setEnabled(enableConfigure);
+    updateSettingsSummary();
 }

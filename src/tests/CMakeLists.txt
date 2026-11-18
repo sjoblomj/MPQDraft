@@ -104,6 +104,20 @@ add_mpqdraft_test(PluginTests
 )
 target_link_libraries(PluginTests PRIVATE version)
 
+# The dialog for new-style plugins' settings, which needs Qt's widgets
+find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Widgets)
+add_mpqdraft_test(SettingsDialogTests
+    tst_settingsdialog.cpp
+    ../app/gui/pluginsettingsdialog.cpp
+    ../core/PluginManager.cpp
+    ../core/PluginLoader.cpp
+    ../core/PluginDescription.cpp
+    ../core/PluginSettings.cpp
+    ../core/ProgramVersion.cpp
+    ../core/TextEncoding.cpp
+)
+target_link_libraries(SettingsDialogTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
+
 # Gives a test plugin a description, from an .ini file, as plugin authors would
 # with an .rc file
 function(add_plugin_description target ini)

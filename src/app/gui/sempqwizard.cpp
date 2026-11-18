@@ -2253,7 +2253,12 @@ void SEMPQCreationWorker::run()
     SEMPQTargetSettings targetSettings = targetPage->getTargetSettings();
 
     // Get plugin modules with full metadata (component IDs, module IDs, etc.)
-    std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginPage->getSelectedPluginModules();
+    std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
+    QString modulesError;
+    if (!pluginPage->getSelectedPluginModules(pluginModules, modulesError)) {
+        emit creationComplete(false, modulesError);
+        return;
+    }
 
     // Build SEMPQ creation parameters
     std::string errorMessage;
