@@ -149,6 +149,7 @@ if(BUILD_GUI)
         app/gui/patchwizard.cpp
         app/gui/sempqwizard.cpp
         app/gui/pluginpage.cpp
+        app/gui/mpqpage.cpp
         app/gui/pluginsettingsdialog.cpp
         app/gui/helpers/sempqparamsbuilder.cpp
         app/gui/helpers/qttranslations.cpp
