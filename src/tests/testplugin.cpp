@@ -50,6 +50,10 @@
 // it's initialized in a game, and report "plugin.init.read=<contents>", or
 // "(none)" if it can't.
 //
+// MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
+// through Storm when it's initialized in a game, and close it again, reporting
+// "plugin.init.archive=1" if both worked.
+//
 // When it's initialized in a game, it adds lines to the file named by
 // MPQDRAFT_TEST_REPORT: "plugin.initialized=1", and for the new-style plugin,
 // "plugin.server=valid" if it got a usable server, "plugin.ownmodule=found"
@@ -150,6 +154,7 @@ static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumMod
 }
 
 static void readThroughStorm(const char* lpszName, char* lpszContents, DWORD nSize);
+static bool openAndCloseThroughStorm(const char* lpszArchive);
 
 static BOOL initialize()
 {
@@ -162,6 +167,9 @@ static BOOL initialize()
 		snprintf(szLine, sizeof(szLine), "plugin.init.read=%s", szContents);
 		report(szLine);
 	}
+	char szArchive[MAX_PATH] = "";
+	if (GetEnvironmentVariableA("MPQDRAFT_TEST_INIT_ARCHIVE", szArchive, sizeof(szArchive)))
+		report(openAndCloseThroughStorm(szArchive) ? "plugin.init.archive=1" : "plugin.init.archive=0");
 	return isSet("MPQDRAFT_TEST_ABORT") ? FALSE : TRUE;
 }
 
@@ -291,6 +299,25 @@ static void readThroughStorm(const char* lpszName, char* lpszContents, DWORD nSi
 	pfnRead(hFile, lpszContents, nSize - 1, &nRead, NULL);
 	pfnClose(hFile);
 	lpszContents[nRead] = '\0';
+}
+
+// Opens an archive of the plugin's own and closes it again, as a plugin might
+// to read its own data
+static bool openAndCloseThroughStorm(const char* lpszArchive)
+{
+	typedef BOOL (WINAPI *OpenArchivePtr)(LPCSTR, DWORD, DWORD, HANDLE*);
+	typedef BOOL (WINAPI *CloseArchivePtr)(HANDLE);
+
+	HMODULE hStorm = GetModuleHandleA("Storm.dll");
+	if (!hStorm)
+		return false;
+
+	OpenArchivePtr pfnOpen = (OpenArchivePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(266));
+	CloseArchivePtr pfnClose = (CloseArchivePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(252));
+	HANDLE hMPQ = NULL;
+	if (!pfnOpen || !pfnClose || !pfnOpen(lpszArchive, 500, 0, &hMPQ))
+		return false;
+	return pfnClose(hMPQ) != FALSE;
 }
 
 static void WINAPI onGameExit2()

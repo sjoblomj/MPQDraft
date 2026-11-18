@@ -24,6 +24,10 @@
 //   kernelordinal:<name>  Looks up a Kernel32 function by its real ordinal, and
 //                    reports whether that gives the same as looking up its name
 //   openvia:<path>   Opens an archive using a pointer from GetProcAddress
+//   openunhooked:<path>  Opens an archive with SFileOpenPathAsArchive, found in
+//                    Storm's export table rather than through GetProcAddress, so
+//                    that MPQDraft doesn't see it, as when the game imports a
+//                    function MPQDraft doesn't hook
 //   writableexec     Counts the memory blocks the process allocated itself that
 //                    are both writable and executable
 //   exit             Reports "exiting=1", then ends the game with ExitProcess,
@@ -104,6 +108,22 @@ static DWORD findExportOrdinal(HMODULE hModule, const char* lpszName)
 	return 0;
 }
 
+// Finds a function by its ordinal in the module's export table, without
+// GetProcAddress, which MPQDraft hooks
+static FARPROC findExportByOrdinal(HMODULE hModule, DWORD dwOrdinal)
+{
+	const BYTE* pBase = (const BYTE*)hModule;
+	const IMAGE_NT_HEADERS* pHeaders = (const IMAGE_NT_HEADERS*)(pBase + ((const IMAGE_DOS_HEADER*)pBase)->e_lfanew);
+	const IMAGE_EXPORT_DIRECTORY* pExports = (const IMAGE_EXPORT_DIRECTORY*)(pBase
+		+ pHeaders->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+
+	if (dwOrdinal < pExports->Base || dwOrdinal - pExports->Base >= pExports->NumberOfFunctions)
+		return NULL;
+	const DWORD* pFunctions = (const DWORD*)(pBase + pExports->AddressOfFunctions);
+	const DWORD dwAddress = pFunctions[dwOrdinal - pExports->Base];
+	return dwAddress ? (FARPROC)(pBase + dwAddress) : NULL;
+}
+
 static std::string compareKernelOrdinal(const std::string& name)
 {
 	HMODULE hKernel32 = moduleNamed("kernel32");
@@ -164,6 +184,12 @@ int main(int argc, char** argv)
 			typedef BOOL (WINAPI *OpenArchivePtr)(LPCSTR, DWORD, DWORD, HANDLE*);
 			OpenArchivePtr pfnOpen = (OpenArchivePtr)lookUp(moduleNamed("storm"), "#266");
 			report("openvia", pfnOpen && pfnOpen(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "openunhooked")
+		{
+			typedef BOOL (WINAPI *OpenPathPtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
+			OpenPathPtr pfnOpen = (OpenPathPtr)findExportByOrdinal(moduleNamed("storm"), 300);
+			report("openunhooked", pfnOpen && pfnOpen(NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
 		}
 		else if (name == "exit")
 		{

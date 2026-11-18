@@ -212,6 +212,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
+		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");
 		setLanguage(NULL);
 	}
 
@@ -297,6 +298,51 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "close", "read:patch.txt"}, {mod});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("read.patch.txt"), QString("(none)"));
+	}
+
+	// Such as an archive opened with a function MPQDraft doesn't hook
+	void closingAnArchiveMPQDraftDidNotSeeOpenLeavesThePatchMPQsOpen()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const QString other = writeArchive("other.mpq", {{"other.txt", "other"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "openunhooked:" + other, "close", "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("openunhooked"), QString("1"));
+		QCOMPARE(run.value("close"), QString("1"));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
+	void aFailedCloseLeavesThePatchMPQsOpen()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"close", "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("close"), QString("0"));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
+	void aPluginsOwnArchiveDoesNotCloseThePatchMPQs_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::newRow("old style") << "TestPlugin.dll";
+		QTest::newRow("new style") << "TestPlugin2.dll";
+	}
+
+	// A plugin may open an archive of its own when it starts, and close it
+	// again, before the game has opened any
+	void aPluginsOwnArchiveDoesNotCloseThePatchMPQs()
+	{
+		QFETCH(QString, plugin);
+
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		qputenv("MPQDRAFT_TEST_INIT_ARCHIVE", writeArchive("own.mpq", {{"own.txt", "own"}}).toLocal8Bit());
+		const GameRun run = runGame("full", {"read:patch.txt", "open:" + writeBaseArchive(), "close", "read:only-base.txt"},
+			{mod}, {besideTests(plugin)});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.init.archive"), QString("1"));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		// The game's own archives still decide when they close
+		QCOMPARE(run.value("read.only-base.txt"), QString("(none)"));
 	}
 
 	void aMissingPatchMPQStopsTheGame()

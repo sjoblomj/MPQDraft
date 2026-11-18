@@ -9,6 +9,8 @@
 #include <windows.h>
 #include <assert.h>
 #include <crtdbg.h>
+#include <algorithm>
+#include <vector>
 #include "../common/QDebug.h"
 #include "MPQDraftDLL.h"
 #include "PatchLimits.h"
@@ -51,10 +53,32 @@ BOOL bHideFailureMessage = FALSE; // *Constant
 
 // MPQ-loading variables
 
-// The number of MPQs the host process has opened. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again.
-DWORD nOpenHostMPQs = 0; // Protected by g_csDataLock
 // Whether we've loaded our patch MPQs yet
 BOOL bMPQsLoaded = FALSE; // *Protected by g_csDataLock
+
+// The MPQs the host process has opened through our hooks. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again. Handles are kept rather than counted, so that closing an MPQ we didn't see opened, such as through a function we don't hook, or a close that fails, can't unload ours early.
+static std::vector<HANDLE> hostMPQs; // Protected by g_csDataLock
+// Set while the plugins are loading. MPQs opened then are the plugins' own, as none of the host's code has run yet, so they aren't counted: a plugin that opens and closes one of its own would otherwise unload ours before the game starts.
+static BOOL bLoadingPlugins = FALSE; // Protected by g_csDataLock
+
+// Notes an MPQ the host opened. Call with g_csDataLock held.
+static void AddHostMPQ(IN HANDLE hMPQ)
+{
+	if (!bLoadingPlugins)
+		hostMPQs.push_back(hMPQ);
+}
+
+// Notes that the host closed an MPQ, and unloads ours if it was the host's last. Call with g_csDataLock held.
+static void RemoveHostMPQ(IN HANDLE hMPQ)
+{
+	std::vector<HANDLE>::iterator it = std::find(hostMPQs.begin(), hostMPQs.end(), hMPQ);
+	if (it == hostMPQs.end())
+		return;
+
+	hostMPQs.erase(it);
+	if (hostMPQs.empty() && bMPQsLoaded)
+		UnloadPatchMPQs();
+}
 DWORD nOpenPatchMPQs = 0; // Protected by g_csDataLock
 HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
 
@@ -224,7 +248,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	EnterCriticalSection(&g_csDataLock);
 
 	// If this is the first MPQ and we need to load MPQs, do so now
-	if (!nOpenHostMPQs && !bMPQsLoaded)
+	if (hostMPQs.empty() && !bMPQsLoaded)
 	{
 		bRetVal = LoadPatchMPQs();
 		QDebugWriteEntry("PatchOpenArchive : LoadPatchMPQs returned %d", bRetVal);
@@ -240,8 +264,8 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	bRetVal = SFileOpenArchive(lpFileName, dwMPQPriority, dwFlags, lphMPQ);
 
 	if (bRetVal)
-		nOpenHostMPQs++;
-	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, nOpenHostMPQs);
+		AddHostMPQ(*lphMPQ);
+	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
 
@@ -258,11 +282,8 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 	EnterCriticalSection(&g_csDataLock);
 
 	if (bRetVal)
-		nOpenHostMPQs--;
-	QDebugWriteEntry("PatchCloseArchive : SFileCloseArchive returned %d; %d open MPQs", bRetVal, nOpenHostMPQs);
-
-	if (!nOpenHostMPQs && bMPQsLoaded)
-		UnloadPatchMPQs();
+		RemoveHostMPQ(hMPQ);
+	QDebugWriteEntry("PatchCloseArchive : SFileCloseArchive returned %d; %d open MPQs", bRetVal, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
 
@@ -320,7 +341,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 
 	EnterCriticalSection(&g_csDataLock);
 
-	if (!nOpenHostMPQs && !bMPQsLoaded)
+	if (hostMPQs.empty() && !bMPQsLoaded)
 	{
 		bRetVal = LoadPatchMPQs();
 		QDebugWriteEntry("PatchOpenArchive : LoadPatchMPQs returned %d", bRetVal);
@@ -338,8 +359,8 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 	bRetVal = SFileOpenFileAsArchive(hMPQ, lpszFileName, dwPriority, dwFlags, lphMPQ);
 
 	if (bRetVal)
-		nOpenHostMPQs++;
-	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, nOpenHostMPQs);
+		AddHostMPQ(*lphMPQ);
+	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
 
@@ -356,8 +377,8 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 	EnterCriticalSection(&g_csDataLock);
 
 	if (bRetVal)
-		nOpenHostMPQs++;
-	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphChildArchive, nOpenHostMPQs);
+		AddHostMPQ(*lphChildArchive);
+	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphChildArchive, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
 
@@ -602,7 +623,13 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		PluginServer.SetModules(lpModules, lpPatchContext->nModules);
 
 		BOOL bStoppedByPlugin = FALSE;
+		EnterCriticalSection(&g_csDataLock);
+		bLoadingPlugins = TRUE;
+		LeaveCriticalSection(&g_csDataLock);
 		bRetVal = LoadPlugins(&bStoppedByPlugin);
+		EnterCriticalSection(&g_csDataLock);
+		bLoadingPlugins = FALSE;
+		LeaveCriticalSection(&g_csDataLock);
 		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d, stopped by plugin %d", bRetVal, bStoppedByPlugin);
 
 		if (!bRetVal)
