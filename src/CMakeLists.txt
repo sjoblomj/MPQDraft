@@ -69,6 +69,7 @@ if(WIN32 OR MINGW)
         dll/PluginServer.cpp
         core/PluginLoader.cpp
         core/PluginDescription.cpp
+        core/ProgramVersion.cpp
         core/TextEncoding.cpp
         dll/ExceptionHandlers.cpp
         core/PatchLimits.cpp
@@ -83,6 +84,7 @@ if(WIN32 OR MINGW)
     add_library(MPQDraftDLL SHARED ${DLL_SOURCES})
     configure_windows_target(MPQDraftDLL)
     target_compile_definitions(MPQDraftDLL PRIVATE _USRDLL MPQDRAFTDLL_EXPORTS)
+    target_link_libraries(MPQDraftDLL PRIVATE version)
     set_target_properties(MPQDraftDLL PROPERTIES PREFIX "")
 
     # Module definition file for exports
@@ -155,6 +157,7 @@ if(BUILD_GUI)
         core/PluginManager.cpp
         core/PluginLoader.cpp
         core/PluginDescription.cpp
+        core/ProgramVersion.cpp
         core/TextEncoding.cpp
         core/GameData.cpp
         core/GameDetection.cpp

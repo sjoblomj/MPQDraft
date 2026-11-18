@@ -96,6 +96,7 @@ add_mpqdraft_test(DescriptionTests
 add_mpqdraft_test(PluginTests
     tst_plugins.cpp
     ../core/PluginManager.cpp
+    ../core/ProgramVersion.cpp
     ../core/PluginLoader.cpp
     ../core/PluginDescription.cpp
     ../core/TextEncoding.cpp
@@ -182,7 +183,8 @@ endfunction()
 add_fake_storm(FakeStormFull ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
 add_fake_storm(FakeStormMinimal ${FAKE_STORM_REQUIRED})
 
-add_executable(DummyGame kernel/dummygame.cpp)
+# It has version information, as a game's program would
+add_executable(DummyGame kernel/dummygame.cpp kernel/dummygame.rc)
 target_compile_definitions(DummyGame PRIVATE ${COMMON_DEFINITIONS})
 target_link_libraries(DummyGame PRIVATE FakeStormFull)
 

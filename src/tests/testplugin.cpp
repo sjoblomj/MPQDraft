@@ -78,6 +78,10 @@
 // accent in UTF-8, it reports "plugin.ownmodule.utf8=1". It also reports the
 // file name it found for itself, as "plugin.ownmodule.file=<name>".
 //
+// In the game, the new-style plugin reports what its server says it's used
+// with, as CheckReady does below: "game.game=<game>", "game.target=<file name>",
+// "game.version=<version>" and "game.plugins=<id>:<name>:<version>|...".
+//
 // The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
 // "host.version=<version>", "host.language=<language>" and "host.where=setup"
 // or "host.where=game", both
@@ -269,6 +273,28 @@ static const MPQDRAFTSERVER2* g_lpServer = NULL;
 
 static void reportPerMPQ(const char* lpszPrefix);
 
+static void reportGameContext(const MPQDRAFTSERVER2* lpServer)
+{
+	if (!lpServer || lpServer->cbSize < MPQDRAFTSERVER2_SIZE_V1)
+	{
+		report("game.game=unsupported");
+		return;
+	}
+
+	report(("game.game=" + std::string(lpServer->lpszGame)).c_str());
+	const char* lpszTarget = lpServer->lpszTargetPath;
+	report(("game.target=" + std::string(strrchr(lpszTarget, '\\') ? strrchr(lpszTarget, '\\') + 1 : lpszTarget)).c_str());
+	report(("game.version=" + std::string(lpServer->lpszGameVersion)).c_str());
+
+	std::string line = "game.plugins=";
+	for (DWORD i = 0; i < lpServer->nPlugins; i++)
+	{
+		const MPQDRAFTPLUGININFO2* lpInfo = (const MPQDRAFTPLUGININFO2*)((const BYTE*)lpServer->lpPlugins + i * lpServer->cbPluginInfo);
+		line += (i ? "|" : "") + std::string(lpInfo->lpszID) + ":" + lpInfo->lpszName + ":" + lpInfo->lpszVersion;
+	}
+	report(line.c_str());
+}
+
 static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 {
 	g_lpServer = lpServer;
@@ -294,6 +320,7 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 			? "plugin.smallbuffer=written" : "plugin.smallbuffer=refused");
 	}
 	reportPerMPQ("plugin.init");
+	reportGameContext(lpServer);
 	return initialize();
 }
 

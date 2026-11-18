@@ -16,6 +16,9 @@
 #include "PatchLimits.h"
 #include "PluginLoader.h"
 #include "TextEncoding.h"
+#include "GameData.h"
+#include "PluginDescription.h"
+#include "ProgramVersion.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
@@ -1052,6 +1055,53 @@ static BOOL WINAPI Server2ReadPatchMPQFile(IN const MPQDRAFTSERVER2 *lpServer, I
 	return dwError == ERROR_SUCCESS;
 }
 
+// What new-style plugins are told they're used with, through their servers. Set up by DescribeGame, then constant. The strings mustn't move once pointed to.
+struct PLUGINTEXT
+{
+	std::string id, name, version;
+};
+static std::string gameName, targetPath, gameVersion;
+static std::vector<PLUGINTEXT> pluginTexts;
+static std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
+
+// Finds out what new-style plugins are told they're used with, before any plugin runs. Plugins are described from their description resources, which doesn't run them. Old-style plugins have none, so they're only known by their place in the list.
+static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules)
+{
+	char szProgram[MPQDRAFT_MAX_PATH] = "";
+	GetModuleFileNameA(NULL, szProgram, sizeof(szProgram));
+	szProgram[sizeof(szProgram) - 1] = '\0';
+	targetPath = ansiToUtf8(szProgram);
+	gameName = gameForProgram(szProgram);
+	gameVersion = getProgramVersion(szProgram);
+
+	for (DWORD iModule = 0; iModule < nModules; iModule++)
+	{
+		if (!lpModules[iModule].bExecute)
+			continue;
+
+		PLUGINTEXT text;
+		bool bFound = false;
+		std::string descriptionText, error;
+		PluginDescription description;
+		if (ReadPluginDescriptionText(lpModules[iModule].szModuleFileName, bFound, descriptionText) && bFound
+			&& ParsePluginDescription(descriptionText, GetMPQDraftVersion(), description, error))
+		{
+			text.id = description.id;
+			text.name = description.name;
+			text.version = description.version;
+		}
+		pluginTexts.push_back(text);
+	}
+
+	for (size_t i = 0; i < pluginTexts.size(); i++)
+	{
+		MPQDRAFTPLUGININFO2 info = { pluginTexts[i].id.c_str(), pluginTexts[i].name.c_str(), pluginTexts[i].version.c_str() };
+		pluginInfos.push_back(info);
+	}
+
+	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", gameName.c_str(), gameVersion.c_str(), (int)pluginInfos.size());
+}
+
 // Loads and initializes all plugins in the current process
 // Loads and initializes the plugins. lpbStoppedByPlugin is set if a new-style plugin's InitializePlugin failed, which means the plugin wants the game stopped, and has told the user why.
 BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
@@ -1069,6 +1119,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 
 	// Plugins are treated exactly the same as any other auxilliary module, save that they're marked for execute. Only load modules having that flag
 	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
+	DescribeGame(lpModules, lpPatchContext->nModules);
 	for (DWORD iCurAuxModule = 0; iCurAuxModule < lpPatchContext->nModules; iCurAuxModule++)
 	{
 		QDebugWriteEntry("LoadPlugins : Module slot %d, execute %d", iCurAuxModule, lpModules[iCurAuxModule].bExecute);
@@ -1093,6 +1144,12 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.GetPatchMPQCount = Server2GetPatchMPQCount;
 			lpServer2->server.GetPatchMPQName = Server2GetPatchMPQName;
 			lpServer2->server.ReadPatchMPQFile = Server2ReadPatchMPQFile;
+			lpServer2->server.lpszGame = gameName.c_str();
+			lpServer2->server.lpszTargetPath = targetPath.c_str();
+			lpServer2->server.lpszGameVersion = gameVersion.c_str();
+			lpServer2->server.nPlugins = (DWORD)pluginInfos.size();
+			lpServer2->server.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
+			lpServer2->server.lpPlugins = pluginInfos.empty() ? NULL : &pluginInfos[0];
 			lpServer2->dwComponentID = lpModules[iCurAuxModule].dwComponentID;
 			CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
 			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());

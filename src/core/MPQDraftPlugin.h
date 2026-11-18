@@ -679,17 +679,45 @@ struct MPQDRAFTSERVER2
 	// Returns TRUE if the MPQ has the file, and it was read into lpBuffer, or
 	// lpBuffer is NULL. Nothing is written to lpBuffer if it's too small.
 	BOOL (WINAPI *ReadPatchMPQFile)(const MPQDRAFTSERVER2 *lpServer, DWORD dwIndex, LPCSTR lpszFileName, LPVOID lpBuffer, DWORD nBufferSize, LPDWORD lpnFileSize);
+
+	/*
+		What the plugin is used with, as MPQDRAFTREADINESS2 tells CheckReady,
+		as far as it can be known in the game. The MPQs are above. Text is
+		UTF-8, and never NULL: what isn't known is an empty string. None of
+		this changes while the game runs.
+	*/
+
+	// lpszGame: The game, by the name the command line uses for it, such as
+	// "starcraft". It's guessed from the program's file name, so it's "" if
+	// no game MPQDraft knows has a program by that name, or several do. It
+	// may differ from what CheckReady was told, if the user chose the game
+	// from MPQDraft's list.
+	LPCSTR lpszGame;
+	// lpszTargetPath: The program the plugin is running in
+	LPCSTR lpszTargetPath;
+	// lpszGameVersion: The program's version, from its version information,
+	// such as "1.16.1.1", or "" if it has none. For a SEMPQ, it's the version
+	// the player has, which CheckReady wasn't told.
+	LPCSTR lpszGameVersion;
+	// The selected plugins, including this one, in the order they're loaded.
+	// Each entry is cbPluginInfo bytes, which may be more than
+	// sizeof(MPQDRAFTPLUGININFO2) in later versions. Unlike in CheckReady,
+	// old-style plugins have an empty name, as it only comes from running
+	// the plugin, which would change when old-style plugins are loaded.
+	DWORD nPlugins;
+	DWORD cbPluginInfo;
+	const MPQDRAFTPLUGININFO2 *lpPlugins;
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after ReadPatchMPQFile, so a plugin should check the server's cbSize
-// before using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, ReadPatchMPQFile) + sizeof(void *))
+// members after lpPlugins, so a plugin should check the server's cbSize before
+// using one of those.
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, lpPlugins) + sizeof(void *))
 
 /*
 	MPQDRAFTPLUGININFO2
 	One of the plugins selected along with a plugin, in
-	MPQDRAFTREADINESS2::lpPlugins. Text is UTF-8, and never NULL: what isn't
+	MPQDRAFTREADINESS2::lpPlugins and MPQDRAFTSERVER2::lpPlugins. Text is UTF-8, and never NULL: what isn't
 	known is an empty string.
 */
 struct MPQDRAFTPLUGININFO2
@@ -847,7 +875,7 @@ MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 44);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 20);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 44);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif
 

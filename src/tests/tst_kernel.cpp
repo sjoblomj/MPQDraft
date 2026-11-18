@@ -48,7 +48,8 @@ static void killDummyGames()
 	entry.dwSize = sizeof(entry);
 	for (BOOL bMore = Process32FirstW(hSnapshot, &entry); bMore; bMore = Process32NextW(hSnapshot, &entry))
 	{
-		if (QString::fromWCharArray(entry.szExeFile).compare("DummyGame.exe", Qt::CaseInsensitive) != 0)
+		const QString exeFile = QString::fromWCharArray(entry.szExeFile);
+		if (exeFile.compare("DummyGame.exe", Qt::CaseInsensitive) != 0 && exeFile.compare("StarCraft.exe", Qt::CaseInsensitive) != 0)
 			continue;
 
 		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, entry.th32ProcessID);
@@ -83,6 +84,10 @@ class KernelTests : public QObject
 private:
 	QScopedPointer<QTemporaryDir> tempDir;
 	HMODULE hPatcherDLL = NULL;
+	// If set, runGame runs a copy of the dummy game by this name, such as
+	// StarCraft.exe, from a folder in tempDir. Only DummyGame.exe and
+	// StarCraft.exe can be ended if they hang.
+	QString gameName;
 
 	static QString nativePath(const QString& path)
 	{
@@ -144,7 +149,15 @@ private:
 		if (!patcher)
 			qFatal("MPQDraftPatcher not found");
 
-		const std::string target = besideTests("kernel/" + stormVariant + "/DummyGame.exe").toStdString();
+		std::string target = besideTests("kernel/" + stormVariant + "/DummyGame.exe").toStdString();
+		if (!gameName.isEmpty())
+		{
+			QDir().mkpath(inTemp("game"));
+			if (!QFile::copy(besideTests("kernel/" + stormVariant + "/DummyGame.exe"), inTemp("game/" + gameName))
+				|| !QFile::copy(besideTests("kernel/" + stormVariant + "/Storm.dll"), inTemp("game/Storm.dll")))
+				qFatal("Could not copy the dummy game");
+			target = inTemp("game/" + gameName).toStdString();
+		}
 		const std::string directory = nativePath(tempDir->path()).toStdString();
 
 		std::string commandLine = "\"" + target + "\"";
@@ -209,6 +222,7 @@ private slots:
 	void cleanup()
 	{
 		tempDir.reset();
+		gameName.clear();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
@@ -447,6 +461,41 @@ private slots:
 			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 2);
+	}
+
+	// --- What plugins are used with ----------------------------------------
+
+	void newStylePluginsInTheGameAreToldTheProgramAndItsVersion()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.target"), QString("DummyGame.exe"));
+		QCOMPARE(run.value("game.version"), QString("1.16.1.1"));
+	}
+
+	void newStylePluginsInTheGameAreToldTheGameFromItsProgramsName()
+	{
+		gameName = "StarCraft.exe";
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.game"), QString("starcraft"));
+		QCOMPARE(run.value("game.target"), QString("StarCraft.exe"));
+	}
+
+	void aProgramNoGameHasIsNoGame()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.game"), QString(""));
+	}
+
+	// Old-style plugins are only known by their place in the list
+	void newStylePluginsInTheGameAreToldTheOtherPlugins()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
+			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.plugins"), QString("::|org.mpqdraft.test2:Test plugin 2:2.0"));
 	}
 
 	// --- Exit ---------------------------------------------------------------

@@ -9,6 +9,7 @@
 // PluginManager.cpp : Implementation of frontend-free plugin management
 
 #include "PluginManager.h"
+#include "ProgramVersion.h"
 #include "../dll/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
 
@@ -117,29 +118,6 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 	}
 
 	return info->pPlugin->Configure((HWND)hwnd);
-}
-
-// A program's version from its version information, such as "1.16.1.1", or an
-// empty string if it has none
-static std::string getProgramVersion(const std::string &path) {
-    if (path.empty()) {
-        return std::string();
-    }
-    DWORD dwHandle = 0;
-    const DWORD nSize = GetFileVersionInfoSizeA(path.c_str(), &dwHandle);
-    if (nSize == 0) {
-        return std::string();
-    }
-    std::vector<char> data(nSize);
-    VS_FIXEDFILEINFO *lpInfo = nullptr;
-    UINT nInfoSize = 0;
-    if (!GetFileVersionInfoA(path.c_str(), 0, nSize, data.data())
-        || !VerQueryValueA(data.data(), "\\", (LPVOID *)&lpInfo, &nInfoSize)
-        || !lpInfo || nInfoSize < sizeof(VS_FIXEDFILEINFO)) {
-        return std::string();
-    }
-    return std::to_string(HIWORD(lpInfo->dwFileVersionMS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionMS)) + "."
-        + std::to_string(HIWORD(lpInfo->dwFileVersionLS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionLS));
 }
 
 // What a plugin's CheckReady is given, with where its reports go. The context is
