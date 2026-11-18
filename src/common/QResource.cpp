@@ -677,6 +677,10 @@ BOOL AddUncompressedToEFSFile(
 	}
 
 	// The file size isn't 0, so we have to add it
+	// Storm looks for an MPQ at every SECTOR_SIZE bytes of a SEMPQ, from its start. A file that's an MPQ, or has one inside at a multiple of SECTOR_SIZE, mustn't start at one of those places, or Storm could take it for the SEMPQ's own MPQ. Skipping a byte moves every such place inside the file off them.
+	if ((pEFSFile->dwHeaderOffset + pEFSFile->dwInsertPoint) % SECTOR_SIZE == 0)
+		pEFSFile->dwInsertPoint++;
+
 	// Allocate a read buffer
 	DWORD dwBufferSize = (std::min)(dwFileSize, (DWORD)(128 << 10));
 	LPBYTE lpbyReadBuffer = (LPBYTE)malloc(dwBufferSize);

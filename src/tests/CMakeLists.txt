@@ -77,6 +77,12 @@ add_mpqdraft_test(IconTests
     ../common/QDebug.cpp
 )
 
+add_mpqdraft_test(EFSTests
+    tst_efs.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+)
+
 add_mpqdraft_test(BinaryTests tst_binaries.cpp)
 target_link_libraries(BinaryTests PRIVATE version)
 
