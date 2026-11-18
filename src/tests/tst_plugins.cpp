@@ -787,6 +787,86 @@ private slots:
 		QVERIFY(modules.empty());
 	}
 
+	// As on the command line
+	static bool assign(const std::vector<std::string>& plugins, const std::vector<std::string>& options,
+		std::map<std::string, PluginManager::SettingValues>& settings, std::string& error)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		for (const std::string& plugin : plugins)
+		{
+			if (!manager.addPlugin(plugin, errorMessage))
+				qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		}
+		return manager.assignSettingOptions(plugins, options, settings, error);
+	}
+
+	void optionsGoToThePluginWithThatSetting()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY2(assign({pluginPath(), newStylePluginPath()}, {"player=Zeratul", "fast=yes", "quality=a=b"}, settings, error), error.c_str());
+		QCOMPARE((int)settings.size(), 1);
+		const PluginManager::SettingValues& values = settings[newStylePluginPath()];
+		QCOMPARE(QString::fromStdString(values.at("player")), QString("Zeratul"));
+		QCOMPARE(QString::fromStdString(values.at("fast")), QString("yes"));
+		QCOMPARE(QString::fromStdString(values.at("quality")), QString("a=b"));
+	}
+
+	void anOptionCanNameItsPlugin()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY2(assign({newStylePluginPath(), requiredPluginPath()}, {"org.mpqdraft.required:mod_file=C:\\mod.mpq"}, settings, error), error.c_str());
+		QCOMPARE(QString::fromStdString(settings[requiredPluginPath()].at("mod_file")), QString("C:\\mod.mpq"));
+		QVERIFY(settings[newStylePluginPath()].empty());
+	}
+
+	void anOptionSeveralPluginsHaveMustNameItsPlugin()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath(), requiredPluginPath()}, {"mod_file=C:\\mod.mpq"}, settings, error));
+		QVERIFY2(QString::fromStdString(error).contains("org.mpqdraft.required:mod_file"), error.c_str());
+	}
+
+	void optionsNoPluginHasAreRefused()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath()}, {"colour=red"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("colour"));
+		QVERIFY(!assign({newStylePluginPath()}, {"org.example.other:player=Zeratul"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("org.example.other"));
+		QVERIFY(!assign({newStylePluginPath()}, {"org.mpqdraft.test2:colour=red"}, settings, error));
+	}
+
+	void optionsNeedAnEqualsSign()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath()}, {"player"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("player"));
+	}
+
+	void anOptionGivenTwiceIsRefused()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath()}, {"player=A", "org.mpqdraft.test2:player=B"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("player"));
+	}
+
+	void relativeFilesAreFromTheCurrentFolder()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(assign({newStylePluginPath()}, {"mod_file=mods/mod.mpq", "player=mods/mod.mpq"}, settings, error));
+		const QString expected = QDir::toNativeSeparators(QDir::current().absoluteFilePath("mods/mod.mpq"));
+		QCOMPARE(QString::fromStdString(settings[newStylePluginPath()].at("mod_file")), expected);
+		QCOMPARE(QString::fromStdString(settings[newStylePluginPath()].at("player")), QString("mods/mod.mpq"));
+	}
+
 	void oldStylePluginsHaveNoSettings()
 	{
 		PluginManager manager;

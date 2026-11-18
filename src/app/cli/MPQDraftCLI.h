@@ -43,10 +43,14 @@ public:
 
 private:
 	// Load plugin modules from file paths, after checking that the plugins are
-	// ready for what's described in readiness, which this fills in the plugins of
+	// ready for what's described in readiness, which this fills in the plugins
+	// and settings of. The settings are given as on the command line. Files
+	// carrying them into the game are written to tempDir.
 	BOOL LoadPluginModules(
 		IN const std::vector<std::string>& qdpPaths,
+		IN const std::vector<std::string>& pluginOptions,
 		IN PluginManager::ReadinessInput readiness,
+		IN const std::string& tempDir,
 		OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 	);
 

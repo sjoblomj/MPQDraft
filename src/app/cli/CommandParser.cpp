@@ -207,6 +207,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("MPQ and Plugins");
 
+	patch->add_option("--plugin-option", m_patchCommand.pluginOptions,
+		"A setting for a plugin, as name=value, or as id:name=value if several plugins have a setting by that name (can specify multiple)")
+		->group("MPQ and Plugins");
+
 	patch->add_option("--params", m_patchCommand.parameters,
 		"Command-line parameters to pass to the target")
 		->transform(CLI::Validator(ansiText, "TEXT"))
@@ -271,6 +275,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// -------------------------------------------------------------------------
 	// Target selection - Mode 1: Supported game (by alias)
 	// -------------------------------------------------------------------------
+	sempq->add_option("--plugin-option", m_sempqCommand.pluginOptions,
+		"A setting for a plugin, as name=value, or as id:name=value if several plugins have a setting by that name (can specify multiple)")
+		->group("MPQ and Plugins");
+
 	sempq->add_option("-g,--game", m_sempqCommand.gameName,
 		"Game alias (use 'list-games' to see available aliases)")
 		->group("Supported Game");

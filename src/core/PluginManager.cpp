@@ -437,6 +437,94 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
     return true;
 }
 
+// A path made full, relative to the current folder, in UTF-8
+static std::string fullPathUtf8(const std::string &path) {
+#ifdef _WIN32
+    const std::wstring wide = utf8ToWide(path);
+    const DWORD nLength = GetFullPathNameW(wide.c_str(), 0, nullptr, nullptr);
+    if (nLength == 0) {
+        return path;
+    }
+    std::wstring full(nLength, L'\0');
+    const DWORD nWritten = GetFullPathNameW(wide.c_str(), nLength, &full[0], nullptr);
+    if (nWritten == 0 || nWritten >= nLength) {
+        return path;
+    }
+    full.resize(nWritten);
+    const int nBytes = WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), nullptr, 0, nullptr, nullptr);
+    std::string utf8(nBytes, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), &utf8[0], nBytes, nullptr, nullptr);
+    return utf8;
+#else
+    return path;
+#endif
+}
+
+bool PluginManager::assignSettingOptions(const std::vector<std::string> &plugins, const std::vector<std::string> &options,
+                                         std::map<std::string, SettingValues> &settings, std::string &error) const {
+    error.clear();
+    for (const std::string &option : options) {
+        const size_t equals = option.find('=');
+        if (equals == std::string::npos) {
+            error = "The plugin option '" + option + "' has no '=', as in name=value.";
+            return false;
+        }
+        const std::string left = option.substr(0, equals);
+        const size_t colon = left.find(':');
+        const std::string id = colon == std::string::npos ? std::string() : left.substr(0, colon);
+        const std::string name = colon == std::string::npos ? left : left.substr(colon + 1);
+
+        // The selected plugins this could be for
+        std::vector<std::pair<const std::string *, const PluginSetting *>> candidates;
+        bool bIDFound = false;
+        for (const std::string &path : plugins) {
+            auto it = loadedPlugins.find(path);
+            if (it == loadedPlugins.end()) {
+                continue;
+            }
+            const PluginDescription &description = it->second->description;
+            if (!id.empty() && description.id != id) {
+                continue;
+            }
+            bIDFound = true;
+            for (const PluginSetting &setting : description.settings) {
+                if (setting.name == name) {
+                    candidates.push_back({&path, &setting});
+                }
+            }
+        }
+
+        if (!id.empty() && !bIDFound) {
+            error = "No selected plugin has the ID '" + id + "', given in the plugin option '" + option + "'.";
+            return false;
+        }
+        if (candidates.empty()) {
+            error = "No selected plugin has the setting '" + name + "', given in the plugin option '" + option + "'.";
+            return false;
+        }
+        if (candidates.size() > 1) {
+            error = "Several selected plugins have the setting '" + name + "'. Give the plugin's ID with it, as";
+            for (size_t i = 0; i < candidates.size(); i++) {
+                error += std::string(i == 0 ? " " : " or ") + loadedPlugins.find(*candidates[i].first)->second->description.id + ":" + name + "=...";
+            }
+            error += ".";
+            return false;
+        }
+
+        const std::string &path = *candidates[0].first;
+        const PluginSetting &setting = *candidates[0].second;
+        std::string value = option.substr(equals + 1);
+        if (setting.type == PluginSetting::File && !value.empty()) {
+            value = fullPathUtf8(value);
+        }
+        if (!settings[path].insert({name, value}).second) {
+            error = "The setting '" + name + "' is given more than once.";
+            return false;
+        }
+    }
+    return true;
+}
+
 bool PluginManager::resolveSettings(const std::string &path, const SettingValues &given,
                                     std::vector<std::pair<std::string, std::string>> &values,
                                     std::vector<ReadinessMessage> &messages) const {

@@ -31,6 +31,7 @@ struct PatchCommand {
 	std::string parameters;             // Command-line parameters for target
 	std::vector<std::string> mpqs;      // MPQ files to load
 	std::vector<std::string> plugins;   // Plugin files to load
+	std::vector<std::string> pluginOptions;  // Plugins' settings, as "name=value" or "id:name=value", in UTF-8
 	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
 	bool noSpawning = false;            // MPQD_NO_SPAWNING flag
 	int shuntCount = 0;                 // Shunt count
@@ -60,6 +61,7 @@ struct SEMPQCommand {
 	// Common options
 	std::string mpqPath;                // MPQ file to embed
 	std::vector<std::string> plugins;   // Plugin files to embed
+	std::vector<std::string> pluginOptions;  // Plugins' settings, as "name=value" or "id:name=value", in UTF-8
 	std::string parameters;             // Command-line parameters
 	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
 	bool noSpawning = false;            // MPQD_NO_SPAWNING flag

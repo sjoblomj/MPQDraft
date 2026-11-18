@@ -33,6 +33,43 @@
 // Helper functions
 
 // Helper for case-insensitive string comparison
+// A new, empty folder for temporary files, which is deleted with everything in it
+// when this goes out of scope. path is empty if it couldn't be made.
+class TemporaryFolder
+{
+public:
+	std::string path;
+
+	TemporaryFolder()
+	{
+		char szTempDir[MAX_PATH], szName[MAX_PATH];
+		if (!GetTempPathA(sizeof(szTempDir), szTempDir) || !GetTempFileNameA(szTempDir, "MQD", 0, szName))
+			return;
+		// GetTempFileName makes a file with a unique name, which becomes the folder
+		DeleteFileA(szName);
+		if (CreateDirectoryA(szName, NULL))
+			path = szName;
+	}
+
+	~TemporaryFolder()
+	{
+		if (path.empty())
+			return;
+		WIN32_FIND_DATAA findData;
+		HANDLE hFind = FindFirstFileA((path + "\\*").c_str(), &findData);
+		if (hFind != INVALID_HANDLE_VALUE)
+		{
+			do
+			{
+				if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+					DeleteFileA((path + "\\" + findData.cFileName).c_str());
+			} while (FindNextFileA(hFind, &findData));
+			FindClose(hFind);
+		}
+		RemoveDirectoryA(path.c_str());
+	}
+};
+
 static std::string toLower(const std::string& str) {
 	std::string result = str;
 	std::transform(result.begin(), result.end(), result.begin(), ::tolower);
@@ -103,7 +140,8 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	QDebugOut("MPQs = %d", (int)cmd.mpqs.size());
 	QDebugOut("Plugins = %d", (int)cmd.plugins.size());
 
-	// Load plugin modules
+	// Load plugin modules. The files with their settings must last until the game has ended.
+	TemporaryFolder tempFolder;
 	std::vector<MPQDRAFTPLUGINMODULE> modules;
 	if (!cmd.plugins.empty())
 	{
@@ -112,7 +150,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		readiness.targetPath = cmd.target;
 		readiness.game = gameForProgram(cmd.target);
 		readiness.mpqs = cmd.mpqs;
-		if (!LoadPluginModules(cmd.plugins, readiness, modules))
+		if (!LoadPluginModules(cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, modules))
 		{
 			printf("Failed to load plugin modules\n");
 			QDebugOut("Failed to load plugin modules");
@@ -162,7 +200,9 @@ BOOL CMPQDraftCLI::ExecutePatch(
 
 BOOL CMPQDraftCLI::LoadPluginModules(
 	IN const std::vector<std::string>& qdpPaths,
+	IN const std::vector<std::string>& pluginOptions,
 	IN PluginManager::ReadinessInput readiness,
+	IN const std::string& tempDir,
 	OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 )
 {
@@ -205,6 +245,17 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 
 	}
 
+	// The plugins' settings, which the plugins are checked with
+	std::string optionError;
+	if (!pluginManager.assignSettingOptions(qdpPaths, pluginOptions, readiness.settings, optionError))
+	{
+		std::string text;
+		utf8ToAnsi(optionError, text);
+		printf("ERROR: %s\n", text.c_str());
+		QDebugOut("ERROR: %s", text.c_str());
+		return FALSE;
+	}
+
 	// Ask the plugins whether they're ready, all at once, so every problem is shown
 	readiness.noUI = true;
 	readiness.plugins = qdpPaths;
@@ -221,14 +272,23 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	}
 	if (!ready)
 	{
-		printf("       The plugins aren't ready. Please run the GUI version of MPQDraft to configure them.\n");
+		printf("       The plugins aren't ready. Their settings can be given with --plugin-option, and old-style plugins can be set up in the GUI version of MPQDraft.\n");
 		return FALSE;
 	}
 
-	// Get all modules for each plugin (plugin DLL + any auxiliary modules)
+	// Get all modules for each plugin (plugin DLL + any auxiliary modules), and those carrying its settings
 	for (const std::string& pluginPath : qdpPaths)
 	{
 		std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager.getPluginModules(pluginPath);
+		std::string settingsError;
+		if (!pluginManager.getSettingModules(pluginPath, readiness.settings[pluginPath], tempDir, pluginModules, settingsError))
+		{
+			std::string text;
+			utf8ToAnsi(settingsError, text);
+			printf("ERROR: %s\n", text.c_str());
+			QDebugOut("ERROR: %s", text.c_str());
+			return FALSE;
+		}
 		modules.insert(modules.end(), pluginModules.begin(), pluginModules.end());
 	}
 
@@ -448,7 +508,8 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 			break;
 	}
 
-	// Load plugins
+	// Load plugins. The files with their settings must last until the SEMPQ is made.
+	TemporaryFolder tempFolder;
 	if (!cmd.plugins.empty())
 	{
 		// The plugins are told about the game as installed here, if it is
@@ -471,7 +532,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		else
 			readiness.game = gameForProgram(cmd.targetFileName);
 
-		if (!LoadPluginModules(cmd.plugins, readiness, params.pluginModules))
+		if (!LoadPluginModules(cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, params.pluginModules))
 		{
 			printf("Failed to load plugin modules\n");
 			QDebugOut("Failed to load plugin modules");

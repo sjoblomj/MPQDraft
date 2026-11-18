@@ -194,6 +194,21 @@ private slots:
 		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
 	}
 
+	// Settings are UTF-8, and checked once the plugins are loaded
+	void pluginOptionsAreKeptAsGiven()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin,
+			"--plugin-option", QString::fromUtf8("player=Caf\xC3\xA9"), "--plugin-option", "org.example.x:mod_file=mods/mod.mpq"}));
+		const PatchCommand& cmd = parser.GetPatchCommand();
+		QCOMPARE((int)cmd.pluginOptions.size(), 2);
+		QCOMPARE(bytes(cmd.pluginOptions[0]), QByteArray("player=Caf\xC3\xA9"));
+		QCOMPARE(bytes(cmd.pluginOptions[1]), QByteArray("org.example.x:mod_file=mods/mod.mpq"));
+	}
+
 	void patchConvertsParametersWithoutChangingSlashes()
 	{
 		const QString name = usableName();
@@ -266,6 +281,17 @@ private slots:
 		QCOMPARE(bytes(cmd.mpqPath), ansi(inTemp("mod.mpq")));
 		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(inTemp("plugin.qdp")));
 		QCOMPARE(bytes(cmd.iconPath), ansi(inTemp("icon.ico")));
+	}
+
+	void sempqTakesPluginOptions()
+	{
+		createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--plugin", "plugin.qdp",
+			"--target", "Game.exe", "--plugin-option", "fast=yes"}));
+		QCOMPARE((int)parser.GetSEMPQCommand().pluginOptions.size(), 1);
+		QCOMPARE(bytes(parser.GetSEMPQCommand().pluginOptions[0]), QByteArray("fast=yes"));
 	}
 
 	void sempqTargetGetsBackslashesButStaysAsWritten()

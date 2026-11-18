@@ -299,6 +299,17 @@ public:
     bool getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
                            std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const;
 
+    /*	assignSettingOptions
+        Assigns settings given as text, as on the command line, to the
+        selected plugins. Each option is "name=value", for the one selected
+        plugin that has a setting by that name, or "id:name=value", for the
+        plugin with that ID. A file setting's value is made a full path,
+        relative to the current folder. Options are UTF-8. Adds to settings,
+        by plugin path, and returns true, or returns false with why in error,
+        in English. The values themselves are checked by resolveSettings. */
+    bool assignSettingOptions(const std::vector<std::string> &plugins, const std::vector<std::string> &options,
+                              std::map<std::string, SettingValues> &settings, std::string &error) const;
+
     /*	resolveSettings
         The values a plugin's settings will have, in the order the plugin
         declares them: those given, with yes and no as "1" and "0", and the
