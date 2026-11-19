@@ -23,6 +23,7 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QThread>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include "core/PatcherApi.h"
@@ -42,30 +43,52 @@ struct GameRun
 	QString value(const QString& key) const { return report.value(key, "(not reported)"); }
 };
 
-// Ends any running dummy game. The patcher only returns once the game has ended.
+// Ends the dummy games this test program started, and those started by the
+// SEMPQs it ran. Only those, so that another test program running at the same
+// time, such as one from another build, keeps its own. The patcher only returns
+// once the game has ended.
 static void killDummyGames()
 {
 	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 	if (hSnapshot == INVALID_HANDLE_VALUE)
 		return;
 
+	std::vector<PROCESSENTRY32W> processes;
 	PROCESSENTRY32W entry;
 	entry.dwSize = sizeof(entry);
 	for (BOOL bMore = Process32FirstW(hSnapshot, &entry); bMore; bMore = Process32NextW(hSnapshot, &entry))
+		processes.push_back(entry);
+	CloseHandle(hSnapshot);
+
+	// This program's descendants, found a generation at a time
+	std::vector<DWORD> descendants = {GetCurrentProcessId()};
+	for (size_t nKnown = 0; nKnown != descendants.size();)
 	{
-		const QString exeFile = QString::fromWCharArray(entry.szExeFile);
+		nKnown = descendants.size();
+		for (const PROCESSENTRY32W& process : processes)
+		{
+			const bool bChild = std::find(descendants.begin(), descendants.end(), process.th32ParentProcessID) != descendants.end();
+			const bool bKnown = std::find(descendants.begin(), descendants.end(), process.th32ProcessID) != descendants.end();
+			if (bChild && !bKnown)
+				descendants.push_back(process.th32ProcessID);
+		}
+	}
+
+	for (const PROCESSENTRY32W& process : processes)
+	{
+		const QString exeFile = QString::fromWCharArray(process.szExeFile);
 		if (exeFile.compare("DummyGame.exe", Qt::CaseInsensitive) != 0 && exeFile.compare("StarCraft.exe", Qt::CaseInsensitive) != 0)
 			continue;
+		if (std::find(descendants.begin() + 1, descendants.end(), process.th32ProcessID) == descendants.end())
+			continue;
 
-		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, entry.th32ProcessID);
+		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, process.th32ProcessID);
 		if (hProcess)
 		{
 			TerminateProcess(hProcess, 1);
 			CloseHandle(hProcess);
 		}
 	}
-
-	CloseHandle(hSnapshot);
 }
 
 
