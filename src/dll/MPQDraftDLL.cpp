@@ -994,50 +994,7 @@ BOOL LoadPatchMPQs()
 	return TRUE;
 }
 
-// The patch MPQs, for new-style plugins. They hold g_csDataLock while using a patch MPQ, so it can't close meanwhile.
-
-static DWORD WINAPI Server2GetPatchMPQCount(IN const MPQDRAFTSERVER2 *lpServer)
-{
-	if (!FindServer2(lpServer))
-		return 0;
-
-	EnterCriticalSection(&g_csDataLock);
-	const DWORD nMPQs = nOpenPatchMPQs;
-	LeaveCriticalSection(&g_csDataLock);
-	return nMPQs;
-}
-
-static BOOL WINAPI Server2GetPatchMPQName(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwIndex, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
-{
-	if (!FindServer2(lpServer) || !lpszFileName)
-	{
-		SetLastError(ERROR_INVALID_PARAMETER);
-		return FALSE;
-	}
-
-	EnterCriticalSection(&g_csDataLock);
-	const BOOL bOpen = dwIndex < nOpenPatchMPQs;
-	LeaveCriticalSection(&g_csDataLock);
-	if (!bOpen)
-	{
-		SetLastError(ERROR_INVALID_PARAMETER);
-		return FALSE;
-	}
-
-	// The patch MPQs are opened in the order of their names in the context, which never changes
-	LPCSTR lpszMPQName = (LPCSTR)lpPatchContext + lpPatchContext->dwMPQNamesOffset + dwIndex * MPQDRAFT_MAX_PATH;
-	const std::string fileName = ansiToUtf8(lpszMPQName);
-	if (fileName.length() >= nBufferSize)
-	{
-		SetLastError(ERROR_INSUFFICIENT_BUFFER);
-		return FALSE;
-	}
-
-	memcpy(lpszFileName, fileName.c_str(), fileName.length() + 1);
-	return TRUE;
-}
-
-// Reads a file from one MPQ only, as Server2ReadPatchMPQFile. Returns a Windows error code, or ERROR_SUCCESS.
+// Reads a file from one MPQ only, as Server2ReadMPQFile. Returns a Windows error code, or ERROR_SUCCESS.
 static DWORD ReadFileFromMPQ(IN HANDLE hMPQ, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize)
 {
 	// Given an MPQ, Storm looks in that MPQ only. These are the real Storm functions, not our hooks, which would search every MPQ.
@@ -1066,40 +1023,7 @@ static DWORD ReadFileFromMPQ(IN HANDLE hMPQ, IN LPCSTR lpszFileName, OUT LPVOID 
 	return dwError;
 }
 
-static BOOL WINAPI Server2ReadPatchMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwIndex, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize)
-{
-	if (!FindServer2(lpServer) || !lpszFileName || !lpnFileSize)
-	{
-		SetLastError(ERROR_INVALID_PARAMETER);
-		return FALSE;
-	}
-
-	// Names in MPQs are in the system code page, like everything Storm takes. A name it can't represent can't be in an MPQ either.
-	std::string ansiName;
-	if (!utf8ToAnsi(lpszFileName, ansiName))
-	{
-		SetLastError(ERROR_FILE_NOT_FOUND);
-		return FALSE;
-	}
-
-	EnterCriticalSection(&g_csDataLock);
-
-	DWORD dwError;
-	if (dwIndex >= nOpenPatchMPQs)
-		dwError = ERROR_INVALID_PARAMETER;
-	else if (!SFileGetFileSize || !SFileReadFile || !SFileCloseFile)
-		dwError = ERROR_CALL_NOT_IMPLEMENTED;
-	else
-		dwError = ReadFileFromMPQ(hOpenPatchMPQs[dwIndex], ansiName.c_str(), lpBuffer, nBufferSize, lpnFileSize);
-
-	LeaveCriticalSection(&g_csDataLock);
-
-	QDebugWriteEntry("Server2ReadPatchMPQFile : MPQ %d, \"%s\", error %d", dwIndex, ansiName.c_str(), dwError);
-	SetLastError(dwError);
-	return dwError == ERROR_SUCCESS;
-}
-
-// Every open MPQ, for new-style plugins. They hold g_csDataLock while using an MPQ, as the patch MPQ functions do, and PatchCloseArchive closes MPQs under it.
+// Every open MPQ, for new-style plugins. They hold g_csDataLock while using an MPQ, so it can't close meanwhile: PatchCloseArchive and PatchExitProcess close MPQs under it.
 
 // Writes an open MPQ in the form plugins are given it, to cbMPQInfo bytes at lpInfo
 static void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName)
@@ -1366,9 +1290,6 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			PLUGINSERVER2ENTRY *lpServer2 = &PluginServers2[nNumPlugins];
 			lpServer2->server.cbSize = sizeof(MPQDRAFTSERVER2);
 			lpServer2->server.GetPluginModule = Server2GetPluginModule;
-			lpServer2->server.GetPatchMPQCount = Server2GetPatchMPQCount;
-			lpServer2->server.GetPatchMPQName = Server2GetPatchMPQName;
-			lpServer2->server.ReadPatchMPQFile = Server2ReadPatchMPQFile;
 			lpServer2->server.GetOpenMPQs = Server2GetOpenMPQs;
 			lpServer2->server.ReadMPQFile = Server2ReadMPQFile;
 			lpServer2->server.lpszGame = gameName.c_str();

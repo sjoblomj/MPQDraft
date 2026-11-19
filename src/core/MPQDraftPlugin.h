@@ -721,50 +721,8 @@ struct MPQDRAFTSERVER2
 	BOOL (WINAPI *GetPluginModule)(const MPQDRAFTSERVER2 *lpServer, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
 
 	/*
-		The patch MPQs: the MPQs the user chose, which MPQDraft opens in the
-		game. A file the game reads comes from the one with the highest
-		priority that has it, so a plugin reading through Storm only sees that
-		copy. These functions read each MPQ on its own, such as to merge files
-		that several MPQs have.
-
-		The patch MPQs are open from before InitializePlugin until the game
-		exits, and OnGameExit can still read them. If the game closes all of
-		its own MPQs, MPQDraft closes the patch MPQs too, and opens them again
-		when the game opens one. While they're closed, GetPatchMPQCount
-		returns 0 and the others fail. They can be called from any thread.
-
-		On failure, the functions return FALSE, and GetLastError tells why:
-		  - ERROR_INVALID_PARAMETER: No patch MPQ dwIndex is open, which is
-		    also the case while the patch MPQs are closed. Or a parameter is
-		    NULL that mustn't be.
-		  - ERROR_FILE_NOT_FOUND: That MPQ doesn't have the file.
-		  - ERROR_INSUFFICIENT_BUFFER: The buffer is too small.
-		  - Other codes: Storm couldn't read the file.
-	*/
-
-	// GetPatchMPQCount: The number of patch MPQs open now. They're numbered
-	// from 0, the one with the lowest priority, in the order given to
-	// CheckReady.
-	DWORD (WINAPI *GetPatchMPQCount)(const MPQDRAFTSERVER2 *lpServer);
-	// GetPatchMPQName: Writes the path of patch MPQ dwIndex to lpszFileName,
-	// which has room for nBufferSize chars including the final NULL. A buffer
-	// of MPQDRAFT_MAX_PATH_UTF8 chars is always enough.
-	BOOL (WINAPI *GetPatchMPQName)(const MPQDRAFTSERVER2 *lpServer, DWORD dwIndex, LPSTR lpszFileName, DWORD nBufferSize);
-	// ReadPatchMPQFile: Reads a file from patch MPQ dwIndex only.
-	//   lpszFileName [in] - The file's name in the MPQ, such as
-	//   "unit\\terran\\marine.grp"
-	//   lpBuffer [out] - Receives the file's contents, or NULL to only ask its
-	//   size
-	//   nBufferSize [in] - The size of lpBuffer in bytes
-	//   lpnFileSize [out] - Receives the file's size in bytes, if the MPQ has
-	//   the file, even if it doesn't fit
-	// Returns TRUE if the MPQ has the file, and it was read into lpBuffer, or
-	// lpBuffer is NULL. Nothing is written to lpBuffer if it's too small.
-	BOOL (WINAPI *ReadPatchMPQFile)(const MPQDRAFTSERVER2 *lpServer, DWORD dwIndex, LPCSTR lpszFileName, LPVOID lpBuffer, DWORD nBufferSize, LPDWORD lpnFileSize);
-
-	/*
 		What the plugin is used with, as MPQDRAFTREADINESS2 tells CheckReady,
-		as far as it can be known in the game. The MPQs are above. Text is
+		as far as it can be known in the game. The MPQs are below. Text is
 		UTF-8, and never NULL: what isn't known is an empty string. None of
 		this changes while the game runs.
 	*/
@@ -800,20 +758,36 @@ struct MPQDRAFTSERVER2
 	const MPQDRAFTSETTING2 *lpSettings;
 
 	/*
-		Every MPQ open in the game that MPQDraft knows of: the patch MPQs, and
-		those opened through the Storm functions MPQDraft hooks after the
-		plugins have loaded. Those are mostly the game's, but a plugin or
-		another DLL opening one through Storm is counted too, as MPQDraft
-		can't tell them apart. MPQs the plugins open while they're being
-		loaded aren't counted, nor are MPQs opened in ways MPQDraft doesn't
-		see. At InitializePlugin, only the patch MPQs are open. In a game
-		without Storm, none are.
+		Every MPQ open in the game that MPQDraft knows of. A file the game
+		reads comes from the one with the highest priority that has it, so a
+		plugin reading through Storm only sees that copy. These functions
+		read each MPQ on its own, such as to merge files that several MPQs
+		have.
+
+		They're the patch MPQs, which the user chose, and those opened through
+		the Storm functions MPQDraft hooks after the plugins have loaded.
+		Those are mostly the game's, but a plugin or another DLL opening one
+		through Storm is counted too, as MPQDraft can't tell them apart. MPQs
+		the plugins open while they're being loaded aren't counted, nor are
+		MPQs opened in ways MPQDraft doesn't see. In a game without Storm,
+		none are open.
+
+		The patch MPQs are open from before InitializePlugin until the game
+		exits, and OnGameExit can still read them. At InitializePlugin, only
+		they are open. If the game closes all of its own MPQs, MPQDraft closes
+		the patch MPQs too, and opens them again when the game opens one.
 
 		Each MPQ has an ID, which MPQDraft gives it when it's opened, and
 		doesn't give to another MPQ while the game runs. An MPQ that's closed
-		and opened again gets a new ID. Both functions can be called from any
-		thread, and fail as the patch MPQ functions do, with
-		ERROR_INVALID_PARAMETER when no open MPQ has the ID.
+		and opened again gets a new ID. The functions can be called from any
+		thread.
+
+		On failure, the functions return FALSE, and GetLastError tells why:
+		  - ERROR_INVALID_PARAMETER: No open MPQ has the ID, or a parameter is
+		    NULL that mustn't be.
+		  - ERROR_FILE_NOT_FOUND: That MPQ doesn't have the file.
+		  - ERROR_INSUFFICIENT_BUFFER: The buffer is too small.
+		  - Other codes: Storm couldn't read the file.
 	*/
 
 	// GetOpenMPQs: Writes the MPQs open now to lpMPQs, the highest priority
@@ -829,8 +803,16 @@ struct MPQDRAFTSERVER2
 	// FALSE with ERROR_INSUFFICIENT_BUFFER, writing nothing, if they don't
 	// fit.
 	BOOL (WINAPI *GetOpenMPQs)(const MPQDRAFTSERVER2 *lpServer, MPQDRAFTMPQINFO2 *lpMPQs, DWORD cbMPQInfo, DWORD nMaxMPQs, LPDWORD lpnMPQs);
-	// ReadMPQFile: Reads a file from the open MPQ dwMPQID only, as
-	// ReadPatchMPQFile does from a patch MPQ.
+	// ReadMPQFile: Reads a file from the open MPQ dwMPQID only.
+	//   lpszFileName [in] - The file's name in the MPQ, such as
+	//   "unit\\terran\\marine.grp"
+	//   lpBuffer [out] - Receives the file's contents, or NULL to only ask its
+	//   size
+	//   nBufferSize [in] - The size of lpBuffer in bytes
+	//   lpnFileSize [out] - Receives the file's size in bytes, if the MPQ has
+	//   the file, even if it doesn't fit
+	// Returns TRUE if the MPQ has the file, and it was read into lpBuffer, or
+	// lpBuffer is NULL. Nothing is written to lpBuffer if it's too small.
 	BOOL (WINAPI *ReadMPQFile)(const MPQDRAFTSERVER2 *lpServer, DWORD dwMPQID, LPCSTR lpszFileName, LPVOID lpBuffer, DWORD nBufferSize, LPDWORD lpnFileSize);
 };
 
@@ -863,8 +845,9 @@ struct MPQDRAFTMPQINFO2
 	// dwPriority: The priority it was opened with. When several MPQs have a
 	// file, the game reads it from the one with the highest priority.
 	DWORD dwPriority;
-	// dwPatchIndex: For a patch MPQ, its index for the patch MPQ functions.
-	// Otherwise MPQDRAFT_NOT_A_PATCH_MPQ.
+	// dwPatchIndex: For a patch MPQ, its place among them, from 0 for the
+	// lowest priority, in the order given to CheckReady. Otherwise
+	// MPQDRAFT_NOT_A_PATCH_MPQ.
 	DWORD dwPatchIndex;
 	// szFileName: What it was opened by: the path of a patch MPQ or one
 	// opened from a file or path, or the name inside another MPQ of one
@@ -925,7 +908,7 @@ struct MPQDRAFTSETTING2
 	MPQDraft can't read files inside the MPQs here. A plugin that needs to
 	check what's in them should do so in the game, in InitializePlugin,
 	where the patch MPQs are open and it can read them through the game's
-	own Storm.dll, or one by one with MPQDRAFTSERVER2::ReadPatchMPQFile, and
+	own Storm.dll, or one by one with MPQDRAFTSERVER2::ReadMPQFile, and
 	stop the game with its own message if something is wrong. A later
 	version of this structure may add a way to read them here.
 */
@@ -1068,7 +1051,7 @@ MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + MPQDRAFT_
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 64);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 52);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif
 

@@ -446,9 +446,10 @@ private slots:
 		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 28);
 		QCOMPARE((int)offsetof(MPQDRAFTHOST2, szLanguage), 12);
 		QCOMPARE((int)sizeof(((MPQDRAFTHOST2*)0)->szLanguage), 16);
-		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 64);
-		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, GetOpenMPQs), 56);
-		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, ReadMPQFile), 60);
+		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 52);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, lpszGame), 8);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, GetOpenMPQs), 44);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, ReadMPQFile), 48);
 		QCOMPARE((int)MPQDRAFTMPQINFO2_SIZE_V1, 16 + MPQDRAFT_MAX_PATH_UTF8);
 		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, dwPatchIndex), 12);
 		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, szFileName), 16);

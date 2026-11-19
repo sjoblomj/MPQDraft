@@ -274,7 +274,6 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");
-		qunsetenv("MPQDRAFT_TEST_PER_MPQ");
 		qunsetenv("MPQDRAFT_TEST_OPEN_MPQS");
 		setLanguage(NULL);
 	}
@@ -723,7 +722,7 @@ private slots:
 		QCOMPARE(run.value("plugin.gameexit.read"), QString("from-mod"));
 	}
 
-	// --- Reading each patch MPQ on its own ---------------------------------
+	// --- Listing every open MPQ --------------------------------------------
 
 	// Three MPQs, of which the middle one doesn't have patch.txt
 	QStringList writeThreeMods() const
@@ -732,88 +731,6 @@ private slots:
 			writeArchive("c.mpq", {{"patch.txt", "from-c"}})};
 	}
 
-	// Storm alone would only give the copy in c.mpq
-	void aPluginCanReadAFileFromEachPatchMPQ()
-	{
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.mpqs"), QString("3"));
-		QCOMPARE(run.value("plugin.init.permpq"), QString("a.mpq:from-a|b.mpq:(none)|c.mpq:from-c"));
-	}
-
-	void aFileInNoPatchMPQIsNotFoundInAny()
-	{
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "missing.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.permpq"), QString("a.mpq:(none)|b.mpq:(none)|c.mpq:(none)"));
-	}
-
-	// The game's own MPQs aren't patch MPQs
-	void aFileOnlyInTheGamesMPQsIsNotFound()
-	{
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "only-base.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.permpq"), QString("a.mpq:(none)|b.mpq:(none)|c.mpq:(none)"));
-	}
-
-	void aPluginCanAskTheSizeOfAFileInAPatchMPQ()
-	{
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.permpq.size"), QString("6"));
-	}
-
-	void theServerWontOverflowABufferForAFileInAPatchMPQ()
-	{
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.permpq.small"), QString("refused:6"));
-	}
-
-	void readingFromAPatchMPQThatIsNotThereFails()
-	{
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.permpq.outofrange"), QString("invalid"));
-	}
-
-	void withoutPatchMPQsThereAreNoneToRead()
-	{
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.mpqs"), QString("0"));
-		QCOMPARE(run.value("plugin.init.permpq.outofrange"), QString("invalid"));
-	}
-
-	void patchMPQsCanBeReadOneByOneWhenTheGameExits()
-	{
-		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(!run.bHung);
-		QCOMPARE(run.value("plugin.gameexit.permpq"), QString("a.mpq:from-a|b.mpq:(none)|c.mpq:from-c"));
-	}
-
-	// They close when the game closes all its own MPQs
-	void closedPatchMPQsCannotBeRead()
-	{
-		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
-		qputenv("MPQDRAFT_TEST_PER_MPQ", "patch.txt");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "close", "exit"}, writeThreeMods(), {besideTests("TestPlugin2.dll")});
-		QVERIFY(!run.bHung);
-		QCOMPARE(run.value("plugin.gameexit.mpqs"), QString("0"));
-		QCOMPARE(run.value("plugin.gameexit.permpq.size"), QString("invalid"));
-	}
-
-	// --- Listing every open MPQ --------------------------------------------
-
 	// A patch MPQ, without which MPQDraft doesn't watch Storm
 	QStringList writeMod() const
 	{
@@ -821,10 +738,11 @@ private slots:
 	}
 
 	// Lists the open MPQs when the plugin starts, and again when the game exits
-	GameRun runListingMPQs(const QStringList& commands, const QStringList& mpqs, DWORD dwFlags = 0)
+	// Lists the open MPQs, reading the file named from each
+	GameRun runListingMPQs(const QStringList& commands, const QStringList& mpqs, DWORD dwFlags = 0, const char* lpszFile = "patch.txt")
 	{
 		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
-		qputenv("MPQDRAFT_TEST_OPEN_MPQS", "patch.txt");
+		qputenv("MPQDRAFT_TEST_OPEN_MPQS", lpszFile);
 		QStringList withExit = commands;
 		withExit << "exit";
 		return runGame("full", withExit, mpqs, {besideTests("TestPlugin2.dll")}, dwFlags);
@@ -974,6 +892,61 @@ private slots:
 		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "open:" + other}, writeThreeMods());
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.gameexit.open.ids"), QString("distinct"));
+	}
+
+	void aFileInNoMPQIsNotFoundInAny()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods(), 0, "missing.txt");
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open"),
+			QString("patch:10002:c.mpq:2=(none)|patch:10001:b.mpq:1=(none)|patch:10000:a.mpq:0=(none)|file:1000:base.mpq:-=(none)"));
+	}
+
+	// Storm alone would find it, as it searches every MPQ
+	void aFileOnlyInTheGamesMPQIsOnlyFoundThere()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods(), 0, "only-base.txt");
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open"),
+			QString("patch:10002:c.mpq:2=(none)|patch:10001:b.mpq:1=(none)|patch:10000:a.mpq:0=(none)|file:1000:base.mpq:-=base-only"));
+	}
+
+	void aPluginCanAskTheSizeOfAFileInAnMPQ()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.init.open.read.size"), QString("6"));
+	}
+
+	void theServerWontOverflowABufferForAFileInAnMPQ()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.init.open.read.small"), QString("refused:6"));
+	}
+
+	// The ID stays the MPQ's for as long as it's open
+	void anMPQCanBeReadByItsIDLaterOn()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.stale"), QString("from-c"));
+	}
+
+	// The patch MPQs close when the game closes all its own, and get new IDs if they open again
+	void aClosedMPQCannotBeReadByItsOldID()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "close"}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.stale"), QString("invalid"));
+	}
+
+	void aReopenedMPQHasANewID()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "close", "open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.count"), QString("4"));
+		QCOMPARE(run.value("plugin.gameexit.open.stale"), QString("invalid"));
 	}
 
 	void readingFromAnMPQThatIsNotOpenFails()
