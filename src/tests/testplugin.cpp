@@ -80,6 +80,12 @@
 //                    reading from the first MPQ listed at initialization, by
 //                    the ID it had then, "invalid" if it has closed
 //
+// MPQDRAFT_TEST_MPQ_CHANGES gives the new-style plugin an OnMPQChange, which
+// reads the file it names from the MPQ, and reports every change so far as
+// "plugin.mpqchanges=<change>:<kind>:<priority>:<mpq>:<patch index>=<contents>|...",
+// as for MPQDRAFT_TEST_OPEN_MPQS, with the change "opened" or "closed", and the
+// contents "invalid" if the MPQ can't be read.
+//
 // MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
 // through Storm when it's initialized in a game, and close it again, reporting
 // "plugin.init.archive=1" if both worked.
@@ -521,6 +527,32 @@ static void reportOpenMPQs(const char* lpszPrefix)
 	}
 }
 
+// The MPQ changes so far, for MPQDRAFT_TEST_MPQ_CHANGES. Only one thread opens MPQs in the dummy game.
+static std::string g_mpqChanges;
+
+static void WINAPI onMPQChange2(DWORD dwChange, const MPQDRAFTMPQINFO2* lpMPQ)
+{
+	char szName[MAX_PATH] = "";
+	GetEnvironmentVariableA("MPQDRAFT_TEST_MPQ_CHANGES", szName, sizeof(szName));
+
+	char szContents[256];
+	DWORD nSize = 0;
+	std::string contents;
+	if (g_lpServer && g_lpServer->ReadMPQFile(g_lpServer, lpMPQ->dwMPQID, szName, szContents, sizeof(szContents) - 1, &nSize))
+		contents.assign(szContents, nSize);
+	else
+		contents = readError();
+
+	static const char* const kinds[] = {"(unknown)", "patch", "file", "inmpq", "path"};
+	const char* lpszBaseName = strrchr(lpMPQ->szFileName, '\\') ? strrchr(lpMPQ->szFileName, '\\') + 1 : lpMPQ->szFileName;
+	g_mpqChanges += std::string(g_mpqChanges.empty() ? "" : "|")
+		+ (dwChange == MPQDRAFT_MPQ_OPENED ? "opened" : dwChange == MPQDRAFT_MPQ_CLOSED ? "closed" : "(unknown)")
+		+ ":" + (lpMPQ->dwKind <= 4 ? kinds[lpMPQ->dwKind] : kinds[0]) + ":" + std::to_string(lpMPQ->dwPriority) + ":" + lpszBaseName
+		+ ":" + (lpMPQ->dwPatchIndex == MPQDRAFT_NOT_A_PATCH_MPQ ? std::string("-") : std::to_string(lpMPQ->dwPatchIndex))
+		+ "=" + contents;
+	report(("plugin.mpqchanges=" + g_mpqChanges).c_str());
+}
+
 static void WINAPI onGameExit2()
 {
 	report("plugin.gameexit=1");
@@ -594,6 +626,7 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	initializePlugin2,
 	NULL,	// OnGameExit
 	getErrorMessage2,
+	NULL,	// OnMPQChange
 };
 
 static BOOL WINAPI cantPatch2(LPCSTR)
@@ -624,6 +657,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	g_plugin2.CheckReady = isSet("MPQDRAFT_TEST_NO_CHECK") ? NULL : checkReady2;
 	g_plugin2.CanPatchExecutable = isSet("MPQDRAFT_TEST_CANT_PATCH") ? cantPatch2 : NULL;
 	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") ? onGameExit2 : NULL;
+	g_plugin2.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") ? onMPQChange2 : NULL;
 
 	if (isSet("MPQDRAFT_TEST_GUARDED"))
 	{

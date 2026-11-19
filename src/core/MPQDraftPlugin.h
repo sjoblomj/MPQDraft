@@ -543,7 +543,9 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	     so a plugin mustn't wait there for anything the game does. Later
 	     versions may add calls for later points, such as when the game's
 	     window appears, without changing this one.
-	  2. OnGameExit, on whichever thread calls ExitProcess, once.
+	  2. OnMPQChange, each time an MPQ opens or closes, on the thread that
+	     opened or closed it.
+	  3. OnGameExit, on whichever thread calls ExitProcess, once.
 	The plugin is never unloaded from the game.
 
 	MPQDRAFTSERVER2 can be used from any thread in the game, including
@@ -1035,12 +1037,39 @@ struct MPQDRAFTPLUGIN2
 	// for nBufferSize chars including the final NULL, and returns TRUE.
 	// Returns FALSE if there's nothing to say.
 	BOOL (WINAPI *GetErrorMessage)(LPSTR lpszMessage, DWORD nBufferSize);
+
+	// OnMPQChange: Optional. Called in the game when one of the MPQs
+	// MPQDRAFTSERVER2::GetOpenMPQs lists opens or closes, so the plugin
+	// doesn't have to hook Storm itself.
+	//   dwChange [in] - MPQDRAFT_MPQ_OPENED or MPQDRAFT_MPQ_CLOSED
+	//   lpMPQ [in] - The MPQ, as GetOpenMPQs would give it. Only valid
+	//   during the call. Its ID is the one GetOpenMPQs gives while it's open.
+	// It's called after the MPQ has opened, when GetOpenMPQs lists it and
+	// ReadMPQFile can read it, or after it has closed, when neither can.
+	//   - It's called on the thread that opened or closed the MPQ, mostly
+	//     one of the game's, which waits until every plugin has returned,
+	//     so be quick. Several threads may call it at once. MPQDraft holds
+	//     no lock of its own then, so the plugin may use the server.
+	//   - It isn't called for the patch MPQs that are open when the plugins
+	//     start, as GetOpenMPQs already lists them in InitializePlugin, nor
+	//     for MPQs that close as the game exits.
+	//   - When the game closes the last of its own MPQs, the patch MPQs
+	//     close too, and are told of after it. When the game opens one
+	//     again, the patch MPQs open first, and are told of before it.
+	//   - If the plugin opens or closes an MPQ through Storm here, it's
+	//     called again, for that MPQ, before the first call returns.
+	// The plugins are called in the order they're loaded.
+	void (WINAPI *OnMPQChange)(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ);
 };
 
+// What happened to an MPQ, for MPQDRAFTPLUGIN2::OnMPQChange
+#define MPQDRAFT_MPQ_OPENED 1
+#define MPQDRAFT_MPQ_CLOSED 2
+
 // The size of the first version of MPQDRAFTPLUGIN2. Later versions only add
-// members after GetErrorMessage. A plugin built for the first version sets
+// members after OnMPQChange. A plugin built for the first version sets
 // cbSize to this, and MPQDraft refuses a plugin whose cbSize is smaller.
-#define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, GetErrorMessage) + sizeof(void *))
+#define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, OnMPQChange) + sizeof(void *))
 
 // The first version's layout. Plugins and games are 32-bit, so the structures
 // with function pointers are only checked there.
@@ -1052,7 +1081,7 @@ MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 52);
-MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
+MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 32);
 #endif
 
 /*

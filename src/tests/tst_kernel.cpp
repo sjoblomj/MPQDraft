@@ -275,6 +275,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");
 		qunsetenv("MPQDRAFT_TEST_OPEN_MPQS");
+		qunsetenv("MPQDRAFT_TEST_MPQ_CHANGES");
 		setLanguage(NULL);
 	}
 
@@ -954,6 +955,80 @@ private slots:
 		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.gameexit.open.badid"), QString("invalid"));
+	}
+
+	// --- Being told when MPQs open and close -------------------------------
+
+	// Runs the game with a plugin that's told of each MPQ that opens or
+	// closes, and reads patch.txt from it then
+	GameRun runWatchingMPQs(const QStringList& commands, const QStringList& mpqs)
+	{
+		qputenv("MPQDRAFT_TEST_MPQ_CHANGES", "patch.txt");
+		QStringList withExit = commands;
+		withExit << "exit";
+		return runGame("full", withExit, mpqs, {besideTests("TestPlugin2.dll")});
+	}
+
+	// The patch MPQs were open before the plugin started, and closing them as
+	// the game exits isn't told
+	void aPluginIsToldWhenTheGameOpensAnMPQ()
+	{
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive()}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("exiting"), QString("1"));
+		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
+	}
+
+	void aPluginIsToldWhenTheGameClosesAnMPQ()
+	{
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "open:" + other, "close"}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.mpqchanges"),
+			QString("opened:file:1000:base.mpq:-=from-base|opened:file:1000:other.mpq:-=from-other|closed:file:1000:other.mpq:-=invalid"));
+	}
+
+	void thePatchMPQsClosingWithTheGamesLastAreToldAfterIt()
+	{
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "close"}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.mpqchanges"),
+			QString("opened:file:1000:base.mpq:-=from-base|closed:file:1000:base.mpq:-=invalid|closed:patch:10000:mod.mpq:0=invalid"));
+	}
+
+	void thePatchMPQsReopeningAreToldBeforeTheGamesMPQ()
+	{
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "close", "open:" + writeBaseArchive()}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.mpqchanges"),
+			QString("opened:file:1000:base.mpq:-=from-base|closed:file:1000:base.mpq:-=invalid|closed:patch:10000:mod.mpq:0=invalid"
+				"|opened:patch:10000:mod.mpq:0=from-mod|opened:file:1000:base.mpq:-=from-base"));
+	}
+
+	void aPluginIsToldOfMPQsWithoutPatchMPQs()
+	{
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive()}, {});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
+	}
+
+	// It isn't listed, so it isn't told either
+	void anArchiveAPluginOpensWhileStartingIsNotTold()
+	{
+		qputenv("MPQDRAFT_TEST_INIT_ARCHIVE", writeArchive("own.mpq", {{"patch.txt", "own"}}).toLocal8Bit());
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive()}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.init.archive"), QString("1"));
+		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
+	}
+
+	void anMPQOpenedInAWayMPQDraftDoesNotSeeIsNotTold()
+	{
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "openunhooked:" + other}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("openunhooked"), QString("1"));
+		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
 	}
 
 	// Known plugins, such as ThunderGraft, don't survive TerminatePlugin

@@ -81,6 +81,32 @@ struct OPENMPQ
 // The ID the next MPQ opened gets. IDs start from 1, as 0 is never an MPQ's.
 static DWORD dwNextMPQID = 1; // Protected by g_csDataLock
 
+// An MPQ opening or closing, for new-style plugins' OnMPQChange. Noted while g_csDataLock is held, and told once it's released, on the thread that opened or closed the MPQ, so plugins can use the server then.
+struct MPQNOTICE
+{
+	DWORD dwThreadID;
+	DWORD dwChange;		// MPQDRAFT_MPQ_OPENED or MPQDRAFT_MPQ_CLOSED
+	OPENMPQ mpq;
+	DWORD dwPatchIndex;
+};
+static std::vector<MPQNOTICE> pendingNotices; // Protected by g_csDataLock
+// Set once the plugins have loaded, and cleared as the game exits, so plugins are only told of changes in between
+static BOOL bTellMPQChanges = FALSE; // Protected by g_csDataLock
+
+// Notes that an MPQ opened or closed, to tell the plugins. Call with g_csDataLock held.
+static void NoteMPQChange(IN DWORD dwChange, IN const OPENMPQ &mpq, IN DWORD dwPatchIndex)
+{
+	if (!bTellMPQChanges)
+		return;
+
+	MPQNOTICE notice;
+	notice.dwThreadID = GetCurrentThreadId();
+	notice.dwChange = dwChange;
+	notice.mpq = mpq;
+	notice.dwPatchIndex = dwPatchIndex;
+	pendingNotices.push_back(notice);
+}
+
 // The MPQs the host process has opened through our hooks. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again. Handles are kept rather than counted, so that closing an MPQ we didn't see opened, such as through a function we don't hook, or a close that fails, can't unload ours early.
 static std::vector<OPENMPQ> hostMPQs; // Protected by g_csDataLock
 // Set while the plugins are loading. MPQs opened then are the plugins' own, as none of the host's code has run yet, so they aren't counted: a plugin that opens and closes one of its own would otherwise unload ours before the game starts.
@@ -99,6 +125,7 @@ static void AddHostMPQ(IN HANDLE hMPQ, IN DWORD dwKind, IN DWORD dwPriority, IN 
 	mpq.dwPriority = dwPriority;
 	mpq.fileName = lpszFileName ? ansiToUtf8(lpszFileName) : std::string();
 	hostMPQs.push_back(mpq);
+	NoteMPQChange(MPQDRAFT_MPQ_OPENED, mpq, MPQDRAFT_NOT_A_PATCH_MPQ);
 }
 
 // Notes that the host closed an MPQ, and unloads ours if it was the host's last. Call with g_csDataLock held.
@@ -110,6 +137,7 @@ static void RemoveHostMPQ(IN HANDLE hMPQ)
 	if (it == hostMPQs.end())
 		return;
 
+	NoteMPQChange(MPQDRAFT_MPQ_CLOSED, *it, MPQDRAFT_NOT_A_PATCH_MPQ);
 	hostMPQs.erase(it);
 	if (hostMPQs.empty() && bMPQsLoaded)
 		UnloadPatchMPQs();
@@ -122,6 +150,19 @@ static DWORD dwPatchMPQIDs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
 static DWORD PatchMPQPriority(IN DWORD dwIndex)
 {
 	return 10000 + dwIndex;
+}
+
+// The open patch MPQ dwIndex, as plugins are told of it. Call with g_csDataLock held.
+static OPENMPQ DescribePatchMPQ(IN DWORD dwIndex)
+{
+	OPENMPQ mpq;
+	mpq.hMPQ = hOpenPatchMPQs[dwIndex];
+	mpq.dwMPQID = dwPatchMPQIDs[dwIndex];
+	mpq.dwKind = MPQDRAFT_MPQ_PATCH;
+	mpq.dwPriority = PatchMPQPriority(dwIndex);
+	// The patch MPQs are opened in the order of their names in the context, which never changes
+	mpq.fileName = ansiToUtf8((LPCSTR)lpPatchContext + lpPatchContext->dwMPQNamesOffset + dwIndex * MPQDRAFT_MAX_PATH);
+	return mpq;
 }
 
 // Plugin-related variables
@@ -168,6 +209,37 @@ static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN
 // The number of plugins, the plugins, and their DLL handles
 DWORD nNumPlugins = 0; // Constant
 CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
+
+static void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName);
+
+// Tells the plugins of the MPQs this thread has opened or closed. Call without g_csDataLock held.
+static void TellMPQChanges()
+{
+	std::vector<MPQNOTICE> notices;
+	const DWORD dwThreadID = GetCurrentThreadId();
+
+	EnterCriticalSection(&g_csDataLock);
+	for (std::vector<MPQNOTICE>::iterator it = pendingNotices.begin(); it != pendingNotices.end();)
+	{
+		if (it->dwThreadID == dwThreadID)
+		{
+			notices.push_back(*it);
+			it = pendingNotices.erase(it);
+		}
+		else
+			++it;
+	}
+	LeaveCriticalSection(&g_csDataLock);
+
+	for (size_t i = 0; i < notices.size(); i++)
+	{
+		const OPENMPQ &mpq = notices[i].mpq;
+		MPQDRAFTMPQINFO2 info;
+		WriteMPQInfo((BYTE *)&info, sizeof(info), mpq.dwMPQID, mpq.dwKind, mpq.dwPriority, notices[i].dwPatchIndex, mpq.fileName);
+		for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
+			pPlugins[iCurPlugin]->OnMPQChange(notices[i].dwChange, &info);
+	}
+}
 HMODULE hPluginModules[MAX_MPQDRAFT_PLUGINS]; // Constant
 
 // Function pointers and other Storm stuff - constant
@@ -324,6 +396,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
@@ -343,6 +416,7 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 	QDebugWriteEntry("PatchCloseArchive : SFileCloseArchive returned %d; %d open MPQs", bRetVal, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
@@ -420,6 +494,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
@@ -439,6 +514,7 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphChildArchive, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
@@ -511,6 +587,9 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 	// Now there may be other threads still running, so we have to execute the shutdown atomically
 	EnterCriticalSection(&g_csDataLock);
 
+	// The plugins have been told the game is exiting, so they aren't told of MPQs closing now
+	bTellMPQChanges = FALSE;
+	pendingNotices.clear();
 	UnloadPatchMPQs();
 
 	LeaveCriticalSection(&g_csDataLock);
@@ -687,6 +766,8 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		bRetVal = LoadPlugins(&bStoppedByPlugin);
 		EnterCriticalSection(&g_csDataLock);
 		bLoadingPlugins = FALSE;
+		// From now on, the plugins are told of MPQs opening and closing
+		bTellMPQChanges = TRUE;
 		LeaveCriticalSection(&g_csDataLock);
 		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d, stopped by plugin %d", bRetVal, bStoppedByPlugin);
 
@@ -984,6 +1065,7 @@ BOOL LoadPatchMPQs()
 
 		hOpenPatchMPQs[nOpenPatchMPQs] = hMPQ;
 		dwPatchMPQIDs[nOpenPatchMPQs] = dwNextMPQID++;
+		NoteMPQChange(MPQDRAFT_MPQ_OPENED, DescribePatchMPQ(nOpenPatchMPQs), nOpenPatchMPQs);
 		nOpenPatchMPQs++;
 
 		lpszMPQName += MPQDRAFT_MAX_PATH;
@@ -1060,14 +1142,9 @@ static BOOL WINAPI Server2GetOpenMPQs(IN const MPQDRAFTSERVER2 *lpServer, OUT MP
 	// The patch MPQs, then the host's, each in the order they were opened, so in the order of their IDs
 	std::vector<const OPENMPQ *> order;
 	std::vector<OPENMPQ> patchMPQs(nOpenPatchMPQs);
-	LPCSTR lpszMPQName = (LPCSTR)lpPatchContext + lpPatchContext->dwMPQNamesOffset;
 	for (DWORD i = 0; i < nOpenPatchMPQs; i++)
 	{
-		patchMPQs[i].hMPQ = hOpenPatchMPQs[i];
-		patchMPQs[i].dwMPQID = dwPatchMPQIDs[i];
-		patchMPQs[i].dwKind = MPQDRAFT_MPQ_PATCH;
-		patchMPQs[i].dwPriority = PatchMPQPriority(i);
-		patchMPQs[i].fileName = ansiToUtf8(lpszMPQName + i * MPQDRAFT_MAX_PATH);
+		patchMPQs[i] = DescribePatchMPQ(i);
 		order.push_back(&patchMPQs[i]);
 	}
 	for (size_t i = 0; i < hostMPQs.size(); i++)
@@ -1368,7 +1445,9 @@ BOOL UnloadPatchMPQs()
 
 		QDebugWriteEntry("UnloadPatchMPQs : Unloading MPQ slot %d, HANDLE 0x%X", dwCurMPQ, hOpenPatchMPQs[dwCurMPQ]);
 
+		const OPENMPQ mpq = DescribePatchMPQ(dwCurMPQ);
 		SFileCloseArchive(hOpenPatchMPQs[dwCurMPQ]);
+		NoteMPQChange(MPQDRAFT_MPQ_CLOSED, mpq, dwCurMPQ);
 		hOpenPatchMPQs[dwCurMPQ] = NULL;
 	}
 

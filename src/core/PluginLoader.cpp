@@ -112,6 +112,10 @@ public:
 	{
 	}
 
+	virtual void OnMPQChange(DWORD, const MPQDRAFTMPQINFO2 *)
+	{
+	}
+
 private:
 	IMPQDraftPlugin *m_pPlugin;
 	IMPQDraftServer *m_lpServer;
@@ -208,6 +212,12 @@ public:
 	{
 		if (m_plugin.OnGameExit)
 			m_plugin.OnGameExit();
+	}
+
+	virtual void OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ)
+	{
+		if (m_plugin.OnMPQChange)
+			m_plugin.OnMPQChange(dwChange, lpMPQ);
 	}
 
 private:

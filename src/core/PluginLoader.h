@@ -70,6 +70,10 @@ public:
 	// told, as old-style plugins never get TerminatePlugin.
 	virtual void OnGameExit() = 0;
 
+	// Tells the plugin that an MPQ opened or closed in the game. Only new-style
+	// plugins are told.
+	virtual void OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ) = 0;
+
 protected:
 	CPlugin() : m_dwID(0) {}
 
