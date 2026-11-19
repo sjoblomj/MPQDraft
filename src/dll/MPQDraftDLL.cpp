@@ -64,22 +64,45 @@ BOOL bHideFailureMessage = FALSE; // *Constant
 // Whether we've loaded our patch MPQs yet
 BOOL bMPQsLoaded = FALSE; // *Protected by g_csDataLock
 
+// An MPQ open in the game, as new-style plugins are told of it
+struct OPENMPQ
+{
+	HANDLE hMPQ;
+	DWORD dwMPQID;		// Given when it's opened, and never given again, so later ones have higher IDs
+	DWORD dwKind;		// MPQDRAFT_MPQ_*
+	DWORD dwPriority;
+	std::string fileName;	// UTF-8
+};
+
+// The ID the next MPQ opened gets. IDs start from 1, as 0 is never an MPQ's.
+static DWORD dwNextMPQID = 1; // Protected by g_csDataLock
+
 // The MPQs the host process has opened through our hooks. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again. Handles are kept rather than counted, so that closing an MPQ we didn't see opened, such as through a function we don't hook, or a close that fails, can't unload ours early.
-static std::vector<HANDLE> hostMPQs; // Protected by g_csDataLock
+static std::vector<OPENMPQ> hostMPQs; // Protected by g_csDataLock
 // Set while the plugins are loading. MPQs opened then are the plugins' own, as none of the host's code has run yet, so they aren't counted: a plugin that opens and closes one of its own would otherwise unload ours before the game starts.
 static BOOL bLoadingPlugins = FALSE; // Protected by g_csDataLock
 
-// Notes an MPQ the host opened. Call with g_csDataLock held.
-static void AddHostMPQ(IN HANDLE hMPQ)
+// Notes an MPQ the host opened, by the name it was opened by, in the system code page. Call with g_csDataLock held.
+static void AddHostMPQ(IN HANDLE hMPQ, IN DWORD dwKind, IN DWORD dwPriority, IN LPCSTR lpszFileName)
 {
-	if (!bLoadingPlugins)
-		hostMPQs.push_back(hMPQ);
+	if (bLoadingPlugins)
+		return;
+
+	OPENMPQ mpq;
+	mpq.hMPQ = hMPQ;
+	mpq.dwMPQID = dwNextMPQID++;
+	mpq.dwKind = dwKind;
+	mpq.dwPriority = dwPriority;
+	mpq.fileName = lpszFileName ? ansiToUtf8(lpszFileName) : std::string();
+	hostMPQs.push_back(mpq);
 }
 
 // Notes that the host closed an MPQ, and unloads ours if it was the host's last. Call with g_csDataLock held.
 static void RemoveHostMPQ(IN HANDLE hMPQ)
 {
-	std::vector<HANDLE>::iterator it = std::find(hostMPQs.begin(), hostMPQs.end(), hMPQ);
+	std::vector<OPENMPQ>::iterator it = hostMPQs.begin();
+	while (it != hostMPQs.end() && it->hMPQ != hMPQ)
+		++it;
 	if (it == hostMPQs.end())
 		return;
 
@@ -89,6 +112,13 @@ static void RemoveHostMPQ(IN HANDLE hMPQ)
 }
 DWORD nOpenPatchMPQs = 0; // Protected by g_csDataLock
 HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
+static DWORD dwPatchMPQIDs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
+
+// The priority the patch MPQ dwIndex is opened with
+static DWORD PatchMPQPriority(IN DWORD dwIndex)
+{
+	return 10000 + dwIndex;
+}
 
 // Plugin-related variables
 CPluginServer PluginServer; // Constant
@@ -286,7 +316,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	bRetVal = SFileOpenArchive(lpFileName, dwMPQPriority, dwFlags, lphMPQ);
 
 	if (bRetVal)
-		AddHostMPQ(*lphMPQ);
+		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_FILE, dwMPQPriority, lpFileName);
 	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
@@ -299,9 +329,10 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 {
 	QDebugWriteEntry("PatchCloseArchive(0x%X)", hMPQ);
 
-	BOOL bRetVal = SFileCloseArchive(hMPQ);
-
+	// Closed under the lock, so a plugin can't be reading from it through the server meanwhile
 	EnterCriticalSection(&g_csDataLock);
+
+	BOOL bRetVal = SFileCloseArchive(hMPQ);
 
 	if (bRetVal)
 		RemoveHostMPQ(hMPQ);
@@ -381,7 +412,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 	bRetVal = SFileOpenFileAsArchive(hMPQ, lpszFileName, dwPriority, dwFlags, lphMPQ);
 
 	if (bRetVal)
-		AddHostMPQ(*lphMPQ);
+		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_IN_MPQ, dwPriority, lpszFileName);
 	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
@@ -399,7 +430,7 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 	EnterCriticalSection(&g_csDataLock);
 
 	if (bRetVal)
-		AddHostMPQ(*lphChildArchive);
+		AddHostMPQ(*lphChildArchive, MPQDRAFT_MPQ_PATH, nArchivePriority, lpszPath);
 	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphChildArchive, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
@@ -935,13 +966,14 @@ BOOL LoadPatchMPQs()
 		HANDLE hMPQ;
 
 		// Load the MPQ. What makes MPQDraft so elegant is the fact that we can preempt other MPQs simply by setting a high priority for the MPQ. That way, Storm will automatically read from our MPQs before looking at the game's own MPQs. Notice that we're giving highest priority to the ones last in the list of MPQs to load; this is more or less arbitrary. The 2 flag tells Storm that asynchronous (overlapped) I/O should be allowed for this archive. This can potentially slow things down for archives that don't need to support asynchronous reads, but we can't really tell how our MPQs will be used, so we have to set if for all of our MPQs.
-		BOOL bRetVal = SFileOpenArchive(lpszMPQName, 10000 + dwCurMPQ, 2, &hMPQ);
+		BOOL bRetVal = SFileOpenArchive(lpszMPQName, PatchMPQPriority(dwCurMPQ), 2, &hMPQ);
 		QDebugWriteEntry("GetFunctionPointers : SFileOpenArchive returned %d for \"%s\", handle 0x%X", bRetVal, lpszMPQName, hMPQ);
 
 		if (!bRetVal)
 			return FALSE;
 
 		hOpenPatchMPQs[nOpenPatchMPQs] = hMPQ;
+		dwPatchMPQIDs[nOpenPatchMPQs] = dwNextMPQID++;
 		nOpenPatchMPQs++;
 
 		lpszMPQName += MPQDRAFT_MAX_PATH;
@@ -1053,6 +1085,132 @@ static BOOL WINAPI Server2ReadPatchMPQFile(IN const MPQDRAFTSERVER2 *lpServer, I
 	LeaveCriticalSection(&g_csDataLock);
 
 	QDebugWriteEntry("Server2ReadPatchMPQFile : MPQ %d, \"%s\", error %d", dwIndex, ansiName.c_str(), dwError);
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
+// Every open MPQ, for new-style plugins. They hold g_csDataLock while using an MPQ, as the patch MPQ functions do, and PatchCloseArchive closes MPQs under it.
+
+// Writes an open MPQ in the form plugins are given it, to cbMPQInfo bytes at lpInfo
+static void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName)
+{
+	memset(lpInfo, 0, cbMPQInfo);
+	MPQDRAFTMPQINFO2 *lpMPQ = (MPQDRAFTMPQINFO2 *)lpInfo;
+	lpMPQ->dwMPQID = dwMPQID;
+	lpMPQ->dwKind = dwKind;
+	lpMPQ->dwPriority = dwPriority;
+	lpMPQ->dwPatchIndex = dwPatchIndex;
+
+	// Names come from the system code page, so they fit unless the game opened one by a name longer than any path. Such a name is cut short, without splitting a character.
+	size_t nLength = fileName.length();
+	if (nLength >= MPQDRAFT_MAX_PATH_UTF8)
+	{
+		nLength = MPQDRAFT_MAX_PATH_UTF8 - 1;
+		while (nLength && ((unsigned char)fileName[nLength] & 0xC0) == 0x80)
+			nLength--;
+	}
+	memcpy(lpMPQ->szFileName, fileName.data(), nLength);
+	lpMPQ->szFileName[nLength] = '\0';
+}
+
+static BOOL WINAPI Server2GetOpenMPQs(IN const MPQDRAFTSERVER2 *lpServer, OUT MPQDRAFTMPQINFO2 *lpMPQs, IN DWORD cbMPQInfo, IN DWORD nMaxMPQs, OUT LPDWORD lpnMPQs)
+{
+	if (!FindServer2(lpServer) || !lpnMPQs || (lpMPQs && cbMPQInfo < MPQDRAFTMPQINFO2_SIZE_V1))
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	EnterCriticalSection(&g_csDataLock);
+
+	// The patch MPQs, then the host's, each in the order they were opened, so in the order of their IDs
+	std::vector<const OPENMPQ *> order;
+	std::vector<OPENMPQ> patchMPQs(nOpenPatchMPQs);
+	LPCSTR lpszMPQName = (LPCSTR)lpPatchContext + lpPatchContext->dwMPQNamesOffset;
+	for (DWORD i = 0; i < nOpenPatchMPQs; i++)
+	{
+		patchMPQs[i].hMPQ = hOpenPatchMPQs[i];
+		patchMPQs[i].dwMPQID = dwPatchMPQIDs[i];
+		patchMPQs[i].dwKind = MPQDRAFT_MPQ_PATCH;
+		patchMPQs[i].dwPriority = PatchMPQPriority(i);
+		patchMPQs[i].fileName = ansiToUtf8(lpszMPQName + i * MPQDRAFT_MAX_PATH);
+		order.push_back(&patchMPQs[i]);
+	}
+	for (size_t i = 0; i < hostMPQs.size(); i++)
+		order.push_back(&hostMPQs[i]);
+
+	// The highest priority first, and those with the same priority in the order they were opened
+	std::stable_sort(order.begin(), order.end(), [](const OPENMPQ *a, const OPENMPQ *b) {
+		return a->dwPriority != b->dwPriority ? a->dwPriority > b->dwPriority : a->dwMPQID < b->dwMPQID;
+	});
+
+	*lpnMPQs = (DWORD)order.size();
+	DWORD dwError = ERROR_SUCCESS;
+	if (lpMPQs && order.size() > nMaxMPQs)
+		dwError = ERROR_INSUFFICIENT_BUFFER;
+	else if (lpMPQs)
+	{
+		for (size_t i = 0; i < order.size(); i++)
+		{
+			const OPENMPQ *lpMPQ = order[i];
+			const DWORD dwPatchIndex = lpMPQ->dwKind == MPQDRAFT_MPQ_PATCH ? (DWORD)(lpMPQ - &patchMPQs[0]) : MPQDRAFT_NOT_A_PATCH_MPQ;
+			WriteMPQInfo((BYTE *)lpMPQs + i * cbMPQInfo, cbMPQInfo, lpMPQ->dwMPQID, lpMPQ->dwKind, lpMPQ->dwPriority, dwPatchIndex, lpMPQ->fileName);
+		}
+	}
+
+	LeaveCriticalSection(&g_csDataLock);
+
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
+// The handle of the open MPQ with that ID, or NULL. Call with g_csDataLock held.
+static HANDLE FindOpenMPQ(IN DWORD dwMPQID)
+{
+	if (!dwMPQID)
+		return NULL;
+	for (DWORD i = 0; i < nOpenPatchMPQs; i++)
+	{
+		if (dwPatchMPQIDs[i] == dwMPQID)
+			return hOpenPatchMPQs[i];
+	}
+	for (size_t i = 0; i < hostMPQs.size(); i++)
+	{
+		if (hostMPQs[i].dwMPQID == dwMPQID)
+			return hostMPQs[i].hMPQ;
+	}
+	return NULL;
+}
+
+static BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwMPQID, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize)
+{
+	if (!FindServer2(lpServer) || !lpszFileName || !lpnFileSize)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	std::string ansiName;
+	if (!utf8ToAnsi(lpszFileName, ansiName))
+	{
+		SetLastError(ERROR_FILE_NOT_FOUND);
+		return FALSE;
+	}
+
+	EnterCriticalSection(&g_csDataLock);
+
+	DWORD dwError;
+	const HANDLE hMPQ = FindOpenMPQ(dwMPQID);
+	if (!hMPQ)
+		dwError = ERROR_INVALID_PARAMETER;
+	else if (!SFileGetFileSize || !SFileReadFile || !SFileCloseFile)
+		dwError = ERROR_CALL_NOT_IMPLEMENTED;
+	else
+		dwError = ReadFileFromMPQ(hMPQ, ansiName.c_str(), lpBuffer, nBufferSize, lpnFileSize);
+
+	LeaveCriticalSection(&g_csDataLock);
+
+	QDebugWriteEntry("Server2ReadMPQFile : MPQ ID %d, \"%s\", error %d", dwMPQID, ansiName.c_str(), dwError);
 	SetLastError(dwError);
 	return dwError == ERROR_SUCCESS;
 }
@@ -1201,6 +1359,8 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.GetPatchMPQCount = Server2GetPatchMPQCount;
 			lpServer2->server.GetPatchMPQName = Server2GetPatchMPQName;
 			lpServer2->server.ReadPatchMPQFile = Server2ReadPatchMPQFile;
+			lpServer2->server.GetOpenMPQs = Server2GetOpenMPQs;
+			lpServer2->server.ReadMPQFile = Server2ReadMPQFile;
 			lpServer2->server.lpszGame = gameName.c_str();
 			lpServer2->server.lpszTargetPath = targetPath.c_str();
 			lpServer2->server.lpszGameVersion = gameVersion.c_str();

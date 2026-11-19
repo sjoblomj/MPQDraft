@@ -275,6 +275,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");
 		qunsetenv("MPQDRAFT_TEST_PER_MPQ");
+		qunsetenv("MPQDRAFT_TEST_OPEN_MPQS");
 		setLanguage(NULL);
 	}
 
@@ -809,6 +810,149 @@ private slots:
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.gameexit.mpqs"), QString("0"));
 		QCOMPARE(run.value("plugin.gameexit.permpq.size"), QString("invalid"));
+	}
+
+	// --- Listing every open MPQ --------------------------------------------
+
+	// A patch MPQ, without which MPQDraft doesn't watch Storm
+	QStringList writeMod() const
+	{
+		return {writeArchive("mod.mpq", {{"patch.txt", "from-mod"}})};
+	}
+
+	// Lists the open MPQs when the plugin starts, and again when the game exits
+	GameRun runListingMPQs(const QStringList& commands, const QStringList& mpqs, DWORD dwFlags = 0)
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		qputenv("MPQDRAFT_TEST_OPEN_MPQS", "patch.txt");
+		QStringList withExit = commands;
+		withExit << "exit";
+		return runGame("full", withExit, mpqs, {besideTests("TestPlugin2.dll")}, dwFlags);
+	}
+
+	// The game's code hasn't run yet
+	void atInitializeOnlyThePatchMPQsAreOpen()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.init.open"),
+			QString("patch:10002:c.mpq:2=from-c|patch:10001:b.mpq:1=(none)|patch:10000:a.mpq:0=from-a"));
+	}
+
+	void theGamesMPQsAreListedAndReadableOnceOpen()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open"),
+			QString("patch:10002:c.mpq:2=from-c|patch:10001:b.mpq:1=(none)|patch:10000:a.mpq:0=from-a|file:1000:base.mpq:-=from-base"));
+	}
+
+	void openMPQsAreListedByPriority()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const QString high = writeArchive("high.mpq", {{"patch.txt", "from-high"}});
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "openat:20000:" + high}, {mod});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open"),
+			QString("file:20000:high.mpq:-=from-high|patch:10000:mod.mpq:0=from-mod|file:1000:base.mpq:-=from-base"));
+	}
+
+	void openMPQsWithTheSamePriorityAreListedInTheOrderOpened()
+	{
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+		const GameRun run = runListingMPQs({"open:" + other, "open:" + writeBaseArchive()}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open"),
+			QString("patch:10000:mod.mpq:0=from-mod|file:1000:other.mpq:-=from-other|file:1000:base.mpq:-=from-base"));
+	}
+
+	void openMPQsSayHowTheyWereOpened()
+	{
+		const QString inner = writeArchive("inner.mpq", {{"patch.txt", "from-inner"}});
+		const QString folder = writeArchive("folder.mpq", {{"patch.txt", "from-folder"}});
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "openinmpq:" + inner, "openpath:" + folder}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("openinmpq"), QString("1"));
+		QCOMPARE(run.value("openpath"), QString("1"));
+		QCOMPARE(run.value("plugin.gameexit.open"),
+			QString("patch:10000:mod.mpq:0=from-mod|file:1000:base.mpq:-=from-base|inmpq:1000:inner.mpq:-=from-inner|path:1000:folder.mpq:-=from-folder"));
+	}
+
+	void aClosedMPQIsNoLongerListed()
+	{
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "open:" + other, "close"}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("close"), QString("1"));
+		QCOMPARE(run.value("plugin.gameexit.open"), QString("patch:10000:mod.mpq:0=from-mod|file:1000:base.mpq:-=from-base"));
+	}
+
+	// They close when the game closes all its own MPQs
+	void closedPatchMPQsAreNotListed()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "close"}, {mod});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.count"), QString("0"));
+		QCOMPARE(run.value("plugin.gameexit.open"), QString(""));
+	}
+
+	void anMPQOpenedInAWayMPQDraftDoesNotSeeIsNotListed()
+	{
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "openunhooked:" + other}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("openunhooked"), QString("1"));
+		QCOMPARE(run.value("plugin.gameexit.open"), QString("patch:10000:mod.mpq:0=from-mod|file:1000:base.mpq:-=from-base"));
+	}
+
+	// A plugin's own archive, opened and closed while it starts, is its business
+	void anArchiveAPluginOpensWhileStartingIsNotListed()
+	{
+		qputenv("MPQDRAFT_TEST_INIT_ARCHIVE", writeArchive("own.mpq", {{"own.txt", "own"}}).toLocal8Bit());
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeMod());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.init.archive"), QString("1"));
+		QCOMPARE(run.value("plugin.gameexit.open"), QString("patch:10000:mod.mpq:0=from-mod|file:1000:base.mpq:-=from-base"));
+	}
+
+	// MPQDraft only looks for Storm when it has MPQs to open, so a plugin
+	// can be used with a game that has no Storm
+	void withoutPatchMPQsNoMPQsAreListed()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, {});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.count"), QString("0"));
+	}
+
+	void aPluginCanAskHowManyMPQsAreOpen()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.init.open.count"), QString("3"));
+		QCOMPARE(run.value("plugin.gameexit.open.count"), QString("4"));
+	}
+
+	void theServerWontOverflowTheListOfOpenMPQs()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.small"), QString("refused:4"));
+	}
+
+	void openMPQsHaveDistinctIDs()
+	{
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive(), "open:" + other}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.ids"), QString("distinct"));
+	}
+
+	void readingFromAnMPQThatIsNotOpenFails()
+	{
+		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.open.badid"), QString("invalid"));
 	}
 
 	// Known plugins, such as ThunderGraft, don't survive TerminatePlugin

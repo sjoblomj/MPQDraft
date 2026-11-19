@@ -152,6 +152,7 @@ typedef struct MPQDRAFTPLUGIN2 MPQDRAFTPLUGIN2;
 typedef struct MPQDRAFTPLUGININFO2 MPQDRAFTPLUGININFO2;
 typedef struct MPQDRAFTREADINESS2 MPQDRAFTREADINESS2;
 typedef struct MPQDRAFTSETTING2 MPQDRAFTSETTING2;
+typedef struct MPQDRAFTMPQINFO2 MPQDRAFTMPQINFO2;
 
 // The maximum length of a plugin module's filename. INCLUDES final NULL.
 #define MPQDRAFT_MAX_PATH 264
@@ -797,12 +798,83 @@ struct MPQDRAFTSERVER2
 	DWORD nSettings;
 	DWORD cbSetting;
 	const MPQDRAFTSETTING2 *lpSettings;
+
+	/*
+		Every MPQ open in the game that MPQDraft knows of: the patch MPQs, and
+		those opened through the Storm functions MPQDraft hooks after the
+		plugins have loaded. Those are mostly the game's, but a plugin or
+		another DLL opening one through Storm is counted too, as MPQDraft
+		can't tell them apart. MPQs the plugins open while they're being
+		loaded aren't counted, nor are MPQs opened in ways MPQDraft doesn't
+		see. At InitializePlugin, only the patch MPQs are open. Without patch
+		MPQs, MPQDraft doesn't watch Storm at all, so no MPQs are listed.
+
+		Each MPQ has an ID, which MPQDraft gives it when it's opened, and
+		doesn't give to another MPQ while the game runs. An MPQ that's closed
+		and opened again gets a new ID. Both functions can be called from any
+		thread, and fail as the patch MPQ functions do, with
+		ERROR_INVALID_PARAMETER when no open MPQ has the ID.
+	*/
+
+	// GetOpenMPQs: Writes the MPQs open now to lpMPQs, the highest priority
+	// first, and those with the same priority in the order they were opened.
+	// It's a snapshot: an MPQ may have closed by the time the plugin uses it.
+	//   lpMPQs [out] - Receives up to nMaxMPQs entries, or NULL to only ask
+	//   how many there are
+	//   cbMPQInfo [in] - The size of each entry in lpMPQs, as the plugin knows
+	//   MPQDRAFTMPQINFO2. At least MPQDRAFTMPQINFO2_SIZE_V1.
+	//   lpnMPQs [out] - Receives the number of MPQs open, even if they don't
+	//   fit
+	// Returns TRUE if all of them were written, or lpMPQs is NULL. Returns
+	// FALSE with ERROR_INSUFFICIENT_BUFFER, writing nothing, if they don't
+	// fit.
+	BOOL (WINAPI *GetOpenMPQs)(const MPQDRAFTSERVER2 *lpServer, MPQDRAFTMPQINFO2 *lpMPQs, DWORD cbMPQInfo, DWORD nMaxMPQs, LPDWORD lpnMPQs);
+	// ReadMPQFile: Reads a file from the open MPQ dwMPQID only, as
+	// ReadPatchMPQFile does from a patch MPQ.
+	BOOL (WINAPI *ReadMPQFile)(const MPQDRAFTSERVER2 *lpServer, DWORD dwMPQID, LPCSTR lpszFileName, LPVOID lpBuffer, DWORD nBufferSize, LPDWORD lpnFileSize);
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after lpSettings, so a plugin should check the server's cbSize
+// members after ReadMPQFile, so a plugin should check the server's cbSize
 // before using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, lpSettings) + sizeof(void *))
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, ReadMPQFile) + sizeof(void *))
+
+// How an open MPQ was opened, in MPQDRAFTMPQINFO2::dwKind
+#define MPQDRAFT_MPQ_PATCH 1		// One of the patch MPQs, which MPQDraft opened
+#define MPQDRAFT_MPQ_FILE 2			// From a file, with SFileOpenArchive
+#define MPQDRAFT_MPQ_IN_MPQ 3		// From a file inside an open MPQ, with SFileOpenFileAsArchive
+#define MPQDRAFT_MPQ_PATH 4			// With SFileOpenPathAsArchive
+
+// MPQDRAFTMPQINFO2::dwPatchIndex for an MPQ that isn't a patch MPQ
+#define MPQDRAFT_NOT_A_PATCH_MPQ 0xFFFFFFFFu
+
+/*
+	MPQDRAFTMPQINFO2
+	One of the MPQs open in the game, from MPQDRAFTSERVER2::GetOpenMPQs. Text
+	is UTF-8.
+*/
+struct MPQDRAFTMPQINFO2
+{
+	// dwMPQID: Tells the MPQ apart from the others, for ReadMPQFile. Never 0.
+	DWORD dwMPQID;
+	// dwKind: How it was opened, one of MPQDRAFT_MPQ_*. Later versions may
+	// add kinds.
+	DWORD dwKind;
+	// dwPriority: The priority it was opened with. When several MPQs have a
+	// file, the game reads it from the one with the highest priority.
+	DWORD dwPriority;
+	// dwPatchIndex: For a patch MPQ, its index for the patch MPQ functions.
+	// Otherwise MPQDRAFT_NOT_A_PATCH_MPQ.
+	DWORD dwPatchIndex;
+	// szFileName: What it was opened by: the path of a patch MPQ or one
+	// opened from a file or path, or the name inside another MPQ of one
+	// opened from there. Ends with a NULL within the array.
+	char szFileName[MPQDRAFT_MAX_PATH_UTF8];
+};
+
+// The size of the first version of MPQDRAFTMPQINFO2. Later versions only add
+// members after szFileName.
+#define MPQDRAFTMPQINFO2_SIZE_V1 (offsetof(MPQDRAFTMPQINFO2, szFileName) + MPQDRAFT_MAX_PATH_UTF8)
 
 /*
 	MPQDRAFTPLUGININFO2
@@ -991,11 +1063,12 @@ struct MPQDRAFTPLUGIN2
 // with function pointers are only checked there.
 MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 28);
 MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
+MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + MPQDRAFT_MAX_PATH_UTF8);
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 56);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 64);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 28);
 #endif
 

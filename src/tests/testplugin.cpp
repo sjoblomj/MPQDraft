@@ -71,6 +71,23 @@
 //   <prefix>.permpq.outofrange=invalid  What happened when asking for the MPQ
 //                    after the last
 //
+// MPQDRAFT_TEST_OPEN_MPQS makes the new-style plugin list the open MPQs, and
+// read the file it names from each, when it's initialized in a game, and again
+// in OnGameExit if it has one. It reports, with the prefix "plugin.init" or
+// "plugin.gameexit":
+//   <prefix>.open=<kind>:<priority>:<mpq>:<patch index>=<contents>|...  Each
+//                    MPQ, in the order given, by its kind ("patch", "file",
+//                    "inmpq" or "path"), its file name without a folder, its
+//                    patch index or "-", and the file's contents, "(none)"
+//                    if it doesn't have the file, or "(error <code>)"
+//   <prefix>.open.count=<count>  The number of MPQs, from asking without a
+//                    buffer
+//   <prefix>.open.small=refused:<count>  What happened when asking with room
+//                    for one fewer
+//   <prefix>.open.ids=distinct  Whether every ID is unique and not 0, or
+//                    "repeated"
+//   <prefix>.open.badid=invalid  What happened when reading from MPQ ID 0
+//
 // MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
 // through Storm when it's initialized in a game, and close it again, reporting
 // "plugin.init.archive=1" if both worked.
@@ -100,6 +117,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <vector>
 #include "core/MPQDraftPlugin.h"
 
 static const DWORD TEST_PLUGIN_ID = 0x54455354;
@@ -286,6 +304,7 @@ static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDW
 static const MPQDRAFTSERVER2* g_lpServer = NULL;
 
 static void reportPerMPQ(const char* lpszPrefix);
+static void reportOpenMPQs(const char* lpszPrefix);
 
 static void reportGameContext(const MPQDRAFTSERVER2* lpServer)
 {
@@ -352,6 +371,7 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 			? "plugin.smallbuffer=written" : "plugin.smallbuffer=refused");
 	}
 	reportPerMPQ("plugin.init");
+	reportOpenMPQs("plugin.init");
 	reportGameContext(lpServer);
 	return initialize();
 }
@@ -463,10 +483,82 @@ static void reportPerMPQ(const char* lpszPrefix)
 		? std::string("read") : readError())).c_str());
 }
 
+static void reportOpenMPQs(const char* lpszPrefix)
+{
+	char szName[MAX_PATH] = "";
+	if (!GetEnvironmentVariableA("MPQDRAFT_TEST_OPEN_MPQS", szName, sizeof(szName)))
+		return;
+
+	const std::string prefix = lpszPrefix;
+	if (!g_lpServer || g_lpServer->cbSize < MPQDRAFTSERVER2_SIZE_V1 || !g_lpServer->GetOpenMPQs || !g_lpServer->ReadMPQFile)
+	{
+		report((prefix + ".open=unsupported").c_str());
+		return;
+	}
+
+	DWORD nMPQs = 0;
+	if (!g_lpServer->GetOpenMPQs(g_lpServer, NULL, sizeof(MPQDRAFTMPQINFO2), 0, &nMPQs))
+	{
+		report((prefix + ".open.count=" + readError()).c_str());
+		return;
+	}
+	report((prefix + ".open.count=" + std::to_string(nMPQs)).c_str());
+
+	// Room for one more, in case one opens meanwhile
+	std::vector<MPQDRAFTMPQINFO2> mpqs(nMPQs + 1);
+	DWORD nWritten = 0;
+	if (!g_lpServer->GetOpenMPQs(g_lpServer, &mpqs[0], sizeof(MPQDRAFTMPQINFO2), (DWORD)mpqs.size(), &nWritten))
+	{
+		report((prefix + ".open=" + readError()).c_str());
+		return;
+	}
+
+	static const char* const kinds[] = {"(unknown)", "patch", "file", "inmpq", "path"};
+	std::string line = prefix + ".open=";
+	bool bDistinct = true;
+	for (DWORD i = 0; i < nWritten; i++)
+	{
+		const MPQDRAFTMPQINFO2& mpq = mpqs[i];
+		const char* lpszBaseName = strrchr(mpq.szFileName, '\\') ? strrchr(mpq.szFileName, '\\') + 1 : mpq.szFileName;
+
+		char szContents[256];
+		DWORD nSize = 0;
+		std::string contents;
+		if (g_lpServer->ReadMPQFile(g_lpServer, mpq.dwMPQID, szName, szContents, sizeof(szContents) - 1, &nSize))
+			contents.assign(szContents, nSize);
+		else
+			contents = readError();
+
+		line += (i ? "|" : "") + std::string(mpq.dwKind <= 4 ? kinds[mpq.dwKind] : kinds[0]) + ":" + std::to_string(mpq.dwPriority)
+			+ ":" + lpszBaseName + ":" + (mpq.dwPatchIndex == MPQDRAFT_NOT_A_PATCH_MPQ ? std::string("-") : std::to_string(mpq.dwPatchIndex))
+			+ "=" + contents;
+
+		if (!mpq.dwMPQID)
+			bDistinct = false;
+		for (DWORD j = 0; j < i; j++)
+			bDistinct = bDistinct && mpqs[j].dwMPQID != mpq.dwMPQID;
+	}
+	report(line.c_str());
+	report((prefix + ".open.ids=" + (bDistinct ? "distinct" : "repeated")).c_str());
+
+	if (nWritten)
+	{
+		DWORD nCount = 0;
+		report((prefix + ".open.small=" + (g_lpServer->GetOpenMPQs(g_lpServer, &mpqs[0], sizeof(MPQDRAFTMPQINFO2), nWritten - 1, &nCount)
+			? std::string("written") : readError() + ":" + std::to_string(nCount))).c_str());
+	}
+
+	char szContents[256];
+	DWORD nSize = 0;
+	report((prefix + ".open.badid=" + (g_lpServer->ReadMPQFile(g_lpServer, 0, szName, szContents, sizeof(szContents), &nSize)
+		? std::string("read") : readError())).c_str());
+}
+
 static void WINAPI onGameExit2()
 {
 	report("plugin.gameexit=1");
 	reportPerMPQ("plugin.gameexit");
+	reportOpenMPQs("plugin.gameexit");
 
 	char szContents[256];
 	readThroughStorm("patch.txt", szContents, sizeof(szContents));

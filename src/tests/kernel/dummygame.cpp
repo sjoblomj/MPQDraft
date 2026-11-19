@@ -14,6 +14,10 @@
 // crash leaves a record of how far it got:
 //
 //   open:<path>      Opens an archive, keeping the handle for readfrom and close
+//   openat:<priority>:<path>  Opens an archive with that priority
+//   openinmpq:<path> Opens an archive with SFileOpenFileAsArchive, which the fake
+//                    Storm takes as a path
+//   openpath:<path>  Opens an archive with SFileOpenPathAsArchive
 //   close            Closes the last archive opened
 //   read:<name>      Reads a file from whichever archive Storm chooses
 //   readfrom:<name>  Reads a file, asking for the last archive opened
@@ -164,6 +168,20 @@ int main(int argc, char** argv)
 
 		if (name == "open")
 			report("open", SFileOpenArchive(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		else if (name == "openat")
+		{
+			const size_t separator = argument.find(':');
+			const DWORD dwPriority = (DWORD)strtoul(argument.substr(0, separator).c_str(), NULL, 10);
+			report("openat", SFileOpenArchive(argument.substr(separator + 1).c_str(), dwPriority, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "openinmpq" || name == "openpath")
+		{
+			// Not every Storm has these, so they aren't imported. MPQDraft's
+			// GetProcAddress hook gives its own versions.
+			typedef BOOL (WINAPI *OpenAsArchivePtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
+			OpenAsArchivePtr pfnOpen = (OpenAsArchivePtr)lookUp(moduleNamed("storm"), name == "openinmpq" ? "#293" : "#300");
+			report(name, pfnOpen && pfnOpen(NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
 		else if (name == "close")
 			report("close", SFileCloseArchive(hLastMPQ) ? "1" : "0");
 		else if (name == "read")
