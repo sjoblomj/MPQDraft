@@ -806,8 +806,8 @@ struct MPQDRAFTSERVER2
 		another DLL opening one through Storm is counted too, as MPQDraft
 		can't tell them apart. MPQs the plugins open while they're being
 		loaded aren't counted, nor are MPQs opened in ways MPQDraft doesn't
-		see. At InitializePlugin, only the patch MPQs are open. Without patch
-		MPQs, MPQDraft doesn't watch Storm at all, so no MPQs are listed.
+		see. At InitializePlugin, only the patch MPQs are open. In a game
+		without Storm, none are.
 
 		Each MPQ has an ID, which MPQDraft gives it when it's opened, and
 		doesn't give to another MPQ while the game runs. An MPQ that's closed

@@ -56,6 +56,10 @@ DWORD nShuntRemaining;	// *Constant
 // What operations should be done in this process
 BOOL bLoadMPQs = FALSE; // *Constant
 BOOL bLoadPlugins = FALSE; // *Constant
+// Whether Storm's archive functions are hooked: always when loading MPQs, and when loading plugins if the host has Storm, so that new-style plugins can be told which MPQs are open
+BOOL bWatchStorm = FALSE; // *Constant
+// Whether reads that name an archive are sent through the priority chain instead. Only when loading MPQs, as it's there so that ours win.
+BOOL bRedirectReads = FALSE; // *Constant
 
 BOOL bHideFailureMessage = FALSE; // *Constant
 
@@ -300,7 +304,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	EnterCriticalSection(&g_csDataLock);
 
 	// If this is the first MPQ and we need to load MPQs, do so now
-	if (hostMPQs.empty() && !bMPQsLoaded)
+	if (bLoadMPQs && hostMPQs.empty() && !bMPQsLoaded)
 	{
 		bRetVal = LoadPatchMPQs();
 		QDebugWriteEntry("PatchOpenArchive : LoadPatchMPQs returned %d", bRetVal);
@@ -394,7 +398,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 
 	EnterCriticalSection(&g_csDataLock);
 
-	if (hostMPQs.empty() && !bMPQsLoaded)
+	if (bLoadMPQs && hostMPQs.empty() && !bMPQsLoaded)
 	{
 		bRetVal = LoadPatchMPQs();
 		QDebugWriteEntry("PatchOpenArchive : LoadPatchMPQs returned %d", bRetVal);
@@ -407,7 +411,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 		}
 	}
 
-	if (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR)
+	if (bRedirectReads)
 		hMPQ = NULL;	// Search open MPQs
 	bRetVal = SFileOpenFileAsArchive(hMPQ, lpszFileName, dwPriority, dwFlags, lphMPQ);
 
@@ -425,7 +429,8 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 {
 	QDebugWriteEntry("PatchOpenPathAsArchive(0x%X, \"%s\", %d, 0x%X, x)", hParentMPQ, lpszPath, nArchivePriority, dwUnused);
 
-	BOOL bRetVal = SFileOpenPathAsArchive(NULL, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
+	// Without MPQs of our own, this is only hooked to see the archive open, so the game's call is left as it is
+	BOOL bRetVal = SFileOpenPathAsArchive(bLoadMPQs ? NULL : hParentMPQ, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
 
 	EnterCriticalSection(&g_csDataLock);
 
@@ -541,8 +546,8 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	UINT_PTR dwOrdinal = (UINT_PTR)lpProcName;
 	const BOOL bIsOrdinal = dwOrdinal < 0x10000;
 
-	// If we're not supposed to load MPQs, we don't really care if they use our MPQ functions or not
-	if (bLoadMPQs)
+	// If we're not watching Storm, we don't really care if they use our MPQ functions or not
+	if (bWatchStorm)
 	{
 		// Ensure it's a Storm ordinal
 		if ((hModule == hStormDLL) && bIsOrdinal)
@@ -559,7 +564,7 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 				return (FARPROC)PatchOpenPathAsArchive;
 
 			// Catch the extended ones if necessary
-			if (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR)
+			if (bRedirectReads)
 			{
 				if (dwOrdinal == nOpenFileExOrd)
 					return (FARPROC)PatchOpenFileEx;
@@ -774,20 +779,24 @@ BOOL PatchFunctions()
 
 	BOOL bRetVal;
 
-	// If we're supposed to load our MPQs, locate storm and get the addresses of the functions we want to patch
-	if (bLoadMPQs)
+	// If we're supposed to load our MPQs, or plugins that may want to know which MPQs are open, locate storm and get the addresses of the functions we want to patch
+	if (bLoadMPQs || bLoadPlugins)
 	{
 		bRetVal = LocateStorm();
 		QDebugWriteEntry("PatchFunctions : LocateStorm returned %d", bRetVal);
 
-		if (!bRetVal)
+		if (bRetVal)
+		{
+			bRetVal = GetFunctionPointers();
+			QDebugWriteEntry("PatchFunctions : GetFunctionPointers returned %d", bRetVal);
+		}
+
+		// Our MPQs need Storm. Plugins can do without it, and are then told no MPQs are open.
+		if (!bRetVal && bLoadMPQs)
 			return FALSE;
 
-		bRetVal = GetFunctionPointers();
-		QDebugWriteEntry("PatchFunctions : GetFunctionPointers returned %d", bRetVal);
-
-		if (!bRetVal)
-			return FALSE;
+		bWatchStorm = bRetVal;
+		bRedirectReads = bLoadMPQs && (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR);
 	}
 
 	// Get the module handle for the executable and patch the imports of everything beneath it recursively
@@ -921,16 +930,16 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 	}
 
-	if (bLoadMPQs)
+	if (bWatchStorm)
 	{
-		// If we're loading MPQs in this process, patch the Storm functions
+		// If we're watching Storm in this process, patch the Storm functions
 		dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenArchive, (FARPROC)PatchOpenArchive, TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 		dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileCloseArchive, (FARPROC)PatchCloseArchive, TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 		// Patch extended redirect functions if that's what the caller wants to do
-		if (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR)
+		if (bRedirectReads)
 		{
 			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenFileEx, (FARPROC)PatchOpenFileEx, TRUE);
 			QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
@@ -939,10 +948,11 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileLoadFileEx, (FARPROC)PatchLoadFileEx, TRUE);
 			if (SFileLoadFileEx2)
 				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileLoadFileEx2, (FARPROC)PatchLoadFileEx2, TRUE);
-
-			if (SFileOpenPathAsArchive)
-				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
 		}
+
+		// With MPQs of our own, its hook redirects, so it's only patched along with the others that do. Without, it only watches.
+		if (SFileOpenPathAsArchive && (bRedirectReads || !bLoadMPQs))
+			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
 
 		if (SFileOpenFileAsArchive)
 			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenFileAsArchive, (FARPROC)PatchOpenFileAsArchive, TRUE);

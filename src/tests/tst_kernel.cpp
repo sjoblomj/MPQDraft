@@ -916,13 +916,41 @@ private slots:
 		QCOMPARE(run.value("plugin.gameexit.open"), QString("patch:10000:mod.mpq:0=from-mod|file:1000:base.mpq:-=from-base"));
 	}
 
-	// MPQDraft only looks for Storm when it has MPQs to open, so a plugin
-	// can be used with a game that has no Storm
-	void withoutPatchMPQsNoMPQsAreListed()
+	// MPQDraft watches Storm for plugins too, when the game has it
+	void withoutPatchMPQsTheGamesMPQsAreStillListed()
 	{
 		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, {});
 		QVERIFY(!run.bHung);
-		QCOMPARE(run.value("plugin.gameexit.open.count"), QString("0"));
+		QCOMPARE(run.value("plugin.init.open.count"), QString("0"));
+		QCOMPARE(run.value("plugin.gameexit.open"), QString("file:1000:base.mpq:-=from-base"));
+	}
+
+	// Redirecting reads only makes sense when there are patch MPQs to win
+	void withoutPatchMPQsReadsFromAnArchiveAreNotRedirected()
+	{
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+		const GameRun run = runGame("full", {"openat:2000:" + other, "open:" + writeBaseArchive(), "readfrom:patch.txt"}, {},
+			{besideTests("TestPlugin2.dll")}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-base"));
+	}
+
+	void pluginsWorkInAGameWithoutStorm()
+	{
+		qputenv("MPQDRAFT_TEST_OPEN_MPQS", "patch.txt");
+		const GameRun run = runGame("nostorm", {}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value("plugin.init.open.count"), QString("0"));
+	}
+
+	// Without Storm, there's nowhere to open them
+	void patchMPQsInAGameWithoutStormStillStopTheGame()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("nostorm", {}, {mod}, {}, 0, 8000);
+		QVERIFY(!run.bFinished);
 	}
 
 	void aPluginCanAskHowManyMPQsAreOpen()
