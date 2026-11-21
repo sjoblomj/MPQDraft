@@ -923,12 +923,67 @@ struct MPQDRAFTSERVER2
 	//   ERROR_ALREADY_EXISTS - The plugin has hooked the function already
 	//   ERROR_NOT_ENOUGH_MEMORY - Too many functions are hooked
 	BOOL (WINAPI *HookFunction)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, void *lpHook, void **lplpOriginal);
+
+	/*
+		Interfaces, which let plugins use each other. A plugin provides
+		something of its own for the others, mostly a structure of function
+		pointers, and they ask MPQDraft for it by the plugin's ID. So one
+		plugin can do a job for several others, and they find it without
+		knowing its file name, and whether it's used at all.
+
+		MPQDraft only passes the pointer on. What it points to is between the
+		two plugins, and so is every call made through it: MPQDraft isn't
+		told of them. If a plugin crashes in a function another plugin
+		called, during a call MPQDraft made to that one, the report names the
+		plugin MPQDraft called, and the file the crash was in.
+	*/
+
+	// ProvideInterface: Offers the other plugins an interface of this
+	// plugin's, which they get with GetPluginInterface.
+	//   dwVersion [in] - The plugin's own number for what lpInterface points
+	//   to, which the others ask for. A plugin that changes its interface so
+	//   that those using it would break gives the new one another number,
+	//   and can go on providing the old one beside it.
+	//   lpInterface [in] - What the others get. A structure that starts with
+	//   its own size can grow as MPQDraft's do, without a new number.
+	// An interface can't be taken back or replaced, and the other plugins
+	// may use it from any thread, and while or after OnGameExit, so it must
+	// keep working until the process ends. A plugin can provide at most 32.
+	// It's best done in InitializePlugin, as the plugins loaded later can
+	// then get it in theirs. It can be called from any thread.
+	// Returns FALSE on failure, with GetLastError giving:
+	//   ERROR_INVALID_PARAMETER - lpInterface is NULL, or the server isn't
+	//   the plugin's
+	//   ERROR_ALREADY_EXISTS - The plugin has provided that version already
+	//   ERROR_NOT_ENOUGH_MEMORY - The plugin has provided too many
+	BOOL (WINAPI *ProvideInterface)(const MPQDRAFTSERVER2 *lpServer, DWORD dwVersion, void *lpInterface);
+
+	// GetPluginInterface: Gets what another plugin gave ProvideInterface.
+	//   lpszPluginID [in] - The other plugin's ID, from its description, as
+	//   in MPQDRAFTPLUGININFO2::lpszID
+	//   dwVersion [in] - The version to get, which has to be one the plugin
+	//   provided: no other version is given in its place
+	// A plugin is loaded after those its description lists under "needs" or
+	// "after", so it can get their interfaces in InitializePlugin: "needs"
+	// if it can't do without the other plugin, and "after" if it can. What
+	// a plugin loaded later provides can be got once that plugin has
+	// provided it, such as in OnMPQChange or OnGameWindow. It can be called
+	// from any thread.
+	// Returns the pointer the other plugin gave, or NULL on failure, with
+	// GetLastError giving:
+	//   ERROR_INVALID_PARAMETER - lpszPluginID is NULL, or the server isn't
+	//   the plugin's
+	//   ERROR_MOD_NOT_FOUND - No new-style plugin with that ID is used.
+	//   Old-style plugins can't provide interfaces.
+	//   ERROR_NOT_FOUND - The plugin is used, but hasn't provided that
+	//   version, or not yet
+	void *(WINAPI *GetPluginInterface)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszPluginID, DWORD dwVersion);
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after HookFunction, so a plugin should check the server's cbSize
-// before using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, HookFunction) + sizeof(void *))
+// members after GetPluginInterface, so a plugin should check the server's
+// cbSize before using one of those.
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, GetPluginInterface) + sizeof(void *))
 
 // How an open MPQ was opened, in MPQDRAFTMPQINFO2::dwKind
 #define MPQDRAFT_MPQ_PATCH 1		// One of the patch MPQs, which MPQDraft opened
@@ -1224,7 +1279,7 @@ MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + MPQDRAFT_
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 60);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 68);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
 #endif
 

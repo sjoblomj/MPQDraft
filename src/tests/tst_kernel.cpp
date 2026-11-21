@@ -284,6 +284,9 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_CRASH");
 		qunsetenv("MPQDRAFT_TEST_HOOK");
 		qunsetenv("MPQDRAFT_TEST_HOOK_RENAME");
+		qunsetenv("MPQDRAFT_TEST_INTERFACE");
+		qunsetenv("MPQDRAFT_TEST_INTERFACE_FROM");
+		qunsetenv("MPQDRAFT_TEST_INTERFACE_VERSION");
 		qunsetenv("MPQDRAFT_TEST_CRASH_ONLY");
 		setLanguage(NULL);
 		setReportFile(NULL);
@@ -1487,6 +1490,114 @@ private slots:
 		const GameRun run = runGameWithoutStormAndHooks();
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("plugin.hook.openfile"), QString("error %1").arg(ERROR_MOD_NOT_FOUND));
+	}
+
+	// --- Interfaces plugins provide for each other ----------------------------
+
+	// Runs the game with plugins that provide interfaces, if lpszWhat says so,
+	// and ask for the one that the plugin with the ID lpszFrom provides
+	GameRun runWithInterfaces(const char* lpszWhat, const char* lpszFrom, const QStringList& plugins, int version = 1)
+	{
+		if (lpszWhat)
+			qputenv("MPQDRAFT_TEST_INTERFACE", lpszWhat);
+		if (lpszFrom)
+			qputenv("MPQDRAFT_TEST_INTERFACE_FROM", lpszFrom);
+		qputenv("MPQDRAFT_TEST_INTERFACE_VERSION", QByteArray::number(version));
+		QStringList paths;
+		for (const QString& plugin : plugins)
+			paths << besideTests(plugin);
+		return runGame("full", {"open:" + writeBaseArchive(), "exit"}, {}, paths, 0, 8000);
+	}
+
+	// TestPluginRelated is loaded after TestPlugin2, and gets its interface as it starts
+	void aPluginCanUseWhatAPluginLoadedBeforeItProvides()
+	{
+		const GameRun run = runWithInterfaces("provide", "org.mpqdraft.test2", {"TestPlugin2.dll", "TestPluginRelated.dll"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.report.values("plugin.interface.provide.1"), QStringList({"1", "1"}));
+		QVERIFY2(run.report.values("interface.init").contains("TestPluginRelated.dll:TestPlugin2.dll:v1"),
+			qPrintable(run.report.values("interface.init").join(" | ")));
+	}
+
+	// Both plugins provide version 1, and each gets the one of the plugin it names
+	void anInterfaceIsThatOfThePluginNamed()
+	{
+		const GameRun run = runWithInterfaces("provide", "org.mpqdraft.related", {"TestPlugin2.dll", "TestPluginRelated.dll"});
+		QVERIFY(!run.bHung);
+		QVERIFY2(run.report.values("interface.init").contains("TestPluginRelated.dll:TestPluginRelated.dll:v1"),
+			qPrintable(run.report.values("interface.init").join(" | ")));
+	}
+
+	void aPluginCanProvideSeveralVersions()
+	{
+		const GameRun run = runWithInterfaces("provide", "org.mpqdraft.test2", {"TestPlugin2.dll", "TestPluginRelated.dll"}, 2);
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.report.values("plugin.interface.provide.2"), QStringList({"1", "1"}));
+		QVERIFY2(run.report.values("interface.init").contains("TestPluginRelated.dll:TestPlugin2.dll:v2"),
+			qPrintable(run.report.values("interface.init").join(" | ")));
+	}
+
+	void aVersionThePluginDoesNotProvideIsNotFound()
+	{
+		const GameRun run = runWithInterfaces("provide", "org.mpqdraft.test2", {"TestPlugin2.dll", "TestPluginRelated.dll"}, 3);
+		QVERIFY(!run.bHung);
+		QVERIFY2(run.report.values("interface.init").contains(QString("TestPluginRelated.dll:error %1").arg(ERROR_NOT_FOUND)),
+			qPrintable(run.report.values("interface.init").join(" | ")));
+	}
+
+	void aPluginThatProvidesNothingHasNoInterface()
+	{
+		const GameRun run = runWithInterfaces(NULL, "org.mpqdraft.test2", {"TestPlugin2.dll", "TestPluginRelated.dll"});
+		QVERIFY(!run.bHung);
+		QVERIFY2(run.report.values("interface.init").contains(QString("TestPluginRelated.dll:error %1").arg(ERROR_NOT_FOUND)),
+			qPrintable(run.report.values("interface.init").join(" | ")));
+	}
+
+	void aPluginThatIsNotUsedHasNoInterface()
+	{
+		const GameRun run = runWithInterfaces("provide", "org.mpqdraft.missing", {"TestPlugin2.dll"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("interface.init"), QString("TestPlugin2.dll:error %1").arg(ERROR_MOD_NOT_FOUND));
+	}
+
+	// TestPlugin is an old-style plugin, with the number 0x54455354
+	void anOldStylePluginHasNoInterface()
+	{
+		const GameRun run = runWithInterfaces("provide", "0x54455354", {"TestPlugin.dll", "TestPlugin2.dll"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("interface.init"), QString("TestPlugin2.dll:error %1").arg(ERROR_MOD_NOT_FOUND));
+	}
+
+	// TestPlugin2 is loaded first here, so TestPluginRelated hasn't provided
+	// anything when it starts, but has when the game exits
+	void whatAPluginLoadedLaterProvidesIsFoundOnceItHas()
+	{
+		const GameRun run = runWithInterfaces("provide", "org.mpqdraft.related", {"TestPlugin2.dll", "TestPluginRelated.dll"});
+		QVERIFY(!run.bHung);
+		QVERIFY2(run.report.values("interface.init").contains(QString("TestPlugin2.dll:error %1").arg(ERROR_NOT_FOUND)),
+			qPrintable(run.report.values("interface.init").join(" | ")));
+		QVERIFY2(run.report.values("interface.exit").contains("TestPlugin2.dll:TestPluginRelated.dll:v1"),
+			qPrintable(run.report.values("interface.exit").join(" | ")));
+	}
+
+	void interfacesThatCannotBeProvidedOrGotAreRefused()
+	{
+		const GameRun run = runWithInterfaces("provide errors", "org.mpqdraft.test2", {"TestPlugin2.dll"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("interface.error.twice"), QString::number(ERROR_ALREADY_EXISTS));
+		QCOMPARE(run.value("interface.error.twice.kept"), QString("TestPlugin2.dll:v1"));
+		QCOMPARE(run.value("interface.error.nointerface"), QString::number(ERROR_INVALID_PARAMETER));
+		QCOMPARE(run.value("interface.error.noserver"), QString::number(ERROR_INVALID_PARAMETER));
+		QCOMPARE(run.value("interface.error.getnoserver"), QString::number(ERROR_INVALID_PARAMETER));
+		QCOMPARE(run.value("interface.error.getnoid"), QString::number(ERROR_INVALID_PARAMETER));
+	}
+
+	// Versions 1 and 2 are provided already
+	void aPluginCanProvideThirtyTwoInterfaces()
+	{
+		const GameRun run = runWithInterfaces("provide errors", "org.mpqdraft.test2", {"TestPlugin2.dll"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("interface.error.full"), QString("30:%1").arg(ERROR_NOT_ENOUGH_MEMORY));
 	}
 
 	// --- Reports from plugins in the game -----------------------------------

@@ -131,6 +131,26 @@
 // Each hook made is reported as "plugin.hook.<what>=1", or "error <code>". If
 // the server has no HookFunction, it reports "plugin.hook=unsupported".
 //
+// MPQDRAFT_TEST_INTERFACE makes the new-style plugin use the interfaces
+// plugins provide for each other, when it's initialized in a game. It's a
+// list:
+//   "provide" provides versions 1 and 2 of an interface, whose one function
+//   gives "<the plugin's file name>:v<version>". Each is reported as
+//   "plugin.interface.provide.<version>=1", or "error <code>".
+//   "errors" tries what should be refused, reporting the error codes as
+//   "interface.error.<case>=<code>", or "worked": "twice" for version 1
+//   again, "nointerface" for a NULL interface, "noserver" and "getnoserver"
+//   for providing and getting with a NULL server, and "getnoid" for getting
+//   with a NULL ID. "interface.error.twice.kept" is what the plugin's own
+//   version 1 gives afterwards. Then it provides versions from 1000 until
+//   it's refused, reporting "interface.error.full=<how many worked>:<code>".
+// MPQDRAFT_TEST_INTERFACE_FROM is the ID of a plugin whose interface the
+// plugin asks for when it's initialized, and again when the game exits, in
+// the version MPQDRAFT_TEST_INTERFACE_VERSION gives, or else 1. It reports
+// "interface.init=<own file name>:<what the interface's function gives>" and
+// "interface.exit=" likewise, or "<own file name>:error <code>". If the
+// server has no such functions, it reports "plugin.interface=unsupported".
+//
 // MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
 // through Storm when it's initialized in a game, and close it again, reporting
 // "plugin.init.archive=1" if both worked.
@@ -438,6 +458,8 @@ static void reportGameContext(const MPQDRAFTSERVER2* lpServer)
 static bool hooks(const char* lpszWhat);
 static void makeHooks();
 static void makeOpenFileHook();
+static void useInterfaces();
+static void askForInterface(const char* lpszKey);
 
 static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 {
@@ -466,6 +488,7 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 	reportOpenMPQs("plugin.init");
 	reportGameContext(lpServer);
 	makeHooks();
+	useInterfaces();
 	if (isSet("MPQDRAFT_TEST_REPORTS"))
 	{
 		if (lpServer && lpServer->cbSize >= MPQDRAFTSERVER2_SIZE_V1 && lpServer->Report)
@@ -790,6 +813,132 @@ static void makeHooks()
 	}
 }
 
+// --- Interfaces between plugins, for MPQDRAFT_TEST_INTERFACE ---
+
+// What the plugin provides for the others
+struct TESTINTERFACE
+{
+	DWORD cbSize;
+	// Writes "<the providing plugin's file name>:v<version>" to lpszText
+	void (WINAPI *Describe)(char* lpszText, DWORD nSize);
+};
+
+static void WINAPI describeV1(char* lpszText, DWORD nSize)
+{
+	snprintf(lpszText, nSize, "%s:v1", ownFileName().c_str());
+}
+
+static void WINAPI describeV2(char* lpszText, DWORD nSize)
+{
+	snprintf(lpszText, nSize, "%s:v2", ownFileName().c_str());
+}
+
+static TESTINTERFACE g_interfaceV1 = { sizeof(TESTINTERFACE), describeV1 };
+static TESTINTERFACE g_interfaceV2 = { sizeof(TESTINTERFACE), describeV2 };
+
+static bool interfaces(const char* lpszWhat)
+{
+	char szWhat[128] = "";
+	GetEnvironmentVariableA("MPQDRAFT_TEST_INTERFACE", szWhat, sizeof(szWhat));
+	return strstr(szWhat, lpszWhat) != NULL;
+}
+
+static bool hasInterfaceFunctions()
+{
+	return g_lpServer && g_lpServer->cbSize >= MPQDRAFTSERVER2_SIZE_V1 && g_lpServer->ProvideInterface && g_lpServer->GetPluginInterface;
+}
+
+// What the interface says of itself, or the error if there's none
+static std::string describeInterface(const void* lpInterface)
+{
+	if (!lpInterface)
+		return "error " + std::to_string(GetLastError());
+
+	char szText[MAX_PATH + 16] = "";
+	((const TESTINTERFACE*)lpInterface)->Describe(szText, sizeof(szText));
+	return szText;
+}
+
+static void askForInterface(const char* lpszKey)
+{
+	char szFrom[128] = "", szVersion[16] = "";
+	if (!GetEnvironmentVariableA("MPQDRAFT_TEST_INTERFACE_FROM", szFrom, sizeof(szFrom)) || !hasInterfaceFunctions())
+		return;
+	const DWORD dwVersion = GetEnvironmentVariableA("MPQDRAFT_TEST_INTERFACE_VERSION", szVersion, sizeof(szVersion))
+		? (DWORD)strtoul(szVersion, NULL, 10) : 1;
+
+	SetLastError(0);
+	const void* lpInterface = g_lpServer->GetPluginInterface(g_lpServer, szFrom, dwVersion);
+	report((std::string(lpszKey) + "=" + ownFileName() + ":" + describeInterface(lpInterface)).c_str());
+}
+
+static void provideInterface(DWORD dwVersion, TESTINTERFACE* lpInterface)
+{
+	std::string line = "plugin.interface.provide." + std::to_string(dwVersion) + "=";
+	if (g_lpServer->ProvideInterface(g_lpServer, dwVersion, lpInterface))
+		line += "1";
+	else
+		line += "error " + std::to_string(GetLastError());
+	report(line.c_str());
+}
+
+static void tryProvide(const char* lpszCase, const MPQDRAFTSERVER2* lpServer, DWORD dwVersion, void* lpInterface)
+{
+	SetLastError(0);
+	std::string line = "interface.error." + std::string(lpszCase) + "=";
+	if (g_lpServer->ProvideInterface(lpServer, dwVersion, lpInterface))
+		line += "worked";
+	else
+		line += std::to_string(GetLastError());
+	report(line.c_str());
+}
+
+static void tryGet(const char* lpszCase, const MPQDRAFTSERVER2* lpServer, LPCSTR lpszPluginID)
+{
+	SetLastError(0);
+	std::string line = "interface.error." + std::string(lpszCase) + "=";
+	if (g_lpServer->GetPluginInterface(lpServer, lpszPluginID, 1))
+		line += "worked";
+	else
+		line += std::to_string(GetLastError());
+	report(line.c_str());
+}
+
+static void useInterfaces()
+{
+	if (!isSet("MPQDRAFT_TEST_INTERFACE") && !isSet("MPQDRAFT_TEST_INTERFACE_FROM"))
+		return;
+	if (!hasInterfaceFunctions())
+	{
+		report("plugin.interface=unsupported");
+		return;
+	}
+
+	if (interfaces("provide"))
+	{
+		provideInterface(1, &g_interfaceV1);
+		provideInterface(2, &g_interfaceV2);
+	}
+	askForInterface("interface.init");
+
+	if (interfaces("errors"))
+	{
+		const std::string ownID = g_lpServer->nPlugins ? g_lpServer->lpPlugins[0].lpszID : "";
+		tryProvide("twice", g_lpServer, 1, &g_interfaceV2);
+		report(("interface.error.twice.kept=" + describeInterface(g_lpServer->GetPluginInterface(g_lpServer, ownID.c_str(), 1))).c_str());
+		tryProvide("nointerface", g_lpServer, 3, NULL);
+		tryProvide("noserver", NULL, 3, &g_interfaceV1);
+		tryGet("getnoserver", NULL, ownID.c_str());
+		tryGet("getnoid", g_lpServer, NULL);
+
+		DWORD nProvided = 0;
+		SetLastError(0);
+		while (nProvided < 1000 && g_lpServer->ProvideInterface(g_lpServer, 1000 + nProvided, &g_interfaceV1))
+			nProvided++;
+		report(("interface.error.full=" + std::to_string(nProvided) + ":" + std::to_string(GetLastError())).c_str());
+	}
+}
+
 static void WINAPI onGameWindow2(HWND hWnd)
 {
 	crashIfAskedIn("window");
@@ -807,6 +956,7 @@ static void WINAPI onGameExit2()
 {
 	crashIfAskedIn("exit");
 	report("plugin.gameexit=1");
+	askForInterface("interface.exit");
 	reportOpenMPQs("plugin.gameexit");
 	if (isSet("MPQDRAFT_TEST_REPORTS") && g_lpServer && g_lpServer->Report)
 		g_lpServer->Report(g_lpServer, MPQDRAFT_REPORT_INFO, "Exiting");
@@ -911,7 +1061,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	g_plugin2.InitializePlugin = isSet("MPQDRAFT_TEST_NO_INIT") ? NULL : initializePlugin2;
 	g_plugin2.CheckReady = isSet("MPQDRAFT_TEST_NO_CHECK") ? NULL : checkReady2;
 	g_plugin2.CanPatchExecutable = isSet("MPQDRAFT_TEST_CANT_PATCH") ? cantPatch2 : NULL;
-	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") ? onGameExit2 : NULL;
+	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") || isSet("MPQDRAFT_TEST_INTERFACE_FROM") ? onGameExit2 : NULL;
 	g_plugin2.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") || crashesIn("mpq") || hooks("onmpq") ? onMPQChange2 : NULL;
 	g_plugin2.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") || crashesIn("window") ? onGameWindow2 : NULL;
 
