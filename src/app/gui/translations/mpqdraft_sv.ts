@@ -143,6 +143,14 @@
         <source>MPQDraftPatcher failed</source>
         <translation>MPQDraftPatcher misslyckades</translation>
     </message>
+    <message>
+        <source>A plugin reported a problem in the game:
+
+%1</source>
+        <translation>Ett insticksprogram rapporterade ett problem i spelet:
+
+%1</translation>
+    </message>
 </context>
 <context>
     <name>PluginPage</name>

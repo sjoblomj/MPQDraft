@@ -21,6 +21,7 @@
 #include "PluginDescription.h"
 #include "PluginSettings.h"
 #include "ProgramVersion.h"
+#include "GameReports.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
@@ -1401,6 +1402,37 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", gameName.c_str(), gameVersion.c_str(), (int)pluginInfos.size());
 }
 
+// The file that collects what plugins report, copied from the patch context, which is closed before the last plugin may report. Empty if nothing collects the reports. Set up by LoadPlugins, then constant.
+static char szReportFile[MPQDRAFT_MAX_PATH] = "";
+
+// Adds the report to the file as one line, written in one go at the end of the file, so reports from several threads don't mix, and one made just before a crash is kept
+static void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverity, IN LPCSTR lpszMessage)
+{
+	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
+	if (!lpEntry || !lpszMessage || !szReportFile[0])
+		return;
+
+	GameReport report;
+	report.severity = dwSeverity;
+	// The servers are in the order of the plugins
+	const size_t iPlugin = lpEntry - PluginServers2;
+	if (iPlugin < pluginTexts.size())
+		report.plugin = pluginTexts[iPlugin].name;
+	report.message = lpszMessage;
+	const std::string line = formatGameReport(report);
+
+	const DWORD dwError = GetLastError();
+	HANDLE hFile = CreateFileA(szReportFile, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (hFile != INVALID_HANDLE_VALUE)
+	{
+		DWORD nWritten = 0;
+		WriteFile(hFile, line.data(), (DWORD)line.size(), &nWritten, NULL);
+		CloseHandle(hFile);
+	}
+	QDebugWriteEntry("Server2Report : Severity %d, \"%s\"", dwSeverity, lpszMessage);
+	SetLastError(dwError);
+}
+
 // The values of each new-style plugin's settings, by its place in the list of plugins. Set up by LoadPlugins, then constant. The strings mustn't move once pointed to.
 struct PLUGINSETTINGS
 {
@@ -1472,6 +1504,8 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 	// Plugins are treated exactly the same as any other auxilliary module, save that they're marked for execute. Only load modules having that flag
 	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
 	DescribeGame(lpModules, lpPatchContext->nModules);
+	memcpy(szReportFile, lpPatchContext->szReportFile, sizeof(szReportFile));
+	szReportFile[sizeof(szReportFile) - 1] = '\0';
 	for (DWORD iCurAuxModule = 0; iCurAuxModule < lpPatchContext->nModules; iCurAuxModule++)
 	{
 		QDebugWriteEntry("LoadPlugins : Module slot %d, execute %d", iCurAuxModule, lpModules[iCurAuxModule].bExecute);
@@ -1495,6 +1529,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.GetPluginModule = Server2GetPluginModule;
 			lpServer2->server.GetOpenMPQs = Server2GetOpenMPQs;
 			lpServer2->server.ReadMPQFile = Server2ReadMPQFile;
+			lpServer2->server.Report = Server2Report;
 			lpServer2->server.lpszGame = gameName.c_str();
 			lpServer2->server.lpszTargetPath = targetPath.c_str();
 			lpServer2->server.lpszGameVersion = gameVersion.c_str();

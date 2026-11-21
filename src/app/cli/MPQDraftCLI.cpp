@@ -25,6 +25,7 @@
 #include "../../core/PatcherFlags.h"
 #include "../../core/PatchLimits.h"
 #include "../../core/LaunchPaths.h"
+#include "../../core/GameReports.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "../resource_ids.h"
 #include "version.h"
@@ -390,6 +391,9 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	STARTUPINFO si;
 	GetStartupInfo(&si);
 
+	// What the plugins report in the game is printed once it has ended
+	const std::string reportFile = startCollectingGameReports(hDLL);
+
 	// Execute the patcher
 	BOOL bPatchSuccess = MPQDraftPatcher(
 		lpszProgramPath,           // Application name
@@ -410,6 +414,14 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 		mpqs.empty() ? NULL : const_cast<LPCSTR*>(&mpqs[0]),  // MPQ array
 		modules.empty() ? NULL : const_cast<MPQDRAFTPLUGINMODULE*>(&modules[0])  // Module array
 	);
+
+	// Every report, as the command line is also how plugins are tested
+	const std::vector<GameReport> reports = finishCollectingGameReports(hDLL, reportFile);
+	for (size_t i = 0; i < reports.size(); i++)
+	{
+		printf("[%s] %s%s%s\n", gameReportSeverityName(reports[i].severity), reports[i].plugin.c_str(),
+			reports[i].plugin.empty() ? "" : ": ", reports[i].message.c_str());
+	}
 
 	return bPatchSuccess;
 }

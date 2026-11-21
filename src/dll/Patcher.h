@@ -47,6 +47,9 @@ struct MPQDRAFTPATCHCONTEXT
 
 	// The language plugins are told in the game, as given to MPQDraftSetLanguage, or empty for the Windows display language. Constant.
 	char szLanguage[16];
+
+	// The file that collects what plugins report in the game, as given to MPQDraftSetReportFile, or empty if nothing collects it. Constant.
+	char szReportFile[MPQDRAFT_MAX_PATH];
 };
 
 // Claims ownership of the shared patch context simply by entering the mutex

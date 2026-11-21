@@ -29,6 +29,7 @@
 #include "core/PatcherApi.h"
 #include "core/PatcherFlags.h"
 #include "core/PluginSettings.h"
+#include "core/GameReports.h"
 #include "sempq/SEMPQCreator.h"
 
 static const int DEFAULT_TIMEOUT_MS = 30000;
@@ -278,13 +279,21 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_MPQ_CHANGES");
 		qunsetenv("MPQDRAFT_TEST_WINDOW");
 		qunsetenv("MPQDRAFT_TEST_INIT_WINDOW");
+		qunsetenv("MPQDRAFT_TEST_REPORTS");
 		setLanguage(NULL);
+		setReportFile(NULL);
 	}
 
 	BOOL setLanguage(LPCSTR lpszLanguage)
 	{
 		MPQDraftSetLanguagePtr pfn = (MPQDraftSetLanguagePtr)GetProcAddress(hPatcherDLL, "MPQDraftSetLanguage");
 		return pfn && pfn(lpszLanguage);
+	}
+
+	BOOL setReportFile(LPCSTR lpszReportFile)
+	{
+		MPQDraftSetReportFilePtr pfn = (MPQDraftSetReportFilePtr)GetProcAddress(hPatcherDLL, "MPQDraftSetReportFile");
+		return pfn && pfn(lpszReportFile);
 	}
 
 	// As the GUI does, with the language it's shown in
@@ -1164,6 +1173,141 @@ private slots:
 		QCOMPARE(run.value("windowvisible"), QString("1"));
 		QCOMPARE(run.value("windowwide"), QString("1"));
 		QVERIFY(!run.report.contains("plugin.window"));
+	}
+
+	// --- Reports from plugins in the game -----------------------------------
+
+	// Runs the game with a plugin that reports to MPQDraft as it starts, and
+	// returns what MPQDraft collected, as "<severity>|<plugin>|<message>"
+	QStringList runCollectingReports(const QStringList& commands, const QString& plugin = "TestPlugin2.dll", GameRun* lpRun = NULL)
+	{
+		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		const std::string reportFile = inTemp("game-reports.txt").toLocal8Bit().toStdString();
+		if (!setReportFile(reportFile.c_str()))
+			return {"(no report file)"};
+
+		const GameRun run = runGame("full", commands, {}, {besideTests(plugin)}, 0, 8000);
+		if (lpRun)
+			*lpRun = run;
+
+		QStringList collected;
+		for (const GameReport& report : readGameReports(reportFile))
+			collected << QString("%1|%2|%3").arg(gameReportSeverityName(report.severity), QString::fromUtf8(report.plugin.c_str()), QString::fromUtf8(report.message.c_str()));
+		return collected;
+	}
+
+	// With the plugin's name, in the order they were made. An unknown
+	// severity counts as an error, and a NULL message is nothing.
+	void whatAPluginReportsInTheGameIsCollected()
+	{
+		GameRun run;
+		const QStringList reports = runCollectingReports({"open:" + writeBaseArchive()}, "TestPlugin2.dll", &run);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.report"), QString("called"));
+		QCOMPARE(reports, QStringList({"error|Test plugin 2|Missing file", "warning|Test plugin 2|Old version",
+			"info|Test plugin 2|Started", QString::fromUtf8("info|Test plugin 2|Caf\xC3\xA9\n\tsecond\\line"),
+			"error|Test plugin 2|Unknown severity"}));
+	}
+
+	void whatAPluginReportsAsTheGameExitsIsCollected()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		const QStringList reports = runCollectingReports({"open:" + writeBaseArchive(), "exit"});
+		QCOMPARE(reports.size(), 6);
+		QCOMPARE(reports.last(), QString("info|Test plugin 2|Exiting"));
+	}
+
+	// So that MPQDraft can say why the game ended
+	void whatAPluginReportsBeforeItStopsTheGameIsCollected()
+	{
+		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		GameRun run;
+		const QStringList reports = runCollectingReports({"open:" + writeBaseArchive()}, "TestPlugin2.dll", &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QCOMPARE(reports.size(), 5);
+		QCOMPARE(reports.first(), QString("error|Test plugin 2|Missing file"));
+		QCOMPARE(describeGameErrors(readGameReports(inTemp("game-reports.txt").toLocal8Bit().toStdString())),
+			std::string("Test plugin 2: Missing file\nTest plugin 2: Unknown severity"));
+	}
+
+	// As when the game is started by something that doesn't collect them
+	void aPluginCanReportWhenNothingCollectsTheReports()
+	{
+		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.report"), QString("called"));
+	}
+
+	// Only the next games are affected, so the file can be per game
+	void theReportFileCanBeTakenAwayAgain()
+	{
+		QVERIFY(setReportFile(inTemp("game-reports.txt").toLocal8Bit().constData()));
+		QVERIFY(setReportFile(NULL));
+		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QVERIFY(!QFile::exists(inTemp("game-reports.txt")));
+	}
+
+	void aReportFileWithTooLongAPathIsRefused()
+	{
+		QVERIFY(!setReportFile(std::string(MPQDRAFT_MAX_PATH, 'x').c_str()));
+		QVERIFY(setReportFile(std::string(MPQDRAFT_MAX_PATH - 1, 'x').c_str()));
+	}
+
+	void reportsSurviveBeingWrittenAndRead()
+	{
+		const GameReport report = {MPQDRAFT_REPORT_WARNING, "Tab\tbed \\ plugin", "Line one\r\nLine two\twith a tab and a \\"};
+		const std::string line = formatGameReport(report);
+		QCOMPARE(std::count(line.begin(), line.end(), '\n'), 1);
+		QCOMPARE(std::count(line.begin(), line.end(), '\t'), 2);
+
+		const std::vector<GameReport> parsed = parseGameReports(line + "not a report\n\n7\tPlugin\tSeverity seven\r\n" + line);
+		QCOMPARE((int)parsed.size(), 3);
+		QCOMPARE(parsed[0].severity, (unsigned int)MPQDRAFT_REPORT_WARNING);
+		QCOMPARE(parsed[0].plugin, report.plugin);
+		QCOMPARE(parsed[0].message, report.message);
+		QCOMPARE(parsed[1].severity, (unsigned int)MPQDRAFT_REPORT_ERROR);
+		QCOMPARE(parsed[1].message, std::string("Severity seven"));
+		QCOMPARE(parsed[2].message, report.message);
+	}
+
+	void onlyErrorsAreDescribedToTheUser()
+	{
+		const std::vector<GameReport> reports = {{MPQDRAFT_REPORT_INFO, "A", "Started"}, {MPQDRAFT_REPORT_ERROR, "A", "Broken"},
+			{MPQDRAFT_REPORT_WARNING, "B", "Careful"}, {MPQDRAFT_REPORT_ERROR, "", "Nameless"}};
+		QCOMPARE(describeGameErrors(reports), std::string("A: Broken\nNameless"));
+		QCOMPARE(describeGameErrors({reports[0], reports[2]}), std::string());
+	}
+
+	// As MPQDraft, the command line and SEMPQs do
+	void reportsAreCollectedInATemporaryFileThatIsDeletedAfterwards()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		QVERIFY(!reportFile.empty());
+		QVERIFY(QFile::exists(QString::fromLocal8Bit(reportFile.c_str())));
+
+		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QCOMPARE((int)reports.size(), 5);
+		QCOMPARE(reports[0].message, std::string("Missing file"));
+		QVERIFY(!QFile::exists(QString::fromLocal8Bit(reportFile.c_str())));
+
+		// The next game's reports aren't collected
+		const GameRun next = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(next.bFinished);
+		QVERIFY(!QFile::exists(QString::fromLocal8Bit(reportFile.c_str())));
+		QVERIFY(finishCollectingGameReports(hPatcherDLL, std::string()).empty());
+	}
+
+	void aMissingReportFileHasNoReports()
+	{
+		QVERIFY(readGameReports(inTemp("no-such-file.txt").toLocal8Bit().toStdString()).empty());
 	}
 
 	// Known plugins, such as ThunderGraft, don't survive TerminatePlugin

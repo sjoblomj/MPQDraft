@@ -830,12 +830,31 @@ struct MPQDRAFTSERVER2
 	// Returns TRUE if the MPQ has the file, and it was read into lpBuffer, or
 	// lpBuffer is NULL. Nothing is written to lpBuffer if it's too small.
 	BOOL (WINAPI *ReadMPQFile)(const MPQDRAFTSERVER2 *lpServer, DWORD dwMPQID, LPCSTR lpszFileName, LPVOID lpBuffer, DWORD nBufferSize, LPDWORD lpnFileSize);
+
+	// Report: Tells MPQDraft something from inside the game, in a message in
+	// UTF-8, which may have several lines. It's the plugin's log, and its
+	// way to tell the user why the game ended.
+	//   dwSeverity [in] - MPQDRAFT_REPORT_ERROR, MPQDRAFT_REPORT_WARNING or
+	//   MPQDRAFT_REPORT_INFO. Anything else counts as an error.
+	// MPQDraft, the command line or the SEMPQ that started the game gets the
+	// reports of every plugin, in the order they were made, with the
+	// plugin's name:
+	//   - Errors are shown to the user once the game has ended, so a plugin
+	//     that returns FALSE from InitializePlugin can report why, instead
+	//     of showing a message of its own. An error doesn't end the game.
+	//   - Warnings and information aren't shown in a window. The command
+	//     line prints every report when the game has ended.
+	// Each report is kept as soon as it's made, so those made before a crash
+	// aren't lost. It can be called from any thread, from InitializePlugin
+	// on, and is still kept in OnGameExit. It does nothing if lpszMessage is
+	// NULL, or if whatever started the game doesn't collect reports.
+	void (WINAPI *Report)(const MPQDRAFTSERVER2 *lpServer, DWORD dwSeverity, LPCSTR lpszMessage);
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after ReadMPQFile, so a plugin should check the server's cbSize
+// members after Report, so a plugin should check the server's cbSize
 // before using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, ReadMPQFile) + sizeof(void *))
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, Report) + sizeof(void *))
 
 // How an open MPQ was opened, in MPQDRAFTMPQINFO2::dwKind
 #define MPQDRAFT_MPQ_PATCH 1		// One of the patch MPQs, which MPQDraft opened
@@ -911,9 +930,11 @@ struct MPQDRAFTSETTING2
 #define MPQDRAFT_READY_SEMPQ 0x1	// Creating a SEMPQ, rather than starting the game now
 #define MPQDRAFT_READY_NO_UI 0x2	// From the command line, so the plugin mustn't show any windows
 
-// How serious a reported problem is, for MPQDRAFTREADINESS2::Report
-#define MPQDRAFT_REPORT_ERROR 1		// Stops the game from starting, or the SEMPQ from being made
-#define MPQDRAFT_REPORT_WARNING 2	// Shown to the user, who can choose to go on
+// How serious a report is, for MPQDRAFTREADINESS2::Report and
+// MPQDRAFTSERVER2::Report
+#define MPQDRAFT_REPORT_ERROR 1		// In CheckReady, stops the game from starting, or the SEMPQ from being made. In the game, shown to the user when the game has ended.
+#define MPQDRAFT_REPORT_WARNING 2	// In CheckReady, shown to the user, who can choose to go on. In the game, only kept.
+#define MPQDRAFT_REPORT_INFO 3		// Only in the game: something for the plugin's log. In CheckReady, it counts as an error, as anything else does.
 
 /*
 	MPQDRAFTREADINESS2
@@ -1021,8 +1042,9 @@ struct MPQDRAFTPLUGIN2
 	// InitializePlugin: As IMPQDraftPlugin::InitializePlugin, except that it
 	// gets an MPQDRAFTSERVER2. Returning FALSE stops the game. MPQDraft then
 	// closes the game without showing an error of its own in it, so the
-	// plugin should tell the user why before returning FALSE. MPQDraft's
-	// window, or the SEMPQ, may still say that the game didn't start. The
+	// plugin should tell the user why before returning FALSE, by reporting
+	// an error with the server's Report, which MPQDraft or the SEMPQ then
+	// shows in place of saying that the game didn't start. The
 	// patch MPQs are open by then, so the plugin can read them through the
 	// game's Storm.dll, or one by one through the server, such as to check
 	// that a mod has what it needs.
@@ -1124,7 +1146,7 @@ MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + MPQDRAFT_
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 52);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
 #endif
 

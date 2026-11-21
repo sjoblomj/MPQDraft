@@ -1,3 +1,4 @@
 EXPORTS
 	MPQDraftPatcher=MPQDraftPatcher
 	MPQDraftSetLanguage=MPQDraftSetLanguage
+	MPQDraftSetReportFile=MPQDraftSetReportFile

@@ -79,6 +79,7 @@ if(WIN32 OR MINGW)
         common/QInjectDLL.cpp
         core/GameDetection.cpp
         core/GameData.cpp
+        core/GameReports.cpp
         dll/MPQDraftDLL.rc
     )
 
@@ -109,6 +110,7 @@ if(WIN32 OR MINGW)
         core/GameDetection.cpp
         core/GameData.cpp
         core/LaunchPaths.cpp
+        core/GameReports.cpp
     )
     configure_windows_target(MPQStub)
     add_dependencies(MPQStub MPQDraftDLL)
@@ -167,6 +169,7 @@ if(BUILD_GUI)
         core/TextEncoding.cpp
         core/GameData.cpp
         core/GameDetection.cpp
+        core/GameReports.cpp
     )
 
     if(WIN32 OR MINGW)

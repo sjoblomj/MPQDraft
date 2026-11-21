@@ -276,6 +276,7 @@ add_mpqdraft_test(KernelTests
     ../common/QDebug.cpp
     ../core/PatchLimits.cpp
     ../core/LaunchPaths.cpp
+    ../core/GameReports.cpp
 )
 add_dependencies(KernelTests MPQDraftDLL MPQStub)
 set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)

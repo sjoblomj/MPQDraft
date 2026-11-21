@@ -17,6 +17,7 @@
 #include "../../core/LaunchPaths.h"
 #include "../../core/ModuleNames.h"
 #include "../../core/PatcherFlags.h"
+#include "../../core/GameReports.h"
 #include <map>
 #include <set>
 #include <string>
@@ -299,6 +300,15 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	}
 }
 
+// Shows the errors plugins reported in the game, which are in UTF-8, under the SEMPQ's name, which is in the system code page
+static void ShowPluginErrors(IN const std::string &errors, IN LPCSTR lpszTitle)
+{
+	std::wstring text(errors.size() + 1, L'\0'), title(strlen(lpszTitle) + 1, L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, errors.c_str(), -1, &text[0], (int)text.size());
+	MultiByteToWideChar(CP_ACP, 0, lpszTitle, -1, &title[0], (int)title.size());
+	MessageBoxW(NULL, (L"A plugin reported a problem in the game:\n\n" + std::wstring(text.c_str())).c_str(), title.c_str(), MB_OK | MB_ICONEXCLAMATION);
+}
+
 int APIENTRY WinMain(HINSTANCE hInstance,
                      HINSTANCE hPrevInstance,
                      LPSTR     lpCmdLine,
@@ -375,11 +385,20 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 				DWORD nPatchMPQs = lpStubData->bHasMPQ ? 1 : 0;
 				LPCSTR *lplpszMPQNames = lpStubData->bHasMPQ ? &lpszMPQNames : NULL;
 
-				if (!MPQDraftPatcher(szSpawnPath, &commandLine[0], NULL,
+				// The errors the plugins report in the game are shown once it has ended
+				const std::string reportFile = startCollectingGameReports(hDLL);
+
+				const BOOL bPatched = MPQDraftPatcher(szSpawnPath, &commandLine[0], NULL,
 					NULL, FALSE, 0, NULL, szCurrentDir, &si,
 					lpStubData->patchTarget.grfFlags, szCurrentDir,
 					szTargetPath,lpStubData->patchTarget.nShuntCount, nPatchMPQs,
-					nModules, lplpszMPQNames, pAuxModules))
+					nModules, lplpszMPQNames, pAuxModules);
+
+				// A plugin's own reason says more than that the patch failed
+				const std::string pluginErrors = describeGameErrors(finishCollectingGameReports(hDLL, reportFile));
+				if (!pluginErrors.empty())
+					ShowPluginErrors(pluginErrors, lpStubData->szCustomName);
+				else if (!bPatched)
 					MessageBox(NULL, "The patch was unsuccessful.", lpStubData->szCustomName, MB_OK | MB_ICONEXCLAMATION);
 
 				bCorrupted = FALSE;

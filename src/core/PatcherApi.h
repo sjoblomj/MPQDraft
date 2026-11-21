@@ -109,6 +109,14 @@ typedef BOOL (WINAPI *MPQDraftPatcherPtr)(
 // get if it's never called. Returns FALSE if the language isn't a tag.
 typedef BOOL (WINAPI *MPQDraftSetLanguagePtr)(IN LPCSTR lpszLanguage);
 
+// Function pointer type for MPQDraftSetReportFile, exported by the patcher DLL.
+// Names the file that collects what new-style plugins report with
+// MPQDRAFTSERVER2::Report in the games MPQDraftPatcher starts, by its path in
+// the system code page. See GameReports.h. NULL or an empty string, as if it's
+// never called, means the reports aren't collected. Returns FALSE, changing
+// nothing, if the path is too long.
+typedef BOOL (WINAPI *MPQDraftSetReportFilePtr)(IN LPCSTR lpszReportFile);
+
 // Function pointer type for GetMPQDraftPlugin
 typedef BOOL (WINAPI *GetMPQDraftPluginPtr)(OUT IMPQDraftPlugin **lppMPQDraftPlugin);
 

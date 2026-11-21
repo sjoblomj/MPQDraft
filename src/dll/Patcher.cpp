@@ -57,6 +57,23 @@ extern "C" BOOL WINAPI MPQDraftSetLanguage(IN LPCSTR lpszLanguage)
 	return TRUE;
 }
 
+// The file that collects what plugins report in the game, as given to MPQDraftSetReportFile
+static char szLaunchReportFile[MPQDRAFT_MAX_PATH] = "";
+
+// Exported. Names the file that collects what new-style plugins report in the
+// games MPQDraftPatcher starts; see GameReports.h. NULL or an empty string, as
+// if this is never called, means the reports aren't collected. Returns FALSE,
+// changing nothing, if the path is too long.
+extern "C" BOOL WINAPI MPQDraftSetReportFile(IN LPCSTR lpszReportFile)
+{
+	if (!lpszReportFile)
+		lpszReportFile = "";
+	if (strlen(lpszReportFile) >= sizeof(szLaunchReportFile))
+		return FALSE;
+	strcpy(szLaunchReportFile, lpszReportFile);
+	return TRUE;
+}
+
 BOOL CreatePatchContext(
 	// Various patching flags
 	IN DWORD dwFlags,
@@ -154,6 +171,7 @@ BOOL CreatePatchContext(
 			pContext->szTargetPath[MPQDRAFT_MAX_PATH - 1] = '\0';
 			pContext->nShuntCount = /*pContext->nShuntRemaining =*/ nShuntCount;
 			strcpy(pContext->szLanguage, szLaunchLanguage);
+			strcpy(pContext->szReportFile, szLaunchReportFile);
 
 			// Compute offsets for the MPQs and modules from array sizes
 			pContext->dwMPQNamesOffset = sizeof(MPQDRAFTPATCHCONTEXT);

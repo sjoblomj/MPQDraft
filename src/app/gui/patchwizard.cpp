@@ -15,6 +15,7 @@
 #include "../../core/GameDetection.h"
 #include "../../core/PatchLimits.h"
 #include "../../core/LaunchPaths.h"
+#include "../../core/GameReports.h"
 #include "helpers/gamedata_qt.h"
 #include "helpers/ansitext.h"
 #include <QVBoxLayout>
@@ -1337,6 +1338,9 @@ void PatchWizard::performPatch()
     STARTUPINFOA si;
     GetStartupInfoA(&si);
 
+    // The errors the plugins report in the game are shown once it has ended
+    const std::string reportFile = startCollectingGameReports(hDLL);
+
     // Execute the patcher
     qDebug("Calling MPQDraftPatcher with %d MPQs and %d modules", (int)mpqPtrs.size(), (int)modules.size());
     BOOL bPatchSuccess = MPQDraftPatcher(
@@ -1359,7 +1363,14 @@ void PatchWizard::performPatch()
         modules.empty() ? NULL : const_cast<MPQDRAFTPLUGINMODULE*>(&modules[0])  // Module array
     );
 
-    if (!bPatchSuccess)
+    // A plugin's own reason says more than that the patch failed
+    const std::string pluginErrors = describeGameErrors(finishCollectingGameReports(hDLL, reportFile));
+    if (!pluginErrors.empty())
+    {
+        QMessageBox::critical(this, tr("Error"), tr("A plugin reported a problem in the game:\n\n%1").arg(QString::fromUtf8(pluginErrors.c_str())));
+        qDebug("Plugins reported errors in the game: %s", pluginErrors.c_str());
+    }
+    else if (!bPatchSuccess)
     {
         QMessageBox::critical(this, tr("Error"), tr("MPQDraftPatcher failed"));
         qDebug("MPQDraftPatcher failed");

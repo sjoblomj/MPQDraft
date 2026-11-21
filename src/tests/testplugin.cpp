@@ -95,6 +95,15 @@
 // MPQDRAFT_TEST_INIT_WINDOW makes either plugin show a window of its own when
 // it's initialized in a game, reporting "plugin.init.window=1" if it's visible.
 //
+// MPQDRAFT_TEST_REPORTS makes the new-style plugin report to MPQDraft through
+// its server when it's initialized in a game: the error "Missing file", the
+// warning "Old version", the information "Started", then "Caf<e acute>" on two
+// lines with a tab and a backslash, as "Caf<e acute>\n\tsecond\\line", a
+// message with the severity 99, "Unknown severity", and a NULL message. In
+// OnGameExit, if it has one, it reports the information "Exiting". It adds
+// "plugin.report=called" to the test's own report, or "unsupported" if the
+// server has no Report.
+//
 // MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
 // through Storm when it's initialized in a game, and close it again, reporting
 // "plugin.init.archive=1" if both worked.
@@ -387,6 +396,21 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 	}
 	reportOpenMPQs("plugin.init");
 	reportGameContext(lpServer);
+	if (isSet("MPQDRAFT_TEST_REPORTS"))
+	{
+		if (lpServer && lpServer->cbSize >= MPQDRAFTSERVER2_SIZE_V1 && lpServer->Report)
+		{
+			lpServer->Report(lpServer, MPQDRAFT_REPORT_ERROR, "Missing file");
+			lpServer->Report(lpServer, MPQDRAFT_REPORT_WARNING, "Old version");
+			lpServer->Report(lpServer, MPQDRAFT_REPORT_INFO, "Started");
+			lpServer->Report(lpServer, MPQDRAFT_REPORT_INFO, "Caf\xC3\xA9\n\tsecond\\line");
+			lpServer->Report(lpServer, 99, "Unknown severity");
+			lpServer->Report(lpServer, MPQDRAFT_REPORT_INFO, NULL);
+			report("plugin.report=called");
+		}
+		else
+			report("plugin.report=unsupported");
+	}
 	return initialize();
 }
 
@@ -587,6 +611,8 @@ static void WINAPI onGameExit2()
 {
 	report("plugin.gameexit=1");
 	reportOpenMPQs("plugin.gameexit");
+	if (isSet("MPQDRAFT_TEST_REPORTS") && g_lpServer && g_lpServer->Report)
+		g_lpServer->Report(g_lpServer, MPQDRAFT_REPORT_INFO, "Exiting");
 
 	char szContents[256];
 	readThroughStorm("patch.txt", szContents, sizeof(szContents));
