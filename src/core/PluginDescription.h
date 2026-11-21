@@ -85,7 +85,8 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	OrderPlugins
 	Works out the order to load the plugins the user has selected in, from what
 	their descriptions say of each other. An old-style plugin has none, and is
-	given as NULL. order receives their places in plugins, in load order. The
+	given as NULL, or as a description with only an ID and a name, to be named
+	by the others. order receives their places in plugins, in load order. The
 	order they're given in is kept, except that a plugin comes after those it
 	names in 'after' and 'needs'. Returns false, with why in error, in English,
 	if a plugin needs one that isn't selected, two of them conflict, or they

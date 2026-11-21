@@ -629,8 +629,10 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	called in, the order they're listed in for each other in
 	MPQDRAFTSERVER2 and MPQDRAFTREADINESS2, and, for hooks made in
 	InitializePlugin, the opposite of the order their hooks are called in.
-	Old-style plugins have no IDs, so they can't be named. MPQDraft won't
-	use plugins together that each have to be loaded after the other.
+	An old-style plugin is named by the number it gives in Identify, as
+	"0x" and eight hexadecimal digits in lower case, such as "0x1a2b3c4d".
+	It can't say anything of other plugins itself. MPQDraft won't use
+	plugins together that each have to be loaded after the other.
 
 	Spaces around keys and values are ignored. Each key may only be given
 	once, and keys this version of MPQDraft doesn't know of are skipped, so

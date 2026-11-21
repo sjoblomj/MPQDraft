@@ -431,6 +431,21 @@ private slots:
 		QVERIFY(manager.validateSelection({related, pluginPath(), newStylePluginPath()}).valid);
 	}
 
+	// An old-style plugin's ID is the number it gives in Identify, written as "0x54455354"
+	void oldStylePluginsAreNamedByTheirNumbers()
+	{
+		PluginManager manager;
+		std::string errorMessage, error;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+
+		std::vector<std::string> ordered;
+		QVERIFY2(manager.orderSelection({newStylePluginPath(), related, pluginPath()}, ordered, error), error.c_str());
+		QCOMPARE(ordered, std::vector<std::string>({newStylePluginPath(), pluginPath(), related}));
+	}
+
 	void aPluginWithoutTheOneItNeedsCantBeSelected()
 	{
 		PluginManager manager;

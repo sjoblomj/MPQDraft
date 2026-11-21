@@ -912,10 +912,21 @@ PluginManager::ValidationResult PluginManager::validateSelection(
     return result;
 }
 
+// How a new-style plugin's description names an old-style plugin: by the
+// number it gives in Identify, as "0x" and eight hexadecimal digits
+static std::string oldStylePluginID(uint32_t dwPluginID) {
+    char szID[16];
+    snprintf(szID, sizeof(szID), "0x%08x", (unsigned)dwPluginID);
+    return szID;
+}
+
 bool PluginManager::orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered,
                                    std::string &error) const {
-    // Old-style plugins have no description, and say nothing of other plugins
+    // Old-style plugins have no description, and say nothing of other plugins,
+    // but new-style plugins can name them, by their numbers
     std::vector<std::string> paths;
+    std::vector<PluginDescription> oldStyle;
+    oldStyle.reserve(selectedPaths.size());  // They're pointed to, so they mustn't move
     std::vector<const PluginDescription*> descriptions;
     for (const std::string &path : selectedPaths) {
         auto it = loadedPlugins.find(path);
@@ -923,15 +934,22 @@ bool PluginManager::orderSelection(const std::vector<std::string> &selectedPaths
             continue;
         }
         paths.push_back(path);
-        descriptions.push_back(it->second->description.id.empty() ? nullptr : &it->second->description);
+        if (it->second->description.id.empty()) {
+            PluginDescription description;
+            description.id = oldStylePluginID(it->second->dwPluginID);
+            description.name = it->second->strPluginName;
+            oldStyle.push_back(description);
+            descriptions.push_back(&oldStyle.back());
+        } else {
+            descriptions.push_back(&it->second->description);
+        }
     }
 
     // A plugin in the list that isn't selected can be named in an error
     std::map<std::string, std::string> knownNames;
     for (const auto &entry : loadedPlugins) {
-        if (!entry.second->description.id.empty()) {
-            knownNames[entry.second->description.id] = entry.second->strPluginName;
-        }
+        const PluginInfo *info = entry.second;
+        knownNames[info->description.id.empty() ? oldStylePluginID(info->dwPluginID) : info->description.id] = info->strPluginName;
     }
 
     std::vector<size_t> order;
