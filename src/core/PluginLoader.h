@@ -74,6 +74,13 @@ public:
 	// plugins are told.
 	virtual void OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ) = 0;
 
+	// Whether the plugin asks to be told of the game's first window, which
+	// only new-style plugins can. MPQDraft only watches for it if one does.
+	virtual bool WantsGameWindow() const = 0;
+
+	// Tells the plugin that the game's first window is shown
+	virtual void OnGameWindow(HWND hWnd) = 0;
+
 protected:
 	CPlugin() : m_dwID(0) {}
 

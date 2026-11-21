@@ -36,6 +36,20 @@
 //                    are both writable and executable
 //   exit             Reports "exiting=1", then ends the game with ExitProcess,
 //                    without running any later commands
+//   window:<title>   Creates a hidden top-level window with that title, keeping
+//                    it for show, showvia, showunseen and windowchild
+//   windowvisible:<title>  Creates a top-level window that's visible from the
+//                    start
+//   windowwide:<title>  As windowvisible, with CreateWindowExW
+//   windowvia:<title>  As windowvisible, using a pointer from GetProcAddress
+//   windowchild:<title>  Creates a visible child of the last window
+//   windowmessage:<title>  Creates a message-only window with the visible style
+//   windowbad        Tries to create a window of a class that doesn't exist, and
+//                    reports the error code
+//   show             Shows the last window with ShowWindow
+//   showvia          Shows the last window, using a pointer from GetProcAddress
+//   showunseen       Shows the last window with SetWindowPos, which MPQDraft
+//                    doesn't hook
 //
 // The last line is "finished=1", if it gets that far.
 
@@ -90,7 +104,34 @@ static FARPROC lookUp(HMODULE hModule, const std::string& function)
 
 static HMODULE moduleNamed(const std::string& name)
 {
-	return GetModuleHandleA(name == "storm" ? "Storm.dll" : "kernel32.dll");
+	return GetModuleHandleA(name == "storm" ? "Storm.dll" : name == "user32" ? "user32.dll" : "kernel32.dll");
+}
+
+static const char* const WINDOW_CLASS = "MPQDraftDummyGame";
+// The tests run on the developer's desktop, so the windows are tiny, and don't
+// take the focus or a place on the taskbar
+static const DWORD WINDOW_EX_STYLE = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+
+typedef HWND (WINAPI *CreateWindowExAPtr)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
+
+static void registerWindowClass()
+{
+	static bool bRegistered = false;
+	if (bRegistered)
+		return;
+
+	WNDCLASSA windowClass = {};
+	windowClass.lpfnWndProc = DefWindowProcA;
+	windowClass.hInstance = GetModuleHandleA(NULL);
+	windowClass.lpszClassName = WINDOW_CLASS;
+	RegisterClassA(&windowClass);
+	bRegistered = true;
+}
+
+static HWND createWindow(CreateWindowExAPtr pfnCreate, const std::string& title, DWORD dwStyle, HWND hParent)
+{
+	registerWindowClass();
+	return pfnCreate(dwStyle & WS_CHILD ? 0 : WINDOW_EX_STYLE, WINDOW_CLASS, title.c_str(), dwStyle, 0, 0, 1, 1, hParent, NULL, GetModuleHandleA(NULL), NULL);
 }
 
 // Finds a function's ordinal in the module's export table
@@ -158,6 +199,7 @@ static int countWritableExecutableMemory()
 int main(int argc, char** argv)
 {
 	HANDLE hLastMPQ = NULL;
+	HWND hLastWindow = NULL;
 
 	for (int i = 1; i < argc; i++)
 	{
@@ -208,6 +250,53 @@ int main(int argc, char** argv)
 			typedef BOOL (WINAPI *OpenPathPtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
 			OpenPathPtr pfnOpen = (OpenPathPtr)findExportByOrdinal(moduleNamed("storm"), 300);
 			report("openunhooked", pfnOpen && pfnOpen(NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "window" || name == "windowvisible" || name == "windowchild" || name == "windowmessage")
+		{
+			const DWORD dwStyle = name == "window" ? WS_POPUP : name == "windowchild" ? WS_CHILD | WS_VISIBLE : WS_POPUP | WS_VISIBLE;
+			const HWND hWnd = createWindow(CreateWindowExA, argument, dwStyle,
+				name == "windowchild" ? hLastWindow : name == "windowmessage" ? HWND_MESSAGE : NULL);
+			if (name == "window")
+				hLastWindow = hWnd;
+			report(name, hWnd ? "1" : "0");
+		}
+		else if (name == "windowwide")
+		{
+			// A class registered with RegisterClassA can be used by either
+			registerWindowClass();
+			const std::wstring className(WINDOW_CLASS, WINDOW_CLASS + strlen(WINDOW_CLASS));
+			const std::wstring title(argument.begin(), argument.end());
+			report(name, CreateWindowExW(WINDOW_EX_STYLE, className.c_str(), title.c_str(), WS_POPUP | WS_VISIBLE, 0, 0, 1, 1,
+				NULL, NULL, GetModuleHandleW(NULL), NULL) ? "1" : "0");
+		}
+		else if (name == "windowvia")
+		{
+			CreateWindowExAPtr pfnCreate = (CreateWindowExAPtr)lookUp(moduleNamed("user32"), "CreateWindowExA");
+			report(name, pfnCreate && createWindow(pfnCreate, argument, WS_POPUP | WS_VISIBLE, NULL) ? "1" : "0");
+		}
+		else if (name == "windowbad")
+		{
+			SetLastError(0);
+			const HWND hWnd = CreateWindowExA(0, "MPQDraftNoSuchClass", "", WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, NULL, NULL, GetModuleHandleA(NULL), NULL);
+			report(name, hWnd ? "created" : std::to_string(GetLastError()));
+		}
+		else if (name == "show")
+		{
+			ShowWindow(hLastWindow, SW_SHOWNOACTIVATE);
+			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
+		}
+		else if (name == "showvia")
+		{
+			typedef BOOL (WINAPI *ShowWindowPtr)(HWND, int);
+			ShowWindowPtr pfnShow = (ShowWindowPtr)lookUp(moduleNamed("user32"), "ShowWindow");
+			if (pfnShow)
+				pfnShow(hLastWindow, SW_SHOWNOACTIVATE);
+			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
+		}
+		else if (name == "showunseen")
+		{
+			SetWindowPos(hLastWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
 		}
 		else if (name == "exit")
 		{

@@ -86,6 +86,15 @@
 // as for MPQDRAFT_TEST_OPEN_MPQS, with the change "opened" or "closed", and the
 // contents "invalid" if the MPQ can't be read.
 //
+// MPQDRAFT_TEST_WINDOW gives the new-style plugin an OnGameWindow, which
+// reports "plugin.window=<title>:visible", or ":hidden" if the window isn't
+// visible, "plugin.window.thread=main" if it's called on the thread that
+// InitializePlugin was, or "other", and "plugin.window.mpqs=<count>", the
+// number of open MPQs the server gives then.
+//
+// MPQDRAFT_TEST_INIT_WINDOW makes either plugin show a window of its own when
+// it's initialized in a game, reporting "plugin.init.window=1" if it's visible.
+//
 // MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
 // through Storm when it's initialized in a game, and close it again, reporting
 // "plugin.init.archive=1" if both worked.
@@ -199,9 +208,18 @@ static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumMod
 static void readThroughStorm(const char* lpszName, char* lpszContents, DWORD nSize);
 static bool openAndCloseThroughStorm(const char* lpszArchive);
 
+// The thread the plugin was initialized on
+static DWORD g_dwInitThreadID = 0;
+
 static BOOL initialize()
 {
 	report("plugin.initialized=1");
+	g_dwInitThreadID = GetCurrentThreadId();
+	if (isSet("MPQDRAFT_TEST_INIT_WINDOW"))
+	{
+		const HWND hWnd = CreateWindowExA(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "STATIC", "plugin", WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, NULL, NULL, NULL, NULL);
+		report(hWnd && IsWindowVisible(hWnd) ? "plugin.init.window=1" : "plugin.init.window=0");
+	}
 	if (isSet("MPQDRAFT_TEST_INIT_READ"))
 	{
 		char szContents[256];
@@ -553,6 +571,18 @@ static void WINAPI onMPQChange2(DWORD dwChange, const MPQDRAFTMPQINFO2* lpMPQ)
 	report(("plugin.mpqchanges=" + g_mpqChanges).c_str());
 }
 
+static void WINAPI onGameWindow2(HWND hWnd)
+{
+	char szTitle[64] = "";
+	GetWindowTextA(hWnd, szTitle, sizeof(szTitle));
+	report(("plugin.window=" + std::string(szTitle) + (IsWindowVisible(hWnd) ? ":visible" : ":hidden")).c_str());
+	report(GetCurrentThreadId() == g_dwInitThreadID ? "plugin.window.thread=main" : "plugin.window.thread=other");
+
+	DWORD nMPQs = 0;
+	report(("plugin.window.mpqs=" + (g_lpServer && g_lpServer->GetOpenMPQs(g_lpServer, NULL, sizeof(MPQDRAFTMPQINFO2), 0, &nMPQs)
+		? std::to_string(nMPQs) : readError())).c_str());
+}
+
 static void WINAPI onGameExit2()
 {
 	report("plugin.gameexit=1");
@@ -627,6 +657,7 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	NULL,	// OnGameExit
 	getErrorMessage2,
 	NULL,	// OnMPQChange
+	NULL,	// OnGameWindow
 };
 
 static BOOL WINAPI cantPatch2(LPCSTR)
@@ -658,6 +689,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	g_plugin2.CanPatchExecutable = isSet("MPQDRAFT_TEST_CANT_PATCH") ? cantPatch2 : NULL;
 	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") ? onGameExit2 : NULL;
 	g_plugin2.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") ? onMPQChange2 : NULL;
+	g_plugin2.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") ? onGameWindow2 : NULL;
 
 	if (isSet("MPQDRAFT_TEST_GUARDED"))
 	{

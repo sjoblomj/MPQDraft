@@ -88,6 +88,8 @@
 	that plugins will be able to modify initialized data in the patchee, but
 	not uninitialized data. If the latter is necessary, a thread can be
 	spawned by the plugin to wait until the data has been initialized.
+	New-style plugins can instead be told when the game's first window is
+	shown; see MPQDRAFTPLUGIN2::OnGameWindow.
 
 	Order and timing of calls to patching-side plugin functions:
 
@@ -540,12 +542,15 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	     called in the order they're loaded, so a plugin's InitializePlugin
 	     returns before the next plugin's DLL is loaded. This is the earliest
 	     point a plugin can act, and the game can't start until it returns,
-	     so a plugin mustn't wait there for anything the game does. Later
-	     versions may add calls for later points, such as when the game's
-	     window appears, without changing this one.
+	     so a plugin mustn't wait there for anything the game does. The
+	     calls below are for later points, and later versions may add more,
+	     without changing this one.
 	  2. OnMPQChange, each time an MPQ opens or closes, on the thread that
 	     opened or closed it.
-	  3. OnGameExit, on whichever thread calls ExitProcess, once.
+	  3. OnGameWindow, once, when the game's first window is shown, on the
+	     thread that showed it. Depending on the game, this is before or
+	     after it opens its MPQs.
+	  4. OnGameExit, on whichever thread calls ExitProcess, once.
 	The plugin is never unloaded from the game.
 
 	MPQDRAFTSERVER2 can be used from any thread in the game, including
@@ -1060,6 +1065,36 @@ struct MPQDRAFTPLUGIN2
 	//     called again, for that MPQ, before the first call returns.
 	// The plugins are called in the order they're loaded.
 	void (WINAPI *OnMPQChange)(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ);
+
+	// OnGameWindow: Optional. Called once in the game, when its first window
+	// is shown, for what InitializePlugin is too early for: the game's own
+	// code has run by then, and the plugin doesn't have to start a thread to
+	// wait for it.
+	//   hWnd [in] - The window
+	// The window is the first one that's a top-level window, so neither a
+	// child of another window nor a message-only window, and is visible.
+	// MPQDraft sees a window that's visible when CreateWindowEx creates it,
+	// or that ShowWindow shows. A game that shows its first window in
+	// another way isn't seen to, so the call then comes for a later window,
+	// or never.
+	//   - It's called on the thread that created or showed the window, which
+	//     is mostly the thread that handles its messages, before
+	//     CreateWindowEx or ShowWindow returns to the game. The game waits
+	//     until every plugin has returned, and may not have kept the
+	//     window's handle yet. MPQDraft holds no lock of its own then, so
+	//     the plugin may use the server.
+	//   - Whether the game has opened its MPQs by then depends on the game.
+	//     GetOpenMPQs tells which are open, and OnMPQChange of those that
+	//     open later.
+	//   - Windows shown before every plugin has loaded don't count, so one
+	//     that a plugin shows in InitializePlugin isn't taken for the game's.
+	//     One that a plugin shows after that, before the game's, may be, as
+	//     MPQDraft can't always tell them apart.
+	//   - It's the first window, whatever it's for, such as a splash screen.
+	//     Windows that Windows itself creates, such as message boxes and
+	//     dialogs made from dialog templates, aren't seen.
+	// The plugins are called in the order they're loaded.
+	void (WINAPI *OnGameWindow)(HWND hWnd);
 };
 
 // What happened to an MPQ, for MPQDRAFTPLUGIN2::OnMPQChange
@@ -1067,9 +1102,9 @@ struct MPQDRAFTPLUGIN2
 #define MPQDRAFT_MPQ_CLOSED 2
 
 // The size of the first version of MPQDRAFTPLUGIN2. Later versions only add
-// members after OnMPQChange. A plugin built for the first version sets
+// members after OnGameWindow. A plugin built for the first version sets
 // cbSize to this, and MPQDraft refuses a plugin whose cbSize is smaller.
-#define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, OnMPQChange) + sizeof(void *))
+#define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, OnGameWindow) + sizeof(void *))
 
 // The first version's layout. Plugins and games are 32-bit, so the structures
 // with function pointers are only checked there.
@@ -1081,7 +1116,7 @@ MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 52);
-MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 32);
+MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
 #endif
 
 /*

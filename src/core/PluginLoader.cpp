@@ -116,6 +116,15 @@ public:
 	{
 	}
 
+	virtual bool WantsGameWindow() const
+	{
+		return false;
+	}
+
+	virtual void OnGameWindow(HWND)
+	{
+	}
+
 private:
 	IMPQDraftPlugin *m_pPlugin;
 	IMPQDraftServer *m_lpServer;
@@ -218,6 +227,17 @@ public:
 	{
 		if (m_plugin.OnMPQChange)
 			m_plugin.OnMPQChange(dwChange, lpMPQ);
+	}
+
+	virtual bool WantsGameWindow() const
+	{
+		return m_plugin.OnGameWindow != NULL;
+	}
+
+	virtual void OnGameWindow(HWND hWnd)
+	{
+		if (m_plugin.OnGameWindow)
+			m_plugin.OnGameWindow(hWnd);
 	}
 
 private:
