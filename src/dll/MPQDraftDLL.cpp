@@ -213,6 +213,73 @@ CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
 
 static void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName);
 
+/*
+	Crashes in plugins. A crash inside a plugin used to end the game with nothing to say whose fault it was. So each call into a plugin is made with a CPluginCall on the stack, which puts an exception handler of ours around the call. If an exception leaves the call, that is, nothing inside the plugin handled it, the handler reports which plugin and which call it was, as an error in the report file, and ends the game. It doesn't let the exception go on to the game's own handlers, as the plugin was stopped half-way and the game can't be expected to work afterwards.
+
+	Only calls we make are covered. A crash in one of a plugin's own hooks or threads has no call of ours around it.
+
+	The compiler has no __try, so the handler is put in the thread's list of handlers by hand, which is how __try works on 32-bit x86. The frame has to be on the stack, so a CPluginCall must be a local variable. Exceptions handled inside the call never reach the handler: Windows asks the innermost handlers first.
+*/
+struct PLUGINCALLFRAME
+{
+	EXCEPTION_REGISTRATION_RECORD record;	// Must come first: Windows gives the handler this record's address
+	DWORD iPlugin;
+	LPCSTR lpszCall;
+};
+
+static void ReportPluginCrash(IN DWORD iPlugin, IN LPCSTR lpszCall, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext);
+
+#if defined(__GNUC__) && defined(__i386__)
+static EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, IN void *lpFrame, IN CONTEXT *lpContext, IN void *lpDispatcherContext)
+{
+	// Called again when the stack is unwound past the call, which isn't a crash
+	if (lpRecord->ExceptionFlags & (EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND))
+		return ExceptionContinueSearch;
+
+	// Only the first crash is reported: if reporting it crashes too, we get here again, and the game just ends
+	static LONG nReporting = 0;
+	if (!InterlockedExchange(&nReporting, 1))
+	{
+		const PLUGINCALLFRAME *lpCall = (const PLUGINCALLFRAME *)lpFrame;
+		ReportPluginCrash(lpCall->iPlugin, lpCall->lpszCall, lpRecord, lpContext);
+	}
+
+	// With the exception as the exit code, as Windows does for a crash
+	TerminateProcess(GetCurrentProcess(), lpRecord->ExceptionCode);
+	return ExceptionContinueSearch;
+}
+#endif
+
+class CPluginCall
+{
+public:
+	// iPlugin is the plugin's place in pPlugins, and lpszCall the name of the function called, which must stay valid
+	CPluginCall(IN DWORD iPlugin, IN LPCSTR lpszCall)
+	{
+		m_frame.iPlugin = iPlugin;
+		m_frame.lpszCall = lpszCall;
+#if defined(__GNUC__) && defined(__i386__)
+		NT_TIB *lpTib = (NT_TIB *)NtCurrentTeb();
+		m_frame.record.Next = lpTib->ExceptionList;
+		m_frame.record.Handler = (PEXCEPTION_ROUTINE)PluginCallHandler;
+		lpTib->ExceptionList = &m_frame.record;
+#endif
+	}
+
+	~CPluginCall()
+	{
+#if defined(__GNUC__) && defined(__i386__)
+		((NT_TIB *)NtCurrentTeb())->ExceptionList = m_frame.record.Next;
+#endif
+	}
+
+private:
+	CPluginCall(const CPluginCall &);
+	CPluginCall &operator=(const CPluginCall &);
+
+	PLUGINCALLFRAME m_frame;
+};
+
 // Tells the plugins of the MPQs this thread has opened or closed. Call without g_csDataLock held.
 static void TellMPQChanges()
 {
@@ -238,7 +305,10 @@ static void TellMPQChanges()
 		MPQDRAFTMPQINFO2 info;
 		WriteMPQInfo((BYTE *)&info, sizeof(info), mpq.dwMPQID, mpq.dwKind, mpq.dwPriority, notices[i].dwPatchIndex, mpq.fileName);
 		for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
+		{
+			CPluginCall call(iCurPlugin, "OnMPQChange");
 			pPlugins[iCurPlugin]->OnMPQChange(notices[i].dwChange, &info);
+		}
 	}
 }
 HMODULE hPluginModules[MAX_MPQDRAFT_PLUGINS]; // Constant
@@ -587,7 +657,10 @@ static void NoteWindowShown(IN HWND hWnd)
 
 	QDebugWriteEntry("NoteWindowShown : The game's first window is 0x%X", hWnd);
 	for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
+	{
+		CPluginCall call(iCurPlugin, "OnGameWindow");
 		pPlugins[iCurPlugin]->OnGameWindow(hWnd);
+	}
 }
 
 // The hooks of the functions that show windows. They change nothing for the game: the window has been created or shown by the time we look at it, and the error code is left as the real function set it, as what we call afterwards may change it.
@@ -673,6 +746,7 @@ static void NotifyPluginsOfGameExit()
 	for (long iCurPlugin = (long)nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
 	{
 		QDebugWriteEntry("NotifyPluginsOfGameExit : Plugin slot %d", iCurPlugin);
+		CPluginCall call((DWORD)iCurPlugin, "OnGameExit");
 		pPlugins[iCurPlugin]->OnGameExit();
 	}
 }
@@ -1405,7 +1479,22 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 // The file that collects what plugins report, copied from the patch context, which is closed before the last plugin may report. Empty if nothing collects the reports. Set up by LoadPlugins, then constant.
 static char szReportFile[MPQDRAFT_MAX_PATH] = "";
 
-// Adds the report to the file as one line, written in one go at the end of the file, so reports from several threads don't mix, and one made just before a crash is kept
+// Adds the report to the file as one line, written in one go at the end of the file, so reports from several threads don't mix, and one made just before a crash is kept. Does nothing if nothing collects the reports.
+static void WriteGameReport(IN const GameReport &report)
+{
+	if (!szReportFile[0])
+		return;
+
+	const std::string line = formatGameReport(report);
+	HANDLE hFile = CreateFileA(szReportFile, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (hFile != INVALID_HANDLE_VALUE)
+	{
+		DWORD nWritten = 0;
+		WriteFile(hFile, line.data(), (DWORD)line.size(), &nWritten, NULL);
+		CloseHandle(hFile);
+	}
+}
+
 static void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverity, IN LPCSTR lpszMessage)
 {
 	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
@@ -1419,18 +1508,51 @@ static void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dw
 	if (iPlugin < pluginTexts.size())
 		report.plugin = pluginTexts[iPlugin].name;
 	report.message = lpszMessage;
-	const std::string line = formatGameReport(report);
 
 	const DWORD dwError = GetLastError();
-	HANDLE hFile = CreateFileA(szReportFile, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-	if (hFile != INVALID_HANDLE_VALUE)
-	{
-		DWORD nWritten = 0;
-		WriteFile(hFile, line.data(), (DWORD)line.size(), &nWritten, NULL);
-		CloseHandle(hFile);
-	}
+	WriteGameReport(report);
 	QDebugWriteEntry("Server2Report : Severity %d, \"%s\"", dwSeverity, lpszMessage);
 	SetLastError(dwError);
+}
+
+// The file name without its folder
+static LPCSTR BaseName(IN LPCSTR lpszPath)
+{
+	LPCSTR lpszSlash = strrchr(lpszPath, '\\');
+	return lpszSlash ? lpszSlash + 1 : lpszPath;
+}
+
+// Reports that a plugin crashed in a call from us, as an error in its name, and adds the details to the exception log. See CPluginCall.
+static void ReportPluginCrash(IN DWORD iPlugin, IN LPCSTR lpszCall, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext)
+{
+	// Where it happened, as a place in a file if it's in one, as a plugin's author can look that up
+	char szWhere[MPQDRAFT_MAX_PATH + 32], szFile[MPQDRAFT_MAX_PATH] = "";
+	MEMORY_BASIC_INFORMATION mbi;
+	if (VirtualQuery(lpRecord->ExceptionAddress, &mbi, sizeof(mbi)) && mbi.AllocationBase
+		&& GetModuleFileNameA((HMODULE)mbi.AllocationBase, szFile, sizeof(szFile)))
+		wsprintfA(szWhere, "%s+0x%X", BaseName(szFile), (DWORD)((LPBYTE)lpRecord->ExceptionAddress - (LPBYTE)mbi.AllocationBase));
+	else
+		wsprintfA(szWhere, "0x%08X", (DWORD)(UINT_PTR)lpRecord->ExceptionAddress);
+
+	char szMessage[sizeof(szWhere) + 128];
+	wsprintfA(szMessage, "Crashed in %s (exception 0x%08X at %s)", lpszCall, lpRecord->ExceptionCode, szWhere);
+
+	// Old-style plugins have no name here, so they go by their file's
+	GameReport report;
+	report.severity = MPQDRAFT_REPORT_ERROR;
+	if (iPlugin < pluginTexts.size())
+		report.plugin = pluginTexts[iPlugin].name;
+	if (report.plugin.empty() && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin]
+		&& GetModuleFileNameA(hPluginModules[iPlugin], szFile, sizeof(szFile)))
+		report.plugin = ansiToUtf8(BaseName(szFile));
+	report.message = szMessage;
+	WriteGameReport(report);
+
+	QDebugWriteEntry("ReportPluginCrash : Plugin slot %d, \"%s\"", iPlugin, szMessage);
+
+	// The registers and the stack, without the window that shows them, as the report says what happened
+	EXCEPTION_POINTERS pointers = { lpRecord, lpContext };
+	HandleException(lpRecord->ExceptionCode, &pointers, (LPVOID)ReportPluginCrash, FALSE);
 }
 
 // The values of each new-style plugin's settings, by its place in the list of plugins. Set up by LoadPlugins, then constant. The strings mustn't move once pointed to.
@@ -1542,29 +1664,39 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.cbSetting = sizeof(MPQDRAFTSETTING2);
 			lpServer2->server.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
 			lpServer2->dwComponentID = lpModules[iCurAuxModule].dwComponentID;
-			CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
+			// Set already, so that a plugin that crashes from here on can be named by its file
+			hPluginModules[nNumPlugins] = hDLLModule;
+			CPlugin *pPlugin = NULL;
+			{
+				CPluginCall call(nNumPlugins, HasNewStyleEntryPoint(hDLLModule) ? "GetMPQDraftPlugin2" : "GetMPQDraftPlugin");
+				pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
+			}
 			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
 
 			if (!pPlugin)
 			{
+				hPluginModules[nNumPlugins] = NULL;
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
 
 			// Finally, initialize the plugin to allow it to do any patching of the host it needs to, then add it to our list of plugins
-			bRetVal = pPlugin->Initialize();
+			{
+				CPluginCall call(nNumPlugins, "InitializePlugin");
+				bRetVal = pPlugin->Initialize();
+			}
 			QDebugWriteEntry("LoadPlugins : InitializePlugin returned %d", bRetVal);
 
 			if (!bRetVal)
 			{
 				*lpbStoppedByPlugin = pPlugin->IsNewStyle();
 				delete pPlugin;
+				hPluginModules[nNumPlugins] = NULL;
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
 
 			pPlugins[nNumPlugins] = pPlugin;
-			hPluginModules[nNumPlugins] = hDLLModule;
 
 			nNumPlugins++;
 		}

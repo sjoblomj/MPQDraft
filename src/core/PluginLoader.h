@@ -123,6 +123,9 @@ bool SetPluginLanguage(LPCSTR lpszLanguage);
 */
 CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2);
 
+// Whether LoadPlugin would load the DLL as a new-style plugin, by calling its GetMPQDraftPlugin2. Runs nothing in the plugin.
+bool HasNewStyleEntryPoint(IN HMODULE hDLLModule);
+
 #endif // _WIN32
 
 #endif // PLUGINLOADER_H

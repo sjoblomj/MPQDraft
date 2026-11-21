@@ -328,6 +328,11 @@ static GetMPQDraftPlugin2Ptr FindGetMPQDraftPlugin2(IN HMODULE hDLLModule)
 	return NULL;
 }
 
+bool HasNewStyleEntryPoint(IN HMODULE hDLLModule)
+{
+	return FindGetMPQDraftPlugin2(hDLLModule) != NULL;
+}
+
 CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2)
 {
 	// New-style plugins come first, as a plugin may export both

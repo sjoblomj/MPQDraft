@@ -562,6 +562,16 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	priority that has it, so if several may have it, the plugin reads it
 	again when a later one with a higher priority does.
 
+	If a plugin crashes in the game during GetMPQDraftPlugin2 or one of the
+	calls above, that is, an exception such as an access violation leaves
+	the call without the plugin handling it, MPQDraft ends the game, and
+	reports the plugin, the call, the exception's code and where it
+	happened as an error, as if the plugin had with MPQDRAFTSERVER2::Report.
+	The same goes for an old-style plugin's GetMPQDraftPlugin and
+	InitializePlugin. Exceptions a plugin handles inside the call are its
+	own business. A crash in a plugin's own hooks or threads isn't covered,
+	as MPQDraft isn't the one calling then.
+
 	MPQDRAFTSERVER2 can be used from any thread in the game, including
 	threads the plugin starts, from InitializePlugin until the game exits.
 	MPQDRAFTREADINESS2 can only be used during CheckReady, on its thread.

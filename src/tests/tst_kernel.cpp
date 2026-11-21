@@ -21,6 +21,7 @@
 #include <QFileInfo>
 #include <QMap>
 #include <QTemporaryDir>
+#include <QRegularExpression>
 #include <QTextStream>
 #include <QThread>
 #include <algorithm>
@@ -280,6 +281,8 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_WINDOW");
 		qunsetenv("MPQDRAFT_TEST_INIT_WINDOW");
 		qunsetenv("MPQDRAFT_TEST_REPORTS");
+		qunsetenv("MPQDRAFT_TEST_CRASH");
+		qunsetenv("MPQDRAFT_TEST_CRASH_ONLY");
 		setLanguage(NULL);
 		setReportFile(NULL);
 	}
@@ -1173,6 +1176,133 @@ private slots:
 		QCOMPARE(run.value("windowvisible"), QString("1"));
 		QCOMPARE(run.value("windowwide"), QString("1"));
 		QVERIFY(!run.report.contains("plugin.window"));
+	}
+
+	// --- Plugins that crash in the game --------------------------------------
+
+	// Runs the game with plugins of which the one named crashes in the call
+	// named, and returns what MPQDraft collected, as runCollectingReports does
+	QStringList runWithACrash(const char* lpszCall, const QStringList& commands, const QStringList& plugins = {"TestPlugin2.dll"}, GameRun* lpRun = NULL)
+	{
+		qputenv("MPQDRAFT_TEST_CRASH", lpszCall);
+		const std::string reportFile = inTemp("game-reports.txt").toLocal8Bit().toStdString();
+		if (!setReportFile(reportFile.c_str()))
+			return {"(no report file)"};
+
+		QStringList paths;
+		for (const QString& plugin : plugins)
+			paths << besideTests(plugin);
+		const GameRun run = runGame("full", commands, {}, paths, 0, 8000);
+		if (lpRun)
+			*lpRun = run;
+
+		QStringList collected;
+		for (const GameReport& report : readGameReports(reportFile))
+			collected << QString("%1|%2|%3").arg(gameReportSeverityName(report.severity), QString::fromUtf8(report.plugin.c_str()), QString::fromUtf8(report.message.c_str()));
+		return collected;
+	}
+
+	// The one error a crash is reported as: the plugin, the call, the
+	// exception, and where in which file it happened
+	static bool isCrashReport(const QStringList& reports, const QString& plugin, const QString& call, const QString& file)
+	{
+		const QRegularExpression expected("^" + QRegularExpression::escape("error|" + plugin + "|Crashed in " + call + " (exception 0xC0000005 at " + file + "+0x") + "[0-9A-F]+\\)$");
+		if (reports.size() == 1 && expected.match(reports.first()).hasMatch())
+			return true;
+		qWarning() << "Reports:" << reports;
+		return false;
+	}
+
+	// Without a window that waits for the user, as the game is over anyway
+	void aPluginThatCrashesInInitializePluginIsNamed()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("init", {"open:" + writeBaseArchive()}, {"TestPlugin2.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(isCrashReport(reports, "Test plugin 2", "InitializePlugin", "TestPlugin2.dll"));
+	}
+
+	// Old-style plugins have no name in the game, so their file's is used
+	void anOldStylePluginThatCrashesIsNamedByItsFile()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("init", {"open:" + writeBaseArchive()}, {"TestPlugin.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(isCrashReport(reports, "TestPlugin.dll", "InitializePlugin", "TestPlugin.dll"));
+	}
+
+	void aPluginThatCrashesAsItIsLoadedIsNamed()
+	{
+		GameRun run;
+		QStringList reports = runWithACrash("entry", {"open:" + writeBaseArchive()}, {"TestPlugin2.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(isCrashReport(reports, "Test plugin 2", "GetMPQDraftPlugin2", "TestPlugin2.dll"));
+
+		QFile::remove(inTemp("game-reports.txt"));
+		reports = runWithACrash("entry", {"open:" + writeBaseArchive()}, {"TestPlugin.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(isCrashReport(reports, "TestPlugin.dll", "GetMPQDraftPlugin", "TestPlugin.dll"));
+	}
+
+	// The plugins loaded before it have started, and the game hasn't
+	void ofSeveralPluginsTheOneThatCrashedIsNamed()
+	{
+		GameRun run;
+		qputenv("MPQDRAFT_TEST_CRASH_ONLY", "TestPlugin.dll");
+		const QStringList reports = runWithACrash("init", {"open:" + writeBaseArchive()}, {"TestPlugin2.dll", "TestPlugin.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(isCrashReport(reports, "TestPlugin.dll", "InitializePlugin", "TestPlugin.dll"));
+		QCOMPARE(run.report.count("plugin.initialized"), 2);
+	}
+
+	void aPluginThatCrashesWhenAnMPQOpensIsNamed()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("mpq", {"open:" + writeBaseArchive(), "read:patch.txt"}, {"TestPlugin2.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.report.contains("read.patch.txt"));
+		QVERIFY(isCrashReport(reports, "Test plugin 2", "OnMPQChange", "TestPlugin2.dll"));
+	}
+
+	void aPluginThatCrashesWhenTheWindowIsShownIsNamed()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("window", {"windowvisible:main"}, {"TestPlugin2.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(isCrashReport(reports, "Test plugin 2", "OnGameWindow", "TestPlugin2.dll"));
+	}
+
+	void aPluginThatCrashesAsTheGameExitsIsNamed()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("exit", {"open:" + writeBaseArchive(), "exit"}, {"TestPlugin2.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(isCrashReport(reports, "Test plugin 2", "OnGameExit", "TestPlugin2.dll"));
+	}
+
+	// Such as a plugin that tries an address to see if it can be read
+	void anExceptionAPluginHandlesItselfIsNotACrash()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("handled", {"open:" + writeBaseArchive()}, {"TestPlugin2.dll"}, &run);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.handled"), QString("1"));
+		QCOMPARE(reports, QStringList());
+	}
+
+	// As when the game is started by something that doesn't collect reports
+	void aPluginThatCrashesEndsTheGameWhenNothingCollectsTheReports()
+	{
+		qputenv("MPQDRAFT_TEST_CRASH", "init");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
 	}
 
 	// --- Reports from plugins in the game -----------------------------------

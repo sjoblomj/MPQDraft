@@ -104,6 +104,15 @@
 // "plugin.report=called" to the test's own report, or "unsupported" if the
 // server has no Report.
 //
+// MPQDRAFT_TEST_CRASH makes the plugin write to memory it can't, in the call
+// it names: "entry" for GetMPQDraftPlugin or GetMPQDraftPlugin2, "init" for
+// InitializePlugin, and for the new-style plugin, which then has the function,
+// "mpq" for OnMPQChange, "window" for OnGameWindow and "exit" for OnGameExit.
+// "handled" makes InitializePlugin cause an exception that's handled inside the
+// call, by IsBadReadPtr, and report "plugin.handled=1" after it.
+// MPQDRAFT_TEST_CRASH_ONLY names the file of the only plugin that's to crash,
+// such as "TestPlugin.dll", when several are loaded.
+//
 // MPQDRAFT_TEST_INIT_ARCHIVE makes either plugin open the archive it names
 // through Storm when it's initialized in a game, and close it again, reporting
 // "plugin.init.archive=1" if both worked.
@@ -155,6 +164,37 @@ static void report(const char* lpszLine)
 			fclose(pFile);
 		}
 	}
+}
+
+// Whether MPQDRAFT_TEST_CRASH names this call
+static bool crashesIn(const char* lpszCall)
+{
+	char szCall[32] = "";
+	GetEnvironmentVariableA("MPQDRAFT_TEST_CRASH", szCall, sizeof(szCall));
+	if (strcmp(szCall, lpszCall))
+		return false;
+
+	char szOnly[MAX_PATH] = "";
+	if (!GetEnvironmentVariableA("MPQDRAFT_TEST_CRASH_ONLY", szOnly, sizeof(szOnly)))
+		return true;
+
+	// Only in the copy of the plugin with that file name
+	HMODULE hModule = NULL;
+	char szPath[MAX_PATH] = "";
+	GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&isSet, &hModule);
+	GetModuleFileNameA(hModule, szPath, sizeof(szPath));
+	const char* lpszBaseName = strrchr(szPath, '\\') ? strrchr(szPath, '\\') + 1 : szPath;
+	return !_stricmp(lpszBaseName, szOnly);
+}
+
+static void crashIfAskedIn(const char* lpszCall)
+{
+	if (!crashesIn(lpszCall))
+		return;
+
+	// Address 0 can't be relied on to fail: Wine can leave it writable
+	int* volatile lpNoAccess = (int*)VirtualAlloc(NULL, 4096, MEM_COMMIT, PAGE_NOACCESS);
+	*lpNoAccess = 1;
 }
 
 static void getModuleCounts(DWORD& count, DWORD& returned)
@@ -224,6 +264,12 @@ static BOOL initialize()
 {
 	report("plugin.initialized=1");
 	g_dwInitThreadID = GetCurrentThreadId();
+	crashIfAskedIn("init");
+	if (crashesIn("handled"))
+	{
+		IsBadReadPtr(NULL, 1);
+		report("plugin.handled=1");
+	}
 	if (isSet("MPQDRAFT_TEST_INIT_WINDOW"))
 	{
 		const HWND hWnd = CreateWindowExA(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "STATIC", "plugin", WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, NULL, NULL, NULL, NULL);
@@ -282,6 +328,7 @@ static TestPlugin g_plugin;
 
 extern "C" BOOL WINAPI TestPluginEntry(IMPQDraftPlugin** lppMPQDraftPlugin)
 {
+	crashIfAskedIn("entry");
 	*lppMPQDraftPlugin = &g_plugin;
 	return TRUE;
 }
@@ -574,6 +621,8 @@ static std::string g_mpqChanges;
 
 static void WINAPI onMPQChange2(DWORD dwChange, const MPQDRAFTMPQINFO2* lpMPQ)
 {
+	crashIfAskedIn("mpq");
+
 	char szName[MAX_PATH] = "";
 	GetEnvironmentVariableA("MPQDRAFT_TEST_MPQ_CHANGES", szName, sizeof(szName));
 
@@ -597,6 +646,7 @@ static void WINAPI onMPQChange2(DWORD dwChange, const MPQDRAFTMPQINFO2* lpMPQ)
 
 static void WINAPI onGameWindow2(HWND hWnd)
 {
+	crashIfAskedIn("window");
 	char szTitle[64] = "";
 	GetWindowTextA(hWnd, szTitle, sizeof(szTitle));
 	report(("plugin.window=" + std::string(szTitle) + (IsWindowVisible(hWnd) ? ":visible" : ":hidden")).c_str());
@@ -609,6 +659,7 @@ static void WINAPI onGameWindow2(HWND hWnd)
 
 static void WINAPI onGameExit2()
 {
+	crashIfAskedIn("exit");
 	report("plugin.gameexit=1");
 	reportOpenMPQs("plugin.gameexit");
 	if (isSet("MPQDRAFT_TEST_REPORTS") && g_lpServer && g_lpServer->Report)
@@ -693,6 +744,7 @@ static BOOL WINAPI cantPatch2(LPCSTR)
 
 extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
 {
+	crashIfAskedIn("entry");
 	if (lpHost && lpHost->cbSize >= MPQDRAFTHOST2_SIZE_V1)
 	{
 		char szLine[64];
@@ -713,9 +765,9 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	g_plugin2.InitializePlugin = isSet("MPQDRAFT_TEST_NO_INIT") ? NULL : initializePlugin2;
 	g_plugin2.CheckReady = isSet("MPQDRAFT_TEST_NO_CHECK") ? NULL : checkReady2;
 	g_plugin2.CanPatchExecutable = isSet("MPQDRAFT_TEST_CANT_PATCH") ? cantPatch2 : NULL;
-	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") ? onGameExit2 : NULL;
-	g_plugin2.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") ? onMPQChange2 : NULL;
-	g_plugin2.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") ? onGameWindow2 : NULL;
+	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") ? onGameExit2 : NULL;
+	g_plugin2.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") || crashesIn("mpq") ? onMPQChange2 : NULL;
+	g_plugin2.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") || crashesIn("window") ? onGameWindow2 : NULL;
 
 	if (isSet("MPQDRAFT_TEST_GUARDED"))
 	{
