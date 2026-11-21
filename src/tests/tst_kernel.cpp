@@ -282,6 +282,8 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_INIT_WINDOW");
 		qunsetenv("MPQDRAFT_TEST_REPORTS");
 		qunsetenv("MPQDRAFT_TEST_CRASH");
+		qunsetenv("MPQDRAFT_TEST_HOOK");
+		qunsetenv("MPQDRAFT_TEST_HOOK_RENAME");
 		qunsetenv("MPQDRAFT_TEST_CRASH_ONLY");
 		setLanguage(NULL);
 		setReportFile(NULL);
@@ -1303,6 +1305,188 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
 		QVERIFY(!run.bHung);
 		QVERIFY(!run.bFinished);
+	}
+
+	// --- Hooks plugins make through MPQDraft -----------------------------------
+
+	// Runs the game with plugins that hook what's named
+	GameRun runWithHooks(const char* lpszHooks, const QStringList& commands, const QStringList& plugins = {"TestPlugin2.dll"},
+		const QStringList& mpqs = {}, DWORD dwFlags = 0)
+	{
+		qputenv("MPQDRAFT_TEST_HOOK", lpszHooks);
+		QStringList paths;
+		for (const QString& plugin : plugins)
+			paths << besideTests(plugin);
+		return runGame("full", commands, mpqs, paths, dwFlags, 8000);
+	}
+
+	GameRun runGameWithoutStormAndHooks()
+	{
+		qputenv("MPQDRAFT_TEST_HOOK", "openfile");
+		return runGame("nostorm", {}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+	}
+
+	// The calls the SFileOpenFileEx hooks got, as "<plugin's file>:<file asked for>", in order
+	static QStringList hookCalls(const GameRun& run)
+	{
+		QStringList calls = run.report.values("hook.call");
+		std::reverse(calls.begin(), calls.end());
+		return calls;
+	}
+
+	void aPluginCanHookAFunctionTheGameImports()
+	{
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "read:patch.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.hook.openfile"), QString("1"));
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt"}));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
+	}
+
+	void aHookCanChangeWhatTheGameGets()
+	{
+		qputenv("MPQDRAFT_TEST_HOOK_RENAME", "other.txt>patch.txt");
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "read:other.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.other.txt"), QString("from-base"));
+	}
+
+	// The hook passes the call on to MPQDraft's own hook, which redirects it
+	void thePatchMPQsStillWorkBelowAPluginsHook()
+	{
+		qputenv("MPQDRAFT_TEST_HOOK_RENAME", "other.txt>patch.txt");
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "readfrom:other.txt", "readfrom:only-base.txt"},
+			{"TestPlugin2.dll"}, {mod}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:other.txt", "TestPlugin2.dll:only-base.txt"}));
+		QCOMPARE(run.value("readfrom.other.txt"), QString("from-mod"));
+		QCOMPARE(run.value("readfrom.only-base.txt"), QString("base-only"));
+	}
+
+	void aHookAppliesToFunctionsFoundWithGetProcAddress()
+	{
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "readvia:patch.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt"}));
+		QCOMPARE(run.value("readvia.patch.txt"), QString("from-base"));
+	}
+
+	void aHookAppliesToDLLsTheGameLoadsLater()
+	{
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "readlate:patch.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("readlate.patch.txt"), QString("from-base"));
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt"}));
+	}
+
+	// Not only in InitializePlugin: here it's made when the first MPQ opens
+	void aHookCanBeMadeWhileTheGameRuns()
+	{
+		const GameRun run = runWithHooks("openfile onmpq", {"read:early.txt", "open:" + writeBaseArchive(), "read:patch.txt", "readlate:patch.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.hook.openfile"), QString("1"));
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt", "TestPlugin2.dll:patch.txt"}));
+	}
+
+	// Each hook calls the one made before it
+	void thePluginThatHookedLastIsCalledFirst()
+	{
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "read:patch.txt", "readvia:patch.txt"},
+			{"TestPlugin2.dll", "TestPluginDiablo.dll"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.hook.openfile"), 2);
+		QCOMPARE(hookCalls(run), QStringList({"TestPluginDiablo.dll:patch.txt", "TestPlugin2.dll:patch.txt",
+			"TestPluginDiablo.dll:patch.txt", "TestPlugin2.dll:patch.txt"}));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
+	}
+
+	// The plugin reads a file itself as the game exits, which isn't a call from the game
+	void aPluginsOwnCallsDoNotReachItsHook()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "exit"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.read"), QString("from-base"));
+		QCOMPARE(hookCalls(run), QStringList());
+	}
+
+	// They go to what its hook was given to call: the hook made before it. The
+	// last plugin is told of the exit first.
+	void aPluginsOwnCallsReachTheHooksMadeBeforeIts()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), "exit"}, {"TestPlugin2.dll", "TestPluginDiablo.dll"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.report.count("plugin.gameexit.read"), 2);
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt"}));
+	}
+
+	void aHookOnExitProcessLeavesPluginsToldOfTheExit()
+	{
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		const GameRun run = runWithHooks("exit", {"open:" + writeBaseArchive(), "exit"});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.hook.exit"), QString("1"));
+		QCOMPARE(run.value("hook.exit"), QString("1"));
+		QCOMPARE(run.value("plugin.gameexit"), QString("1"));
+	}
+
+	void aHookOnCreateWindowLeavesPluginsToldOfTheWindow()
+	{
+		qputenv("MPQDRAFT_TEST_WINDOW", "1");
+		GameRun run = runWithHooks("window", {"windowvisible:main"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.hook.window"), QString("1"));
+		QCOMPARE(run.value("hook.window"), QString("main"));
+		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
+
+		run = runWithHooks("window", {"windowvia:other"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("hook.window"), QString("other"));
+		QCOMPARE(run.value("plugin.window"), QString("other:visible"));
+	}
+
+	// A window a plugin shows while the plugins load isn't the game's, also
+	// when it goes through another plugin's hook
+	void aHookedWindowShownWhilePluginsLoadIsNotTheGames()
+	{
+		qputenv("MPQDRAFT_TEST_WINDOW", "1");
+		qputenv("MPQDRAFT_TEST_INIT_WINDOW", "1");
+		const GameRun run = runWithHooks("window", {"windowvisible:main"}, {"TestPlugin2.dll", "TestPlugin.dll"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
+	}
+
+	void aHookWithoutAnyWindowPluginChangesNothing()
+	{
+		const GameRun run = runWithHooks("window", {"windowvisible:main", "window:second", "show"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("hook.window"), QString("second"));
+		QCOMPARE(run.value("show"), QString("1"));
+	}
+
+	void hooksThatCannotBeMadeAreRefused()
+	{
+		const GameRun run = runWithHooks("openfile errors", {"open:" + writeBaseArchive(), "read:patch.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("hook.error.nomodule"), QString::number(ERROR_MOD_NOT_FOUND));
+		QCOMPARE(run.value("hook.error.nofunction"), QString::number(ERROR_PROC_NOT_FOUND));
+		QCOMPARE(run.value("hook.error.nohook"), QString::number(ERROR_INVALID_PARAMETER));
+		QCOMPARE(run.value("hook.error.nooriginal"), QString::number(ERROR_INVALID_PARAMETER));
+		QCOMPARE(run.value("hook.error.noserver"), QString::number(ERROR_INVALID_PARAMETER));
+		QCOMPARE(run.value("hook.error.twice"), QString::number(ERROR_ALREADY_EXISTS));
+		QCOMPARE(run.value("hook.error.shared"), QString::number(ERROR_INVALID_PARAMETER));
+		QCOMPARE(run.value("hook.error.original"), QString("unset"));
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt"}));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
+	}
+
+	void aGameWithoutStormRunsWithAPluginThatHooksIt()
+	{
+		const GameRun run = runGameWithoutStormAndHooks();
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.hook.openfile"), QString("error %1").arg(ERROR_MOD_NOT_FOUND));
 	}
 
 	// --- Reports from plugins in the game -----------------------------------

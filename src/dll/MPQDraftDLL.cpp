@@ -7,6 +7,7 @@
 */
 
 #include <windows.h>
+#include <tlhelp32.h>
 #include <assert.h>
 #include <crtdbg.h>
 #include <algorithm>
@@ -45,6 +46,7 @@ int HandleException(IN DWORD dwExceptionCode, IN LPEXCEPTION_POINTERS lpExceptio
 HMODULE hMPQDraftDLL = NULL; // The MPQDraft DLL itself, constant
 
 CRITICAL_SECTION g_csDataLock;	// Protects writable global data
+CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See the hooks plugins make, below.
 
 // Global MPQDraft variables
 // The patch context and mutex, constant
@@ -212,6 +214,11 @@ DWORD nNumPlugins = 0; // Constant
 CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
 
 static void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName);
+
+// The hooks plugins make through their servers, which are further down. How many functions are hooked, the hook that the module that called GetProcAddress from lpCaller should get for a function, or NULL if it isn't hooked, and putting the hooks into the import tables of every module.
+static volatile LONG nHookedFunctions = 0;
+static FARPROC FindPluginHook(IN HMODULE hExporter, IN FARPROC pfnReal, IN void *lpCaller);
+static void ApplyPluginHooks();
 
 /*
 	Crashes in plugins. A crash inside a plugin used to end the game with nothing to say whose fault it was. So each call into a plugin is made with a CPluginCall on the stack, which puts an exception handler of ours around the call. If an exception leaves the call, that is, nothing inside the plugin handled it, the handler reports which plugin and which call it was, as an error in the report file, and ends the game. It doesn't let the exception go on to the game's own handlers, as the plugin was stopped half-way and the game can't be expected to work afterwards.
@@ -413,6 +420,7 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 				//_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_CHECK_ALWAYS_DF | _CRTDBG_CHECK_CRT_DF | _CRTDBG_LEAK_CHECK_DF);
 
 				InitializeCriticalSection(&g_csDataLock);
+				InitializeCriticalSection(&g_csHookLock);
 
 #ifdef _MSC_VER
 			}
@@ -435,6 +443,7 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 			QDebugCloseLogFile();
 
 			DeleteCriticalSection(&g_csDataLock);
+			DeleteCriticalSection(&g_csHookLock);
 
 			break;
 
@@ -639,7 +648,8 @@ BOOL WINAPI PatchCreateProcessA(
 // Tells new-style plugins of the game's first window: the first top-level window of this process that's visible after one of the functions we hook has created or shown it. Once, even if several threads show windows. Call without g_csDataLock held, so plugins can use the server.
 static void NoteWindowShown(IN HWND hWnd)
 {
-	if (nGameWindowTold || !hWnd)
+	// Our hooks can be in place without any plugin wanting to be told, if a plugin hooks the same functions, and then already while the plugins load
+	if (!bWatchWindows || nGameWindowTold || !hWnd)
 		return;
 
 	// Child windows are inside another window, and message-only windows aren't shown at all
@@ -709,6 +719,28 @@ static void PatchWindowFunctions(IN HMODULE hModule)
 }
 
 // Starts watching for the game's first window, if a plugin asks to be told of it. Called once every plugin has loaded, so that a window a plugin shows while it starts isn't taken for the game's. The plugins' own DLLs aren't hooked, only the game's and those loaded from now on, as it's the game's window we're after.
+// Finds the functions that show windows. Returns FALSE if the game doesn't have User32 loaded.
+static BOOL FindWindowFunctions()
+{
+	if (fnCreateWindowExA && fnCreateWindowExW && fnShowWindow)
+		return TRUE;
+
+	HMODULE hFound = GetModuleHandle("User32.dll");
+	if (!hFound)
+		return FALSE;
+
+	FARPROC fnA = GetProcAddress(hFound, "CreateWindowExA"), fnW = GetProcAddress(hFound, "CreateWindowExW"), fnShow = GetProcAddress(hFound, "ShowWindow");
+	QDebugWriteEntry("FindWindowFunctions : User32 at 0x%X, functions at 0x%X, 0x%X, 0x%X", hFound, fnA, fnW, fnShow);
+	if (!fnA || !fnW || !fnShow)
+		return FALSE;
+
+	fnCreateWindowExA = fnA;
+	fnCreateWindowExW = fnW;
+	fnShowWindow = fnShow;
+	hUser32 = hFound;
+	return TRUE;
+}
+
 static void WatchForGameWindow()
 {
 	BOOL bWanted = FALSE;
@@ -717,19 +749,12 @@ static void WatchForGameWindow()
 	if (!bWanted)
 		return;
 
-	hUser32 = GetModuleHandle("User32.dll");
-	if (hUser32)
-	{
-		fnCreateWindowExA = GetProcAddress(hUser32, "CreateWindowExA");
-		fnCreateWindowExW = GetProcAddress(hUser32, "CreateWindowExW");
-		fnShowWindow = GetProcAddress(hUser32, "ShowWindow");
-	}
-	QDebugWriteEntry("WatchForGameWindow : User32 at 0x%X, functions at 0x%X, 0x%X, 0x%X", hUser32, fnCreateWindowExA, fnCreateWindowExW, fnShowWindow);
-	if (!fnCreateWindowExA || !fnCreateWindowExW || !fnShowWindow)
+	if (!FindWindowFunctions())
 		return;
 
 	bWatchWindows = TRUE;
 	PatchWindowFunctions(GetModuleHandle(NULL));
+	// Where a plugin has hooked them, our hooks are below the plugin's already
 }
 
 // Tells new-style plugins that the game is exiting, once, even if several threads call ExitProcess. Old-style plugins are never told, as TerminatePlugin was meant to unload a plugin, which isn't safe (see below), and some plugins, such as ThunderGraft, don't survive it.
@@ -808,6 +833,20 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 
 	UINT_PTR dwOrdinal = (UINT_PTR)lpProcName;
 	const BOOL bIsOrdinal = dwOrdinal < 0x10000;
+
+	// A function a plugin has hooked: its hook is above ours, if we have one
+	if (nHookedFunctions)
+	{
+		FARPROC pfnReal = GetProcAddress(hModule, lpProcName);
+#ifdef __GNUC__
+		void *lpCaller = __builtin_return_address(0);
+#else
+		void *lpCaller = NULL;
+#endif
+		FARPROC pfnHook = pfnReal ? FindPluginHook(hModule, pfnReal, lpCaller) : NULL;
+		if (pfnHook)
+			return pfnHook;
+	}
 
 	// If we're not watching Storm, we don't really care if they use our MPQ functions or not
 	if (bWatchStorm)
@@ -1240,6 +1279,9 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	if (bWatchWindows)
 		PatchWindowFunctions(hModule);
 
+	// And the hooks plugins have made, which go above ours
+	ApplyPluginHooks();
+
 	return TRUE;
 }
 
@@ -1476,6 +1518,301 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", gameName.c_str(), gameVersion.c_str(), (int)pluginInfos.size());
 }
 
+/*
+	The hooks plugins make through their servers, with MPQDRAFTSERVER2::HookFunction.
+
+	For each function hooked there's a chain: the hooks, in the order they were made, each calling the one before it, and below the first, our own hook for that function if we have one, or else the real function. An import table gets the last hook, the top of the chain, except in a plugin's own DLL, which gets what that plugin's hook was told to call, so that a plugin's own calls don't come back to its hook. Hooks are never removed, so what a hook calls never changes.
+
+	Import tables are matched by value, as ours are: an entry that holds any function of a chain is that chain's. That's why a hook can only be on one function. It also means the order things are patched in doesn't matter. PatchModuleFunctions puts our hooks in place of the real functions, and ApplyPluginHooks then puts the plugins' in place of ours, in every module in the process, whichever of them it's been through before.
+
+	The table only grows, and an entry is complete before the count that covers it is raised, so it's read without a lock: from GetProcAddress, and when the game loads a DLL, either of which may happen in a DllMain, under the loader lock. g_csHookLock is only held while a hook is added. Adding one bumps nHookVersion, and ApplyPluginHooks starts over if that changes under it, as it may have put back an older hook over the new one.
+*/
+#define MAX_HOOKED_FUNCTIONS 256
+
+struct PLUGINHOOK
+{
+	DWORD iPlugin;			// The plugin's place in pPlugins
+	FARPROC pfnHook;
+	FARPROC pfnOriginal;	// What the hook calls: the hook before it, or pfnBase
+};
+
+struct HOOKEDFUNCTION
+{
+	HMODULE hExporter;		// The DLL the function is in
+	FARPROC pfnReal;		// The function itself
+	FARPROC pfnBase;		// Our own hook for it, or pfnReal
+	PLUGINHOOK hooks[MAX_MPQDRAFT_PLUGINS];	// A plugin can hook a function once
+	volatile LONG nHooks;
+};
+
+static HOOKEDFUNCTION hookedFunctions[MAX_HOOKED_FUNCTIONS];
+static volatile LONG nHookVersion = 0;
+
+extern BOOL FindDataDirectoryEntry(IN HMODULE hModule, IN DWORD iEntryIndex, OUT PVOID *lplpDirEntry, OUT OPTIONAL LPDWORD lpnEntrySize);
+
+// The hook we have on a function ourselves, or NULL, as PatchModuleFunctions puts them in import tables. The functions that show windows are the exception: they're only hooked there if a plugin wants to be told of the game's window, which isn't known until every plugin has loaded, and a plugin may make its hook before that. So their chains always go through ours, which do nothing until then.
+static FARPROC OwnHookFor(IN FARPROC pfnReal)
+{
+	if (hKernel32)
+	{
+		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryA"))
+			return (FARPROC)PatchLoadLibraryA;
+		if (pfnReal == GetProcAddress(hKernel32, "GetProcAddress"))
+			return (FARPROC)PatchGetProcAddress;
+		if (pfnReal == GetProcAddress(hKernel32, "ExitProcess"))
+			return (FARPROC)PatchExitProcess;
+		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !(lpPatchContext->dwFlags & MPQD_NO_SPAWNING))
+			return (FARPROC)PatchCreateProcessA;
+	}
+
+	if (bWatchStorm)
+	{
+		if (pfnReal == (FARPROC)SFileOpenArchive)
+			return (FARPROC)PatchOpenArchive;
+		if (pfnReal == (FARPROC)SFileCloseArchive)
+			return (FARPROC)PatchCloseArchive;
+		if (bRedirectReads)
+		{
+			if (pfnReal == (FARPROC)SFileOpenFileEx)
+				return (FARPROC)PatchOpenFileEx;
+			if (SFileLoadFileEx && pfnReal == (FARPROC)SFileLoadFileEx)
+				return (FARPROC)PatchLoadFileEx;
+			if (SFileLoadFileEx2 && pfnReal == (FARPROC)SFileLoadFileEx2)
+				return (FARPROC)PatchLoadFileEx2;
+		}
+		if (SFileOpenPathAsArchive && pfnReal == (FARPROC)SFileOpenPathAsArchive && (bRedirectReads || !bLoadMPQs))
+			return (FARPROC)PatchOpenPathAsArchive;
+		if (SFileOpenFileAsArchive && pfnReal == (FARPROC)SFileOpenFileAsArchive)
+			return (FARPROC)PatchOpenFileAsArchive;
+	}
+
+	if (FindWindowFunctions())
+	{
+		if (pfnReal == fnCreateWindowExA)
+			return (FARPROC)PatchCreateWindowExA;
+		if (pfnReal == fnCreateWindowExW)
+			return (FARPROC)PatchCreateWindowExW;
+		if (pfnReal == fnShowWindow)
+			return (FARPROC)PatchShowWindow;
+	}
+
+	return NULL;
+}
+
+// Whether the function is the real one, our hook, or one of the plugins' hooks
+static BOOL IsInHookChain(IN const HOOKEDFUNCTION &function, IN FARPROC pfn)
+{
+	if (pfn == function.pfnReal || pfn == function.pfnBase)
+		return TRUE;
+
+	const LONG nHooks = function.nHooks;
+	for (LONG i = 0; i < nHooks; i++)
+	{
+		if (pfn == function.hooks[i].pfnHook)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+// What a module should have for the function in its import table, and get from GetProcAddress
+static FARPROC HookForModule(IN const HOOKEDFUNCTION &function, IN HMODULE hModule)
+{
+	const LONG nHooks = function.nHooks;
+	for (LONG i = 0; i < nHooks; i++)
+	{
+		const DWORD iPlugin = function.hooks[i].iPlugin;
+		if (hModule && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin] == hModule)
+			return function.hooks[i].pfnOriginal;
+	}
+	return nHooks ? function.hooks[nHooks - 1].pfnHook : function.pfnBase;
+}
+
+static FARPROC FindPluginHook(IN HMODULE hExporter, IN FARPROC pfnReal, IN void *lpCaller)
+{
+	const LONG nFunctions = nHookedFunctions;
+	for (LONG i = 0; i < nFunctions; i++)
+	{
+		const HOOKEDFUNCTION &function = hookedFunctions[i];
+		if (function.hExporter != hExporter || function.pfnReal != pfnReal)
+			continue;
+
+		MEMORY_BASIC_INFORMATION mbi;
+		HMODULE hCaller = lpCaller && VirtualQuery(lpCaller, &mbi, sizeof(mbi)) ? (HMODULE)mbi.AllocationBase : NULL;
+		return HookForModule(function, hCaller);
+	}
+	return NULL;
+}
+
+// Puts the hooks into one module's import table
+static void ApplyPluginHooksToModule(IN HMODULE hModule)
+{
+	PIMAGE_IMPORT_DESCRIPTOR pImportDesc = NULL;
+	DWORD nImportSize = 0;
+	MEMORY_BASIC_INFORMATION mbi;
+	if (!FindDataDirectoryEntry(hModule, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, &nImportSize)
+		|| !VirtualQuery(pImportDesc, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
+		return;
+
+	const LONG nFunctions = nHookedFunctions;
+	for (DWORD iDesc = 0; (iDesc + 1) * sizeof(IMAGE_IMPORT_DESCRIPTOR) <= nImportSize && pImportDesc[iDesc].Name; iDesc++)
+	{
+		if (!pImportDesc[iDesc].FirstThunk)
+			continue;
+
+		// Most DLLs a module imports have no hooked functions
+		HMODULE hExporter = GetModuleHandleA((LPCSTR)hModule + pImportDesc[iDesc].Name);
+		BOOL bHooked = FALSE;
+		for (LONG i = 0; i < nFunctions && !bHooked; i++)
+			bHooked = hExporter && hookedFunctions[i].hExporter == hExporter;
+		if (!bHooked)
+			continue;
+
+		FARPROC *pThunk = (FARPROC *)((LPBYTE)hModule + pImportDesc[iDesc].FirstThunk);
+		if (!VirtualQuery(pThunk, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
+			continue;
+
+		for (DWORD iThunk = 0; iThunk < 10000 && pThunk[iThunk]; iThunk++)
+		{
+			for (LONG i = 0; i < nFunctions; i++)
+			{
+				const HOOKEDFUNCTION &function = hookedFunctions[i];
+				if (function.hExporter != hExporter || !IsInHookChain(function, pThunk[iThunk]))
+					continue;
+
+				FARPROC pfnWanted = HookForModule(function, hModule);
+				DWORD dwOldProtection, dwUnused;
+				if (pThunk[iThunk] != pfnWanted && VirtualProtect(&pThunk[iThunk], sizeof(pThunk[iThunk]), PAGE_READWRITE, &dwOldProtection))
+				{
+					pThunk[iThunk] = pfnWanted;
+					VirtualProtect(&pThunk[iThunk], sizeof(pThunk[iThunk]), dwOldProtection, &dwUnused);
+				}
+				break;
+			}
+		}
+	}
+}
+
+static void ApplyPluginHooks()
+{
+	if (!nHookedFunctions)
+		return;
+
+	// Our own calls aren't hooked
+	HMODULE hThisDLL = NULL;
+	GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&ApplyPluginHooks, &hThisDLL);
+
+	for (int nTries = 0; nTries < 8; nTries++)
+	{
+		const LONG nVersion = nHookVersion;
+
+		// The list of modules can't always be had while one is being loaded or unloaded on another thread
+		HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+		if (hSnapshot == INVALID_HANDLE_VALUE)
+		{
+			Sleep(1);
+			continue;
+		}
+
+		MODULEENTRY32 module;
+		module.dwSize = sizeof(module);
+		for (BOOL bMore = Module32First(hSnapshot, &module); bMore; bMore = Module32Next(hSnapshot, &module))
+		{
+			if (module.hModule != hThisDLL)
+				ApplyPluginHooksToModule(module.hModule);
+		}
+		CloseHandle(hSnapshot);
+
+		if (nVersion == nHookVersion)
+			return;
+	}
+}
+
+static BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN void *lpHook, OUT void **lplpOriginal)
+{
+	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
+	if (!lpEntry || !lpszModule || !lpszFunction || !lpHook || !lplpOriginal)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	HMODULE hExporter = GetModuleHandleA(lpszModule);
+	if (!hExporter)
+	{
+		SetLastError(ERROR_MOD_NOT_FOUND);
+		return FALSE;
+	}
+
+	FARPROC pfnReal = GetProcAddress(hExporter, lpszFunction);
+	if (!pfnReal)
+	{
+		SetLastError(ERROR_PROC_NOT_FOUND);
+		return FALSE;
+	}
+
+	// The servers are in the order of the plugins
+	const DWORD iPlugin = (DWORD)(lpEntry - PluginServers2);
+	DWORD dwError = ERROR_SUCCESS;
+
+	EnterCriticalSection(&g_csHookLock);
+
+	HOOKEDFUNCTION *lpFunction = NULL;
+	for (LONG i = 0; i < nHookedFunctions; i++)
+	{
+		HOOKEDFUNCTION &function = hookedFunctions[i];
+		const BOOL bThisOne = function.hExporter == hExporter && function.pfnReal == pfnReal;
+		if (bThisOne)
+			lpFunction = &function;
+
+		for (LONG iHook = 0; iHook < function.nHooks; iHook++)
+		{
+			if (bThisOne && function.hooks[iHook].iPlugin == iPlugin)
+				dwError = ERROR_ALREADY_EXISTS;
+			// Import tables are matched by value, so a hook in two chains couldn't be told apart
+			else if (function.hooks[iHook].pfnHook == (FARPROC)lpHook && !dwError)
+				dwError = ERROR_INVALID_PARAMETER;
+		}
+	}
+
+	if (!dwError && !lpFunction && nHookedFunctions >= MAX_HOOKED_FUNCTIONS)
+		dwError = ERROR_NOT_ENOUGH_MEMORY;
+
+	if (!dwError)
+	{
+		const BOOL bNew = !lpFunction;
+		if (bNew)
+		{
+			lpFunction = &hookedFunctions[nHookedFunctions];
+			lpFunction->hExporter = hExporter;
+			lpFunction->pfnReal = pfnReal;
+			FARPROC pfnOwn = OwnHookFor(pfnReal);
+			lpFunction->pfnBase = pfnOwn ? pfnOwn : pfnReal;
+			lpFunction->nHooks = 0;
+		}
+
+		PLUGINHOOK &hook = lpFunction->hooks[lpFunction->nHooks];
+		hook.iPlugin = iPlugin;
+		hook.pfnHook = (FARPROC)lpHook;
+		hook.pfnOriginal = lpFunction->nHooks ? lpFunction->hooks[lpFunction->nHooks - 1].pfnHook : lpFunction->pfnBase;
+
+		// Before the hook can be called
+		*lplpOriginal = (void *)hook.pfnOriginal;
+
+		InterlockedIncrement(&lpFunction->nHooks);
+		if (bNew)
+			InterlockedIncrement(&nHookedFunctions);
+		InterlockedIncrement(&nHookVersion);
+
+		QDebugWriteEntry("Server2HookFunction : Plugin slot %d hooked 0x%X in module 0x%X with 0x%X, above 0x%X", iPlugin, pfnReal, hExporter, lpHook, hook.pfnOriginal);
+		ApplyPluginHooks();
+	}
+
+	LeaveCriticalSection(&g_csHookLock);
+
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
 // The file that collects what plugins report, copied from the patch context, which is closed before the last plugin may report. Empty if nothing collects the reports. Set up by LoadPlugins, then constant.
 static char szReportFile[MPQDRAFT_MAX_PATH] = "";
 
@@ -1652,6 +1989,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.GetOpenMPQs = Server2GetOpenMPQs;
 			lpServer2->server.ReadMPQFile = Server2ReadMPQFile;
 			lpServer2->server.Report = Server2Report;
+			lpServer2->server.HookFunction = Server2HookFunction;
 			lpServer2->server.lpszGame = gameName.c_str();
 			lpServer2->server.lpszTargetPath = targetPath.c_str();
 			lpServer2->server.lpszGameVersion = gameVersion.c_str();

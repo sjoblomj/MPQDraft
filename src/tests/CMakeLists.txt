@@ -255,6 +255,11 @@ add_executable(DummyGame kernel/dummygame.cpp kernel/dummygame.rc)
 target_compile_definitions(DummyGame PRIVATE ${COMMON_DEFINITIONS})
 target_link_libraries(DummyGame PRIVATE FakeStormFull)
 
+# A DLL the dummy game loads while it runs
+add_library(LateReader SHARED kernel/latereader.c)
+set_target_properties(LateReader PROPERTIES PREFIX "")
+target_link_libraries(LateReader PRIVATE FakeStormFull)
+
 # A game without Storm, under the same name, so the tests can end it if it hangs
 add_executable(NoStormGame kernel/nostormgame.cpp)
 set_target_properties(NoStormGame PROPERTIES OUTPUT_NAME DummyGame
@@ -292,12 +297,12 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE_DIR:KernelTests>/kernel/full
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginC> $<TARGET_FILE_DIR:KernelTests>
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/helped
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelTests>/helped
-    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginC DummyGame NoStormGame FakeStormFull FakeStormMinimal KernelTests
+    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginC DummyGame LateReader NoStormGame FakeStormFull FakeStormMinimal KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

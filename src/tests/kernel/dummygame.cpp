@@ -21,6 +21,9 @@
 //   close            Closes the last archive opened
 //   read:<name>      Reads a file from whichever archive Storm chooses
 //   readfrom:<name>  Reads a file, asking for the last archive opened
+//   readvia:<name>   Reads a file, opening it with a pointer from GetProcAddress
+//   readlate:<name>  Loads LateReader.dll, which imports Storm, with
+//                    LoadLibraryA, and has it read a file
 //   sleep:<ms>       Waits, to outlast the patcher's check for an early exit
 //   proc:<module>:<function>  Looks up a function with GetProcAddress, by name or
 //                    as #<ordinal>. The module is storm or kernel32. Reports
@@ -230,6 +233,30 @@ int main(int argc, char** argv)
 			report("read." + argument, readFile(NULL, argument.c_str()));
 		else if (name == "readfrom")
 			report("readfrom." + argument, readFile(hLastMPQ, argument.c_str()));
+		else if (name == "readvia")
+		{
+			typedef BOOL (WINAPI *OpenFileExPtr)(HANDLE, LPCSTR, DWORD, HANDLE*);
+			OpenFileExPtr pfnOpen = (OpenFileExPtr)lookUp(moduleNamed("storm"), "#268");
+			HANDLE hFile = NULL;
+			std::string contents = "(none)";
+			if (pfnOpen && pfnOpen(NULL, argument.c_str(), 0, &hFile))
+			{
+				char szContents[256];
+				DWORD nRead = 0;
+				SFileReadFile(hFile, szContents, sizeof(szContents) - 1, &nRead, NULL);
+				SFileCloseFile(hFile);
+				contents.assign(szContents, nRead);
+			}
+			report("readvia." + argument, contents);
+		}
+		else if (name == "readlate")
+		{
+			typedef BOOL (*ReadLatePtr)(const char*, char*, DWORD);
+			HMODULE hReader = LoadLibraryA("LateReader.dll");
+			ReadLatePtr pfnRead = hReader ? (ReadLatePtr)GetProcAddress(hReader, "ReadLate") : NULL;
+			char szContents[256] = "";
+			report("readlate." + argument, !pfnRead ? "(no reader)" : pfnRead(argument.c_str(), szContents, sizeof(szContents)) ? szContents : "(none)");
+		}
 		else if (name == "proc")
 		{
 			const size_t separator = argument.find(':');

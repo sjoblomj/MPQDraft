@@ -859,12 +859,58 @@ struct MPQDRAFTSERVER2
 	// on, and is still kept in OnGameExit. It does nothing if lpszMessage is
 	// NULL, or if whatever started the game doesn't collect reports.
 	void (WINAPI *Report)(const MPQDRAFTSERVER2 *lpServer, DWORD dwSeverity, LPCSTR lpszMessage);
+
+	// HookFunction: Makes the game call a function of the plugin's instead
+	// of one a DLL exports, such as one of Storm's or Windows'. It's
+	// MPQDraft's own way of hooking, which the plugin gets instead of
+	// writing its own, and so that hooks from MPQDraft and several plugins
+	// on the same function work together.
+	//   lpszModule [in] - The DLL that exports the function, such as
+	//   "Storm.dll" or "kernel32.dll". It must be loaded already.
+	//   lpszFunction [in] - The function's name, or its ordinal as with
+	//   GetProcAddress: MAKEINTRESOURCEA(268) for Storm's SFileOpenFileEx
+	//   lpHook [in] - The plugin's function, with the same parameters and
+	//   calling convention as the one it hooks. It can only be the hook of
+	//   one function.
+	//   lplpOriginal [out] - Receives the function the hook calls to carry
+	//   on. It's set before the hook can be called, and never changes.
+	// What's hooked:
+	//   - Calls through import tables, from the game's program and every
+	//     DLL in the process, except MPQDraft's own
+	//   - Functions looked up with GetProcAddress from then on, if the
+	//     caller's own GetProcAddress is one of those calls
+	//   - DLLs the game loads later with LoadLibraryA
+	//   A function reached in other ways isn't hooked, such as through a
+	//   pointer the game already looked up, or a call Storm makes to itself.
+	// The order, when several hook the same function: the plugin that
+	// hooked it last is called first, so normally the plugin loaded last.
+	// Its *lplpOriginal is the hook made before it, and so on. The first
+	// plugin's leads to MPQDraft's own hook, if it has one for that
+	// function, and that to the real function. So a hook on SFileOpenFileEx
+	// that passes a call on still gets the file from the patch MPQs. This
+	// is also how a plugin gives the game a file of its own.
+	// A plugin's hook isn't called for the plugin's own calls: what its DLL
+	// imports or looks up is *lplpOriginal. Inside the hook, call
+	// *lplpOriginal all the same. MPQDraft's own calls, as in ReadMPQFile,
+	// don't go through hooks either.
+	// A hook can't be removed, and can be called from any thread, and
+	// while or after OnGameExit, so it must keep working until the process
+	// ends. It can be made from any thread, from InitializePlugin on.
+	// MPQDraft can't tell which plugin crashed if it's in a hook.
+	// Returns FALSE on failure, with GetLastError giving:
+	//   ERROR_INVALID_PARAMETER - A NULL parameter, a server that isn't the
+	//   plugin's, or lpHook already hooks another function
+	//   ERROR_MOD_NOT_FOUND - The DLL isn't loaded
+	//   ERROR_PROC_NOT_FOUND - The DLL has no such function
+	//   ERROR_ALREADY_EXISTS - The plugin has hooked the function already
+	//   ERROR_NOT_ENOUGH_MEMORY - Too many functions are hooked
+	BOOL (WINAPI *HookFunction)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, void *lpHook, void **lplpOriginal);
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after Report, so a plugin should check the server's cbSize
+// members after HookFunction, so a plugin should check the server's cbSize
 // before using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, Report) + sizeof(void *))
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, HookFunction) + sizeof(void *))
 
 // How an open MPQ was opened, in MPQDRAFTMPQINFO2::dwKind
 #define MPQDRAFT_MPQ_PATCH 1		// One of the patch MPQs, which MPQDraft opened
@@ -1160,7 +1206,7 @@ MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + MPQDRAFT_
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 56);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 60);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
 #endif
 
