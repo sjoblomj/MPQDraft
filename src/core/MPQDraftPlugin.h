@@ -1039,6 +1039,10 @@ struct MPQDRAFTPLUGIN2
 	// is loaded so that DLLs it imports are looked for beside it first. A
 	// plugin can ship DLLs of its own by giving them as modules, from the
 	// same folder as itself, with names unique within the plugin.
+	// That folder is deleted when the game ends, so a plugin mustn't keep
+	// what it writes beside its DLL or its modules. Files to keep belong
+	// under the user's application data folder, as the game's own folder
+	// often can't be written to.
 	//   lpModules [out] - An array of nCapacity entries to fill, or NULL to
 	//   only ask how many modules there are
 	//   nCapacity [in] - How many entries lpModules has room for
