@@ -553,6 +553,15 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	  4. OnGameExit, on whichever thread calls ExitProcess, once.
 	The plugin is never unloaded from the game.
 
+	There's no call for when the game has opened all of its MPQs, as
+	nothing tells MPQDraft that a game is done opening them: a game may
+	open one, read from it, and then open more. A plugin that needs one of
+	the game's files waits for it in OnMPQChange instead. Each time an MPQ
+	opens, it looks at the MPQ's name, or asks ReadMPQFile whether that
+	MPQ has the file. The game reads a file from the MPQ with the highest
+	priority that has it, so if several may have it, the plugin reads it
+	again when a later one with a higher priority does.
+
 	MPQDRAFTSERVER2 can be used from any thread in the game, including
 	threads the plugin starts, from InitializePlugin until the game exits.
 	MPQDRAFTREADINESS2 can only be used during CheckReady, on its thread.
