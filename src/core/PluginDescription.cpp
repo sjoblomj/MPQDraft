@@ -9,6 +9,7 @@
 // PluginDescription.cpp : Reads a new-style plugin's description
 
 #include "PluginDescription.h"
+#include <algorithm>
 #include <set>
 #include <stdio.h>
 
@@ -390,7 +391,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 		else if (key == "version") lpField = &description.version;
 		else if (key == "author") lpField = &description.author;
 		else if (key == "description") lpField = &description.description;
-		else if (key != "games" && key != "mpqdraft")
+		else if (key != "games" && key != "mpqdraft" && key != "after" && key != "needs" && key != "conflicts")
 			continue;  // Unknown fields are left for later versions of MPQDraft
 
 		if (!seen.insert(key).second)
@@ -406,6 +407,18 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 			if (!splitGames(value, description.games))
 			{
 				error = "The plugin's description has an empty name in 'games'.";
+				return false;
+			}
+		}
+		else if (key == "after" || key == "needs" || key == "conflicts")
+		{
+			std::vector<std::string> &others = key == "after" ? description.after : key == "needs" ? description.needs : description.conflicts;
+			bool bValid = splitGames(value, others);
+			for (size_t i = 0; bValid && i < others.size(); i++)
+				bValid = isValidID(others[i]);
+			if (!bValid)
+			{
+				error = "The plugin's description gives '" + key + "' as '" + value + "', which isn't a list of plugin IDs with commas between them.";
 				return false;
 			}
 		}
@@ -434,6 +447,15 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	{
 		error = "The plugin's description has no 'name'.";
 		return false;
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		const std::vector<std::string> &others = i == 0 ? description.after : i == 1 ? description.needs : description.conflicts;
+		if (std::find(others.begin(), others.end(), description.id) != others.end())
+		{
+			error = std::string("The plugin's description names the plugin itself in '") + (i == 0 ? "after" : i == 1 ? "needs" : "conflicts") + "'.";
+			return false;
+		}
 	}
 	if (description.name.length() > PLUGIN_NAME_MAX_LENGTH)
 	{
@@ -479,3 +501,127 @@ bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string
 	return bResult;
 }
 #endif
+
+// The plugin's name for an error, in quotes
+static std::string quoted(const std::string &name)
+{
+	return "'" + name + "'";
+}
+
+bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::vector<size_t> &order, std::string &error,
+	const std::map<std::string, std::string> &knownNames)
+{
+	const size_t nPlugins = plugins.size();
+	error.clear();
+	order.clear();
+	for (size_t i = 0; i < nPlugins; i++)
+		order.push_back(i);
+
+	std::map<std::string, size_t> placeOf;
+	for (size_t i = 0; i < nPlugins; i++)
+	{
+		if (plugins[i])
+			placeOf.insert(std::make_pair(plugins[i]->id, i));
+	}
+
+	// The plugins each has to come after, by their places
+	std::vector<std::vector<size_t> > before(nPlugins);
+	for (size_t i = 0; i < nPlugins; i++)
+	{
+		if (!plugins[i])
+			continue;
+		const PluginDescription &plugin = *plugins[i];
+
+		for (size_t j = 0; j < plugin.conflicts.size(); j++)
+		{
+			std::map<std::string, size_t>::const_iterator other = placeOf.find(plugin.conflicts[j]);
+			if (other != placeOf.end() && other->second != i)
+			{
+				error = "The plugins " + quoted(plugin.name) + " and " + quoted(plugins[other->second]->name) + " can't be used together: "
+					+ quoted(plugin.name) + " doesn't work with the other. Choose only one of them.";
+				return false;
+			}
+		}
+
+		for (size_t j = 0; j < plugin.needs.size(); j++)
+		{
+			std::map<std::string, size_t>::const_iterator other = placeOf.find(plugin.needs[j]);
+			if (other == placeOf.end())
+			{
+				std::map<std::string, std::string>::const_iterator known = knownNames.find(plugin.needs[j]);
+				error = "The plugin " + quoted(plugin.name) + " needs the plugin " + quoted(known != knownNames.end() ? known->second : plugin.needs[j])
+					+ (known != knownNames.end() ? ", which isn't selected. Select that one too." : ", which isn't in the list. Add that one too.");
+				return false;
+			}
+			if (other->second != i)
+				before[i].push_back(other->second);
+		}
+
+		for (size_t j = 0; j < plugin.after.size(); j++)
+		{
+			std::map<std::string, size_t>::const_iterator other = placeOf.find(plugin.after[j]);
+			if (other != placeOf.end() && other->second != i)
+				before[i].push_back(other->second);
+		}
+	}
+
+	// Each time, the first one in the order given whose turn it can be
+	std::vector<bool> placed(nPlugins, false);
+	std::vector<size_t> result;
+	while (result.size() < nPlugins)
+	{
+		size_t next = nPlugins;
+		for (size_t i = 0; i < nPlugins && next == nPlugins; i++)
+		{
+			bool bCanBeNext = !placed[i];
+			for (size_t j = 0; bCanBeNext && j < before[i].size(); j++)
+				bCanBeNext = placed[before[i][j]];
+			if (bCanBeNext)
+				next = i;
+		}
+		if (next == nPlugins)
+			break;
+		placed[next] = true;
+		result.push_back(next);
+	}
+
+	if (result.size() == nPlugins)
+	{
+		order = result;
+		return true;
+	}
+
+	// Those left wait for each other in a circle, or for those that do. The latter aren't to blame: nothing left waits for them.
+	std::vector<bool> stuck(nPlugins);
+	for (size_t i = 0; i < nPlugins; i++)
+		stuck[i] = !placed[i];
+	for (bool bRemoved = true; bRemoved;)
+	{
+		bRemoved = false;
+		for (size_t i = 0; i < nPlugins; i++)
+		{
+			if (!stuck[i])
+				continue;
+			bool bWaitedFor = false;
+			for (size_t j = 0; j < nPlugins && !bWaitedFor; j++)
+				bWaitedFor = stuck[j] && std::find(before[j].begin(), before[j].end(), i) != before[j].end();
+			if (!bWaitedFor)
+			{
+				stuck[i] = false;
+				bRemoved = true;
+			}
+		}
+	}
+
+	std::vector<std::string> names;
+	for (size_t i = 0; i < nPlugins; i++)
+	{
+		if (stuck[i])
+			names.push_back(quoted(plugins[i]->name));
+	}
+	error = "The plugins ";
+	for (size_t i = 0; i < names.size(); i++)
+		error += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+	error += " can't be used together: each has to be loaded after another of them.";
+	return false;
+}

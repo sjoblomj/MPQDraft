@@ -616,6 +616,22 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	mpqdraft: Optional. The oldest version of MPQDraft the plugin works with,
 	as YYYYMMDD. Older versions refuse the plugin without running it.
 
+	after, needs, conflicts: Optional. Other plugins, by their IDs,
+	separated by commas, such as "needs=com.example.library":
+	  after: This plugin is loaded after those plugins, if they're used
+	  too. Without it, plugins are loaded in the order the user has them
+	  in. It doesn't ask for them to be used.
+	  needs: The plugin only works with those plugins. MPQDraft won't use
+	  it without them, and loads it after them.
+	  conflicts: The plugin doesn't work with those plugins. MPQDraft won't
+	  use it together with any of them. Only one of two plugins need say so.
+	The order plugins are loaded in is the order their InitializePlugin is
+	called in, the order they're listed in for each other in
+	MPQDRAFTSERVER2 and MPQDRAFTREADINESS2, and, for hooks made in
+	InitializePlugin, the opposite of the order their hooks are called in.
+	Old-style plugins have no IDs, so they can't be named. MPQDraft won't
+	use plugins together that each have to be loaded after the other.
+
 	Spaces around keys and values are ignored. Each key may only be given
 	once, and keys this version of MPQDraft doesn't know of are skipped, so
 	later versions can add more.

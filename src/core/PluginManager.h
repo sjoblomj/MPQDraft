@@ -231,9 +231,20 @@ public:
               they would get each other's modules in the game
             - Checks that no two new-style plugins have the same ID, such as
               two versions of the same plugin
+            - Checks that every plugin has the plugins it needs, and none it
+              conflicts with, as orderSelection does
             - On Windows, calls GetModules() to count auxiliary modules
             - On other platforms, we can only count plugins (not auxiliary modules) */
     ValidationResult validateSelection(const std::vector<std::string> &selectedPaths) const;
+
+    /*	orderSelection
+        Puts the selected plugins in the order they're to be loaded in, which
+        is the order given, except that a new-style plugin comes after those
+        its description says it's loaded after or needs. See OrderPlugins.
+        Returns false, with why in error, in English, if they can't be used
+        together as selected; ordered is then the order given. Doesn't load
+        any plugin. Paths of plugins that haven't been added are left out. */
+    bool orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered, std::string &error) const;
 
     /////////////////////////////////////////////////////////////////////////////
     // Plugin Operations (Windows-only)

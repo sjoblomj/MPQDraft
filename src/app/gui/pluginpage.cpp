@@ -111,6 +111,16 @@ std::vector<std::string> PluginPage::getSelectedPluginPaths() const
             selectedPaths.push_back(pluginKey(item->data(Qt::UserRole).toString()));
         }
     }
+
+    // In the order they're loaded in: as listed, except that a plugin comes
+    // after those it says it needs or is loaded after. If they can't be used
+    // together, validating the selection says why, and they stay as listed.
+    // Only plugins the manager has are ordered, so the rest keep their places.
+    std::vector<std::string> ordered;
+    std::string error;
+    if (pluginManager->orderSelection(selectedPaths, ordered, error) && ordered.size() == selectedPaths.size()) {
+        return ordered;
+    }
     return selectedPaths;
 }
 

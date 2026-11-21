@@ -888,6 +888,14 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         byNumber[info->dwPluginID] = info;
     }
 
+    // What the plugins say of each other
+    std::vector<std::string> ordered;
+    std::string orderError;
+    if (result.valid && !orderSelection(selectedPaths, ordered, orderError)) {
+        result.valid = false;
+        result.errorMessage = orderError;
+    }
+
     // Check limits
     if (!result.valid) {
         // Two plugins with the same number, as set above
@@ -902,6 +910,37 @@ PluginManager::ValidationResult PluginManager::validateSelection(
     }
 
     return result;
+}
+
+bool PluginManager::orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered,
+                                   std::string &error) const {
+    // Old-style plugins have no description, and say nothing of other plugins
+    std::vector<std::string> paths;
+    std::vector<const PluginDescription*> descriptions;
+    for (const std::string &path : selectedPaths) {
+        auto it = loadedPlugins.find(path);
+        if (it == loadedPlugins.end()) {
+            continue;
+        }
+        paths.push_back(path);
+        descriptions.push_back(it->second->description.id.empty() ? nullptr : &it->second->description);
+    }
+
+    // A plugin in the list that isn't selected can be named in an error
+    std::map<std::string, std::string> knownNames;
+    for (const auto &entry : loadedPlugins) {
+        if (!entry.second->description.id.empty()) {
+            knownNames[entry.second->description.id] = entry.second->strPluginName;
+        }
+    }
+
+    std::vector<size_t> order;
+    const bool possible = OrderPlugins(descriptions, order, error, knownNames);
+    ordered.clear();
+    for (size_t place : order) {
+        ordered.push_back(paths[place]);
+    }
+    return possible;
 }
 
 int PluginManager::getPluginModuleCount(const std::string &path) const {

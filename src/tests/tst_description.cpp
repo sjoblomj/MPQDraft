@@ -361,6 +361,152 @@ private slots:
 		QVERIFY(!parses("id=a\nname=Example\nmpqdraft=2026-11-01\n"));
 		QVERIFY(!parses("id=a\nname=Example\nmpqdraft=20261301\n"));
 	}
+
+	// --- What plugins say of each other ---------------------------------------
+
+	void thePluginsAPluginNamesAreRead()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("id=a\nname=Example\nafter=com.one, com.two\nneeds=com.three\nconflicts= com.four ,com.five\n", description, error));
+		QCOMPARE(description.after, std::vector<std::string>({"com.one", "com.two"}));
+		QCOMPARE(description.needs, std::vector<std::string>({"com.three"}));
+		QCOMPARE(description.conflicts, std::vector<std::string>({"com.four", "com.five"}));
+
+		QVERIFY(parse("id=a\nname=Example\n", description, error));
+		QVERIFY(description.after.empty() && description.needs.empty() && description.conflicts.empty());
+	}
+
+	void pluginsAreNamedByValidIDs()
+	{
+		for (const char *key : {"after", "needs", "conflicts"})
+		{
+			const std::string start = std::string("id=a\nname=Example\n") + key + "=";
+			QVERIFY(parses(start + "com.other\n"));
+			QVERIFY(!parses(start + "\n"));
+			QVERIFY(!parses(start + "com.other,,com.third\n"));
+			QVERIFY(!parses(start + "Com.Other\n"));
+			QVERIFY(!parses(start + "two words\n"));
+			QVERIFY(QString::fromStdString(errorFor(start + "Com.Other\n")).contains(key));
+			QVERIFY(!parses(start + "com.other\n" + key + "=com.third\n"));
+		}
+	}
+
+	// It would need itself, come after itself, or never be usable
+	void aPluginCantNameItself()
+	{
+		QVERIFY(!parses("id=com.me\nname=Example\nafter=com.me\n"));
+		QVERIFY(!parses("id=com.me\nname=Example\nneeds=com.other,com.me\n"));
+		QVERIFY(!parses("id=com.me\nname=Example\nconflicts=com.me\n"));
+		QVERIFY(parses("after=com.me\nid=com.you\nname=Example\n"));
+		QVERIFY(!parses("after=com.me\nid=com.me\nname=Example\n"));
+	}
+
+	static PluginDescription plugin(const std::string &id, const std::string &relations = "")
+	{
+		PluginDescription description;
+		std::string error;
+		if (!ParsePluginDescription("id=" + id + "\nname=Plugin " + id + "\n" + relations, THIS_VERSION, description, error))
+			qFatal("Bad test description: %s", error.c_str());
+		return description;
+	}
+
+	// The IDs in load order, "(old)" for an old-style plugin, or the error
+	static QString ordered(const std::vector<PluginDescription> &plugins, const std::vector<size_t> &oldStyleAt = {},
+		const std::map<std::string, std::string> &knownNames = {})
+	{
+		std::vector<const PluginDescription *> pointers;
+		for (const PluginDescription &description : plugins)
+			pointers.push_back(&description);
+		for (size_t place : oldStyleAt)
+			pointers.insert(pointers.begin() + place, NULL);
+
+		std::vector<size_t> order;
+		std::string error;
+		if (!OrderPlugins(pointers, order, error, knownNames))
+			return "error: " + QString::fromStdString(error);
+		if (!error.empty())
+			return "ordered, yet with the error: " + QString::fromStdString(error);
+
+		QStringList ids;
+		for (size_t place : order)
+			ids << (place >= pointers.size() ? "(out of range)" : pointers[place] ? QString::fromStdString(pointers[place]->id) : "(old)");
+		return ids.join(" ");
+	}
+
+	void pluginsThatSayNothingKeepTheirOrder()
+	{
+		QCOMPARE(ordered({}), QString(""));
+		QCOMPARE(ordered({plugin("c"), plugin("a"), plugin("b")}), QString("c a b"));
+		QCOMPARE(ordered({plugin("c"), plugin("a")}, {0, 2}), QString("(old) c (old) a"));
+	}
+
+	void aPluginIsLoadedAfterThoseItSaysItComesAfter()
+	{
+		QCOMPARE(ordered({plugin("a", "after=b\n"), plugin("b")}), QString("b a"));
+		QCOMPARE(ordered({plugin("b"), plugin("a", "after=b\n")}), QString("b a"));
+		QCOMPARE(ordered({plugin("a", "after=c,b\n"), plugin("b"), plugin("c")}), QString("b c a"));
+	}
+
+	// Only what has to move does
+	void theOthersKeepTheirPlaces()
+	{
+		QCOMPARE(ordered({plugin("a", "after=d\n"), plugin("b"), plugin("c"), plugin("d")}), QString("b c d a"));
+		QCOMPARE(ordered({plugin("a", "after=b\n"), plugin("b")}, {1}), QString("(old) b a"));
+		QCOMPARE(ordered({plugin("a"), plugin("b", "after=c\n"), plugin("c"), plugin("d")}), QString("a c b d"));
+	}
+
+	void chainsAreFollowed()
+	{
+		QCOMPARE(ordered({plugin("a", "after=b\n"), plugin("b", "after=c\n"), plugin("c")}), QString("c b a"));
+		QCOMPARE(ordered({plugin("a", "needs=b\n"), plugin("c"), plugin("b", "after=c\n")}), QString("c b a"));
+	}
+
+	// Coming after a plugin doesn't ask for it
+	void comingAfterAPluginThatIsNotSelectedMeansNothing()
+	{
+		QCOMPARE(ordered({plugin("a", "after=missing\n"), plugin("b")}), QString("a b"));
+	}
+
+	void aPluginIsLoadedAfterThoseItNeeds()
+	{
+		QCOMPARE(ordered({plugin("a", "needs=b\n"), plugin("b")}), QString("b a"));
+	}
+
+	void aPluginThatNeedsOneThatIsNotSelectedIsRefused()
+	{
+		QString result = ordered({plugin("a", "needs=com.missing\n"), plugin("b")});
+		QVERIFY2(result.startsWith("error: "), qPrintable(result));
+		QVERIFY2(result.contains("Plugin a") && result.contains("com.missing"), qPrintable(result));
+
+		// By its name, if it's one the user has in the list
+		result = ordered({plugin("a", "needs=com.missing\n")}, {}, {{"com.missing", "The Missing Plugin"}});
+		QVERIFY2(result.startsWith("error: ") && result.contains("The Missing Plugin") && !result.contains("com.missing"), qPrintable(result));
+	}
+
+	// Whichever of the two says so
+	void pluginsThatConflictAreRefused()
+	{
+		QString result = ordered({plugin("a", "conflicts=b\n"), plugin("b")});
+		QVERIFY2(result.startsWith("error: ") && result.contains("Plugin a") && result.contains("Plugin b"), qPrintable(result));
+		result = ordered({plugin("b"), plugin("c"), plugin("a", "conflicts=b\n")});
+		QVERIFY2(result.startsWith("error: ") && result.contains("Plugin a") && result.contains("Plugin b"), qPrintable(result));
+		QVERIFY2(!result.contains("Plugin c"), qPrintable(result));
+
+		QCOMPARE(ordered({plugin("a", "conflicts=missing\n"), plugin("b")}), QString("a b"));
+	}
+
+	void pluginsThatComeAfterEachOtherAreRefused()
+	{
+		QString result = ordered({plugin("a", "after=b\n"), plugin("b", "after=a\n"), plugin("c")});
+		QVERIFY2(result.startsWith("error: ") && result.contains("Plugin a") && result.contains("Plugin b"), qPrintable(result));
+		QVERIFY2(!result.contains("Plugin c"), qPrintable(result));
+
+		// One that only waits for them isn't part of the problem
+		result = ordered({plugin("d", "after=a\n"), plugin("a", "after=b\n"), plugin("b", "needs=c\n"), plugin("c", "after=a\n")});
+		QVERIFY2(result.startsWith("error: ") && result.contains("Plugin a") && result.contains("Plugin b") && result.contains("Plugin c"), qPrintable(result));
+		QVERIFY2(!result.contains("Plugin d"), qPrintable(result));
+	}
 };
 
 QTEST_GUILESS_MAIN(DescriptionTests)

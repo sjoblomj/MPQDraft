@@ -203,13 +203,15 @@ BOOL CMPQDraftCLI::ExecutePatch(
 
 BOOL CMPQDraftCLI::LoadPluginModules(
 	IN PluginManager& pluginManager,
-	IN const std::vector<std::string>& qdpPaths,
+	IN const std::vector<std::string>& givenPaths,
 	IN const std::vector<std::string>& pluginOptions,
 	IN PluginManager::ReadinessInput readiness,
 	IN const std::string& tempDir,
 	OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 )
 {
+	// As given, until they're all known and can be put in the order to load them in
+	std::vector<std::string> qdpPaths = givenPaths;
 
 	for (size_t i = 0; i < qdpPaths.size(); i++)
 	{
@@ -246,6 +248,17 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 			pluginInfo->dwPluginID,
 			pluginName.c_str());
 
+	}
+
+	// A plugin is loaded after those it says it needs or comes after. Otherwise the order given is kept.
+	std::string orderError;
+	if (!pluginManager.orderSelection(givenPaths, qdpPaths, orderError))
+	{
+		std::string text;
+		utf8ToAnsi(orderError, text);
+		printf("ERROR: %s\n", text.c_str());
+		QDebugOut("ERROR: %s", text.c_str());
+		return FALSE;
 	}
 
 	// Plugins for other games, or that refuse the program, can't be used. A SEMPQ's

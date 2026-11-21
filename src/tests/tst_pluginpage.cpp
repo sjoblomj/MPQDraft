@@ -161,6 +161,31 @@ private slots:
 		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 2);
 	}
 
+	// TestPluginRelated needs TestPlugin2, so it's loaded after it, wherever it's listed
+	void selectedPluginsAreGivenInTheOrderTheyAreLoadedIn()
+	{
+		rememberPlugins({"TestPluginRelated.dll", "TestPlugin.dll", "TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->initializePage();
+
+		QStringList names;
+		for (const std::string& path : w.page->getSelectedPluginPaths())
+			names << QFileInfo(QString::fromStdString(path).replace('\\', '/')).fileName();
+		QCOMPARE(names, QStringList({"TestPlugin.dll", "TestPlugin2.dll", "TestPluginRelated.dll"}));
+		QVERIFY(w.page->isComplete());
+		// The list itself stays as the user arranged it
+		QVERIFY(list(w)->item(0)->text().contains("TestPluginRelated.dll"));
+	}
+
+	void aPluginWithoutTheOneItNeedsStopsTheWizard()
+	{
+		rememberPlugins({"TestPluginRelated.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->initializePage();
+		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+		QVERIFY(!w.page->isComplete());
+	}
+
 	// The user ticked it, so it stays ticked for when the game changes back
 	void aPluginForAnotherGameKeepsItsTickInTheSettings()
 	{

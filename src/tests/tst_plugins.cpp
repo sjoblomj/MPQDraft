@@ -412,6 +412,60 @@ private slots:
 		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
 	}
 
+	// TestPluginRelated needs TestPlugin2, and conflicts with TestPluginDiablo
+	void selectedPluginsAreOrderedByWhatTheyNeed()
+	{
+		PluginManager manager;
+		std::string errorMessage, error;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+
+		std::vector<std::string> ordered;
+		QVERIFY2(manager.orderSelection({related, pluginPath(), newStylePluginPath()}, ordered, error), error.c_str());
+		QCOMPARE(ordered, std::vector<std::string>({pluginPath(), newStylePluginPath(), related}));
+		// Without running any of them
+		QVERIFY(!manager.getPluginInfo(related)->hDLLModule);
+
+		QVERIFY(manager.validateSelection({related, pluginPath(), newStylePluginPath()}).valid);
+	}
+
+	void aPluginWithoutTheOneItNeedsCantBeSelected()
+	{
+		PluginManager manager;
+		std::string errorMessage, error;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+
+		std::vector<std::string> ordered;
+		QVERIFY(!manager.orderSelection({related}, ordered, error));
+		QVERIFY2(QString::fromStdString(error).contains("org.mpqdraft.test2"), error.c_str());
+		QCOMPARE(ordered, std::vector<std::string>({related}));
+
+		// Named, once it's in the list
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({related});
+		QVERIFY(!result.valid);
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Test plugin 2"), result.errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Related test plugin"), result.errorMessage.c_str());
+	}
+
+	void pluginsThatConflictCantBeSelectedTogether()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		const std::string related = pluginPath("TestPluginRelated.dll"), diablo = pluginPath("TestPluginDiablo.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(diablo, errorMessage));
+
+		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), diablo, related});
+		QVERIFY(!result.valid);
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Test plugin for Diablo II"), result.errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Related test plugin"), result.errorMessage.c_str());
+	}
+
 	// The same, as Visual C++ names it: "_GetMPQDraftPlugin2@8"
 	void newStylePluginsWithVisualCDecorationAreLoaded()
 	{
