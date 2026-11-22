@@ -131,6 +131,46 @@ const char* gameReportSeverityName(unsigned int severity)
 	}
 }
 
+std::string formatGameReportLine(const GameReport& report)
+{
+	std::string line = std::string("[") + gameReportSeverityName(report.severity) + "] ";
+	if (!report.plugin.empty())
+		line += report.plugin + ": ";
+
+	// Line ends of either kind, and none at the very end
+	std::string message = report.message;
+	while (!message.empty() && (message[message.size() - 1] == '\n' || message[message.size() - 1] == '\r'))
+		message.erase(message.size() - 1);
+	for (size_t i = 0; i < message.size(); i++)
+	{
+		if (message[i] == '\r')
+			continue;
+		line += message[i];
+		if (message[i] == '\n')
+			line += "    ";
+	}
+	return line;
+}
+
+bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& reports)
+{
+	FILE* pFile = fopen(path.c_str(), "wb");
+	if (!pFile)
+		return false;
+
+	bool bWritten = true;
+	for (size_t i = 0; i < reports.size(); i++)
+	{
+		// Windows line ends, so that Notepad shows the lines of a report on lines of their own
+		std::string line;
+		const std::string text = formatGameReportLine(reports[i]) + "\n";
+		for (size_t j = 0; j < text.size(); j++)
+			line += text[j] == '\n' ? std::string("\r\n") : std::string(1, text[j]);
+		bWritten = bWritten && fwrite(line.data(), 1, line.size(), pFile) == line.size();
+	}
+	return fclose(pFile) == 0 && bWritten;
+}
+
 #ifdef _WIN32
 typedef BOOL (WINAPI *SetReportFilePtr)(LPCSTR lpszReportFile);
 

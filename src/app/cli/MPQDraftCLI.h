@@ -65,7 +65,8 @@ private:
 		IN DWORD dwFlags,
 		IN int shuntCount,
 		IN const std::vector<const char*>& mpqs,
-		IN const std::vector<MPQDRAFTPLUGINMODULE>& modules
+		IN const std::vector<MPQDRAFTPLUGINMODULE>& modules,
+		IN const std::string& pluginLog
 	);
 };
 

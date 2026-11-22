@@ -50,6 +50,17 @@ std::string describeGameErrors(const std::vector<GameReport>& reports);
 // "error", "warning" or "info"
 const char* gameReportSeverityName(unsigned int severity);
 
+// A report as the command line prints it and logs it, in UTF-8, without a
+// line break at the end: "[<severity>] <plugin's name>: <message>". The
+// lines of a message after its first are indented by four spaces.
+std::string formatGameReportLine(const GameReport& report);
+
+// Writes the reports to a file, by its path in the system code page, each as
+// formatGameReportLine gives it, in UTF-8 with Windows line ends. The file is
+// replaced, also when there are no reports. Returns false if it can't be
+// written.
+bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& reports);
+
 #ifdef _WIN32
 #include <windows.h>
 

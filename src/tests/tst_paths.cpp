@@ -190,6 +190,27 @@ private slots:
 		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
 	}
 
+	// The game runs from another folder, and the log is written once it has ended
+	void patchTakesALogFileForPluginsAndMakesItsPathAbsolute()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin, "--plugin-log", "logs/plugins.log"}));
+		QCOMPARE(bytes(parser.GetPatchCommand().pluginLog), ansi(inTemp("logs/plugins.log")));
+	}
+
+	void patchKeepsNoLogUnlessAsked()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin}));
+		QVERIFY(parser.GetPatchCommand().pluginLog.empty());
+	}
+
 	// For plugin authors
 	void patchCanWaitForADebugger()
 	{

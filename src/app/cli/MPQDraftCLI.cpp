@@ -190,7 +190,8 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		dwFlags,
 		cmd.shuntCount,
 		mpqPtrs,
-		modules
+		modules,
+		cmd.pluginLog
 	);
 
 	if (!bSuccess)
@@ -354,7 +355,8 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	IN DWORD dwFlags,
 	IN int shuntCount,
 	IN const std::vector<const char*>& mpqs,
-	IN const std::vector<MPQDRAFTPLUGINMODULE>& modules
+	IN const std::vector<MPQDRAFTPLUGINMODULE>& modules,
+	IN const std::string& pluginLog
 )
 {
 	if (!lpszPatcherDLLPath || !lpszProgramPath || !lpszParameters)
@@ -437,8 +439,16 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	for (size_t i = 0; i < reports.size(); i++)
 	{
 		// Reports are UTF-8
-		printf("[%s] %s%s%s\n", gameReportSeverityName(reports[i].severity), utf8ToAnsiLossy(reports[i].plugin).c_str(),
-			reports[i].plugin.empty() ? "" : ": ", utf8ToAnsiLossy(reports[i].message).c_str());
+		printf("%s\n", utf8ToAnsiLossy(formatGameReportLine(reports[i])).c_str());
+	}
+
+	// The same lines, kept for a plugin's author to read afterwards
+	if (!pluginLog.empty())
+	{
+		if (writeGameReportLog(pluginLog, reports))
+			printf("What the plugins reported was written to %s\n", pluginLog.c_str());
+		else
+			printf("ERROR: What the plugins reported could not be written to %s\n", pluginLog.c_str());
 	}
 
 	return bPatchSuccess;

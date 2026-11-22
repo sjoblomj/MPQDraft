@@ -237,6 +237,11 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		"Do not inject into child processes")
 		->group("Patching Options");
 
+	patch->add_option("--plugin-log", m_patchCommand.pluginLog,
+		"For plugin authors: a file to write what the plugins report to, once the game has ended")
+		->transform(CLI::Validator(ansiFullPath, "FILE"))
+		->group("Patching Options");
+
 	patch->add_flag("--wait-for-debugger", m_patchCommand.waitForDebugger,
 		"For plugin authors: the game waits for a debugger to attach before loading plugins, then stops in it")
 		->group("Patching Options");

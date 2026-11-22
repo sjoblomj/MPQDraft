@@ -793,6 +793,48 @@ private slots:
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 	}
 
+	// --- The log of what plugins report ----------------------------------------
+	// As the command line prints it, and keeps it with --plugin-log
+
+	void aReportIsLoggedWithItsSeverityAndPlugin()
+	{
+		QCOMPARE(formatGameReportLine({MPQDRAFT_REPORT_ERROR, "Plugin A", "Missing file"}), std::string("[error] Plugin A: Missing file"));
+		QCOMPARE(formatGameReportLine({MPQDRAFT_REPORT_WARNING, "Plugin A", "Old version"}), std::string("[warning] Plugin A: Old version"));
+		QCOMPARE(formatGameReportLine({MPQDRAFT_REPORT_INFO, "", "Started"}), std::string("[info] Started"));
+		// As the game does, a severity that isn't known counts as an error
+		QCOMPARE(formatGameReportLine({99, "Plugin A", "Odd"}), std::string("[error] Plugin A: Odd"));
+	}
+
+	// So that every line of the log can be told to be part of a report
+	void aReportOfSeveralLinesIsIndentedInTheLog()
+	{
+		QCOMPARE(formatGameReportLine({MPQDRAFT_REPORT_INFO, "Plugin A", "First\nSecond\r\nThird\n"}),
+			std::string("[info] Plugin A: First\n    Second\n    Third"));
+	}
+
+	void theLogIsWrittenToAFileInUTF8()
+	{
+		const std::string path = inTemp("plugins.log").toLocal8Bit().toStdString();
+		QVERIFY(writeGameReportLog(path, {{MPQDRAFT_REPORT_INFO, "Caf\xC3\xA9", "Started"}, {MPQDRAFT_REPORT_ERROR, "Plugin B", "Missing \xD0\x96"}}));
+		QFile file(inTemp("plugins.log"));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		QCOMPARE(file.readAll(), QByteArray("[info] Caf\xC3\xA9: Started\r\n[error] Plugin B: Missing \xD0\x96\r\n"));
+	}
+
+	// Rather than leaving the log of an earlier run, which would be taken for this one's
+	void aLogWithoutReportsIsEmptiedAllTheSame()
+	{
+		const std::string path = inTemp("plugins.log").toLocal8Bit().toStdString();
+		QVERIFY(writeGameReportLog(path, {{MPQDRAFT_REPORT_INFO, "Plugin A", "Earlier run"}}));
+		QVERIFY(writeGameReportLog(path, {}));
+		QCOMPARE(QFileInfo(inTemp("plugins.log")).size(), (qint64)0);
+	}
+
+	void aLogThatCantBeWrittenIsReported()
+	{
+		QVERIFY(!writeGameReportLog(inTemp("no such folder/plugins.log").toLocal8Bit().toStdString(), {}));
+	}
+
 	// --- Waiting for a debugger -------------------------------------------------
 	// For plugin authors, as the command line's --wait-for-debugger
 

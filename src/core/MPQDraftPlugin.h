@@ -952,7 +952,8 @@ struct MPQDRAFTSERVER2
 	//     that returns FALSE from InitializePlugin can report why, instead
 	//     of showing a message of its own. An error doesn't end the game.
 	//   - Warnings and information aren't shown in a window. The command
-	//     line prints every report when the game has ended.
+	//     line prints every report when the game has ended, and writes them
+	//     to a file as well with "patch --plugin-log <file>".
 	// Each report is kept as soon as it's made, so those made before a crash
 	// aren't lost. It can be called from any thread, from InitializePlugin
 	// on, and is still kept in OnGameExit. It does nothing if lpszMessage is

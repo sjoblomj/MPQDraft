@@ -35,6 +35,7 @@ struct PatchCommand {
 	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
 	bool noSpawning = false;            // MPQD_NO_SPAWNING flag
 	bool waitForDebugger = false;       // MPQD_WAIT_FOR_DEBUGGER flag
+	std::string pluginLog;              // The file to keep what the plugins report in, or empty for none
 	int shuntCount = 0;                 // Shunt count
 };
 
