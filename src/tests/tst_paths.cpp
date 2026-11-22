@@ -27,6 +27,7 @@
 #include "app/gui/helpers/ansitext.h"
 #include "core/GameDetection.h"
 #include "core/GameData.h"
+#include "core/TextEncoding.h"
 #include "core/PatcherFlags.h"
 
 // A folder name the system code page can represent, or an empty string if the
@@ -139,6 +140,34 @@ private slots:
 	{
 		QDir::setCurrent(originalDir);
 		tempDir.reset();
+	}
+
+	// --- Text for the terminal ------------------------------------------------
+	// What's printed is in the system code page, and has to be readable even
+	// when the text can't be kept exactly
+
+	void textForTheTerminalKeepsEnglishAsItIs()
+	{
+		QCOMPARE(bytes(utf8ToAnsiLossy("Plugin 'A': ready\n")), QByteArray("Plugin 'A': ready\n"));
+		QCOMPARE(bytes(utf8ToAnsiLossy("")), QByteArray(""));
+	}
+
+	void textForTheTerminalIsInTheSystemCodePage()
+	{
+		const QString text = QString::fromUtf8("Caf\xC3\xA9 \xD0\x96 \xE4\xB8\xAD");
+		QCOMPARE(bytes(utf8ToAnsiLossy(text.toUtf8().toStdString())), text.toLocal8Bit());
+	}
+
+	// Rather than nothing at all, as the exact conversion gives
+	void textForTheTerminalKeepsWhatItCanOfTextItCantHold()
+	{
+		const std::string text = utf8ToAnsiLossy("before \xE2\x98\x83\xF0\x9F\x98\x80 after");
+		QVERIFY2(text.compare(0, 7, "before ") == 0, text.c_str());
+		QVERIFY2(text.size() >= 13 && text.compare(text.size() - 6, 6, " after") == 0, text.c_str());
+
+		const std::string invalid = utf8ToAnsiLossy("before \xFF after");
+		QVERIFY2(invalid.compare(0, 7, "before ") == 0, invalid.c_str());
+		QVERIFY2(invalid.size() >= 13 && invalid.compare(invalid.size() - 6, 6, " after") == 0, invalid.c_str());
 	}
 
 	// --- Command line: patch ------------------------------------------------

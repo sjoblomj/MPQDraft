@@ -31,6 +31,12 @@ bool utf8ToAnsi(const std::string& utf8, std::string& ansi);
 
 std::string ansiToUtf8(const std::string& ansi);
 
+// Converts to the system code page for showing, such as in a terminal: what
+// it can't represent becomes '?' or a similar character, and invalid UTF-8
+// becomes replacement characters, so there's always something to read. Not
+// for file names, which have to be exact.
+std::string utf8ToAnsiLossy(const std::string& utf8);
+
 #endif // _WIN32
 
 #endif // TEXTENCODING_H

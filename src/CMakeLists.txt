@@ -178,6 +178,7 @@ if(BUILD_GUI)
             ${GUI_SOURCES}
             ${CORE_SOURCES}
             app/cli/main_cli.cpp
+            app/cli/Console.cpp
             app/cli/AnsiArgs.cpp
             app/cli/MPQDraftCLI.cpp
             app/cli/CommandParser.cpp

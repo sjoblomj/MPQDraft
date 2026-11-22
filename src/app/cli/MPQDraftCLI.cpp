@@ -224,7 +224,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		if (!pluginManager.addPlugin(pluginPath, errorMessage))
 		{
 			printf("ERROR: Unable to load plugin: %s\n", pluginPath.c_str());
-			printf("       %s\n", errorMessage.c_str());
+			printf("       %s\n", utf8ToAnsiLossy(errorMessage).c_str());
 			QDebugOut("ERROR: Unable to load plugin: <%s>", pluginPath.c_str());
 			return FALSE;
 		}
@@ -239,7 +239,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 
 		// Names are UTF-8. Letters the console's code page lacks become question marks.
 		std::string pluginName;
-		utf8ToAnsi(pluginInfo->strPluginName, pluginName);
+		pluginName = utf8ToAnsiLossy(pluginInfo->strPluginName);
 
 		printf("Loaded plugin: %s (ID: 0x%08X, Name: %s)\n",
 			pluginPath.c_str(),
@@ -257,7 +257,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	if (!pluginManager.orderSelection(givenPaths, qdpPaths, orderError))
 	{
 		std::string text;
-		utf8ToAnsi(orderError, text);
+		text = utf8ToAnsiLossy(orderError);
 		printf("ERROR: %s\n", text.c_str());
 		QDebugOut("ERROR: %s", text.c_str());
 		return FALSE;
@@ -274,7 +274,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 			continue;
 
 		std::string pluginName, games;
-		utf8ToAnsi(pluginManager.getPluginInfo(pluginPath)->strPluginName, pluginName);
+		pluginName = utf8ToAnsiLossy(pluginManager.getPluginInfo(pluginPath)->strPluginName);
 		for (const std::string& game : compatibility.otherGames)
 			games += (games.empty() ? "" : ", ") + game;
 		if (compatibility.refusesProgram)
@@ -292,7 +292,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	if (!pluginManager.assignSettingOptions(qdpPaths, pluginOptions, readiness.settings, optionError))
 	{
 		std::string text;
-		utf8ToAnsi(optionError, text);
+		text = utf8ToAnsiLossy(optionError);
 		printf("ERROR: %s\n", text.c_str());
 		QDebugOut("ERROR: %s", text.c_str());
 		return FALSE;
@@ -307,8 +307,8 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	{
 		// Letters the console's code page lacks become question marks
 		std::string pluginName, text;
-		utf8ToAnsi(message.pluginName, pluginName);
-		utf8ToAnsi(message.text, text);
+		pluginName = utf8ToAnsiLossy(message.pluginName);
+		text = utf8ToAnsiLossy(message.text);
 		printf("%s: Plugin '%s': %s\n", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
 		QDebugOut("%s: Plugin '%s': %s", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
 	}
@@ -327,8 +327,8 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 			|| !pluginManager.getSettingModules(pluginPath, readiness.settings[pluginPath], tempDir, pluginModules, settingsError))
 		{
 			std::string text, pluginName;
-			utf8ToAnsi(settingsError, text);
-			utf8ToAnsi(pluginManager.getPluginInfo(pluginPath)->strPluginName, pluginName);
+			text = utf8ToAnsiLossy(settingsError);
+			pluginName = utf8ToAnsiLossy(pluginManager.getPluginInfo(pluginPath)->strPluginName);
 			printf("ERROR: Plugin '%s': %s\n", pluginName.c_str(), text.c_str());
 			QDebugOut("ERROR: %s", text.c_str());
 			return FALSE;
@@ -339,7 +339,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	PluginManager::ValidationResult validation = pluginManager.validateSelection(qdpPaths);
 	if (!validation.valid)
 	{
-		printf("ERROR: %s\n", validation.errorMessage.c_str());
+		printf("ERROR: %s\n", utf8ToAnsiLossy(validation.errorMessage).c_str());
 		QDebugOut("ERROR: %s", validation.errorMessage.c_str());
 		return FALSE;
 	}
@@ -436,8 +436,9 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	const std::vector<GameReport> reports = finishCollectingGameReports(hDLL, reportFile);
 	for (size_t i = 0; i < reports.size(); i++)
 	{
-		printf("[%s] %s%s%s\n", gameReportSeverityName(reports[i].severity), reports[i].plugin.c_str(),
-			reports[i].plugin.empty() ? "" : ": ", reports[i].message.c_str());
+		// Reports are UTF-8
+		printf("[%s] %s%s%s\n", gameReportSeverityName(reports[i].severity), utf8ToAnsiLossy(reports[i].plugin).c_str(),
+			reports[i].plugin.empty() ? "" : ": ", utf8ToAnsiLossy(reports[i].message).c_str());
 	}
 
 	return bPatchSuccess;

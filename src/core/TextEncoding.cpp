@@ -84,4 +84,19 @@ std::string ansiToUtf8(const std::string& ansi)
 	return utf8;
 }
 
+std::string utf8ToAnsiLossy(const std::string& utf8)
+{
+	const std::wstring wide = utf8ToWide(utf8);
+	if (wide.empty())
+		return std::string();
+
+	const int size = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), NULL, 0, NULL, NULL);
+	if (size <= 0)
+		return std::string();
+
+	std::string ansi(size, '\0');
+	WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), &ansi[0], size, NULL, NULL);
+	return ansi;
+}
+
 #endif // _WIN32

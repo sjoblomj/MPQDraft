@@ -41,6 +41,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Two plugins that would mix up each other's files, such as two copies of the same plugin, can no longer be used together. MPQDraft now says which ones they are.
 - Damaged icon files are now rejected with a clear error when creating a SEMPQ.
 - Fixed crashes in games that look up certain system or Storm functions while patched.
+- The command line version now shows its output and errors in the terminal it's started from. Before, they were only seen when sent to a file. Letters outside English in them are now readable.
 
 
 

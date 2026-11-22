@@ -17,6 +17,7 @@
 #include "CommandParser.h"
 #include "../resource_ids.h"
 #include "version.h"
+#include "../../core/TextEncoding.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // Helper function to extract patcher DLL
@@ -46,17 +47,18 @@ int runCli(int argc, char** argv)
 	bool parseStatus = cmdParser.ParseCommandLine(argc, argv);
 
 	// Handle help/version/list-games - these print messages and exit
+	// The parser's messages are UTF-8, as the arguments they may quote are
 	if (cmdParser.IsHelpRequested() || cmdParser.IsVersionRequested() ||
 	    cmdParser.GetCommandType() == CommandType::ListGames)
 	{
-		printf("%s\n", cmdParser.GetMessage().c_str());
+		printf("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
 		return 0;
 	}
 
 	// Handle parse errors
 	if (!parseStatus)
 	{
-		printf("%s\n", cmdParser.GetMessage().c_str());
+		printf("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
 		QDebugOut("Command line parsing error");
 		return 1;
 	}

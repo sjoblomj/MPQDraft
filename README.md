@@ -84,6 +84,13 @@ Example:
 MPQDraft.exe sempq --output starwars_tc.exe --name "Star Wars TC" --icon starwars.ico --mpq sctc.mpq --plugin "C:\Mod\my_plugin_1.qdp" --target "C:\SomeGame.exe"
 ```
 
+### Output in the terminal
+MPQDraft prints what it does, and any errors, in the terminal it was started from. As it's a windowed program, the terminal doesn't wait for it: the prompt comes back at once, and the output follows it. To have `cmd.exe` wait, and to get the exit code in `%ERRORLEVEL%`, start it with `start /wait`:
+```
+start /wait MPQDraft.exe patch --target "C:\Starcraft\StarCraft.exe" --mpq "C:\Mod\my_mod_1.mpq"
+```
+In PowerShell, `Start-Process -Wait -NoNewWindow MPQDraft.exe -ArgumentList ...` does the same. The output can also be sent to a file with `> output.txt`. The exit code is 0 if the command worked, and 1 if it didn't.
+
 ### Patching Options
 Additional options can also be passed on:
 

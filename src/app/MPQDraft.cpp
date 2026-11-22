@@ -18,6 +18,7 @@
 #include <string>
 #include "../common/QResource.h"
 #include "cli/main_cli.h"
+#include "cli/Console.h"
 #include "gui/main_gui.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -107,8 +108,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	if (hasCLIArguments(argc))
 	{
-		// CLI mode - run command line interface
+		// CLI mode - run command line interface, with its output in the terminal it was started from
+		attachToParentConsole();
 		result = runCli(argc, argv.data());
+		detachFromParentConsole();
 	}
 	else
 	{
