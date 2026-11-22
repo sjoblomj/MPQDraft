@@ -1,0 +1,2 @@
+// Puts the plugin's description in its DLL, as the resource MPQDraft looks for
+MPQDRAFT_PLUGIN RCDATA "sampleplugin.ini"

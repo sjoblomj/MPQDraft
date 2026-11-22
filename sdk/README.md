@@ -1,0 +1,140 @@
+# MPQDraft plugin SDK
+
+A plugin is a DLL that MPQDraft loads into a game, along with a mod's MPQs, to change what MPQs alone can't. This SDK has what's needed to write one:
+
+- **MPQDraftPlugin.h**: The plugin interface, for C and C++. Its comments are the reference for everything said here. In MPQDraft's own source, it's in **src/core**.
+- **sample**: A small plugin to start from, which reports the files a game opens from its MPQs.
+  - **sampleplugin.c**: The plugin.
+  - **sampleplugin.ini**: Its description: its name, its settings, and their translations.
+  - **sampleplugin.rc**: Puts the description in the DLL.
+  - **build-mingw.sh**, **build-msvc.bat**: Build it.
+
+This guide is about new-style plugins, which export `GetMPQDraftPlugin2`. They need the version of MPQDraft the SDK came with, or a later one. The header also describes old-style plugins, which are C++ classes, and still work.
+
+## Building the sample
+
+A plugin has to be a 32-bit DLL, as the games are. It can be written in any language that can make one. The sample is plain C, and uses nothing but Windows.
+
+With MinGW-w64, on Windows or Linux:
+```
+sh sample/build-mingw.sh
+```
+With Visual C++, from an "x86 Native Tools Command Prompt":
+```
+sample\build-msvc.bat
+```
+Either makes **SamplePlugin.qdp**. MPQDraft takes plugins named `.qdp` or `.dll`.
+
+`GetMPQDraftPlugin2` is exported with `__declspec(dllexport)`. No `.def` file is needed: MPQDraft finds it under the names both compilers give it.
+
+## Trying it
+
+MPQDraft's command line is the quickest way to try a plugin, as it prints everything the plugin reports. Start a game with the plugin:
+```
+start /wait MPQDraft.exe patch --target "C:\Starcraft\StarCraft.exe" --plugin SamplePlugin.qdp
+```
+When the game has ended, MPQDraft prints each report on a line:
+```
+[info] File log (sample plugin): Logging the files the game opens, in: C:\Starcraft\StarCraft.exe
+[info] File log (sample plugin): Opened: rez\gluAll.tbl
+```
+`start /wait` makes `cmd.exe` wait for MPQDraft, which it otherwise doesn't. The exit code is 0 if the game ran, and 1 if it couldn't be started, or ended within two seconds, which MPQDraft takes for a failed start.
+
+Options for trying plugins:
+
+- `--plugin-option name=value` gives one of the plugin's settings, and can be given several times. With several plugins that have a setting by that name, write `id:name=value`, with the plugin's ID. A yes or no setting takes `yes` or `no`, and a choice the name of the choice:
+  ```
+  --plugin-option filter=unit --plugin-option log_mpqs=no --plugin-option limit=all
+  ```
+- `--plugin-log file.txt` also writes the reports to a file, which is there after the terminal is closed.
+- `--wait-for-debugger` makes the game wait for a debugger; see below.
+- `--mpq mod.mpq` adds a mod's MPQ, and `--plugin` can be given several times.
+
+The plugin also appears in MPQDraft's wizards, once it's added to the plugin list there. Its settings are behind the Configure button.
+
+All of this works with Wine too.
+
+## How a plugin is made up
+
+### The description
+
+Every plugin has a description: a short text that tells MPQDraft what the plugin is without running it. It's a resource of type `RCDATA` named `MPQDRAFT_PLUGIN`, which the `.rc` file makes from the `.ini` file. It has to say `id` and `name`:
+```
+id=com.example.myplugin
+name=My plugin
+```
+The ID tells the plugin apart from all others, so choose your own, and keep it between versions. The description can also say which games the plugin is for, which version of MPQDraft it needs, and which other plugins it needs, comes after or doesn't work with. See "PLUGIN DESCRIPTION" in the header.
+
+### Settings
+
+A plugin declares its settings in the description, and MPQDraft shows them, checks them, remembers them and passes them on, also in SEMPQs. A setting is a file, a line of text, a yes or no, or a choice. The plugin never shows a window for them. See "PLUGIN SETTINGS" in the header, and `GetSetting` in the sample.
+
+### Translations
+
+The name, the description and the settings' texts can be given in more languages, as `name.sv=`. See "TRANSLATED DESCRIPTIONS" in the header. For its own messages, the plugin is told the user's language in `MPQDRAFTHOST2::szLanguage`.
+
+### The functions
+
+`GetMPQDraftPlugin2` gives MPQDraft an `MPQDRAFTPLUGIN2`: a structure of pointers to the plugin's functions. Only `InitializePlugin` is required, and the rest are left as `NULL` if the plugin doesn't have them.
+
+A plugin runs in two places, which are separate processes, so nothing it keeps in memory in one is there in the other.
+
+Outside the game, in MPQDraft or in a SEMPQ:
+
+| Function | When | What for |
+| --- | --- | --- |
+| `CanPatchExecutable` | When the user picks plugins, and each time the game is about to start | Refusing a game or a version of it the plugin doesn't work with |
+| `CheckReady` | When the user is about to start the game or make a SEMPQ. Not when a SEMPQ is run. | Checking the settings and what's selected, with errors and warnings |
+| `GetModules` | Before the game starts or a SEMPQ is made | Naming the plugin's own data files, which MPQDraft packs into SEMPQs |
+| `PrepareGame` | Each time the game is about to start, also from a SEMPQ | What has to be in place before the game runs |
+
+In the game:
+
+| Function | When | What for |
+| --- | --- | --- |
+| `InitializePlugin` | Before any of the game's own code has run | Reading the settings, hooking functions, changing the game |
+| `OnMPQChange` | Each time an MPQ opens or closes | Waiting for one of the game's files |
+| `OnGameWindow` | When the game's first window is shown | What `InitializePlugin` is too early for |
+| `OnGameExit` | When the game exits normally | Saving and summing up |
+
+"WHEN AND WHERE NEW-STYLE PLUGINS ARE CALLED" in the header says which thread each is called on, and what's allowed there.
+
+### What MPQDraft does for the plugin in the game
+
+`InitializePlugin` is given an `MPQDRAFTSERVER2`, which the plugin keeps, and can use from any thread until the game exits:
+
+- What it's used with: the game, its version, the other plugins, and its own settings.
+- `GetPluginModule` finds the plugin's data files.
+- `GetOpenMPQs` and `ReadMPQFile` list the MPQs open in the game, and read a file from one of them.
+- `Report` tells the user of an error, or logs a warning or other message.
+- `HookFunction` has the game call a function of the plugin's in place of one a DLL exports, working together with MPQDraft's own hooks and other plugins'.
+- `ProvideInterface` and `GetPluginInterface` let plugins use each other.
+- `nProcessDepth` and the members after it tell whether a launcher started the game, and whether the game has started itself again.
+
+## Things to get right
+
+- **Check `cbSize` before using what was added later.** Every structure starts with its size. A plugin that uses a member added after the first version checks that the structure it was given is large enough. The plugin's own structure says how much of it the plugin knows.
+- **Text is UTF-8.** File names too. The game's own functions take the system code page.
+- **`InitializePlugin` mustn't wait for the game.** The game can't start until it returns. Use `OnMPQChange` or `OnGameWindow` for later.
+- **A hook is called from any thread, until the process ends.** It can't be removed, and the plugin is never unloaded from the game. `OnGameExit` mustn't free what a hook uses.
+- **To stop the game, report an error and return FALSE** from `InitializePlugin` or `PrepareGame`. MPQDraft shows the error, so the plugin needn't show a window of its own.
+- **Don't keep files beside the plugin.** In a SEMPQ, the plugin and its data files are unpacked to a temporary folder, which is deleted when the game ends. What should be kept belongs under the user's application data folder.
+- **A SEMPQ's player isn't its author.** `CheckReady` runs where the SEMPQ is made. What only the player's computer can tell, such as the game's version, is checked in `CanPatchExecutable`, `PrepareGame` or `InitializePlugin`.
+
+## Debugging
+
+A debugger can't start the game itself, as MPQDraft has to, and by the time one is attached, `InitializePlugin` has mostly returned. With `--wait-for-debugger`, the game waits until a debugger has attached, in each process the plugins are loaded in:
+```
+MPQDraft.exe patch --target "C:\Starcraft\StarCraft.exe" --plugin SamplePlugin.qdp --wait-for-debugger
+```
+Attach the debugger to the game's process. The game then stops in the debugger, in MPQDraft's own DLL, just before the plugins are loaded. The plugin's DLL isn't loaded in the game yet, so set breakpoints in it that take effect as it loads, and let the game run on. If no debugger is attached, the game has to be ended by hand, such as from Task Manager.
+
+The functions called outside the game run in MPQDraft's own process, which a debugger can start as any other program.
+
+If the plugin crashes in the game during one of MPQDraft's calls to it, MPQDraft ends the game and reports which plugin, which call and where. A crash in one of the plugin's hooks or threads isn't caught.
+
+## Working with older versions of MPQDraft
+
+Versions of MPQDraft before the new-style interface only look for `GetMPQDraftPlugin`, and refuse a plugin that only has `GetMPQDraftPlugin2`. A plugin can export both, to work with either. This version then uses `GetMPQDraftPlugin2`.
+
+A plugin that needs something added in a later version of MPQDraft says so with `mpqdraft=` in its description, and older versions then refuse it with a message, without running it.

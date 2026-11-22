@@ -390,6 +390,33 @@ private slots:
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Testinsticksprogram 2"));
 	}
 
+	// --- The plugin SDK's sample plugin -------------------------------------
+
+	void theSamplePluginIsListedWithItsSettings()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY2(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage), errorMessage.c_str());
+		const PluginInfo* info = manager.getPluginInfo(pluginPath("SamplePlugin.dll"));
+		QVERIFY(info);
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("File log (sample plugin)"));
+		QCOMPARE(QString::fromStdString(info->description.id), QString("org.mpqdraft.sample.filelog"));
+		QCOMPARE((int)info->description.settings.size(), 3);
+		QCOMPARE(QString::fromStdString(info->description.settings[2].defaultValue), QString("hundred"));
+		QVERIFY2(manager.validateSelection({pluginPath("SamplePlugin.dll")}).valid, "The sample plugin could not be loaded");
+	}
+
+	void theSamplePluginIsTranslated()
+	{
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage));
+		const PluginInfo* info = manager.getPluginInfo(pluginPath("SamplePlugin.dll"));
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Fillogg (exempelinsticksprogram)"));
+		QCOMPARE(QString::fromStdString(info->description.settings[2].choices[2].label), QString("Aldrig"));
+	}
+
 	void onlyLanguageTagsAreAccepted()
 	{
 		QVERIFY(PluginManager::setLanguage("ko"));

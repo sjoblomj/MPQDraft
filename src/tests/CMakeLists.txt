@@ -200,6 +200,14 @@ target_include_directories(TestPluginC PRIVATE ${COMMON_INCLUDE_DIRS})
 target_compile_definitions(TestPluginC PRIVATE ${COMMON_DEFINITIONS})
 add_plugin_description(TestPluginC testpluginc.ini)
 
+# The plugin SDK's sample plugin, built from the files plugin authors get, with
+# its own .rc file, which finds the description beside it
+set(SDK_SAMPLE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/sample)
+add_library(SamplePlugin SHARED ${SDK_SAMPLE_DIR}/sampleplugin.c ${SDK_SAMPLE_DIR}/sampleplugin.rc)
+set_target_properties(SamplePlugin PROPERTIES PREFIX "")
+target_include_directories(SamplePlugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core ${SDK_SAMPLE_DIR})
+set_source_files_properties(${SDK_SAMPLE_DIR}/sampleplugin.rc PROPERTIES OBJECT_DEPENDS ${SDK_SAMPLE_DIR}/sampleplugin.ini)
+
 # A plugin importing a DLL of its own, both in a folder of their own, so the
 # helper is only found by looking beside the plugin
 add_library(TestHelper SHARED testhelper.c)
@@ -302,9 +310,9 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE_DIR:KernelTests>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelTests>
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/helped
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelTests>/helped
-    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC DummyGame LateReader NoStormGame FakeStormFull FakeStormMinimal KernelTests
+    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin DummyGame LateReader NoStormGame FakeStormFull FakeStormMinimal KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

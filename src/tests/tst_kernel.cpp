@@ -793,6 +793,97 @@ private slots:
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 	}
 
+	// --- The plugin SDK's sample plugin ---------------------------------------
+	// It's what plugin authors start from, so it has to work as its guide says
+
+	// The messages of the reports with a severity, in order
+	static QStringList messagesOf(const std::vector<GameReport>& reports, unsigned int severity)
+	{
+		QStringList messages;
+		for (const GameReport& report : reports)
+		{
+			if (report.severity == severity)
+				messages << QString::fromUtf8(report.message.c_str());
+		}
+		return messages;
+	}
+
+	// Gives the first plugin these values for its settings
+	void giveSettings(const QByteArray& values)
+	{
+		QFile file(inTemp("values.txt"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(values);
+		file.close();
+		firstPluginModules = {{SETTINGS_VALUES_MODULE_ID, inTemp("values.txt")}};
+	}
+
+	void theSamplePluginReportsTheFilesTheGameOpens()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "read:missing.txt"}, {}, {besideTests("SamplePlugin.dll")});
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(run.bFinished);
+		// The game still gets its files
+		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
+		QCOMPARE(run.value("read.missing.txt"), QString("(none)"));
+
+		QVERIFY(!reports.empty());
+		QCOMPARE(reports.front().plugin, std::string("File log (sample plugin)"));
+		const QStringList info = messagesOf(reports, MPQDRAFT_REPORT_INFO);
+		QVERIFY2(info.value(0).startsWith("Logging the files the game opens, in: ") && info.value(0).endsWith("DummyGame.exe"), qPrintable(info.join('|')));
+		QVERIFY2(info.contains("MPQ opened: " + inTemp("base.mpq")), qPrintable(info.join('|')));
+		QVERIFY2(info.contains("Opened: patch.txt"), qPrintable(info.join('|')));
+		QVERIFY2(info.contains("Not found: missing.txt"), qPrintable(info.join('|')));
+		QCOMPARE(info.last(), QString("The game asked for 2 files, of which 2 matched"));
+		QVERIFY(messagesOf(reports, MPQDRAFT_REPORT_ERROR).isEmpty());
+		QVERIFY(messagesOf(reports, MPQDRAFT_REPORT_WARNING).isEmpty());
+	}
+
+	// With a hook that passes calls on, the mod's MPQs still take priority
+	void theSamplePluginLeavesTheModsFilesInPlace()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod}, {besideTests("SamplePlugin.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
+	void theSamplePluginFollowsItsSettings()
+	{
+		giveSettings("filter=PATCH\nlog_mpqs=0\nlimit=all\n");
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "read:only-base.txt"}, {}, {besideTests("SamplePlugin.dll")});
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(run.bFinished);
+		const QStringList info = messagesOf(reports, MPQDRAFT_REPORT_INFO);
+		QCOMPARE(info.mid(1), QStringList({"Opened: patch.txt", "The game asked for 2 files, of which 1 matched"}));
+	}
+
+	void theSamplePluginStopsLoggingAtItsLimit()
+	{
+		QStringList commands = {"open:" + writeBaseArchive()};
+		for (int i = 0; i < 103; i++)
+			commands << "read:patch.txt";
+		giveSettings("filter=\nlog_mpqs=0\nlimit=hundred\n");
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const GameRun run = runGame("full", commands, {}, {besideTests("SamplePlugin.dll")});
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(run.bFinished);
+		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_INFO).filter("Opened: ").size(), 100);
+		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_WARNING).size(), 1);
+		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_INFO).last(), QString("The game asked for 103 files, of which 103 matched"));
+	}
+
+	void theSamplePluginSaysSoInAGameWithoutStorm()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const GameRun run = runGame("nostorm", {}, {}, {besideTests("SamplePlugin.dll")});
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(run.bFinished);
+		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_WARNING), QStringList({"The game doesn't use Storm.dll, so there are no files to log"}));
+	}
+
 	// --- The log of what plugins report ----------------------------------------
 	// As the command line prints it, and keeps it with --plugin-log
 

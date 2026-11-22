@@ -310,6 +310,38 @@ if(BUILD_GUI)
 endif()
 
 #############################################################################
+# The plugin SDK, as plugin authors download it: its guide, the plugin
+# interface, the license, and the sample plugin with its build scripts
+#############################################################################
+set(PLUGIN_SDK_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../sdk)
+set(PLUGIN_SDK_STAGING_DIR ${CMAKE_CURRENT_BINARY_DIR}/plugin-sdk)
+set(PLUGIN_SDK_ZIP ${CMAKE_CURRENT_BINARY_DIR}/MPQDraft-plugin-sdk-${MPQDRAFT_VERSION}.zip)
+set(PLUGIN_SDK_FILES
+    ${PLUGIN_SDK_SOURCE_DIR}/README.md
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/MPQDraftPlugin.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE.md
+)
+set(PLUGIN_SDK_SAMPLE_FILES
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/sampleplugin.c
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/sampleplugin.ini
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/sampleplugin.rc
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/build-mingw.sh
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/build-msvc.bat
+)
+add_custom_command(
+    OUTPUT ${PLUGIN_SDK_ZIP}
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${PLUGIN_SDK_STAGING_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${PLUGIN_SDK_STAGING_DIR}/MPQDraft-plugin-sdk/sample
+    COMMAND ${CMAKE_COMMAND} -E copy ${PLUGIN_SDK_FILES} ${PLUGIN_SDK_STAGING_DIR}/MPQDraft-plugin-sdk
+    COMMAND ${CMAKE_COMMAND} -E copy ${PLUGIN_SDK_SAMPLE_FILES} ${PLUGIN_SDK_STAGING_DIR}/MPQDraft-plugin-sdk/sample
+    COMMAND ${CMAKE_COMMAND} -E chdir ${PLUGIN_SDK_STAGING_DIR} ${CMAKE_COMMAND} -E tar cf ${PLUGIN_SDK_ZIP} --format=zip MPQDraft-plugin-sdk
+    DEPENDS ${PLUGIN_SDK_FILES} ${PLUGIN_SDK_SAMPLE_FILES}
+    COMMENT "Packing the plugin SDK"
+    VERBATIM
+)
+add_custom_target(PluginSDK ALL DEPENDS ${PLUGIN_SDK_ZIP})
+
+#############################################################################
 # Unit tests
 #############################################################################
 if(BUILD_GUI AND (WIN32 OR MINGW))

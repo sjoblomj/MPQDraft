@@ -2,7 +2,7 @@ name: Build MPQDraft Windows binary
 
 # Builds MPQDraft with MXE inside the image from mxe-image.yml, then runs the
 # tests on Windows. The result is a single exe with Qt linked in statically, so
-# no packer is needed to bundle Qt's DLLs. Packers make antivirus software much
+# no packer is needed to bundle Qt's DLLs, and a zip with the plugin SDK. Packers make antivirus software much
 # more likely to flag the exe.
 
 on:
@@ -49,11 +49,14 @@ jobs:
           i686-w64-mingw32.static-cmake --build build --parallel "$(nproc)"
           i686-w64-mingw32.static-cmake --build build --target MPQDraftAllTests --parallel "$(nproc)"
 
+      # The exe, and the plugin SDK for plugin authors, which are what's released
       - name: Upload the exe
         uses: actions/upload-artifact@v4
         with:
           name: exe
-          path: build/MPQDraft-*.exe
+          path: |
+            build/MPQDraft-*.exe
+            build/MPQDraft-plugin-sdk-*.zip
           if-no-files-found: error
 
       # The test programs, and the files they need beside them

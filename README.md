@@ -103,7 +103,12 @@ Additional options can also be passed on:
 
 
 ### CLI Plugin Configuration
-MPQDraft plugins can optionally have configuration dialogs. The CLI contains no support for configuring plugins, but if one first runs MPQDraft in GUI mode, the plugins can be configured there, and those changes should persist when running in CLI mode.
+New-style plugins declare their settings, which are given with `--plugin-option name=value`, once for each setting. With several plugins that have a setting by that name, write `id:name=value`, with the plugin's ID. A yes or no setting takes `yes` or `no`, a choice the name of the choice, and a file its path.
+
+Old-style plugins can have configuration dialogs instead. The CLI contains no support for those, but if one first runs MPQDraft in GUI mode, the plugins can be configured there, and those changes should persist when running in CLI mode.
+
+### Writing plugins
+The **sdk** folder is the plugin SDK: a guide, and a sample plugin in C with its build scripts. Each release also has it as a zip, together with the plugin interface, **src/core/MPQDraftPlugin.h**.
 
 
 ## Development
