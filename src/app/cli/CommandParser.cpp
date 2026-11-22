@@ -7,6 +7,7 @@
 */
 
 #include "CommandParser.h"
+#include "../../core/PatcherFlags.h"
 #include "CLI11.hpp"
 #include "AnsiArgs.h"
 #include "version.h"
@@ -165,6 +166,18 @@ static std::string buildGameList() {
 	return oss.str();
 }
 
+unsigned long patchFlags(const PatchCommand& cmd)
+{
+	unsigned long flags = 0;
+	if (cmd.extendedRedir)
+		flags |= MPQD_EXTENDED_REDIR;
+	if (cmd.noSpawning)
+		flags |= MPQD_NO_SPAWNING;
+	if (cmd.waitForDebugger)
+		flags |= MPQD_WAIT_FOR_DEBUGGER;
+	return flags;
+}
+
 bool CommandParser::ParseCommandLine(int argc, char** argv)
 {
 	m_commandType = CommandType::None;
@@ -222,6 +235,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 
 	patch->add_flag("--no-spawning", m_patchCommand.noSpawning,
 		"Do not inject into child processes")
+		->group("Patching Options");
+
+	patch->add_flag("--wait-for-debugger", m_patchCommand.waitForDebugger,
+		"For plugin authors: the game waits for a debugger to attach before loading plugins, then stops in it")
 		->group("Patching Options");
 
 	patch->add_option("--shunt-count", m_patchCommand.shuntCount,

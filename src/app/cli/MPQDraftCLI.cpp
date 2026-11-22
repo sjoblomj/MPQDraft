@@ -174,11 +174,12 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	}
 
 	// Compile the flags
-	DWORD dwFlags = 0;
-	if (cmd.extendedRedir)
-		dwFlags |= MPQD_EXTENDED_REDIR;
-	if (cmd.noSpawning)
-		dwFlags |= MPQD_NO_SPAWNING;
+	const DWORD dwFlags = patchFlags(cmd);
+	if ((dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !modules.empty())
+	{
+		printf("The game will wait for a debugger before it loads the plugins. Attach one to %s, which then stops in it.\n", cmd.target.c_str());
+		fflush(stdout);
+	}
 
 	// Execute the patcher
 	QDebugOut("About to call ExecutePatcher with %d MPQs and %d modules", (int)mpqPtrs.size(), (int)modules.size());

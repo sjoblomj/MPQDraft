@@ -27,6 +27,7 @@
 #include "app/gui/helpers/ansitext.h"
 #include "core/GameDetection.h"
 #include "core/GameData.h"
+#include "core/PatcherFlags.h"
 
 // A folder name the system code page can represent, or an empty string if the
 // tests don't know this code page.
@@ -158,6 +159,41 @@ private slots:
 		QCOMPARE(bytes(cmd.target), ansi(target));
 		QCOMPARE(bytes(cmd.mpqs.at(0)), ansi(mpq));
 		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
+	}
+
+	// For plugin authors
+	void patchCanWaitForADebugger()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin, "--wait-for-debugger"}));
+		QVERIFY(parser.GetPatchCommand().waitForDebugger);
+		QVERIFY(patchFlags(parser.GetPatchCommand()) & MPQD_WAIT_FOR_DEBUGGER);
+	}
+
+	void patchDoesNotWaitForADebuggerUnlessAsked()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin, "--no-spawning"}));
+		QVERIFY(!parser.GetPatchCommand().waitForDebugger);
+		QCOMPARE((unsigned long)patchFlags(parser.GetPatchCommand()), (unsigned long)(MPQD_EXTENDED_REDIR | MPQD_NO_SPAWNING));
+	}
+
+	// A SEMPQ is for players, who have no debugger
+	void aSEMPQCantBeMadeToWaitForADebugger()
+	{
+		createFile("mod.mpq");
+		QStringList arguments({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", "mod.mpq", "--target", "Game.exe"});
+
+		CommandParser accepted, refused;
+		QVERIFY(parseArguments(accepted, arguments));
+		arguments << "--wait-for-debugger";
+		QVERIFY(!parseArguments(refused, arguments));
 	}
 
 	void patchMakesRelativePathsAbsolute()

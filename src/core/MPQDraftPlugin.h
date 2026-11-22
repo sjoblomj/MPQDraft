@@ -607,6 +607,19 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	own business. A crash in a plugin's own hooks or threads isn't covered,
 	as MPQDraft isn't the one calling then.
 
+	- DEBUGGING A PLUGIN IN THE GAME -
+	The game is started by MPQDraft, so a debugger can't start it, and by
+	the time one is attached, InitializePlugin has mostly returned. Started
+	from the command line with "patch --wait-for-debugger", the game
+	instead waits, in each process the plugins are loaded in, until a
+	debugger has attached, and then stops in it with a breakpoint, in
+	MPQDraft's own DLL, on the thread that's about to load the plugins.
+	No plugin's DLL is loaded in the game yet, so a breakpoint in the
+	plugin has to be one the debugger sets as the DLL loads. The plugin
+	has been loaded in the command line's own process before that, for
+	CanPatchExecutable, CheckReady and PrepareGame, which is another
+	process to attach to.
+
 	MPQDRAFTSERVER2 can be used from any thread in the game, including
 	threads the plugin starts, from InitializePlugin until the game exits.
 	MPQDRAFTREADINESS2 can only be used during CheckReady, on its thread.

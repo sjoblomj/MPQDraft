@@ -24,7 +24,9 @@
 #include <QRegularExpression>
 #include <QTextStream>
 #include <QThread>
+#include <QElapsedTimer>
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <vector>
 #include "core/PatcherApi.h"
@@ -46,15 +48,15 @@ struct GameRun
 	QString value(const QString& key) const { return report.value(key, "(not reported)"); }
 };
 
-// Ends the dummy games this test program started, and those started by the
-// SEMPQs it ran. Only those, so that another test program running at the same
-// time, such as one from another build, keeps its own. The patcher only returns
-// once the game has ended.
-static void killDummyGames()
+// The dummy games running now that this test program started, itself or through
+// the SEMPQs it ran. Only those, so that another test program running at the
+// same time, such as one from another build, keeps its own.
+static std::vector<DWORD> findDummyGames()
 {
+	std::vector<DWORD> games;
 	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 	if (hSnapshot == INVALID_HANDLE_VALUE)
-		return;
+		return games;
 
 	std::vector<PROCESSENTRY32W> processes;
 	PROCESSENTRY32W entry;
@@ -85,13 +87,99 @@ static void killDummyGames()
 		if (std::find(descendants.begin() + 1, descendants.end(), process.th32ProcessID) == descendants.end())
 			continue;
 
-		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, process.th32ProcessID);
+		games.push_back(process.th32ProcessID);
+	}
+	return games;
+}
+
+// Ends the dummy games this test program started. The patcher only returns
+// once the game has ended.
+static void killDummyGames()
+{
+	for (DWORD dwProcessID : findDummyGames())
+	{
+		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, dwProcessID);
 		if (hProcess)
 		{
 			TerminateProcess(hProcess, 1);
 			CloseHandle(hProcess);
 		}
 	}
+}
+
+// What a debugger saw of a game
+struct DebugSession
+{
+	bool bAttached = false;
+	bool bExited = false;			// The game ended while it was being debugged
+	int nPatcherBreaks = 0;			// Breakpoints the game ran into in the patcher DLL. The one a debugger causes by attaching is elsewhere.
+};
+
+// The file name of the module an address is in, in another process, or an
+// empty string if it's in none
+static QString moduleAt(DWORD dwProcessID, const void* lpAddress)
+{
+	QString name;
+	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, dwProcessID);
+	if (hSnapshot == INVALID_HANDLE_VALUE)
+		return name;
+
+	MODULEENTRY32W entry;
+	entry.dwSize = sizeof(entry);
+	for (BOOL bMore = Module32FirstW(hSnapshot, &entry); bMore; bMore = Module32NextW(hSnapshot, &entry))
+	{
+		if ((const BYTE*)lpAddress >= entry.modBaseAddr && (const BYTE*)lpAddress < entry.modBaseAddr + entry.modBaseSize)
+			name = QString::fromWCharArray(entry.szModule);
+	}
+	CloseHandle(hSnapshot);
+	return name;
+}
+
+// Attaches to a game as a debugger does, and lets it run on from everything it
+// stops at, until it ends. The game is left running if it takes too long.
+static DebugSession debugUntilExit(DWORD dwProcessID, int timeoutMs)
+{
+	DebugSession session;
+	if (!DebugActiveProcess(dwProcessID))
+		return session;
+	session.bAttached = true;
+	DebugSetProcessKillOnExit(FALSE);
+
+	QElapsedTimer timer;
+	timer.start();
+	while (!session.bExited && timer.elapsed() < timeoutMs)
+	{
+		DEBUG_EVENT event;
+		if (!WaitForDebugEvent(&event, 250))
+			continue;
+
+		DWORD dwContinue = DBG_CONTINUE;
+		switch (event.dwDebugEventCode)
+		{
+		case CREATE_PROCESS_DEBUG_EVENT:
+			if (event.u.CreateProcessInfo.hFile)
+				CloseHandle(event.u.CreateProcessInfo.hFile);
+			break;
+		case LOAD_DLL_DEBUG_EVENT:
+			if (event.u.LoadDll.hFile)
+				CloseHandle(event.u.LoadDll.hFile);
+			break;
+		case EXCEPTION_DEBUG_EVENT:
+			if (event.u.Exception.ExceptionRecord.ExceptionCode != EXCEPTION_BREAKPOINT)
+				dwContinue = DBG_EXCEPTION_NOT_HANDLED;
+			else if (moduleAt(dwProcessID, event.u.Exception.ExceptionRecord.ExceptionAddress).compare("MPQDraftDLL.dll", Qt::CaseInsensitive) == 0)
+				session.nPatcherBreaks++;
+			break;
+		case EXIT_PROCESS_DEBUG_EVENT:
+			session.bExited = true;
+			break;
+		}
+		ContinueDebugEvent(event.dwProcessId, event.dwThreadId, dwContinue);
+	}
+
+	if (!session.bExited)
+		DebugActiveProcessStop(dwProcessID);
+	return session;
 }
 
 
@@ -127,6 +215,9 @@ private:
 	QString launcherName;
 	// How many times the game is passed over before it's patched, as for Diablo
 	DWORD shuntCount = 0;
+	// If set, runGame calls this on the test's thread once the patcher has been
+	// started, before waiting for the game to end
+	std::function<void()> whileGameRuns;
 
 	static QString nativePath(const QString& path)
 	{
@@ -251,6 +342,8 @@ private:
 			run.dwPatcherError = run.bPatcherResult ? 0 : GetLastError();
 		}));
 		thread->start();
+		if (whileGameRuns)
+			whileGameRuns();
 
 		if (!thread->wait(timeoutMs))
 		{
@@ -262,6 +355,21 @@ private:
 		run.report = readReport();
 		run.bFinished = run.report.contains("finished");
 		return run;
+	}
+
+	// Waits for the dummy game to be running, and returns its process ID, or 0 if it isn't after a while
+	static DWORD waitForDummyGame()
+	{
+		QElapsedTimer timer;
+		timer.start();
+		while (timer.elapsed() < 10000)
+		{
+			const std::vector<DWORD> games = findDummyGames();
+			if (!games.empty())
+				return games.front();
+			QTest::qSleep(50);
+		}
+		return 0;
 	}
 
 private slots:
@@ -292,6 +400,7 @@ private slots:
 		firstPluginModules.clear();
 		launcherName.clear();
 		shuntCount = 0;
+		whileGameRuns = nullptr;
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
@@ -682,6 +791,58 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	// --- Waiting for a debugger -------------------------------------------------
+	// For plugin authors, as the command line's --wait-for-debugger
+
+	void withTheDebuggerFlagTheGameWaitsForOneBeforeItsPluginsLoad()
+	{
+		QMultiMap<QString, QString> reportBefore;
+		DebugSession session;
+		whileGameRuns = [&]() {
+			const DWORD dwGame = waitForDummyGame();
+			// Long enough for the game to have run on, if it doesn't wait
+			QTest::qSleep(2000);
+			reportBefore = readReport();
+			if (dwGame)
+				session = debugUntilExit(dwGame, 20000);
+		};
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, MPQD_WAIT_FOR_DEBUGGER);
+		// Nothing of the plugin's had run in the game, nor had the game itself
+		QVERIFY(!reportBefore.contains("plugin.initialized"));
+		QVERIFY(!reportBefore.values("host.where").contains("game"));
+		QVERIFY(!reportBefore.contains("open"));
+		QVERIFY(session.bAttached);
+		QVERIFY(session.bExited);
+		// It stops once in the debugger, where the plugins are about to be loaded, and carries on from there
+		QCOMPARE(session.nPatcherBreaks, 1);
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	// The same game without the flag, to show what the debugger sees then
+	void withoutTheDebuggerFlagTheGameDoesNotStopInADebugger()
+	{
+		DebugSession session;
+		whileGameRuns = [&]() {
+			const DWORD dwGame = waitForDummyGame();
+			if (dwGame)
+				session = debugUntilExit(dwGame, 20000);
+		};
+		const GameRun run = runGame("full", {"sleep:1500", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(session.bAttached);
+		QCOMPARE(session.nPatcherBreaks, 0);
+		QVERIFY(run.bFinished);
+	}
+
+	// It's the plugins that are waited for
+	void withoutPluginsTheDebuggerFlagWaitsForNothing()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {}, MPQD_WAIT_FOR_DEBUGGER, 10000);
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
 	}
 
 	// --- Patch MPQs ---------------------------------------------------------

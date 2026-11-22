@@ -23,5 +23,7 @@
 #define MPQD_NO_SPAWNING  0x20000
 #define MPQD_USE_D2_STORM 0x40000
 #define MPQD_DETECT_STORM 0x80000
+// For plugin authors: in each process the plugins are loaded in, wait for a debugger to attach before loading them, and then stop in it
+#define MPQD_WAIT_FOR_DEBUGGER 0x100000
 
 #endif

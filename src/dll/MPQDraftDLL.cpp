@@ -2067,7 +2067,29 @@ static void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID,
 	}
 }
 
-// Loads and initializes all plugins in the current process
+// Whether a debugger is attached to this process
+static bool IsBeingDebugged()
+{
+	BOOL bRemote = FALSE;
+	return IsDebuggerPresent() || (CheckRemoteDebuggerPresent(GetCurrentProcess(), &bRemote) && bRemote);
+}
+
+// For plugin authors, with MPQD_WAIT_FOR_DEBUGGER: waits for a debugger to attach to this process, for as long as it takes, and then stops in it, on the thread that's about to load the plugins. From there the author can set breakpoints in a plugin before any of it has run.
+static void WaitForDebugger()
+{
+	QDebugWriteEntry("WaitForDebugger : Waiting for a debugger to attach to process %d", GetCurrentProcessId());
+	while (!IsBeingDebugged())
+		Sleep(100);
+
+	QDebugWriteEntry("WaitForDebugger : A debugger has attached");
+	// Our own breakpoint rather than DebugBreak's, so that the debugger stops here and not inside Windows
+#ifdef _MSC_VER
+	__debugbreak();
+#else
+	__asm__ __volatile__("int3");
+#endif
+}
+
 // Loads and initializes the plugins. lpbStoppedByPlugin is set if a new-style plugin's InitializePlugin failed, which means the plugin wants the game stopped, and has told the user why.
 BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 {
@@ -2087,6 +2109,11 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 	DescribeGame(lpModules, lpPatchContext->nModules);
 	memcpy(szReportFile, lpPatchContext->szReportFile, sizeof(szReportFile));
 	szReportFile[sizeof(szReportFile) - 1] = '\0';
+
+	// A plugin's author may want a debugger in place before any plugin is loaded
+	if ((lpPatchContext->dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !pluginTexts.empty())
+		WaitForDebugger();
+
 	for (DWORD iCurAuxModule = 0; iCurAuxModule < lpPatchContext->nModules; iCurAuxModule++)
 	{
 		QDebugWriteEntry("LoadPlugins : Module slot %d, execute %d", iCurAuxModule, lpModules[iCurAuxModule].bExecute);

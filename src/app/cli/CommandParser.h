@@ -34,8 +34,12 @@ struct PatchCommand {
 	std::vector<std::string> pluginOptions;  // Plugins' settings, as "name=value" or "id:name=value", in UTF-8
 	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
 	bool noSpawning = false;            // MPQD_NO_SPAWNING flag
+	bool waitForDebugger = false;       // MPQD_WAIT_FOR_DEBUGGER flag
 	int shuntCount = 0;                 // Shunt count
 };
+
+// The patching flags a patch command asks for, as the patcher takes them; see PatcherFlags.h
+unsigned long patchFlags(const PatchCommand& cmd);
 
 // Parsed command line data for SEMPQ command
 struct SEMPQCommand {
