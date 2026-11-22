@@ -428,6 +428,14 @@ static void reportGameContext(const MPQDRAFTSERVER2* lpServer)
 	report(("game.target=" + std::string(strrchr(lpszTarget, '\\') ? strrchr(lpszTarget, '\\') + 1 : lpszTarget)).c_str());
 	report(("game.version=" + std::string(lpServer->lpszGameVersion)).c_str());
 
+	char szProcess[64];
+	snprintf(szProcess, sizeof(szProcess), "game.depth=%lu", (unsigned long)lpServer->nProcessDepth);
+	report(szProcess);
+	snprintf(szProcess, sizeof(szProcess), "game.earlier=%lu", (unsigned long)lpServer->nEarlierGameProcesses);
+	report(szProcess);
+	const char* lpszParent = lpServer->lpszParentPath;
+	report(("game.parent=" + std::string(strrchr(lpszParent, '\\') ? strrchr(lpszParent, '\\') + 1 : lpszParent)).c_str());
+
 	std::string line = "game.plugins=";
 	for (DWORD i = 0; i < lpServer->nPlugins; i++)
 	{

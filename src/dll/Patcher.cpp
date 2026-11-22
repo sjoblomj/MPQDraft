@@ -304,6 +304,11 @@ BOOL CreateAndPatchProcess(
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,
 
+	// Where the new process is among those of this patch, as MPQDRAFTPATCHERDATA has it
+	IN DWORD nProcessDepth,
+	IN DWORD nEarlierTargets,
+	IN LPCSTR lpszParentPath,
+
 	// The MPQDraftDLL patching function - don't make this CPP include the MPQDraftDLL header
 	IN LPPATCHERENTRYPOINT pfnEntryPoint
 )
@@ -330,6 +335,10 @@ BOOL CreateAndPatchProcess(
 		patcherData.hPatchContext = hChildContext;
 		patcherData.hContextMutex = hChildMutex;
 		patcherData.nShuntRemaining = nShuntRemaining;
+		patcherData.nProcessDepth = nProcessDepth;
+		patcherData.nEarlierTargets = nEarlierTargets;
+		strncpy(patcherData.szParentPath, lpszParentPath ? lpszParentPath : "", sizeof(patcherData.szParentPath));
+		patcherData.szParentPath[sizeof(patcherData.szParentPath) - 1] = '\0';
 
 		// Then inject the DLL
 		if (InjectDLLIntoProcessV3(lpProcessInformation->hProcess, lpProcessInformation->hThread, NULL, pfnEntryPoint, &patcherData, sizeof(patcherData)))

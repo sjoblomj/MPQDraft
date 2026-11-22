@@ -37,6 +37,10 @@
 //                    function MPQDraft doesn't hook
 //   writableexec     Counts the memory blocks the process allocated itself that
 //                    are both writable and executable
+//   spawn            Starts this program again with the commands after this
+//                    one, as a game that restarts itself does, waits for it,
+//                    and runs no more commands itself
+//   spawnexe:<path>  As spawn, but starts another program, as a launcher does
 //   exit             Reports "exiting=1", then ends the game with ExitProcess,
 //                    without running any later commands
 //   window:<title>   Creates a hidden top-level window with that title, keeping
@@ -324,6 +328,29 @@ int main(int argc, char** argv)
 		{
 			SetWindowPos(hLastWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
+		}
+		else if (name == "spawn" || name == "spawnexe")
+		{
+			char szSelf[MAX_PATH] = "";
+			GetModuleFileNameA(NULL, szSelf, sizeof(szSelf));
+			const std::string program = name == "spawn" ? szSelf : argument;
+			std::string commandLine = "\"" + program + "\"";
+			for (int j = i + 1; j < argc; j++)
+				commandLine += " \"" + std::string(argv[j]) + "\"";
+
+			STARTUPINFOA si;
+			PROCESS_INFORMATION pi;
+			memset(&si, 0, sizeof(si));
+			si.cb = sizeof(si);
+			const BOOL bStarted = CreateProcessA(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+			report(name, bStarted ? "1" : "0");
+			if (bStarted)
+			{
+				WaitForSingleObject(pi.hProcess, INFINITE);
+				CloseHandle(pi.hThread);
+				CloseHandle(pi.hProcess);
+			}
+			break;
 		}
 		else if (name == "exit")
 		{

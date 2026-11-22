@@ -116,6 +116,13 @@ struct MPQDRAFTPATCHERDATA
 	HANDLE hContextMutex;
 
 	DWORD nShuntRemaining;
+
+	// How many patched processes there are between the one that began the patch and this one: 0 for the first process
+	DWORD nProcessDepth;
+	// How many of those were the patch target, so had the MPQs and plugins loaded
+	DWORD nEarlierTargets;
+	// The program of the patched process that started this one, or empty for the first process
+	char szParentPath[MPQDRAFT_MAX_PATH];
 };
 
 // The common function called to patch a process by either of the two paths. As the two methods only differ by how the patch context is created, creation of the patch context must be done before this function is called to actually do the patching, either through CreatePatchContext or the patch context for the current process.
@@ -141,6 +148,11 @@ BOOL CreateAndPatchProcess(
 
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,
+
+	// Where the new process is among those of this patch, as MPQDRAFTPATCHERDATA has it
+	IN DWORD nProcessDepth,
+	IN DWORD nEarlierTargets,
+	IN LPCSTR lpszParentPath,
 
 	// The MPQDraftDLL patching function - don't make this CPP include the MPQDraftDLL header
 	IN LPPATCHERENTRYPOINT pfnEntryPoint

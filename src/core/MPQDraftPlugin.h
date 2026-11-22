@@ -562,6 +562,32 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	priority that has it, so if several may have it, the plugin reads it
 	again when a later one with a higher priority does.
 
+	- WHICH PROCESSES PLUGINS ARE LOADED IN -
+	A game isn't always one process. Some are started through a launcher,
+	a program of its own that starts the game's, and some start their own
+	program a second time. MPQDraft follows the processes that the one it
+	started starts in turn, and loads the plugins, as it does the patch
+	MPQs, in each process that runs the game's program, which is
+	MPQDRAFTSERVER2::lpszTargetPath, and in no other:
+	  - Not in a launcher, nor in any other program the game starts.
+	  - For a game MPQDraft knows to start itself again at once, such as
+	    Diablo, not in that first process.
+	  - If the game starts its own program again later, the plugins are
+	    loaded in the new process too, from the beginning: GetMPQDraftPlugin2
+	    and InitializePlugin are called there, and nothing the plugin kept
+	    in memory in the earlier process is there. The earlier process may
+	    go on running, with its own copy of the plugin, and OnGameExit is
+	    called in each as it exits.
+	A plugin that should only act once, or not in a game that was started
+	a certain way, can tell from MPQDRAFTSERVER2's nProcessDepth,
+	nEarlierGameProcesses and lpszParentPath.
+
+	MPQDraft only follows processes started with CreateProcessA. One
+	started another way isn't followed, so the plugins aren't loaded in it,
+	nor in what it starts. When MPQDraft is set not to follow processes at
+	all, the plugins are loaded in the one it starts, whichever program
+	that is.
+
 	If a plugin crashes in the game during GetMPQDraftPlugin2 or one of the
 	calls above, that is, an exception such as an access violation leaves
 	the call without the plugin handling it, MPQDraft ends the game, and
@@ -978,12 +1004,32 @@ struct MPQDRAFTSERVER2
 	//   ERROR_NOT_FOUND - The plugin is used, but hasn't provided that
 	//   version, or not yet
 	void *(WINAPI *GetPluginInterface)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszPluginID, DWORD dwVersion);
+
+	/*
+		Where this process is among those the game was started through; see
+		WHICH PROCESSES PLUGINS ARE LOADED IN. None of this changes while the
+		game runs.
+	*/
+
+	// nProcessDepth: How many processes there are between MPQDraft, or the
+	// SEMPQ, and this one: 0 if MPQDraft started this process itself, 1 if
+	// a process that MPQDraft started did, such as a launcher, and so on.
+	DWORD nProcessDepth;
+	// nEarlierGameProcesses: How many of those processes the plugins were
+	// loaded in as well, as they ran the game's program too. 0 the first
+	// time the plugin is loaded, and more if the game has started itself
+	// again since. The plugin's copies in those processes may still be
+	// running.
+	DWORD nEarlierGameProcesses;
+	// lpszParentPath: The program that started this process, or "" if
+	// MPQDraft or the SEMPQ did. In UTF-8, and never NULL.
+	LPCSTR lpszParentPath;
 };
 
 // The size of the first version of MPQDRAFTSERVER2. Later versions only add
-// members after GetPluginInterface, so a plugin should check the server's
+// members after lpszParentPath, so a plugin should check the server's
 // cbSize before using one of those.
-#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, GetPluginInterface) + sizeof(void *))
+#define MPQDRAFTSERVER2_SIZE_V1 (offsetof(MPQDRAFTSERVER2, lpszParentPath) + sizeof(void *))
 
 // How an open MPQ was opened, in MPQDRAFTMPQINFO2::dwKind
 #define MPQDRAFT_MPQ_PATCH 1		// One of the patch MPQs, which MPQDraft opened
@@ -1279,7 +1325,7 @@ MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + MPQDRAFT_
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 68);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 80);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
 #endif
 

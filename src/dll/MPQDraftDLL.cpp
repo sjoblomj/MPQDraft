@@ -55,6 +55,11 @@ MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
 HANDLE hPatchMutex = NULL;
 
 DWORD nShuntRemaining;	// *Constant
+// Where this process is among those of the patch, as MPQDRAFTPATCHERDATA has it, and whether it's the patch target itself. Set up as the process starts, then constant.
+static DWORD nProcessDepth = 0;
+static DWORD nEarlierTargets = 0;
+static char szParentPath[MPQDRAFT_MAX_PATH] = "";
+static BOOL bIsThisPatchTarget = FALSE;
 
 // What operations should be done in this process
 BOOL bLoadMPQs = FALSE; // *Constant
@@ -632,7 +637,12 @@ BOOL WINAPI PatchCreateProcessA(
 		bInheritHandles, dwCreationFlags,
 		(lpCurrentDirectory ? lpCurrentDirectory : "NULL"));
 
-	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hPatchMutex, (nShuntRemaining > 0 ? nShuntRemaining - 1 : 0), (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	// The child is told which program started it
+	char szOwnPath[MPQDRAFT_MAX_PATH] = "";
+	GetModuleFileNameA(NULL, szOwnPath, sizeof(szOwnPath));
+	szOwnPath[sizeof(szOwnPath) - 1] = '\0';
+
+	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hPatchMutex, (nShuntRemaining > 0 ? nShuntRemaining - 1 : 0), nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
 	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %d, thread ID %d", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
 
@@ -949,6 +959,10 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	hPatchMutex = pData->hContextMutex;
 
 	nShuntRemaining = pData->nShuntRemaining;
+	nProcessDepth = pData->nProcessDepth;
+	nEarlierTargets = pData->nEarlierTargets;
+	memcpy(szParentPath, pData->szParentPath, sizeof(szParentPath));
+	szParentPath[sizeof(szParentPath) - 1] = '\0';
 
 	// Validate and load the data in the patch context, if necessary
 	BOOL bRetVal = LoadContext();
@@ -1053,6 +1067,7 @@ BOOL LoadContext()
 
 	// Determine whether this is the desired patch target, as well as whether we should load MPQs or plugins in this process
 	BOOL bIsPatchTarget = IsPatchTarget();
+	bIsThisPatchTarget = bIsPatchTarget;
 	QDebugWriteEntry("LoadContext : IsPatchTarget returned %d", bIsPatchTarget);
 
 	if (bIsPatchTarget && lpPatchContext->nPatchMPQs)
@@ -1475,7 +1490,7 @@ struct PLUGINTEXT
 	std::string id, name, version;
 	std::vector<PluginSetting> settings;
 };
-static std::string gameName, targetPath, gameVersion;
+static std::string gameName, targetPath, gameVersion, parentPath;
 static std::vector<PLUGINTEXT> pluginTexts;
 static std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
 
@@ -1488,6 +1503,7 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 	targetPath = ansiToUtf8(szProgram);
 	gameName = gameForProgram(szProgram);
 	gameVersion = getProgramVersion(szProgram);
+	parentPath = ansiToUtf8(szParentPath);
 
 	for (DWORD iModule = 0; iModule < nModules; iModule++)
 	{
@@ -2089,6 +2105,9 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.lpszGame = gameName.c_str();
 			lpServer2->server.lpszTargetPath = targetPath.c_str();
 			lpServer2->server.lpszGameVersion = gameVersion.c_str();
+			lpServer2->server.nProcessDepth = nProcessDepth;
+			lpServer2->server.nEarlierGameProcesses = nEarlierTargets;
+			lpServer2->server.lpszParentPath = parentPath.c_str();
 			lpServer2->server.nPlugins = (DWORD)pluginInfos.size();
 			lpServer2->server.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
 			lpServer2->server.lpPlugins = pluginInfos.empty() ? NULL : &pluginInfos[0];
@@ -2250,7 +2269,7 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 
 	DWORD dwInitialTick = GetTickCount();
 
-	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, hPatchMutex, nShuntCount, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, hPatchMutex, nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
 	// We're going to close the handles here because if injecting it into the process succeeded, that process will now have a reference to the context, so it will stay put. If injection failed, we need to close the context anyway, as part of clean-up.
 	CloseContext(hPatchContext, pPatchContext, hPatchMutex);

@@ -120,6 +120,12 @@ private:
 	QString gameName;
 	// Modules runGame adds for the first plugin, by module ID
 	QList<QPair<DWORD, QString>> firstPluginModules;
+	// If set, runGame starts a copy of the dummy game by this name instead,
+	// beside the game, which then starts the game, as a launcher does. Needs
+	// gameName, which is then the only program the patch is for.
+	QString launcherName;
+	// How many times the game is passed over before it's patched, as for Diablo
+	DWORD shuntCount = 0;
 
 	static QString nativePath(const QString& path)
 	{
@@ -192,8 +198,18 @@ private:
 		}
 		const std::string directory = nativePath(tempDir->path()).toStdString();
 
-		std::string commandLine = "\"" + target + "\"";
-		for (const QString& command : commands)
+		std::string program = target;
+		QStringList allCommands = commands;
+		if (!launcherName.isEmpty())
+		{
+			if (gameName.isEmpty() || !QFile::copy(besideTests("kernel/" + stormVariant + "/DummyGame.exe"), inTemp("game/" + launcherName)))
+				qFatal("Could not copy the dummy game as a launcher");
+			program = inTemp("game/" + launcherName).toStdString();
+			allCommands.prepend("spawnexe:" + QString::fromStdString(target));
+		}
+
+		std::string commandLine = "\"" + program + "\"";
+		for (const QString& command : allCommands)
 			commandLine += " \"" + command.toStdString() + "\"";
 
 		std::vector<std::string> mpqStorage;
@@ -228,8 +244,8 @@ private:
 		QScopedPointer<QThread> thread(QThread::create([&]() {
 			STARTUPINFOA si;
 			GetStartupInfoA(&si);
-			run.bPatcherResult = patcher(target.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
-				&si, dwFlags, directory.c_str(), target.c_str(), 0, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
+			run.bPatcherResult = patcher(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
+				&si, dwFlags, directory.c_str(), target.c_str(), shuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
 				mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
 		}));
 		thread->start();
@@ -272,6 +288,8 @@ private slots:
 		tempDir.reset();
 		gameName.clear();
 		firstPluginModules.clear();
+		launcherName.clear();
+		shuntCount = 0;
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
@@ -319,6 +337,64 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("host.language"), windowsLanguage());
+	}
+
+	// --- Which process plugins are in -----------------------------------------
+
+	void aPluginInTheProcessMPQDraftStartedIsToldSo()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.depth"), QString("0"));
+		QCOMPARE(run.value("game.earlier"), QString("0"));
+		QCOMPARE(run.value("game.parent"), QString(""));
+	}
+
+	// Plugins are loaded again in each process that runs the game
+	void aPluginInAGameThatRestartedItselfIsToldSo()
+	{
+		const GameRun run = runGame("full", {"spawn", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("spawn"), QString("1"));
+		// The latest first
+		QCOMPARE(run.report.values("game.depth"), QStringList({"1", "0"}));
+		QCOMPARE(run.report.values("game.earlier"), QStringList({"1", "0"}));
+		QCOMPARE(run.report.values("game.parent"), QStringList({"DummyGame.exe", ""}));
+	}
+
+	void aPluginInAGameThatRestartedItselfTwiceIsToldSo()
+	{
+		const GameRun run = runGame("full", {"spawn", "spawn", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.values("game.depth"), QStringList({"2", "1", "0"}));
+		QCOMPARE(run.report.values("game.earlier"), QStringList({"2", "1", "0"}));
+	}
+
+	// The launcher isn't the game, so plugins aren't loaded in it
+	void aPluginInAGameStartedByALauncherIsToldSo()
+	{
+		gameName = "StarCraft.exe";
+		launcherName = "DummyGame.exe";
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("spawnexe"), QString("1"));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value("game.target"), QString("StarCraft.exe"));
+		QCOMPARE(run.value("game.depth"), QString("1"));
+		QCOMPARE(run.value("game.earlier"), QString("0"));
+		QCOMPARE(run.value("game.parent"), QString("DummyGame.exe"));
+	}
+
+	// As Diablo, whose first process only starts the game again
+	void aPluginInAGameThatWasPassedOverFirstIsToldItIsTheFirst()
+	{
+		shuntCount = 1;
+		const GameRun run = runGame("full", {"spawn", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value("game.depth"), QString("1"));
+		QCOMPARE(run.value("game.earlier"), QString("0"));
+		QCOMPARE(run.value("game.parent"), QString("DummyGame.exe"));
 	}
 
 	// --- Patch MPQs ---------------------------------------------------------
