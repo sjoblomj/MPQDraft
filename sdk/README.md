@@ -8,6 +8,8 @@ A plugin is a DLL that MPQDraft loads into a game, along with a mod's MPQs, to c
   - **sampleplugin.ini**: Its description: its name, its settings, and their translations.
   - **sampleplugin.rc**: Puts the description in the DLL.
   - **build-mingw.sh**, **build-msvc.bat**: Build it.
+  - **LICENSE.md**: The sample's license: MIT or CDDL, as you choose, so a plugin started from it can have any license.
+- **LICENSE.md**: The CDDL, which is the license of MPQDraft and of the header. It covers the header alone, and not a plugin that includes it.
 
 This guide is about new-style plugins, which export `GetMPQDraftPlugin2`. They need the version of MPQDraft the SDK came with, or a later one. The header also describes old-style plugins, which are C++ classes, and still work.
 

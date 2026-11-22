@@ -1,4 +1,5 @@
 @echo off
+rem SPDX-License-Identifier: MIT OR CDDL-1.0
 rem Builds the sample plugin with Visual C++. Run it from an "x86 Native Tools
 rem Command Prompt", as the plugin has to be 32-bit, as the games are.
 setlocal

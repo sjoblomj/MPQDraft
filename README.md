@@ -264,7 +264,7 @@ If you update the translations themselves but not the source strings in the code
 - [Johan Sjöblom (Ojan), for new GUI, major modernisation and refactoring, and cross-compilation support](https://github.com/sjoblomj/MPQDraft)
 
 ### Application
-MPQDraft is licensed under CDDL.
+MPQDraft is licensed under CDDL. The sample plugin in **sdk/sample** is licensed under MIT or CDDL, as you choose, so a plugin started from it can have any license.
 
 ### Third-party code
 

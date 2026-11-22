@@ -1,4 +1,12 @@
 /*
+	SPDX-License-Identifier: MIT OR CDDL-1.0
+	Copyright (c) 2026 Johan Sjöblom
+
+	This file is licensed under the MIT License or the Common Development and
+	Distribution License Version 1.0, as you choose. See LICENSE.md beside it.
+*/
+
+/*
 	sampleplugin.c : A sample MPQDraft plugin, to start your own from.
 
 	It reports which files the game opens from its MPQs, back to MPQDraft,

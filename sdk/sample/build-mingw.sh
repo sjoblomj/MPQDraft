@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT OR CDDL-1.0
 # Builds the sample plugin with MinGW-w64, on Windows (such as in MSYS2) or
 # on Linux. The plugin has to be 32-bit, as the games are, so this needs the
 # i686 compiler.

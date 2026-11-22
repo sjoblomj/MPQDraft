@@ -327,6 +327,7 @@ set(PLUGIN_SDK_SAMPLE_FILES
     ${PLUGIN_SDK_SOURCE_DIR}/sample/sampleplugin.rc
     ${PLUGIN_SDK_SOURCE_DIR}/sample/build-mingw.sh
     ${PLUGIN_SDK_SOURCE_DIR}/sample/build-msvc.bat
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/LICENSE.md
 )
 add_custom_command(
     OUTPUT ${PLUGIN_SDK_ZIP}
