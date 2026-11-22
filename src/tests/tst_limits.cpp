@@ -172,6 +172,31 @@ private slots:
 		QCOMPARE(checkPatchLimits(0, (DWORD)modules.size(), modules.data()), (const char*)NULL);
 	}
 
+	// --- The message when an MPQ can't be loaded ------------------------------
+
+	void anMPQLoadErrorNamesTheMPQAndTheError()
+	{
+		QCOMPARE(describeMPQLoadError("C:\\Mods\\mod.mpq", 2, "The system cannot find the file specified."),
+			std::string("MPQDraft has encountered a fatal error: an MPQ could not be loaded.\n\n"
+				"C:\\Mods\\mod.mpq\n\n"
+				"The system cannot find the file specified. (error 2)\n\n"
+				"The game will now close."));
+	}
+
+	// Storm has error codes of its own, which Windows has no text for
+	void anMPQLoadErrorWithoutATextGivesTheCode()
+	{
+		const std::string message = describeMPQLoadError("C:\\mod.mpq", 0x85100083, "");
+		QVERIFY2(message.find("C:\\mod.mpq\n\nError 0x85100083\n\n") != std::string::npos, message.c_str());
+	}
+
+	// Windows ends its texts with a line break
+	void anMPQLoadErrorTrimsTheText()
+	{
+		const std::string message = describeMPQLoadError("C:\\mod.mpq", 15, "  The system cannot find the drive specified.\r\n");
+		QVERIFY2(message.find("\n\nThe system cannot find the drive specified. (error 15)\n\n") != std::string::npos, message.c_str());
+	}
+
 	// --- The patcher --------------------------------------------------------
 
 	void patcherRejectsTooManyMPQs()

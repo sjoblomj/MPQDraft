@@ -1106,6 +1106,44 @@ private slots:
 		QVERIFY(!run.report.contains("open"));
 	}
 
+	// The texts in the window with this title, of any process
+	static QString textsOfWindow(const char* lpszTitle)
+	{
+		QStringList texts;
+		HWND hWindow = FindWindowA(NULL, lpszTitle);
+		if (hWindow)
+		{
+			for (HWND hChild = GetWindow(hWindow, GW_CHILD); hChild; hChild = GetWindow(hChild, GW_HWNDNEXT))
+			{
+				char szText[1024] = "";
+				GetWindowTextA(hChild, szText, sizeof(szText));
+				texts.append(QString::fromLocal8Bit(szText));
+			}
+		}
+		return texts.join('|');
+	}
+
+	void aPatchMPQThatCantBeLoadedIsNamedWithItsError()
+	{
+		QString shown;
+		whileGameRuns = [&shown]() {
+			for (int i = 0; i < 60 && shown.isEmpty(); i++)
+			{
+				Sleep(100);
+				shown = textsOfWindow("MPQDraft Error");
+			}
+		};
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {mod, inTemp("missing.mpq")}, {}, 0, 8000);
+		whileGameRuns = nullptr;
+		QVERIFY(!run.bFinished);
+		if (shown.isEmpty())
+			QSKIP("The game's error window can't be seen here, as without a desktop");
+		QVERIFY2(shown.contains(inTemp("missing.mpq")), qPrintable(shown));
+		QVERIFY2(shown.contains("(error 2)"), qPrintable(shown));
+		QVERIFY2(!shown.contains("mod.mpq"), qPrintable(shown));
+	}
+
 	// --- Extended redirection -----------------------------------------------
 
 	void extendedRedirectionAppliesToReadsFromASpecificArchive()

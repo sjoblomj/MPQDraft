@@ -481,7 +481,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 
 		if (!bRetVal)
 		{
-			MessageBox(NULL, "MPQDraft has encountered a fatal error: the patch MPQs could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			ShowPatchMPQError();
 
 			MPQDraftAbort();
 		}
@@ -577,7 +577,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 
 		if (!bRetVal)
 		{
-			MessageBox(NULL, "MPQDraft has encountered a fatal error: the patch MPQs could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			ShowPatchMPQError();
 
 			MPQDraftAbort();
 		}
@@ -993,7 +993,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 		if (!bRetVal)
 		{
-			MessageBox(NULL, "MPQDraft has encountered a fatal error: the patch MPQs could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			ShowPatchMPQError();
 			bHideFailureMessage = TRUE;
 
 			return FALSE;
@@ -1315,6 +1315,20 @@ static BOOL OpenPatchMPQ(IN LPCSTR lpszMPQName, IN DWORD dwPriority, OUT HANDLE 
 	return SFileOpenArchive(lpszMPQName, dwPriority, 0, lphMPQ);
 }
 
+// The patch MPQ that LoadPatchMPQs couldn't load, and Storm's error for it
+static LPCSTR lpszFailedPatchMPQ = NULL;
+static DWORD dwFailedPatchMPQError = ERROR_SUCCESS;
+
+// Tells the user which patch MPQ couldn't be loaded, and why, after LoadPatchMPQs has failed
+void ShowPatchMPQError()
+{
+	char szSystemMessage[512] = "";
+	FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, dwFailedPatchMPQError, 0, szSystemMessage, sizeof(szSystemMessage), NULL);
+
+	const std::string message = describeMPQLoadError(lpszFailedPatchMPQ ? lpszFailedPatchMPQ : "", dwFailedPatchMPQError, szSystemMessage);
+	MessageBox(NULL, message.c_str(), "MPQDraft Error", MB_OK | MB_ICONSTOP);
+}
+
 // Loads the patch MPQs and saves their handles in the global variables
 BOOL LoadPatchMPQs()
 {
@@ -1334,7 +1348,12 @@ BOOL LoadPatchMPQs()
 		QDebugWriteEntry("LoadPatchMPQs : SFileOpenArchive returned %d for \"%s\", handle 0x%X", bRetVal, lpszMPQName, hMPQ);
 
 		if (!bRetVal)
+		{
+			dwFailedPatchMPQError = GetLastError();
+			lpszFailedPatchMPQ = lpszMPQName;
+			QDebugWriteEntry("LoadPatchMPQs : \"%s\" could not be loaded, error %d", lpszMPQName, dwFailedPatchMPQError);
 			return FALSE;
+		}
 
 		hOpenPatchMPQs[nOpenPatchMPQs] = hMPQ;
 		dwPatchMPQIDs[nOpenPatchMPQs] = dwNextMPQID++;

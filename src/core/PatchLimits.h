@@ -11,6 +11,7 @@
 #ifndef PATCHLIMITS_H
 #define PATCHLIMITS_H
 
+#include <string>
 #include "MPQDraftPlugin.h"
 
 // Returns NULL if the patch fits the fixed-size arrays that the patching kernel
@@ -25,5 +26,10 @@ const char* checkPatchLimits(DWORD nPatchMPQs, DWORD nModules, const MPQDRAFTPLU
 // description of the problem. A path that doesn't fit would be cut short, and so
 // name a different file.
 const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames);
+
+// What the user is told in the game when a patch MPQ can't be loaded: the MPQ,
+// by its path, and the error, by Windows' text for it, if it has one, and its
+// code. Storm's own error codes have no text.
+std::string describeMPQLoadError(const std::string& mpqPath, unsigned long error, const std::string& systemMessage);
 
 #endif // PATCHLIMITS_H

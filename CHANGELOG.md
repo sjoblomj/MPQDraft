@@ -15,6 +15,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- When an MPQ can't be loaded in the game, the error now names the MPQ and says why.
 - MPQDraft now opens a mod's MPQs before the game starts, instead of when the game opens its own, so plugins can read the mod as soon as they start.
 - MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.
 - MPQDraft's files, and the SEMPQs it creates, are now much smaller and say what they are, which also makes antivirus software less likely to flag them.

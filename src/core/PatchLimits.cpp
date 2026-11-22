@@ -10,6 +10,7 @@
 
 #include <windows.h>
 #include <string.h>
+#include <stdio.h>
 #include "PatchLimits.h"
 #include "../dll/PatcherLimits.h"
 
@@ -43,4 +44,20 @@ const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCST
 	}
 
 	return NULL;
+}
+
+std::string describeMPQLoadError(const std::string& mpqPath, unsigned long error, const std::string& systemMessage)
+{
+	const char* lpszSpace = " \t\r\n";
+	const size_t first = systemMessage.find_first_not_of(lpszSpace);
+	const std::string text = first == std::string::npos ? std::string()
+		: systemMessage.substr(first, systemMessage.find_last_not_of(lpszSpace) - first + 1);
+
+	// Windows' own codes are small numbers, and Storm's are written in hexadecimal
+	char szCode[32];
+	sprintf(szCode, error < 0x10000 ? "%lu" : "0x%08lX", error);
+
+	return "MPQDraft has encountered a fatal error: an MPQ could not be loaded.\n\n" + mpqPath + "\n\n"
+		+ (text.empty() ? std::string("Error ") + szCode : text + " (error " + szCode + ")")
+		+ "\n\nThe game will now close.";
 }
