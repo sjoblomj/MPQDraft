@@ -161,11 +161,103 @@ static bool parseYesNo(const std::string &value, bool &result)
 	return true;
 }
 
+static std::string toLowerEnglish(const std::string &text)
+{
+	std::string lower = text;
+	for (size_t i = 0; i < lower.size(); i++)
+	{
+		if (lower[i] >= 'A' && lower[i] <= 'Z')
+			lower[i] = (char)(lower[i] - 'A' + 'a');
+	}
+	return lower;
+}
+
+// As plugins are told the language: 1 to 15 English letters, digits and '-', not starting with '-'
+static bool isLanguageTag(const std::string &text)
+{
+	if (text.empty() || text.length() > 15 || text[0] == '-')
+		return false;
+	for (size_t i = 0; i < text.length(); i++)
+	{
+		const char c = text[i];
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'))
+			return false;
+	}
+	return true;
+}
+
+// Whether a key is a field's translation, such as "name.sv" for "name", and if so its language, in lower case
+static bool isTranslationOf(const std::string &key, const std::string &field, std::string &language)
+{
+	if (key.length() <= field.length() + 1 || key.compare(0, field.length(), field) != 0 || key[field.length()] != '.'
+		|| !isLanguageTag(key.substr(field.length() + 1)))
+		return false;
+	language = toLowerEnglish(key.substr(field.length() + 1));
+	return true;
+}
+
+// Puts a text in a language, if there's a translation for it
+static void localizeText(std::string &text, const PluginTranslations &translations, const std::string &language)
+{
+	PluginTranslations::const_iterator found = translations.find(language);
+	const size_t dash = language.find('-');
+	if (found == translations.end() && dash != std::string::npos)
+		found = translations.find(language.substr(0, dash));
+	if (found != translations.end())
+		text = found->second;
+}
+
+PluginDescription LocalizePluginDescription(const PluginDescription &description, const std::string &language)
+{
+	const std::string wanted = toLowerEnglish(language);
+	PluginDescription localized = description;
+	localizeText(localized.name, description.names, wanted);
+	localizeText(localized.description, description.descriptions, wanted);
+	for (size_t i = 0; i < localized.settings.size(); i++)
+	{
+		PluginSetting &setting = localized.settings[i];
+		localizeText(setting.label, setting.labels, wanted);
+		localizeText(setting.description, setting.descriptions, wanted);
+		for (size_t j = 0; j < setting.choices.size(); j++)
+			localizeText(setting.choices[j].label, setting.choices[j].labels, wanted);
+	}
+	return localized;
+}
+
+// The translations of a setting's choices, by the choice's name, until the setting has been read, as they may come before the choice
+typedef std::map<std::string, PluginTranslations> ChoiceTranslations;
+
 // Reads one field of a [setting] section into the setting. Unknown fields are left for later versions of MPQDraft.
-static bool parseSettingField(PluginSetting &setting, std::set<std::string> &seen, const std::string &key, const std::string &value, std::string &error)
+static bool parseSettingField(PluginSetting &setting, std::set<std::string> &seen, ChoiceTranslations &choiceLabels, const std::string &key, const std::string &value, std::string &error)
 {
 	const std::string where = "The plugin's setting '" + setting.name + "'";
 	const bool bChoice = key.compare(0, 7, "choice.") == 0;
+
+	// A translation of the label, the description or a choice. A choice's name has no '.', so what follows one is a language.
+	std::string language, choiceName;
+	PluginTranslations *lpTranslations = NULL;
+	if (isTranslationOf(key, "label", language))
+		lpTranslations = &setting.labels;
+	else if (isTranslationOf(key, "description", language))
+		lpTranslations = &setting.descriptions;
+	else if (bChoice && key.find('.', 7) != std::string::npos)
+	{
+		choiceName = key.substr(7, key.find('.', 7) - 7);
+		if (isValidSettingName(choiceName) && isTranslationOf(key, "choice." + choiceName, language))
+			lpTranslations = &choiceLabels[choiceName];
+	}
+	if (lpTranslations)
+	{
+		if (!seen.insert(key.substr(0, key.length() - language.length()) + language).second)
+		{
+			error = where + " gives '" + key + "' more than once.";
+			return false;
+		}
+		// An empty one is as good as none
+		if (!value.empty())
+			(*lpTranslations)[language] = value;
+		return true;
+	}
 	if (!bChoice && key != "type" && key != "label" && key != "description" && key != "required" && key != "default" && key != "extensions")
 		return true;
 
@@ -225,9 +317,26 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 }
 
 // Checks a setting once its section has been read, and fills in its default
-static bool checkSetting(PluginSetting &setting, const std::set<std::string> &seen, std::string &error)
+static bool checkSetting(PluginSetting &setting, const std::set<std::string> &seen, const ChoiceTranslations &choiceLabels, std::string &error)
 {
 	const std::string where = "The plugin's setting '" + setting.name + "'";
+	for (ChoiceTranslations::const_iterator translated = choiceLabels.begin(); translated != choiceLabels.end(); ++translated)
+	{
+		bool bFound = false;
+		for (size_t i = 0; i < setting.choices.size(); i++)
+		{
+			if (setting.choices[i].value == translated->first)
+			{
+				setting.choices[i].labels = translated->second;
+				bFound = true;
+			}
+		}
+		if (!bFound)
+		{
+			error = where + " translates the choice '" + translated->first + "', which it hasn't got.";
+			return false;
+		}
+	}
 	if (!seen.count("type"))
 	{
 		error = where + " has no 'type'.";
@@ -315,6 +424,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	// The section being read: none, a setting, or one this version doesn't know of, which is skipped
 	enum { TOP, SETTING, OTHER } section = TOP;
 	std::set<std::string> seenInSetting;
+	ChoiceTranslations choiceLabels;
 	std::set<std::string> settingNames;
 	int lineNumber = 0;
 	while (position <= text.size())
@@ -332,7 +442,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 		// A section ends the one before it
 		if (line[0] == '[')
 		{
-			if (section == SETTING && !checkSetting(description.settings.back(), seenInSetting, error))
+			if (section == SETTING && !checkSetting(description.settings.back(), seenInSetting, choiceLabels, error))
 				return false;
 
 			const std::string header = line[line.size() - 1] == ']' ? trim(line.substr(1, line.size() - 2)) : std::string();
@@ -362,6 +472,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 			}
 			description.settings.push_back(setting);
 			seenInSetting.clear();
+			choiceLabels.clear();
 			section = SETTING;
 			continue;
 		}
@@ -380,8 +491,29 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 
 		if (section == SETTING)
 		{
-			if (!parseSettingField(description.settings.back(), seenInSetting, key, value, error))
+			if (!parseSettingField(description.settings.back(), seenInSetting, choiceLabels, key, value, error))
 				return false;
+			continue;
+		}
+
+		// A translation of the name or the description
+		std::string language;
+		const bool bName = isTranslationOf(key, "name", language);
+		if (bName || isTranslationOf(key, "description", language))
+		{
+			if (!seen.insert((bName ? "name." : "description.") + language).second)
+			{
+				error = "The plugin's description gives '" + key + "' more than once.";
+				return false;
+			}
+			if (bName && value.length() > PLUGIN_NAME_MAX_LENGTH)
+			{
+				error = "The plugin's name in '" + key + "' is longer than " + std::to_string(PLUGIN_NAME_MAX_LENGTH) + " bytes.";
+				return false;
+			}
+			// An empty one is as good as none
+			if (!value.empty())
+				(bName ? description.names : description.descriptions)[language] = value;
 			continue;
 		}
 
@@ -429,7 +561,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 		}
 	}
 
-	if (section == SETTING && !checkSetting(description.settings.back(), seenInSetting, error))
+	if (section == SETTING && !checkSetting(description.settings.back(), seenInSetting, choiceLabels, error))
 		return false;
 
 	if (description.id.empty())

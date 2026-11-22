@@ -36,10 +36,15 @@
 // The most settings a plugin may have
 #define PLUGIN_MAX_SETTINGS 32
 
+// A text in other languages, by language tag in lower case, such as "sv" or
+// "zh-cn". See LocalizePluginDescription.
+typedef std::map<std::string, std::string> PluginTranslations;
+
 struct PluginSettingChoice
 {
 	std::string value;  // What the plugin is given, a name like a setting's
 	std::string label;  // Shown to the user
+	PluginTranslations labels;
 };
 
 // A setting a plugin declares in its description, which MPQDraft shows the user
@@ -55,6 +60,7 @@ struct PluginSetting
 	std::string defaultValue;   // "1" or "0" for Bool, which always has one. Empty if none, and always for File.
 	std::vector<PluginSettingChoice> choices;  // For Choice, in order
 	std::vector<std::string> extensions;       // For File, such as "mpq". Empty for any file.
+	PluginTranslations labels, descriptions;
 };
 
 struct PluginDescription
@@ -71,6 +77,7 @@ struct PluginDescription
 	std::vector<std::string> needs;      // Must be used too, and are loaded before this one
 	std::vector<std::string> conflicts;  // Can't be used with this one
 	std::vector<PluginSetting> settings;  // In the order they're declared
+	PluginTranslations names, descriptions;
 };
 
 /*
@@ -80,6 +87,17 @@ struct PluginDescription
 	than mpqdraftVersion, with the reason in error, in English.
 */
 bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, std::string &error);
+
+/*
+	LocalizePluginDescription
+	The description with the texts shown to the user in a language, given as a
+	language tag such as "sv" or "zh-CN", where the plugin has them in it:
+	its name and description, and its settings' labels, descriptions and
+	choices. A text is taken from the translation for the whole tag, or else
+	for the part before the first '-', or else left as it is. Letter case
+	doesn't matter. Everything else is the same in every language.
+*/
+PluginDescription LocalizePluginDescription(const PluginDescription &description, const std::string &language);
 
 /*
 	OrderPlugins

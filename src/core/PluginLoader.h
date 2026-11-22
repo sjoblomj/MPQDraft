@@ -113,6 +113,11 @@ void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize);
 // false, changing nothing, if it isn't a language tag.
 bool SetPluginLanguage(LPCSTR lpszLanguage);
 
+// The language new-style plugins are told, as a language tag, outside the game
+// with MPQDRAFT_HOST_SETUP, or in it with MPQDRAFT_HOST_GAME. Plugins'
+// descriptions are shown in it too.
+std::string GetPluginLanguage(DWORD dwWhere);
+
 // The host new-style plugins get outside the game, with MPQDRAFT_HOST_SETUP
 const MPQDRAFTHOST2 *GetSetupHost();
 

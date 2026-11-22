@@ -353,6 +353,43 @@ private slots:
 		QCOMPARE(report.value("host.language.now"), QString("zh-CN"));
 	}
 
+	// The wizards show what the plugin manager has, so that's where the language is chosen
+	void aPluginsDescriptionIsInTheLanguageMPQDraftIsShownIn()
+	{
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
+		QVERIFY(info);
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Testinsticksprogram 2"));
+		QCOMPARE(QString::fromUtf8(info->description.description.c_str()), QString::fromUtf8("Ett insticksprogram f\xC3\xB6r enhetstesterna"));
+		const PluginSetting& quality = info->description.settings.back();
+		QCOMPARE(QString::fromStdString(quality.label), QString("Kvalitet"));
+		QCOMPARE(QString::fromUtf8(quality.choices[0].label.c_str()), QString::fromUtf8("L\xC3\xA5g"));
+		QCOMPARE(QString::fromStdString(quality.choices[1].label), QString("High"));
+	}
+
+	void aPluginsDescriptionIsAsWrittenInALanguageItHasNotGot()
+	{
+		QVERIFY(PluginManager::setLanguage("ko"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Test plugin 2"));
+	}
+
+	// The plugin is loaded once it's used, and keeps the name it's shown by
+	void aTranslatedPluginKeepsItsNameWhenItIsLoaded()
+	{
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Testinsticksprogram 2"));
+	}
+
 	void onlyLanguageTagsAreAccepted()
 	{
 		QVERIFY(PluginManager::setLanguage("ko"));

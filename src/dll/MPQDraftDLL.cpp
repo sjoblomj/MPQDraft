@@ -1494,8 +1494,8 @@ static std::string gameName, targetPath, gameVersion, parentPath;
 static std::vector<PLUGINTEXT> pluginTexts;
 static std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
 
-// Describes each plugin among the modules from its description resource, which doesn't run it. Old-style plugins have none, so theirs are empty.
-static void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules, OUT std::vector<PLUGINTEXT> &texts)
+// Describes each plugin among the modules from its description resource, which doesn't run it, in the language plugins are told there, where the plugin has it in that. Old-style plugins have none, so theirs are empty.
+static void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules, IN DWORD dwWhere, OUT std::vector<PLUGINTEXT> &texts)
 {
 	for (DWORD iModule = 0; iModule < nModules; iModule++)
 	{
@@ -1509,6 +1509,7 @@ static void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD n
 		if (ReadPluginDescriptionText(lpModules[iModule].szModuleFileName, bFound, descriptionText) && bFound
 			&& ParsePluginDescription(descriptionText, GetMPQDraftVersion(), description, error))
 		{
+			description = LocalizePluginDescription(description, GetPluginLanguage(dwWhere));
 			text.id = description.id;
 			text.name = description.name;
 			text.version = description.version;
@@ -1529,7 +1530,7 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 	gameVersion = getProgramVersion(szProgram);
 	parentPath = ansiToUtf8(szParentPath);
 
-	DescribePlugins(lpModules, nModules, pluginTexts);
+	DescribePlugins(lpModules, nModules, MPQDRAFT_HOST_GAME, pluginTexts);
 
 	for (size_t i = 0; i < pluginTexts.size(); i++)
 	{
@@ -2251,21 +2252,21 @@ static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpsz
 		return TRUE;
 
 	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpContext + lpContext->dwModulesOffset);
-	std::vector<PLUGINTEXT> texts;
-	DescribePlugins(lpModules, lpContext->nModules, texts);
-
-	bool bAnyNewStyle = false;
-	for (size_t i = 0; i < texts.size(); i++)
-		bAnyNewStyle = bAnyNewStyle || !texts[i].id.empty();
-	if (!bAnyNewStyle)
-		return TRUE;
-
 	// Only used if the caller hasn't given a host of its own
 	char szLanguage[sizeof(lpContext->szLanguage)];
 	memcpy(szLanguage, lpContext->szLanguage, sizeof(szLanguage));
 	szLanguage[sizeof(szLanguage) - 1] = '\0';
 	if (!SetPluginLanguage(szLanguage))
 		SetPluginLanguage(NULL);
+
+	std::vector<PLUGINTEXT> texts;
+	DescribePlugins(lpModules, lpContext->nModules, MPQDRAFT_HOST_SETUP, texts);
+
+	bool bAnyNewStyle = false;
+	for (size_t i = 0; i < texts.size(); i++)
+		bAnyNewStyle = bAnyNewStyle || !texts[i].id.empty();
+	if (!bAnyNewStyle)
+		return TRUE;
 
 	const std::string game = gameForProgram(lpszTargetPath), target = ansiToUtf8(lpszTargetPath), version = getProgramVersion(lpszTargetPath);
 	std::vector<std::string> mpqs;

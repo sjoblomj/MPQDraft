@@ -40,7 +40,9 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
 
     // A new-style plugin's description says all MPQDraft needs to list it, so its
     // code is only loaded once it's used. See ensureLoaded.
+    // It's shown in the language MPQDraft is, where the plugin has it in that.
     if (hasDescription) {
+        pluginInfo.description = LocalizePluginDescription(pluginInfo.description, GetPluginLanguage(MPQDRAFT_HOST_SETUP));
         pluginInfo.strPluginName = pluginInfo.description.name;
         return true;
     }

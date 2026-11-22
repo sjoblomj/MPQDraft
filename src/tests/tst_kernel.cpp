@@ -345,6 +345,32 @@ private slots:
 		QCOMPARE(run.value("host.language"), QString("ko"));
 	}
 
+	// Plugins' names are in that language too, where they have them: those plugins are told of each other, and those their reports go under
+	void pluginsInTheGameAreNamedInTheLanguageGiven()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		QVERIFY(setLanguage("sv"));
+		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		qputenv("MPQDRAFT_TEST_PREPARE", "warn");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll"), besideTests("TestPlugin.dll")});
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.plugins"), QString("org.mpqdraft.test2:Testinsticksprogram 2:2.0|::"));
+		QCOMPARE(run.value("launch.plugins"), QString("org.mpqdraft.test2:Testinsticksprogram 2:2.0|::"));
+		QVERIFY(!reports.empty());
+		// The first is from before the game started, and the rest from inside it
+		QCOMPARE(reports.front().plugin, std::string("Testinsticksprogram 2"));
+		QCOMPARE(reports.back().plugin, std::string("Testinsticksprogram 2"));
+	}
+
+	void pluginsInTheGameAreNamedAsWrittenInALanguageTheyHaveNotGot()
+	{
+		QVERIFY(setLanguage("ko"));
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("game.plugins"), QString("org.mpqdraft.test2:Test plugin 2:2.0"));
+	}
+
 	// As the CLI and SEMPQs do
 	void withoutALanguageGivenPluginsInTheGameAreToldWindows()
 	{

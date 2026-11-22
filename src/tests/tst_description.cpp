@@ -328,9 +328,152 @@ private slots:
 	{
 		PluginDescription description;
 		std::string error;
-		QVERIFY2(parse("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nlabel.sv=T\n[other thing]\nwhatever=1\nno equals sign\n",
+		QVERIFY2(parse("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\ntooltip=T\n[other thing]\nwhatever=1\nno equals sign\n",
 			description, error), error.c_str());
 		QCOMPARE((int)description.settings.size(), 1);
+	}
+
+	// --- Translations ---------------------------------------------------------
+
+	void aDescriptionWithoutTranslationsIsTheSameInEveryLanguage()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("id=a\nname=Example\ndescription=Does things\n", description, error));
+		const PluginDescription swedish = LocalizePluginDescription(description, "sv");
+		QCOMPARE(QString::fromStdString(swedish.name), QString("Example"));
+		QCOMPARE(QString::fromStdString(swedish.description), QString("Does things"));
+	}
+
+	void theNameAndDescriptionCanBeTranslated()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\nname.sv=Exempel\ndescription=Does things\ndescription.sv=G\xC3\xB6r saker\nname.ko=\xEC\x98\x88\n",
+			description, error), error.c_str());
+		// As it's written, until a language is asked for
+		QCOMPARE(QString::fromStdString(description.name), QString("Example"));
+
+		const PluginDescription swedish = LocalizePluginDescription(description, "sv");
+		QCOMPARE(QString::fromStdString(swedish.name), QString("Exempel"));
+		QCOMPARE(QString::fromUtf8(swedish.description.c_str()), QString::fromUtf8("G\xC3\xB6r saker"));
+		QCOMPARE(QString::fromStdString(swedish.id), QString("a"));
+
+		// Each text on its own
+		const PluginDescription korean = LocalizePluginDescription(description, "ko");
+		QCOMPARE(QString::fromUtf8(korean.name.c_str()), QString::fromUtf8("\xEC\x98\x88"));
+		QCOMPARE(QString::fromStdString(korean.description), QString("Does things"));
+
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "de").name), QString("Example"));
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "").name), QString("Example"));
+	}
+
+	// The translation may come before what it translates
+	void translationsMayComeInAnyOrder()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("name.sv=Exempel\nid=a\nname=Example\n", description, error));
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "sv").name), QString("Exempel"));
+	}
+
+	void aLanguageWithACountryFallsBackToTheLanguage()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("id=a\nname=Example\nname.sv=Exempel\nname.zh=\xE4\xBE\x8B\nname.zh-TW=\xE7\xAF\x84\n", description, error));
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "sv-SE").name), QString("Exempel"));
+		QCOMPARE(QString::fromUtf8(LocalizePluginDescription(description, "zh-TW").name.c_str()), QString::fromUtf8("\xE7\xAF\x84"));
+		QCOMPARE(QString::fromUtf8(LocalizePluginDescription(description, "zh-CN").name.c_str()), QString::fromUtf8("\xE4\xBE\x8B"));
+		QCOMPARE(QString::fromUtf8(LocalizePluginDescription(description, "zh").name.c_str()), QString::fromUtf8("\xE4\xBE\x8B"));
+	}
+
+	// A translation for one country isn't used for another, nor for the language without one
+	void aTranslationForACountryIsOnlyForThatCountry()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("id=a\nname=Example\nname.pt-BR=Exemplo\n", description, error));
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "pt-BR").name), QString("Exemplo"));
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "pt-PT").name), QString("Example"));
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "pt").name), QString("Example"));
+	}
+
+	void languagesAreMatchedWhateverTheirCase()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("id=a\nname=Example\nname.ZH-cn=\xE4\xBE\x8B\n", description, error));
+		QCOMPARE(QString::fromUtf8(LocalizePluginDescription(description, "zh-CN").name.c_str()), QString::fromUtf8("\xE4\xBE\x8B"));
+	}
+
+	void aSettingsTextsCanBeTranslated()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n"
+			"[setting quality]\ntype=choice\nlabel=Quality\nlabel.sv=Kvalitet\ndescription=How good\ndescription.sv=Hur bra\n"
+			"choice.low.sv=L\xC3\xA5g\nchoice.low=Low\nchoice.high=High\ndefault=high\n"
+			"[setting player]\ntype=text\nlabel=Player\n", description, error), error.c_str());
+		QCOMPARE((int)description.settings.size(), 2);
+		QCOMPARE((int)description.settings[0].choices.size(), 2);
+		QCOMPARE(QString::fromStdString(description.settings[0].label), QString("Quality"));
+
+		const PluginDescription swedish = LocalizePluginDescription(description, "sv");
+		QCOMPARE(QString::fromStdString(swedish.settings[0].label), QString("Kvalitet"));
+		QCOMPARE(QString::fromStdString(swedish.settings[0].description), QString("Hur bra"));
+		// What the plugin is given stays the same
+		QCOMPARE(QString::fromStdString(swedish.settings[0].name), QString("quality"));
+		QCOMPARE(QString::fromStdString(swedish.settings[0].choices[0].value), QString("low"));
+		QCOMPARE(QString::fromUtf8(swedish.settings[0].choices[0].label.c_str()), QString::fromUtf8("L\xC3\xA5g"));
+		QCOMPARE(QString::fromStdString(swedish.settings[0].choices[1].label), QString("High"));
+		QCOMPARE(QString::fromStdString(swedish.settings[0].defaultValue), QString("high"));
+		QCOMPARE(QString::fromStdString(swedish.settings[1].label), QString("Player"));
+	}
+
+	void aTranslationGivenTwiceIsRefused()
+	{
+		QVERIFY(errorFor("id=a\nname=Example\nname.sv=Ett\nname.sv=Tv\xC3\xA5\n").find("name.sv") != std::string::npos);
+		QVERIFY(errorFor("id=a\nname=Example\nname.sv=Ett\nname.SV=Tv\xC3\xA5\n").find("more than once") != std::string::npos);
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nlabel.sv=Ett\nlabel.sv=Tv\xC3\xA5\n"));
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\nchoice.a=A\nchoice.a.sv=Ett\nchoice.a.sv=Tv\xC3\xA5\n"));
+	}
+
+	void aTranslatedNameCantBeTooLong()
+	{
+		QVERIFY(parses("id=a\nname=Example\nname.sv=" + std::string(255, 'x') + "\n"));
+		QVERIFY(errorFor("id=a\nname=Example\nname.sv=" + std::string(256, 'x') + "\n").find("name.sv") != std::string::npos);
+	}
+
+	// As if it weren't there
+	void anEmptyTranslationIsNotUsed()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY(parse("id=a\nname=Example\nname.sv=\n[setting s]\ntype=text\nlabel=S\nlabel.sv=\n", description, error));
+		const PluginDescription swedish = LocalizePluginDescription(description, "sv");
+		QCOMPARE(QString::fromStdString(swedish.name), QString("Example"));
+		QCOMPARE(QString::fromStdString(swedish.settings[0].label), QString("S"));
+	}
+
+	void aTranslationOfAChoiceTheSettingHasNotGotIsRefused()
+	{
+		const std::string error = errorFor("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\nchoice.a=A\nchoice.b.sv=B\n");
+		QVERIFY2(error.find("'b'") != std::string::npos, error.c_str());
+	}
+
+	// Only these texts are translated. What isn't a language is left for later versions, as other unknown fields are.
+	void otherFieldsWithADotAreIgnored()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nid.sv=b\nname=Example\nname.=Empty\nname.not a language=X\nname.abcdefghijklmnop=Long\nversion.sv=2\ngames.sv=x\n"
+			"[setting s]\ntype=text\nlabel=S\ntype.sv=file\nlabel.-sv=T\n", description, error), error.c_str());
+		const PluginDescription swedish = LocalizePluginDescription(description, "sv");
+		QCOMPARE(QString::fromStdString(swedish.id), QString("a"));
+		QCOMPARE(QString::fromStdString(swedish.name), QString("Example"));
+		QCOMPARE(swedish.settings[0].type, PluginSetting::Text);
+		QCOMPARE(QString::fromStdString(swedish.settings[0].label), QString("S"));
 	}
 
 	// Each section ends the fields before it

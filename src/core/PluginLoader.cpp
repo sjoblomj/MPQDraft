@@ -346,6 +346,15 @@ bool SetPluginLanguage(LPCSTR lpszLanguage)
 	return true;
 }
 
+std::string GetPluginLanguage(DWORD dwWhere)
+{
+	if (!bLanguageSet)
+		SetPluginLanguage(NULL);
+	// A shared host isn't ours, so it's not relied on to end its text
+	const char *lpszLanguage = dwWhere == MPQDRAFT_HOST_GAME ? GameHost.szLanguage : GetSetupHost()->szLanguage;
+	return std::string(lpszLanguage, strnlen(lpszLanguage, sizeof(SetupHost.szLanguage)));
+}
+
 DWORD GetMPQDraftVersion()
 {
 	return MPQDRAFT_VERSION;

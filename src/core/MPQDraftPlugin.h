@@ -673,6 +673,35 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	once, and keys this version of MPQDraft doesn't know of are skipped, so
 	later versions can add more.
 
+	- TRANSLATED DESCRIPTIONS -
+	The texts shown to the user can be given in other languages as well, by
+	adding '.' and a language to the key:
+
+		name=Unit graphics
+		name.sv=Enhetsgrafik
+		description=Replaces unit graphics
+		description.sv=Byter ut enheternas grafik
+		description.zh-TW=...
+
+	The language is a tag as in MPQDRAFTHOST2::szLanguage, such as "sv",
+	"ko" or "zh-TW", in any letter case. MPQDraft shows each text in the
+	language the plugin is told there: the translation for the whole tag if
+	there is one, or else the one for the part before the first '-', so
+	"zh" is used for "zh-CN" unless there's a "zh-CN" too. A translation
+	with a country, such as "pt-BR", is only used for that country. Without
+	either, or if the translation is empty, the text is as the key without
+	a language gives it, which is still required where it was, and is best
+	in English. Each text is looked up on its own, so not all of them need
+	translating.
+
+	What can be translated is "name" and "description", and in a setting's
+	section (see PLUGIN SETTINGS), "label", "description" and each choice,
+	as "choice.<name>.<language>". Nothing else can, such as "id", "version"
+	and "author". A translated name is also the name the other plugins are
+	given for the plugin, in MPQDRAFTPLUGININFO2, and the name its reports
+	are shown under. Translations may come before or after what they
+	translate.
+
 	- PLUGIN SETTINGS -
 	A plugin's settings are declared in its description, after the fields
 	above, and MPQDraft shows them to the user. Each has a section of its
@@ -713,6 +742,9 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	choice.<name>: For choice settings, which need at least one. The label
 	of a choice, shown to the user, in the order given. The name is what
 	the plugin is given, and follows the rules of setting names.
+	label.<language>, description.<language>, choice.<name>.<language>:
+	Optional. Those texts in another language; see TRANSLATED DESCRIPTIONS.
+	The plugin is given the same names and values in every language.
 	Each key may only be given once in a section. Keys MPQDraft doesn't
 	know of are skipped, as are sections other than "[setting ...]", so
 	later versions can add more. A plugin using a type that a version of
