@@ -2201,6 +2201,11 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
         }
     }
 
+    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+    if (!params.useRegistry) {
+        params.targetFileName = launchedGameFileName(params.targetPath);
+    }
+
     return true;
 }
 
@@ -2426,8 +2431,11 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
             toAnsiPath(QString::fromStdString(locateInstalledProgram(*target.selectedComponent)), input.targetPath);
         } else if (target.mode == SEMPQTargetMode::CUSTOM_PATH) {
             // The settings hold the path in UTF-8
-            toAnsiPath(QString::fromStdString(target.customTargetPath), input.targetPath);
-            input.game = gameForProgram(target.customTargetPath);
+            if (toAnsiPath(QString::fromStdString(target.customTargetPath), input.targetPath)) {
+                // The game itself, when it's started through a launcher
+                input.targetPath = patchTargetForProgram(input.targetPath);
+            }
+            input.game = gameForProgram(input.targetPath.empty() ? target.customTargetPath : input.targetPath);
         } else {
             input.game = gameForProgram(target.customRegistryTargetFile);
         }

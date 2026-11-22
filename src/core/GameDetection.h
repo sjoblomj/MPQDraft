@@ -45,6 +45,11 @@ std::string locateComponent(const std::string& registryKey, const std::string& r
 // Any other program is patched itself.
 std::string patchTargetForProgram(const std::string& programPath);
 
+// The file name of the game that a launcher starts, as patchTargetForProgram
+// finds it beside the launcher, or an empty string for a program that's
+// patched itself.
+std::string launchedGameFileName(const std::string& programPath);
+
 // The program of a supported game's component as installed on this computer, in
 // UTF-8, found through its game's registry entry, or an empty string if it isn't
 std::string locateInstalledProgram(const GameComponent& component);

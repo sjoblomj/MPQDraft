@@ -509,12 +509,14 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 			cbSpawnFileName = 0, cbArgs = params.parameters.length() + 1;
 	std::string targetDirectory;
 	std::string targetFileNameToUse;
+	std::string patchFileNameToUse;
 
 	// Are we using a supported app, or a custom one?
 	if (bUseRegistry)
 	{
 		// A built-in one
-		if (params.targetFileName.empty() || params.spawnFileName.empty())
+		// The file names are added to the folder in the registry. When the registry has the program itself, there are none.
+		if (!params.valueIsFullPath && (params.targetFileName.empty() || params.spawnFileName.empty()))
 		{
 			errorMessage = "Target filename and spawn filename are required for registry-based games";
 			return nullptr;
@@ -540,8 +542,11 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 		}
 
 		targetFileNameToUse = lpszFileName;
+		// The program to patch is the one started, unless that's a launcher, which starts the game beside it
+		patchFileNameToUse = params.targetFileName.empty() ? targetFileNameToUse : params.targetFileName;
 		cbTargetPathName = targetDirectory.length() + 1;
-		cbTargetFileName = cbSpawnFileName = targetFileNameToUse.length() + 1;
+		cbSpawnFileName = targetFileNameToUse.length() + 1;
+		cbTargetFileName = patchFileNameToUse.length() + 1;
 	}
 
 	// Compute the offsets of the strings
@@ -608,10 +613,10 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetPathOffset, targetDirectory.c_str());
 
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, targetFileNameToUse.c_str());
+		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, patchFileNameToUse.c_str());
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  targetFileNameToUse.c_str());
 
-		pDataSEMPQ->patchTarget.nShuntCount = 0;
+		pDataSEMPQ->patchTarget.nShuntCount = params.shuntCount;
 	}
 
 	strcpy((LPSTR)&pDataSEMPQ->patchTarget + nArgsOffset, params.parameters.c_str());

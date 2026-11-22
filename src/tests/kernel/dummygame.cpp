@@ -361,6 +361,12 @@ int main(int argc, char** argv)
 			report("writableexec", std::to_string(countWritableExecutableMemory()));
 		else if (name == "sleep")
 			Sleep(atoi(argument.c_str()));
+		else if (name == "cwd")
+		{
+			char szDirectory[MAX_PATH] = "";
+			GetCurrentDirectoryA(sizeof(szDirectory), szDirectory);
+			report("cwd", szDirectory);
+		}
 		else
 			report("unknown", command);
 	}

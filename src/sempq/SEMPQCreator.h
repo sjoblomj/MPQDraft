@@ -45,7 +45,9 @@ struct SEMPQCreationParams
 	std::string registryKey;
 	std::string registryValue;
 	bool valueIsFullPath;  // If true, registry value contains full path to .exe (not just directory)
-	std::string targetPath;
+	std::string targetPath;	// The program to start, by its path, when the registry isn't used
+	// The file names of the program to patch and the one to start, in the registry's folder.
+	// With targetPath, targetFileName is the program to patch beside it, or empty for the same.
 	std::string targetFileName;
 	std::string spawnFileName;
 	int shuntCount;

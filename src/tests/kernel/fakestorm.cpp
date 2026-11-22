@@ -41,7 +41,8 @@ static bool isArchive(HANDLE hMPQ)
 
 static BOOL openArchive(LPCSTR lpFileName, DWORD dwPriority, HANDLE* lphMPQ)
 {
-	std::ifstream file(lpFileName);
+	// As bytes, as a SEMPQ is a program with the archive at its end
+	std::ifstream file(lpFileName, std::ios::binary);
 	if (!file.good())
 	{
 		SetLastError(ERROR_FILE_NOT_FOUND);
@@ -54,6 +55,8 @@ static BOOL openArchive(LPCSTR lpFileName, DWORD dwPriority, HANDLE* lphMPQ)
 	std::string line;
 	while (std::getline(file, line))
 	{
+		if (!line.empty() && line[line.size() - 1] == '\r')
+			line.erase(line.size() - 1);
 		const size_t separator = line.find('=');
 		if (separator != std::string::npos)
 			pArchive->files[line.substr(0, separator)] = line.substr(separator + 1);

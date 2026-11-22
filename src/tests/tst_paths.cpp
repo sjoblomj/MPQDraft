@@ -159,6 +159,17 @@ private slots:
 		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(launcher.toLocal8Bit().toStdString()).c_str()), launcher);
 	}
 
+	// As a SEMPQ keeps it: the game's file name, beside the launcher it starts
+	void aLaunchersGameIsGivenByItsFileName()
+	{
+		const QString launcher = createFile("d2/Diablo II.exe");
+		QCOMPARE(launchedGameFileName(launcher.toLocal8Bit().toStdString()), std::string());
+		const QString game = createFile("d2/Game.exe");
+		QCOMPARE(launchedGameFileName(launcher.toLocal8Bit().toStdString()), std::string("Game.exe"));
+		QCOMPARE(launchedGameFileName(game.toLocal8Bit().toStdString()), std::string());
+		QCOMPARE(launchedGameFileName("Other.exe"), std::string());
+	}
+
 	void otherProgramsAreTheirOwnPatchTarget()
 	{
 		createFile("sc/Game.exe");

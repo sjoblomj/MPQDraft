@@ -330,3 +330,11 @@ std::string patchTargetForProgram(const std::string& programPath) {
     }
     return programPath;
 }
+
+std::string launchedGameFileName(const std::string& programPath) {
+    const std::string targetPath = patchTargetForProgram(programPath);
+    if (targetPath == programPath) {
+        return std::string();
+    }
+    return targetPath.substr(targetPath.find_last_of("\\/") + 1);
+}

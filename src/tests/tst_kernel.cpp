@@ -218,6 +218,8 @@ private:
 	// If set, runGame calls this on the test's thread once the patcher has been
 	// started, before waiting for the game to end
 	std::function<void()> whileGameRuns;
+	// Changes what a SEMPQ is made with in runSEMPQ
+	std::function<void(SEMPQCreationParams&)> adjustSEMPQ;
 
 	static QString nativePath(const QString& path)
 	{
@@ -401,6 +403,8 @@ private slots:
 		launcherName.clear();
 		shuntCount = 0;
 		whileGameRuns = nullptr;
+		adjustSEMPQ = nullptr;
+		deleteTestRegistryKeys();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_STORM_REFUSES_FLAGS");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
@@ -1345,7 +1349,7 @@ private slots:
 
 	// Makes a SEMPQ for the dummy game, with the plugins' modules given, and
 	// runs it. Returns what was reported.
-	GameRun runSEMPQ(const QStringList& commands, const std::vector<MPQDRAFTPLUGINMODULE>& modules)
+	GameRun runSEMPQ(const QStringList& commands, const std::vector<MPQDRAFTPLUGINMODULE>& modules = {})
 	{
 		SEMPQCreationParams params;
 		params.outputPath = inTemp("mod.exe").toStdString();
@@ -1357,6 +1361,8 @@ private slots:
 		params.flags = 0;
 		params.parameters = commands.join(' ').toStdString();
 		params.pluginModules = modules;
+		if (adjustSEMPQ)
+			adjustSEMPQ(params);
 
 		GameRun run;
 		SEMPQCreator creator;
@@ -1397,6 +1403,154 @@ private slots:
 		result.bExecute = bExecute;
 		strncpy(result.szModuleFileName, path.toLocal8Bit().constData(), sizeof(result.szModuleFileName) - 1);
 		return result;
+	}
+
+	// A mod for a SEMPQ, which is a program with the archive at its end: the
+	// fake Storm reads lines, so the first one only ends what's before it
+	QString writeSEMPQMod() const
+	{
+		QFile file(inTemp("sempqmod.mpq"));
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a test archive");
+		file.write("\nfirst.txt=unused\npatch.txt=from-mod\n");
+		// A real MPQ is never smaller than this
+		file.write(QByteArray("padding=") + QByteArray(100, 'x') + "\n");
+		return inTemp("sempqmod.mpq");
+	}
+
+	static const char* testRegistryKey() { return "Software\\MPQDraftKernelTests"; }
+
+	static bool setTestRegistryValue(HKEY hRoot, const QString& value)
+	{
+		HKEY hKey;
+		if (RegCreateKeyExA(hRoot, testRegistryKey(), 0, NULL, 0, KEY_WRITE, NULL, &hKey, NULL) != ERROR_SUCCESS)
+			return false;
+		const QByteArray bytes = value.toLocal8Bit();
+		const bool bSet = RegSetValueExA(hKey, "Program", 0, REG_SZ, (const BYTE*)bytes.constData(), bytes.size() + 1) == ERROR_SUCCESS;
+		RegCloseKey(hKey);
+		return bSet;
+	}
+
+	static void deleteTestRegistryKeys()
+	{
+		RegDeleteKeyA(HKEY_CURRENT_USER, testRegistryKey());
+		RegDeleteKeyA(HKEY_LOCAL_MACHINE, testRegistryKey());
+	}
+
+	void aSEMPQAppliesItsMPQ()
+	{
+		const QString mod = writeSEMPQMod();
+		adjustSEMPQ = [&](SEMPQCreationParams& params) { params.mpqPath = mod.toStdString(); };
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "read:patch.txt", "read:only-base.txt", "sleep:2500"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE(run.value("read.only-base.txt"), QString("base-only"));
+	}
+
+	void aSEMPQAppliesItsMPQWithLongParameters_data()
+	{
+		QTest::addColumn<int>("length");
+		QTest::newRow("300 bytes") << 300;
+		QTest::newRow("330 bytes") << 330;
+		QTest::newRow("700 bytes") << 700;
+	}
+
+	void aSEMPQAppliesItsMPQWithLongParameters()
+	{
+		QFETCH(int, length);
+		const QString mod = writeSEMPQMod();
+		adjustSEMPQ = [&](SEMPQCreationParams& params) { params.mpqPath = mod.toStdString(); };
+		QStringList commands = {"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"};
+		const int nPadding = length - commands.join(' ').size() - (int)strlen(" sleep:");
+		QVERIFY(nPadding > 0);
+		commands += "sleep:" + QString(nPadding, '0');
+		QCOMPARE(commands.join(' ').size(), length);
+		const GameRun run = runSEMPQ(commands);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
+	// As a game started from its own shortcut is, and as MPQDraft starts it
+	void aSEMPQStartsTheGameInTheGamesFolder()
+	{
+		const GameRun run = runSEMPQ({"cwd", "sleep:2500"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("cwd").toLower(), besideTests("kernel/full").toLower());
+	}
+
+	// As Diablo needs, whose first process only starts the game again
+	void aSEMPQForAProgramByItsPathKeepsItsShuntCount()
+	{
+		adjustSEMPQ = [](SEMPQCreationParams& params) { params.shuntCount = 1; };
+		const GameRun run = runSEMPQ({"spawn", "open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value("game.depth"), QString("1"));
+	}
+
+	// As Diablo II and Warcraft III, which are started through a launcher
+	void aSEMPQForALauncherPatchesTheGameItStarts()
+	{
+		QDir().mkpath(inTemp("d2"));
+		QVERIFY(QFile::copy(besideTests("kernel/full/DummyGame.exe"), inTemp("d2/Launcher.exe")));
+		QVERIFY(QFile::copy(besideTests("kernel/full/DummyGame.exe"), inTemp("d2/Game.exe")));
+		QVERIFY(QFile::copy(besideTests("kernel/full/Storm.dll"), inTemp("d2/Storm.dll")));
+		adjustSEMPQ = [&](SEMPQCreationParams& params) {
+			params.targetPath = inTemp("d2/Launcher.exe").toStdString();
+			params.targetFileName = "Game.exe";
+		};
+		const GameRun run = runSEMPQ({"spawnexe:" + inTemp("d2/Game.exe"), "open:" + writeBaseArchive(), "sleep:2500"},
+			{module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("spawnexe"), QString("1"));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value("game.target"), QString("Game.exe"));
+		QCOMPARE(run.value("game.depth"), QString("1"));
+	}
+
+	static void findProgramInRegistry(SEMPQCreationParams& params)
+	{
+		params.targetPath.clear();
+		params.useRegistry = true;
+		params.registryKey = testRegistryKey();
+		params.registryValue = "Program";
+	}
+
+	// The registry value is the program itself, so there are no file names
+	void aSEMPQFindsAProgramByItsFullPathInTheRegistry()
+	{
+		QVERIFY(setTestRegistryValue(HKEY_CURRENT_USER, besideTests("kernel/full/DummyGame.exe")));
+		adjustSEMPQ = [](SEMPQCreationParams& params) {
+			findProgramInRegistry(params);
+			params.valueIsFullPath = true;
+		};
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
+		QVERIFY(run.bFinished);
+	}
+
+	void aSEMPQFindsAProgramByItsFolderInTheRegistry()
+	{
+		QVERIFY(setTestRegistryValue(HKEY_CURRENT_USER, besideTests("kernel/full")));
+		adjustSEMPQ = [](SEMPQCreationParams& params) {
+			findProgramInRegistry(params);
+			params.spawnFileName = params.targetFileName = "DummyGame.exe";
+		};
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
+		QVERIFY(run.bFinished);
+	}
+
+	// A leftover value for the user, shorter than the one for the computer, mustn't hide it
+	void aSEMPQLooksForTheComputersValueAfterAUselessOneForTheUser()
+	{
+		QVERIFY(setTestRegistryValue(HKEY_CURRENT_USER, "C:\\gone"));
+		if (!setTestRegistryValue(HKEY_LOCAL_MACHINE, besideTests("kernel/full")))
+			QSKIP("The registry for the computer can't be written here");
+		adjustSEMPQ = [](SEMPQCreationParams& params) {
+			findProgramInRegistry(params);
+			params.spawnFileName = params.targetFileName = "DummyGame.exe";
+		};
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
+		QVERIFY(run.bFinished);
 	}
 
 	// Its player may have another version of the game than whoever made it

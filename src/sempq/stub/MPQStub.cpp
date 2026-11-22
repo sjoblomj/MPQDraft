@@ -53,6 +53,27 @@ BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
 	return TRUE;
 }
 
+// Reads the patch target's registry value under one root, and checks that it's what it's meant to be: the program itself, or the folder it's in
+static BOOL ReadTargetFromRegistry(IN HKEY hRoot, IN const PATCHTARGETEX &patchTarget, OUT LPSTR lpszValue, IN DWORD nValueSize)
+{
+	HKEY hKey;
+	if (RegOpenKeyEx(hRoot, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+		return FALSE;
+
+	// Room is left for the end of the text, which the registry needn't have stored
+	DWORD dwValueType = REG_NONE, dwValueSize = nValueSize - 1;
+	const LONG nResult = RegQueryValueEx(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)lpszValue, &dwValueSize);
+	RegCloseKey(hKey);
+
+	if (nResult != ERROR_SUCCESS || (dwValueType != REG_SZ && dwValueType != REG_EXPAND_SZ))
+		return FALSE;
+	lpszValue[dwValueSize] = '\0';
+
+	if (patchTarget.bValueIsFileName)
+		return PathFileExists(lpszValue) && !PathIsDirectory(lpszValue);
+	return PathIsDirectory(lpszValue) != FALSE;
+}
+
 // Locates the actual patch target path and spawn path based on the info in the PATCHTARGETEX
 BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, OUT LPSTR lpszTargetPath)
 {
@@ -62,40 +83,11 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	// First off, see if it uses the registry or drive paths
 	if (patchTarget.bUseRegistry)
 	{
-		BOOL bFoundRegKey = FALSE;
-
-		HKEY hKey;
-		DWORD dwValueType, dwValueSize = MAX_PATH + 1;
 		char szValue[MAX_PATH + 1];
 
-		// First try under HKEY_CURRENT_USER
-		if (RegOpenKeyEx(HKEY_CURRENT_USER, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-		{
-			if (RegQueryValueEx(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)&szValue, &dwValueSize) == ERROR_SUCCESS)
-			{
-				// The key exists. Verify that it actually exists, and means what we expect it to.
-				if (patchTarget.bValueIsFileName && PathFileExists(szValue) && !PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-				else if (!patchTarget.bValueIsFileName && PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-			}
-
-			RegCloseKey(hKey);
-		}
-
-		// Second shot: try HKEY_LOCAL_MACHINE
-		if (!bFoundRegKey && RegOpenKeyEx(HKEY_LOCAL_MACHINE, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-		{
-			if (RegQueryValueEx(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)&szValue, &dwValueSize) == ERROR_SUCCESS)
-			{
-				if (patchTarget.bValueIsFileName && PathFileExists(szValue) && !PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-				else if (!patchTarget.bValueIsFileName && PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-			}
-
-			RegCloseKey(hKey);
-		}
+		// First try under HKEY_CURRENT_USER, then HKEY_LOCAL_MACHINE
+		BOOL bFoundRegKey = ReadTargetFromRegistry(HKEY_CURRENT_USER, patchTarget, szValue, sizeof(szValue))
+			|| ReadTargetFromRegistry(HKEY_LOCAL_MACHINE, patchTarget, szValue, sizeof(szValue));
 
 		if (!bFoundRegKey)
 			return FALSE;
@@ -352,7 +344,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 		return 1;
 	}
 
-	// Get the startup directory - the directory of the patch target
+	// Get the startup directory - the directory of the program to start, as when it's started on its own, and as MPQDraft starts it
 	strcpy(szSpawnDir, szSpawnPath);
 	PathRemoveFileSpec(szSpawnDir);
 
@@ -379,7 +371,20 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 				GetStartupInfo(&si);
 
 				HMODULE hDLL = LoadLibrary(szDLLPath);
-				MPQDraftPatcherPtr MPQDraftPatcher = (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcher");
+				MPQDraftPatcherPtr MPQDraftPatcher = hDLL ? (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcher") : NULL;
+				if (!MPQDraftPatcher)
+				{
+					// The SEMPQ unpacked it a moment ago, so something has removed or blocked it since
+					MessageBox(NULL, "Unable to perform the patch: MPQDraft's patcher could not be loaded. Antivirus software may have removed or blocked it.",
+						lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
+
+					delete [] pAuxModules;
+					DeleteUnpackFolder(unpackFolder);
+					UnmapViewOfFile(lpvSEMPQMapping);
+					DeleteTemporaryFiles();
+					QResourceDestroy();
+					return 1;
+				}
 
 				// Determine MPQ count and names based on whether this SEMPQ has an embedded MPQ
 				DWORD nPatchMPQs = lpStubData->bHasMPQ ? 1 : 0;
@@ -389,7 +394,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 				const std::string reportFile = startCollectingGameReports(hDLL);
 
 				const BOOL bPatched = MPQDraftPatcher(szSpawnPath, &commandLine[0], NULL,
-					NULL, FALSE, 0, NULL, szCurrentDir, &si,
+					NULL, FALSE, 0, NULL, szSpawnDir, &si,
 					lpStubData->patchTarget.grfFlags, szCurrentDir,
 					szTargetPath,lpStubData->patchTarget.nShuntCount, nPatchMPQs,
 					nModules, lplpszMPQNames, pAuxModules);

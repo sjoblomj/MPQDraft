@@ -575,6 +575,8 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		case SEMPQTargetMode::CustomTarget:
 			params.useRegistry = false;
 			params.targetPath = cmd.targetPath;
+			// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+			params.targetFileName = launchedGameFileName(cmd.targetPath);
 			break;
 	}
 
@@ -597,8 +599,8 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		}
 		else if (cmd.mode == SEMPQTargetMode::CustomTarget)
 		{
-			readiness.targetPath = cmd.targetPath;
-			readiness.game = gameForProgram(cmd.targetPath);
+			readiness.targetPath = patchTargetForProgram(cmd.targetPath);
+			readiness.game = gameForProgram(readiness.targetPath);
 		}
 		else
 			readiness.game = gameForProgram(cmd.targetFileName);

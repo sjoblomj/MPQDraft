@@ -25,6 +25,12 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- SEMPQs for Diablo II and Warcraft III made from the launcher's path now patch the game, as those made from the list of games do.
+- A SEMPQ now starts the game in the game's own folder, as MPQDraft does, instead of in the SEMPQ's folder.
+- SEMPQs for a program picked by its path now keep their shunt count, which was always saved as 0.
+- SEMPQs that find the program by its full path in the registry (`--full-path`) can be made again without also giving file names.
+- A SEMPQ now finds the game when the registry has a leftover entry for the current user and the right one for the computer.
+- A SEMPQ now says so if its patcher can't be loaded, such as when antivirus software has removed it, instead of crashing.
 - Diablo II and Warcraft III can be patched again from the patch wizard, and now also from the command line. MPQDraft patched their launchers instead of the games, so mods gave an error and plugins had no effect. SEMPQs weren't affected.
 - Mods now load in StarCraft 1.05 and Brood War 1.05 to 1.07, which refused MPQDraft's way of opening MPQs. The game used to close with "the patch MPQs could not be loaded".
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
