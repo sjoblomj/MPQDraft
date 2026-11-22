@@ -402,6 +402,7 @@ private slots:
 		shuntCount = 0;
 		whileGameRuns = nullptr;
 		qunsetenv("MPQDRAFT_TEST_ABORT");
+		qunsetenv("MPQDRAFT_TEST_STORM_REFUSES_FLAGS");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");
@@ -1082,6 +1083,20 @@ private slots:
 		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
 		// The game's own archives still decide when they close
 		QCOMPARE(run.value("read.only-base.txt"), QString("(none)"));
+	}
+
+	// As StarCraft 1.05 to 1.07 and Brood War 1.05 to 1.07 do
+	void thePatchMPQsLoadOnAStormThatRefusesTheirFlag()
+	{
+		qputenv("MPQDRAFT_TEST_STORM_REFUSES_FLAGS", "1");
+		const QString first = writeArchive("first.mpq", {{"patch.txt", "from-first"}, {"only-first.txt", "first-only"}});
+		const QString second = writeArchive("second.mpq", {{"patch.txt", "from-second"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "read:only-first.txt", "read:only-base.txt"},
+			{first, second}, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-second"));
+		QCOMPARE(run.value("read.only-first.txt"), QString("first-only"));
+		QCOMPARE(run.value("read.only-base.txt"), QString("base-only"));
 	}
 
 	void aMissingPatchMPQStopsTheGame()

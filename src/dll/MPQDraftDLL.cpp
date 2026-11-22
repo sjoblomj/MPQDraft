@@ -1300,6 +1300,21 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	return TRUE;
 }
 
+// Opens one patch MPQ with Storm. On failure, the error is Storm's, from GetLastError.
+static BOOL OpenPatchMPQ(IN LPCSTR lpszMPQName, IN DWORD dwPriority, OUT HANDLE *lphMPQ)
+{
+	// The 2 flag tells Storm that asynchronous (overlapped) I/O should be allowed for this archive. This can potentially slow things down for archives that don't need to support asynchronous reads, but we can't really tell how our MPQs will be used, so we have to set if for all of our MPQs.
+	if (SFileOpenArchive(lpszMPQName, dwPriority, 2, lphMPQ))
+		return TRUE;
+
+	// The Storm of StarCraft 1.05 to 1.07 and Brood War 1.05 to 1.07 refuses every flag with this error, as if the MPQ had to be on a disc that isn't there, and opens the MPQ without flags. Only then, as later Storms have only been tried with the flag.
+	if (GetLastError() != ERROR_INVALID_DRIVE)
+		return FALSE;
+
+	QDebugWriteEntry("OpenPatchMPQ : Storm refused the flag for \"%s\"; trying without", lpszMPQName);
+	return SFileOpenArchive(lpszMPQName, dwPriority, 0, lphMPQ);
+}
+
 // Loads the patch MPQs and saves their handles in the global variables
 BOOL LoadPatchMPQs()
 {
@@ -1314,9 +1329,9 @@ BOOL LoadPatchMPQs()
 	{
 		HANDLE hMPQ;
 
-		// Load the MPQ. What makes MPQDraft so elegant is the fact that we can preempt other MPQs simply by setting a high priority for the MPQ. That way, Storm will automatically read from our MPQs before looking at the game's own MPQs. Notice that we're giving highest priority to the ones last in the list of MPQs to load; this is more or less arbitrary. The 2 flag tells Storm that asynchronous (overlapped) I/O should be allowed for this archive. This can potentially slow things down for archives that don't need to support asynchronous reads, but we can't really tell how our MPQs will be used, so we have to set if for all of our MPQs.
-		BOOL bRetVal = SFileOpenArchive(lpszMPQName, PatchMPQPriority(dwCurMPQ), 2, &hMPQ);
-		QDebugWriteEntry("GetFunctionPointers : SFileOpenArchive returned %d for \"%s\", handle 0x%X", bRetVal, lpszMPQName, hMPQ);
+		// Load the MPQ. What makes MPQDraft so elegant is the fact that we can preempt other MPQs simply by setting a high priority for the MPQ. That way, Storm will automatically read from our MPQs before looking at the game's own MPQs. Notice that we're giving highest priority to the ones last in the list of MPQs to load; this is more or less arbitrary.
+		BOOL bRetVal = OpenPatchMPQ(lpszMPQName, PatchMPQPriority(dwCurMPQ), &hMPQ);
+		QDebugWriteEntry("LoadPatchMPQs : SFileOpenArchive returned %d for \"%s\", handle 0x%X", bRetVal, lpszMPQName, hMPQ);
 
 		if (!bRetVal)
 			return FALSE;

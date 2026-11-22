@@ -88,8 +88,20 @@ static const std::string* findFile(HANDLE hMPQ, LPCSTR lpFileName)
 
 extern "C" {
 
-BOOL WINAPI SFileOpenArchive(LPCSTR lpFileName, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+// The Storm of StarCraft 1.05 to 1.07 refuses every flag, as if the archive had to be on a disc that isn't there
+static bool refusesFlags()
 {
+	const char* lpszRefuses = getenv("MPQDRAFT_TEST_STORM_REFUSES_FLAGS");
+	return lpszRefuses && *lpszRefuses;
+}
+
+BOOL WINAPI SFileOpenArchive(LPCSTR lpFileName, DWORD dwPriority, DWORD dwFlags, HANDLE* lphMPQ)
+{
+	if (dwFlags && refusesFlags())
+	{
+		SetLastError(ERROR_INVALID_DRIVE);
+		return FALSE;
+	}
 	return openArchive(lpFileName, dwPriority, lphMPQ);
 }
 
