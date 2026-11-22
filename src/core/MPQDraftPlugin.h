@@ -16,10 +16,9 @@
 	1) Export the GetMPQDraftPlugin function, and 2) Impliment the
 	IMPQDraftPlugin interface. New plugins can instead export
 	GetMPQDraftPlugin2 and fill in an MPQDRAFTPLUGIN2 structure; see
-	NEW-STYLE PLUGINS at the end of this file. Up to 8 plugins may be
-	loaded in one patching session (although 8 is a rather arbitrary
-	number, and may be changed in later versions, if there is reason to do
-	so).
+	NEW-STYLE PLUGINS at the end of this file. Up to 32 plugins may be
+	loaded in one patching session, with up to 64 MPQs. Before 2026, it was
+	8 of each.
 
 	- PLUGIN MODULES -
 	MPQDraft supports the creation of completely self-contained SEMPQs. But,

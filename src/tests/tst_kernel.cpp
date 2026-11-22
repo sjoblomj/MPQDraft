@@ -1099,6 +1099,39 @@ private slots:
 		QCOMPARE(run.value("read.only-base.txt"), QString("base-only"));
 	}
 
+	// --- More than the 8 MPQs and 8 plugins that used to be the most ----------
+
+	void twentyPatchMPQsAllLoad()
+	{
+		QStringList mods;
+		for (int i = 0; i < 20; i++)
+		{
+			mods += writeArchive(QString("mod%1.mpq").arg(i), {{"patch.txt", QString("from-mod%1").arg(i)},
+				{QString("only%1.txt").arg(i), QString("only-in-%1").arg(i)}});
+		}
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "read:only0.txt", "read:only11.txt", "read:only-base.txt"},
+			mods, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod19"));
+		QCOMPARE(run.value("read.only0.txt"), QString("only-in-0"));
+		QCOMPARE(run.value("read.only11.txt"), QString("only-in-11"));
+		QCOMPARE(run.value("read.only-base.txt"), QString("base-only"));
+	}
+
+	void twelvePluginsAllLoad()
+	{
+		QStringList plugins;
+		for (int i = 0; i < 12; i++)
+		{
+			const QString copy = inTemp(QString("Plugin%1.dll").arg(i));
+			QVERIFY(QFile::copy(besideTests("TestPlugin.dll"), copy));
+			plugins += copy;
+		}
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, plugins, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.values("plugin.initialized").size(), 12);
+	}
+
 	void aMissingPatchMPQStopsTheGame()
 	{
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {inTemp("missing.mpq")}, {}, 0, 8000);

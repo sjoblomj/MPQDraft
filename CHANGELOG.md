@@ -15,6 +15,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- Up to 64 MPQs and 32 plugins can now be used at once, instead of 8 of each, and the plugins can bring up to 256 files of their own, instead of 32.
 - When an MPQ can't be loaded in the game, the error now names the MPQ and says why.
 - MPQDraft now opens a mod's MPQs before the game starts, instead of when the game opens its own, so plugins can read the mod as soon as they start.
 - MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.
@@ -29,7 +30,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Games, mods and plugins in folders with non-English letters now work. If a name can't be used with the system's language settings, MPQDraft now says so.
 - Games picked with a Browse button now start in the right folder, and SEMPQs made this way now find their game.
 - Relative paths on the command line now work from any folder.
-- Using more than 8 MPQs or plugins on the command line now gives a clear error, instead of crashing the game.
+- Using more MPQs or plugins on the command line than MPQDraft can load now gives a clear error, instead of crashing the game.
 - Very long paths and game parameters no longer cause crashes. Paths that are too long now give a clear error.
 - A plugin that reports the wrong number of files can no longer crash MPQDraft.
 - Plugins that can't be used with the chosen game are greyed out, with the reason, as the original MPQDraft did by hiding them. A plugin can say which games it's for, or refuse a game's program when asked. The command line refuses such plugins.

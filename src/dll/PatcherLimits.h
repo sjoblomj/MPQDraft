@@ -10,11 +10,11 @@
 #define PATCHERLIMITS_H
 
 // These constants define the size of arrays used in the patching process.
-// It should be possible to remove these limitations by dynamically allocating
-// the memory for the arrays; I just haven't (though I'm generally wary of
-// allocating memory in target processes).
-#define MAX_PATCH_MPQS 8
-#define MAX_MPQDRAFT_PLUGINS 8
-#define MAX_AUXILIARY_MODULES 32
+// They're far more than any mod is expected to need, and were 8, 8 and 32
+// until 2026. The arrays are fixed in size because what plugins hook is read
+// from any of the game's threads without a lock.
+#define MAX_PATCH_MPQS 64
+#define MAX_MPQDRAFT_PLUGINS 32
+#define MAX_AUXILIARY_MODULES 256
 
 #endif
