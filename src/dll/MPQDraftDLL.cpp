@@ -2214,7 +2214,37 @@ static void WINAPI LaunchReport(IN const MPQDRAFTLAUNCH2 *lpLaunch, IN DWORD dwS
 	QDebugWriteEntry("LaunchReport : Severity %d, \"%s\"", dwSeverity, lpszMessage);
 }
 
-// Has each new-style plugin prepare for the game, in this process, which is the one about to start it. Returns FALSE if one of them stops the game from starting. Old-style plugins aren't loaded, and a plugin that can't be loaded here is left for the game to refuse.
+// A new-style plugin loaded in the process that's about to start the game
+struct LAUNCHPLUGIN
+{
+	HMODULE hDLLModule;
+	CPlugin *pPlugin;	// NULL if the DLL isn't a usable plugin
+	DWORD iModule;		// Its place among the modules
+	size_t iText;		// Its place among the plugins' descriptions
+};
+
+// Writes an error for a plugin to the file whoever started this collects the reports in
+static void ReportLaunchError(IN LPCSTR lpszReportFile, IN const std::string &pluginName, IN const std::string &message)
+{
+	GameReport report;
+	report.severity = MPQDRAFT_REPORT_ERROR;
+	report.plugin = pluginName;
+	report.message = message;
+	WriteReportTo(lpszReportFile, report);
+	QDebugWriteEntry("ReportLaunchError : \"%s\"", message.c_str());
+}
+
+// Why a plugin can't be used with the game's program, when the plugin doesn't say
+static std::string DescribeRefusedProgram(IN const std::string &target, IN const std::string &version)
+{
+	const size_t slash = target.find_last_of("\\/");
+	std::string text = "Can't be used with this copy of the game (" + (slash == std::string::npos ? target : target.substr(slash + 1));
+	if (!version.empty())
+		text += ", version " + version;
+	return text + ")";
+}
+
+// Has each new-style plugin check the game's program and prepare for the game, in this process, which is the one about to start it. Returns FALSE if one of them stops the game from starting. Old-style plugins aren't loaded, and a plugin that can't be loaded here is left for the game to refuse.
 static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpszTargetPath, IN DWORD nPatchMPQs, IN OPTIONAL const LPCSTR *lplpszMPQNames)
 {
 	if (!lpContext->nModules)
@@ -2254,72 +2284,92 @@ static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpsz
 	CPluginServer server;
 	server.SetModules(lpModules, lpContext->nModules);
 
+	// Every new-style plugin is loaded first, as all of them are asked about the program before any prepares
+	std::vector<LAUNCHPLUGIN> plugins;
 	size_t iPlugin = 0;
 	for (DWORD iModule = 0; iModule < lpContext->nModules; iModule++)
 	{
 		if (!lpModules[iModule].bExecute)
 			continue;
-		const PLUGINTEXT &text = texts[iPlugin++];
-		if (text.id.empty())
+		const size_t iText = iPlugin++;
+		if (texts[iText].id.empty())
 			continue;
 
-		HMODULE hDLLModule = LoadLibraryExA(lpModules[iModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-		QDebugWriteEntry("PrepareGame : LoadLibrary returned 0x%X on \"%s\"", hDLLModule, lpModules[iModule].szModuleFileName);
-		if (!hDLLModule)
+		LAUNCHPLUGIN plugin = { NULL, NULL, iModule, iText };
+		plugin.hDLLModule = LoadLibraryExA(lpModules[iModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+		QDebugWriteEntry("PrepareGame : LoadLibrary returned 0x%X on \"%s\"", plugin.hDLLModule, lpModules[iModule].szModuleFileName);
+		if (!plugin.hDLLModule)
 			continue;
 
-		BOOL bRetVal = TRUE;
-		CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_SETUP, NULL, NULL);
-		if (pPlugin && pPlugin->HasPrepareGame())
-		{
-			PLUGINSETTINGS settings;
-			FindPluginSettings(server, lpModules[iModule].dwComponentID, text.settings, settings);
-
-			LAUNCHENTRY entry;
-			memset(&entry.launch, 0, sizeof(entry.launch));
-			entry.launch.cbSize = sizeof(MPQDRAFTLAUNCH2);
-			entry.launch.lpszGame = game.c_str();
-			entry.launch.lpszTargetPath = target.c_str();
-			entry.launch.lpszGameVersion = version.c_str();
-			entry.launch.nMPQs = (DWORD)mpqPointers.size();
-			entry.launch.lplpszMPQs = mpqPointers.empty() ? NULL : &mpqPointers[0];
-			entry.launch.nPlugins = (DWORD)infos.size();
-			entry.launch.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
-			entry.launch.lpPlugins = &infos[0];
-			entry.launch.nSettings = (DWORD)settings.settings.size();
-			entry.launch.cbSetting = sizeof(MPQDRAFTSETTING2);
-			entry.launch.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
-			entry.launch.GetPluginModule = LaunchGetPluginModule;
-			entry.launch.Report = LaunchReport;
-			entry.lpServer = &server;
-			entry.dwComponentID = lpModules[iModule].dwComponentID;
-			entry.pluginName = text.name;
-			entry.lpszReportFile = lpContext->szReportFile;
-			entry.bErrorReported = false;
-
-			lpCurrentLaunch = &entry;
-			bRetVal = pPlugin->PrepareGame(&entry.launch);
-			lpCurrentLaunch = NULL;
-			QDebugWriteEntry("PrepareGame : PrepareGame returned %d", bRetVal);
-
-			// Whoever started this shows the errors, so there has to be one
-			if (!bRetVal && !entry.bErrorReported)
-			{
-				GameReport report;
-				report.severity = MPQDRAFT_REPORT_ERROR;
-				report.plugin = text.name;
-				report.message = "Stopped the game from starting, without saying why";
-				WriteReportTo(lpContext->szReportFile, report);
-			}
-		}
-
-		delete pPlugin;
-		FreeLibrary(hDLLModule);
-		if (!bRetVal)
-			return FALSE;
+		plugin.pPlugin = LoadPlugin(plugin.hDLLModule, MPQDRAFT_HOST_SETUP, NULL, NULL);
+		plugins.push_back(plugin);
 	}
 
-	return TRUE;
+	// Whether each plugin can be used with the program that's here. MPQDraft's wizards and command line have asked already, but a SEMPQ's player may have another version of the game than whoever made it had.
+	BOOL bRetVal = TRUE;
+	for (size_t i = 0; i < plugins.size(); i++)
+	{
+		CPlugin *pPlugin = plugins[i].pPlugin;
+		if (!pPlugin || pPlugin->CanPatchExecutable(lpszTargetPath))
+			continue;
+
+		const std::string reason = pPlugin->GetErrorMessage();
+		QDebugWriteEntry("PrepareGame : CanPatchExecutable refused \"%s\"", lpszTargetPath);
+		ReportLaunchError(lpContext->szReportFile, texts[plugins[i].iText].name, reason.empty() ? DescribeRefusedProgram(target, version) : reason);
+		bRetVal = FALSE;
+	}
+
+	for (size_t i = 0; bRetVal && i < plugins.size(); i++)
+	{
+		CPlugin *pPlugin = plugins[i].pPlugin;
+		if (!pPlugin || !pPlugin->HasPrepareGame())
+			continue;
+
+		const DWORD iModule = plugins[i].iModule;
+		const PLUGINTEXT &text = texts[plugins[i].iText];
+		PLUGINSETTINGS settings;
+		FindPluginSettings(server, lpModules[iModule].dwComponentID, text.settings, settings);
+
+		LAUNCHENTRY entry;
+		memset(&entry.launch, 0, sizeof(entry.launch));
+		entry.launch.cbSize = sizeof(MPQDRAFTLAUNCH2);
+		entry.launch.lpszGame = game.c_str();
+		entry.launch.lpszTargetPath = target.c_str();
+		entry.launch.lpszGameVersion = version.c_str();
+		entry.launch.nMPQs = (DWORD)mpqPointers.size();
+		entry.launch.lplpszMPQs = mpqPointers.empty() ? NULL : &mpqPointers[0];
+		entry.launch.nPlugins = (DWORD)infos.size();
+		entry.launch.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
+		entry.launch.lpPlugins = &infos[0];
+		entry.launch.nSettings = (DWORD)settings.settings.size();
+		entry.launch.cbSetting = sizeof(MPQDRAFTSETTING2);
+		entry.launch.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
+		entry.launch.GetPluginModule = LaunchGetPluginModule;
+		entry.launch.Report = LaunchReport;
+		entry.lpServer = &server;
+		entry.dwComponentID = lpModules[iModule].dwComponentID;
+		entry.pluginName = text.name;
+		entry.lpszReportFile = lpContext->szReportFile;
+		entry.bErrorReported = false;
+
+		lpCurrentLaunch = &entry;
+		bRetVal = pPlugin->PrepareGame(&entry.launch);
+		lpCurrentLaunch = NULL;
+		QDebugWriteEntry("PrepareGame : PrepareGame returned %d", bRetVal);
+
+		// Whoever started this shows the errors, so there has to be one
+		if (!bRetVal && !entry.bErrorReported)
+			ReportLaunchError(lpContext->szReportFile, text.name, "Stopped the game from starting, without saying why");
+	}
+
+	// The last loaded first
+	for (size_t i = plugins.size(); i > 0; i--)
+	{
+		delete plugins[i - 1].pPlugin;
+		FreeLibrary(plugins[i - 1].hDLLModule);
+	}
+
+	return bRetVal;
 }
 
 // Close everything down so that the process may close cleanly. Note that this is called by DLL_PROCESS_DETACH, so this is the last call before lights out.

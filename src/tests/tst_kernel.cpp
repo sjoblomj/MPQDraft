@@ -40,6 +40,7 @@ struct GameRun
 	bool bHung = false;		// The game had to be killed, most likely because of an error dialog
 	bool bFinished = false;	// The game got to the end of its commands
 	BOOL bPatcherResult = FALSE;
+	DWORD dwPatcherError = 0;	// GetLastError, if the patcher failed
 	QMultiMap<QString, QString> report;
 
 	QString value(const QString& key) const { return report.value(key, "(not reported)"); }
@@ -247,6 +248,7 @@ private:
 			run.bPatcherResult = patcher(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
 				&si, dwFlags, directory.c_str(), target.c_str(), shuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
 				mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
+			run.dwPatcherError = run.bPatcherResult ? 0 : GetLastError();
 		}));
 		thread->start();
 
@@ -308,6 +310,8 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_CRASH_ONLY");
 		qunsetenv("MPQDRAFT_TEST_PREPARE");
 		qunsetenv("MPQDRAFT_TEST_PREPARE_FILE");
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		qunsetenv("MPQDRAFT_TEST_NO_MESSAGE");
 		setHost(NULL);
 		setLanguage(NULL);
 		setReportFile(NULL);
@@ -571,6 +575,87 @@ private slots:
 		QCOMPARE(run.report.count("plugin.unloaded"), 1);
 		QVERIFY(!run.report.contains("launch.pid"));
 		QVERIFY(!GetModuleHandleA("TestPlugin2.dll"));
+	}
+
+	// --- Whether plugins can be used with the game that's there ---------------
+	// The wizards ask before this, but a SEMPQ's player may have another version
+	// of the game than its author, and only the patcher runs there
+
+	void aPluginIsAskedAboutTheGamesProgramBeforeItStarts()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "ask");
+		gameName = "StarCraft.exe";
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.values("canpatch.program"), QStringList({"StarCraft.exe"}));
+		QCOMPARE(run.value("canpatch.pid"), QString::number(GetCurrentProcessId()));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	// The launcher isn't what the plugin is loaded in
+	void aPluginIsAskedAboutTheGameRatherThanItsLauncher()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "ask");
+		gameName = "StarCraft.exe";
+		launcherName = "DummyGame.exe";
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.values("canpatch.program"), QStringList({"StarCraft.exe"}));
+	}
+
+	void aPluginThatRefusesTheGamesProgramStopsTheGameWithItsReason()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		const DWORD dwError = run.dwPatcherError;
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(dwError, (DWORD)ERROR_CANCELLED);
+		QVERIFY(!run.report.contains("plugin.initialized"));
+		QVERIFY(!run.report.contains("open"));
+		QCOMPARE(describeGameErrors(reports), std::string("Test plugin 2: Wrong game version"));
+	}
+
+	void aPluginThatRefusesTheGamesProgramWithoutAReasonIsReportedWithTheProgram()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		qputenv("MPQDRAFT_TEST_NO_MESSAGE", "1");
+		gameName = "StarCraft.exe";
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY(!run.report.contains("open"));
+		QCOMPARE(describeGameErrors(reports), std::string("Test plugin 2: Can't be used with this copy of the game (StarCraft.exe, version 1.16.1.1)"));
+	}
+
+	// Nothing is prepared for a game that won't start
+	void noPluginPreparesTheGameIfOneRefusesItsProgram()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		// The second has no CanPatchExecutable, and comes first
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
+			{besideTests("TestPluginRelated.dll"), besideTests("TestPlugin2.dll")}, 0, 8000);
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY(!run.report.contains("launch.pid"));
+		// Each plugin that refuses is reported
+		QCOMPARE(describeGameErrors(reports), std::string("Related test plugin: Wrong game version\nTest plugin 2: Wrong game version"));
+		QVERIFY(!GetModuleHandleA("TestPlugin2.dll"));
+		QVERIFY(!GetModuleHandleA("TestPluginRelated.dll"));
+	}
+
+	// An old-style plugin isn't loaded outside the game, so it isn't asked
+	void anOldStylePluginIsNotAskedAboutTheGamesProgram()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
 	}
 
 	// --- Patch MPQs ---------------------------------------------------------
@@ -908,7 +993,19 @@ private slots:
 		return result;
 	}
 
-	// Nothing else of the plugin's runs before the game for a SEMPQ
+	// Its player may have another version of the game than whoever made it
+	void aSEMPQAsksItsPluginsAboutTheGamesProgram()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "ask");
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.values("canpatch.program"), QStringList({"DummyGame.exe"}));
+		QVERIFY(run.value("canpatch.pid") != QString::number(GetCurrentProcessId()));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	// Besides that, nothing else of the plugin's runs before the game for a SEMPQ
 	void aSEMPQHasItsPluginsPrepareTheGame()
 	{
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");

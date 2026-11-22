@@ -536,10 +536,12 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	load a plugin without calling anything but GetMPQDraftPlugin2, and may
 	unload it at any time when none of its functions is running.
 
-	Each time the game is about to be started, PrepareGame is called in the
-	program that starts it, before the game's process exists. In MPQDraft
-	that's after CheckReady. A SEMPQ loads its plugins only for this call,
-	with GetMPQDraftPlugin2 first, and nothing else is called in it.
+	Each time the game is about to be started, CanPatchExecutable and then
+	PrepareGame are called in the program that starts it, before the game's
+	process exists. In MPQDraft that's after CheckReady. A SEMPQ loads its
+	plugins only for these calls, with GetMPQDraftPlugin2 first, and
+	GetErrorMessage if CanPatchExecutable returns FALSE, and nothing else is
+	called in it.
 
 	In the game, MPQDraft calls, in order:
 	  1. GetMPQDraftPlugin2, then InitializePlugin, on the game's main
@@ -1252,6 +1254,17 @@ struct MPQDRAFTPLUGIN2
 
 	// CanPatchExecutable: Optional. As IMPQDraftPlugin::CanPatchExecutable.
 	// If NULL, the plugin is offered for every game.
+	// It's also called each time the game is about to be started, in the
+	// program that starts it, with the game's program as it will be in
+	// MPQDRAFTSERVER2::lpszTargetPath. So it's asked about the copy of the
+	// game a SEMPQ's player has, which may be another version than the one
+	// the SEMPQ's author had, and which the wizard wasn't asked about. If
+	// any plugin returns FALSE then, the game isn't started, no plugin's
+	// PrepareGame is called, and the user is shown what the plugin's
+	// GetErrorMessage gives, or else told that the plugin can't be used
+	// with that program and version. So a plugin that's only for some
+	// versions of a game should say so here, and say which in
+	// GetErrorMessage. Old-style plugins aren't asked then.
 	BOOL (WINAPI *CanPatchExecutable)(LPCSTR lpszEXEFileName);
 
 	// CheckReady: Optional. Called when the user is about to start the game
@@ -1375,9 +1388,10 @@ struct MPQDRAFTPLUGIN2
 	// SEMPQ, before the game's process exists. It's for what has to be in
 	// place before any of the game runs, such as files the game reads as it
 	// starts, and for checking what only the player's computer can tell.
-	// For a SEMPQ it's the only call outside the game, as CheckReady was
-	// called where the SEMPQ was made. If NULL, the plugin has nothing to
-	// prepare.
+	// For a SEMPQ, CheckReady was called where the SEMPQ was made, so this
+	// and CanPatchExecutable, which is called first, are the only calls on
+	// the player's computer outside the game. If NULL, the plugin has
+	// nothing to prepare.
 	//   lpLaunch [in] - What the game is started with. Only valid during
 	//   the call.
 	// Returning FALSE stops the game from starting. The plugin should tell
@@ -1389,16 +1403,20 @@ struct MPQDRAFTPLUGIN2
 	//     then runs in, and before any launcher of the game's.
 	//   - GetMPQDraftPlugin2 is called first, with MPQDRAFT_HOST_SETUP. In
 	//     MPQDraft itself, the plugin is usually loaded already, and gets
-	//     the same host again. A SEMPQ loads the plugin only for this call,
-	//     and unloads it after, so a plugin mustn't leave threads or hooks
-	//     behind.
+	//     the same host again. A SEMPQ loads the plugin only for this call
+	//     and CanPatchExecutable, and unloads it after, so a plugin mustn't
+	//     leave threads or hooks behind.
+	//   - Every plugin's GetMPQDraftPlugin2 and CanPatchExecutable have been
+	//     called before the first plugin's PrepareGame, and it's not called
+	//     if any plugin's CanPatchExecutable returned FALSE.
 	//   - It's called on the thread that starts the game, which isn't
 	//     always the one CheckReady is called on, and the user is waiting
 	//     for the game, so be quick.
 	//   - The plugins are called in the order they're loaded, and those
 	//     after one that returns FALSE aren't called. Old-style plugins
 	//     aren't loaded here at all.
-	//   - MPQDraft doesn't catch a crash here, as it does in the game.
+	//   - MPQDraft doesn't catch a crash here, nor in CanPatchExecutable,
+	//     as it does in the game.
 	BOOL (WINAPI *PrepareGame)(const MPQDRAFTLAUNCH2 *lpLaunch);
 };
 

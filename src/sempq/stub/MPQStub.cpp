@@ -300,13 +300,13 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	}
 }
 
-// Shows the errors plugins reported in the game, which are in UTF-8, under the SEMPQ's name, which is in the system code page
-static void ShowPluginErrors(IN const std::string &errors, IN LPCSTR lpszTitle)
+// Shows the errors plugins reported, in the game or before it started, which are in UTF-8, under the SEMPQ's name, which is in the system code page
+static void ShowPluginErrors(IN const std::string &errors, IN BOOL bBeforeStart, IN LPCSTR lpszTitle)
 {
 	std::wstring text(errors.size() + 1, L'\0'), title(strlen(lpszTitle) + 1, L'\0');
 	MultiByteToWideChar(CP_UTF8, 0, errors.c_str(), -1, &text[0], (int)text.size());
 	MultiByteToWideChar(CP_ACP, 0, lpszTitle, -1, &title[0], (int)title.size());
-	MessageBoxW(NULL, (L"A plugin reported a problem in the game:\n\n" + std::wstring(text.c_str())).c_str(), title.c_str(), MB_OK | MB_ICONEXCLAMATION);
+	MessageBoxW(NULL, ((bBeforeStart ? L"A plugin stopped the game from starting:\n\n" : L"A plugin reported a problem in the game:\n\n") + std::wstring(text.c_str())).c_str(), title.c_str(), MB_OK | MB_ICONEXCLAMATION);
 }
 
 int APIENTRY WinMain(HINSTANCE hInstance,
@@ -393,11 +393,13 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 					lpStubData->patchTarget.grfFlags, szCurrentDir,
 					szTargetPath,lpStubData->patchTarget.nShuntCount, nPatchMPQs,
 					nModules, lplpszMPQNames, pAuxModules);
+					// A plugin refused the game's program, or stopped the game while preparing for it
+					const BOOL bStoppedByPlugin = !bPatched && GetLastError() == ERROR_CANCELLED;
 
 				// A plugin's own reason says more than that the patch failed
 				const std::string pluginErrors = describeGameErrors(finishCollectingGameReports(hDLL, reportFile));
 				if (!pluginErrors.empty())
-					ShowPluginErrors(pluginErrors, lpStubData->szCustomName);
+					ShowPluginErrors(pluginErrors, bStoppedByPlugin, lpStubData->szCustomName);
 				else if (!bPatched)
 					MessageBox(NULL, "The patch was unsuccessful.", lpStubData->szCustomName, MB_OK | MB_ICONEXCLAMATION);
 

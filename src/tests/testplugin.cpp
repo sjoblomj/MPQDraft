@@ -38,7 +38,12 @@
 // past what the plugin says it has.
 //
 // MPQDRAFT_TEST_CANT_PATCH makes CanPatchExecutable return FALSE in either
-// plugin. The new-style plugin otherwise leaves it out.
+// plugin. The new-style plugin otherwise leaves it out. With the value "ask",
+// the new-style plugin has it, and it returns TRUE. Its CanPatchExecutable
+// reports the program it's asked about as "canpatch.program=<file name>", and
+// the process as "canpatch.pid=<ID>". After it has refused, GetErrorMessage
+// gives "Wrong game version" rather than "No file chosen".
+// MPQDRAFT_TEST_NO_MESSAGE leaves out the new-style plugin's GetErrorMessage.
 //
 // MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE, and the new-style
 // plugin's CheckReady report the error "No file chosen". MPQDRAFT_TEST_WARN
@@ -1124,9 +1129,12 @@ static BOOL WINAPI prepareGame2(const MPQDRAFTLAUNCH2* lpLaunch)
 	return strcmp(szWhat, "fail") && strcmp(szWhat, "silentfail");
 }
 
+// Whether CanPatchExecutable was the last to fail
+static bool g_bRefusedProgram = false;
+
 static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
 {
-	snprintf(lpszMessage, nBufferSize, "No file chosen");
+	snprintf(lpszMessage, nBufferSize, g_bRefusedProgram ? "Wrong game version" : "No file chosen");
 	return TRUE;
 }
 
@@ -1144,9 +1152,15 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	NULL,	// PrepareGame
 };
 
-static BOOL WINAPI cantPatch2(LPCSTR)
+static BOOL WINAPI cantPatch2(LPCSTR lpszEXEFileName)
 {
-	return FALSE;
+	report(("canpatch.program=" + std::string(lpszEXEFileName ? fileNameOf(lpszEXEFileName) : "(null)")).c_str());
+	report(("canpatch.pid=" + std::to_string(GetCurrentProcessId())).c_str());
+
+	char szWhat[32] = "";
+	GetEnvironmentVariableA("MPQDRAFT_TEST_CANT_PATCH", szWhat, sizeof(szWhat));
+	g_bRefusedProgram = strcmp(szWhat, "ask") != 0;
+	return !g_bRefusedProgram;
 }
 
 extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
@@ -1174,6 +1188,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	g_plugin2.InitializePlugin = isSet("MPQDRAFT_TEST_NO_INIT") ? NULL : initializePlugin2;
 	g_plugin2.CheckReady = isSet("MPQDRAFT_TEST_NO_CHECK") ? NULL : checkReady2;
 	g_plugin2.CanPatchExecutable = isSet("MPQDRAFT_TEST_CANT_PATCH") ? cantPatch2 : NULL;
+	g_plugin2.GetErrorMessage = isSet("MPQDRAFT_TEST_NO_MESSAGE") ? NULL : getErrorMessage2;
 	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") || isSet("MPQDRAFT_TEST_INTERFACE_FROM") ? onGameExit2 : NULL;
 	g_plugin2.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") || crashesIn("mpq") || hooks("onmpq") ? onMPQChange2 : NULL;
 	g_plugin2.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") || crashesIn("window") ? onGameWindow2 : NULL;
