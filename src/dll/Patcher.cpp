@@ -57,6 +57,13 @@ extern "C" BOOL WINAPI MPQDraftSetLanguage(IN LPCSTR lpszLanguage)
 	return TRUE;
 }
 
+// Exported. Gives the host that new-style plugins get when MPQDraftPatcher
+// loads them in this process, to prepare the game; see MPQDraftSetHostPtr.
+extern "C" void WINAPI MPQDraftSetHost(IN OPTIONAL const MPQDRAFTHOST2 *lpHost)
+{
+	SetSetupHost(lpHost);
+}
+
 // The file that collects what plugins report in the game, as given to MPQDraftSetReportFile
 static char szLaunchReportFile[MPQDRAFT_MAX_PATH] = "";
 

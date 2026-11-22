@@ -170,6 +170,19 @@
 // "game.settings=<name>=<value>|...". File settings are given as the file's
 // contents, or "(missing <path>)" if it can't be read.
 //
+// MPQDRAFT_TEST_PREPARE gives the new-style plugin a PrepareGame, which reports
+// the process it's called in as "launch.pid=<ID>", the host it last got as
+// "launch.where=setup" or "launch.where=game" and "launch.language=<language>",
+// and what it's told, as the game's lines above: "launch.game", "launch.target",
+// "launch.version", "launch.mpqs=<file name>|...", "launch.plugins",
+// "launch.settings" and "launch.ownmodule.file". With the value "fail", it
+// then reports the error "Not prepared" to MPQDraft and stops the game, with
+// "silentfail" it stops the game without reporting anything, and with "warn"
+// it reports the warning "Barely prepared". If MPQDRAFT_TEST_PREPARE_FILE
+// names a file, PrepareGame writes "prepared" to it, and the plugin reports
+// what the file has as "plugin.prepared=<contents>" when it's initialized in
+// the game.
+//
 // The new-style plugin also reports the host it got from GetMPQDraftPlugin2, as
 // "host.version=<version>", "host.language=<language>" and "host.where=setup"
 // or "host.where=game", both
@@ -495,6 +508,16 @@ static BOOL WINAPI initializePlugin2(const MPQDRAFTSERVER2* lpServer)
 	}
 	reportOpenMPQs("plugin.init");
 	reportGameContext(lpServer);
+	char szPrepared[MAX_PATH] = "";
+	if (GetEnvironmentVariableA("MPQDRAFT_TEST_PREPARE_FILE", szPrepared, sizeof(szPrepared)))
+	{
+		FILE* pFile = fopen(szPrepared, "rb");
+		char szContents[64] = "";
+		const size_t nRead = pFile ? fread(szContents, 1, sizeof(szContents) - 1, pFile) : 0;
+		if (pFile)
+			fclose(pFile);
+		report(("plugin.prepared=" + std::string(szContents, nRead)).c_str());
+	}
 	makeHooks();
 	useInterfaces();
 	if (isSet("MPQDRAFT_TEST_REPORTS"))
@@ -1022,6 +1045,85 @@ static void WINAPI checkReady2(const MPQDRAFTREADINESS2* lpContext)
 	}
 }
 
+static const char* fileNameOf(const char* lpszPath)
+{
+	return strrchr(lpszPath, '\\') ? strrchr(lpszPath, '\\') + 1 : lpszPath;
+}
+
+static BOOL WINAPI prepareGame2(const MPQDRAFTLAUNCH2* lpLaunch)
+{
+	if (!lpLaunch || lpLaunch->cbSize < MPQDRAFTLAUNCH2_SIZE_V1)
+	{
+		report("launch.game=unsupported");
+		return TRUE;
+	}
+
+	report(("launch.pid=" + std::to_string(GetCurrentProcessId())).c_str());
+	report(!g_lpHost ? "launch.where=none" : g_lpHost->dwWhere == MPQDRAFT_HOST_SETUP ? "launch.where=setup"
+		: g_lpHost->dwWhere == MPQDRAFT_HOST_GAME ? "launch.where=game" : "launch.where=unknown");
+	report(("launch.language=" + std::string(g_lpHost ? g_lpHost->szLanguage : "")).c_str());
+	report(("launch.game=" + std::string(lpLaunch->lpszGame)).c_str());
+	report(("launch.target=" + std::string(fileNameOf(lpLaunch->lpszTargetPath))).c_str());
+	report(("launch.version=" + std::string(lpLaunch->lpszGameVersion)).c_str());
+
+	std::string line = "launch.mpqs=";
+	for (DWORD i = 0; i < lpLaunch->nMPQs; i++)
+		line += (i ? "|" : "") + std::string(fileNameOf(lpLaunch->lplpszMPQs[i]));
+	report(line.c_str());
+
+	line = "launch.plugins=";
+	for (DWORD i = 0; i < lpLaunch->nPlugins; i++)
+	{
+		const MPQDRAFTPLUGININFO2* lpInfo = (const MPQDRAFTPLUGININFO2*)((const BYTE*)lpLaunch->lpPlugins + i * lpLaunch->cbPluginInfo);
+		line += (i ? "|" : "") + std::string(lpInfo->lpszID) + ":" + lpInfo->lpszName + ":" + lpInfo->lpszVersion;
+	}
+	report(line.c_str());
+
+	line = "launch.settings=";
+	for (DWORD i = 0; i < lpLaunch->nSettings; i++)
+	{
+		const MPQDRAFTSETTING2* lpSetting = (const MPQDRAFTSETTING2*)((const BYTE*)lpLaunch->lpSettings + i * lpLaunch->cbSetting);
+		std::string value = lpSetting->lpszValue;
+		if (!strcmp(lpSetting->lpszName, "mod_file") && !value.empty())
+		{
+			FILE* pFile = fopen(value.c_str(), "rb");
+			char szContents[256] = "";
+			const size_t nRead = pFile ? fread(szContents, 1, sizeof(szContents) - 1, pFile) : 0;
+			if (pFile)
+				fclose(pFile);
+			value = pFile ? std::string(szContents, nRead) : "(missing " + value + ")";
+		}
+		line += (i ? "|" : "") + std::string(lpSetting->lpszName) + "=" + value;
+	}
+	report(line.c_str());
+
+	char szModule[MPQDRAFT_MAX_PATH_UTF8] = "", szSmall[8] = "";
+	if (lpLaunch->GetPluginModule(lpLaunch, 0, szModule, sizeof(szModule)) && !lpLaunch->GetPluginModule(lpLaunch, 0, szSmall, sizeof(szSmall))
+		&& !lpLaunch->GetPluginModule(lpLaunch, 12345, szSmall, sizeof(szSmall)))
+		report(("launch.ownmodule.file=" + std::string(fileNameOf(szModule))).c_str());
+	else
+		report("launch.ownmodule.file=(wrong)");
+
+	char szFile[MAX_PATH] = "";
+	if (GetEnvironmentVariableA("MPQDRAFT_TEST_PREPARE_FILE", szFile, sizeof(szFile)))
+	{
+		FILE* pFile = fopen(szFile, "wb");
+		if (pFile)
+		{
+			fputs("prepared", pFile);
+			fclose(pFile);
+		}
+	}
+
+	char szWhat[32] = "";
+	GetEnvironmentVariableA("MPQDRAFT_TEST_PREPARE", szWhat, sizeof(szWhat));
+	if (!strcmp(szWhat, "warn"))
+		lpLaunch->Report(lpLaunch, MPQDRAFT_REPORT_WARNING, "Barely prepared");
+	if (!strcmp(szWhat, "fail"))
+		lpLaunch->Report(lpLaunch, MPQDRAFT_REPORT_ERROR, "Not prepared");
+	return strcmp(szWhat, "fail") && strcmp(szWhat, "silentfail");
+}
+
 static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
 {
 	snprintf(lpszMessage, nBufferSize, "No file chosen");
@@ -1039,6 +1141,7 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	getErrorMessage2,
 	NULL,	// OnMPQChange
 	NULL,	// OnGameWindow
+	NULL,	// PrepareGame
 };
 
 static BOOL WINAPI cantPatch2(LPCSTR)
@@ -1048,7 +1151,9 @@ static BOOL WINAPI cantPatch2(LPCSTR)
 
 extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDRAFTPLUGIN2** lppMPQDraftPlugin)
 {
-	crashIfAskedIn("entry");
+	// Only in the game, as MPQDraft doesn't catch crashes elsewhere
+	if (lpHost && lpHost->dwWhere == MPQDRAFT_HOST_GAME)
+		crashIfAskedIn("entry");
 	if (lpHost && lpHost->cbSize >= MPQDRAFTHOST2_SIZE_V1)
 	{
 		char szLine[64];
@@ -1072,6 +1177,7 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	g_plugin2.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") || isSet("MPQDRAFT_TEST_INTERFACE_FROM") ? onGameExit2 : NULL;
 	g_plugin2.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") || crashesIn("mpq") || hooks("onmpq") ? onMPQChange2 : NULL;
 	g_plugin2.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") || crashesIn("window") ? onGameWindow2 : NULL;
+	g_plugin2.PrepareGame = isSet("MPQDRAFT_TEST_PREPARE") ? prepareGame2 : NULL;
 
 	if (isSet("MPQDRAFT_TEST_GUARDED"))
 	{

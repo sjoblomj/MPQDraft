@@ -125,6 +125,16 @@ public:
 	{
 	}
 
+	virtual bool HasPrepareGame() const
+	{
+		return false;
+	}
+
+	virtual bool PrepareGame(const MPQDRAFTLAUNCH2 *)
+	{
+		return true;
+	}
+
 private:
 	IMPQDraftPlugin *m_pPlugin;
 	IMPQDraftServer *m_lpServer;
@@ -240,6 +250,16 @@ public:
 			m_plugin.OnGameWindow(hWnd);
 	}
 
+	virtual bool HasPrepareGame() const
+	{
+		return m_plugin.PrepareGame != NULL;
+	}
+
+	virtual bool PrepareGame(const MPQDRAFTLAUNCH2 *lpLaunch)
+	{
+		return !m_plugin.PrepareGame || m_plugin.PrepareGame(lpLaunch);
+	}
+
 private:
 	// A copy, so a plugin can't change its functions after being checked
 	const MPQDRAFTPLUGIN2 m_plugin;
@@ -251,6 +271,33 @@ static const DWORD MPQDRAFT_VERSION = VER_MAJOR * 10000 + VER_MINOR * 100 + VER_
 // The language in them is filled in by SetPluginLanguage, before any plugin gets them.
 static MPQDRAFTHOST2 SetupHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_SETUP, "" };
 static MPQDRAFTHOST2 GameHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_GAME, "" };
+// Whether SetPluginLanguage has been called
+static bool bLanguageSet = false;
+
+// The host plugins get outside the game in place of SetupHost, if any
+static const MPQDRAFTHOST2 *lpSharedSetupHost = NULL;
+
+const MPQDRAFTHOST2 *GetSetupHost()
+{
+	return lpSharedSetupHost ? lpSharedSetupHost : &SetupHost;
+}
+
+void SetSetupHost(const MPQDRAFTHOST2 *lpHost)
+{
+	lpSharedSetupHost = lpHost;
+}
+
+void SharePluginHost(HMODULE hPatcherDLL)
+{
+	typedef void (WINAPI *SetHostPtr)(const MPQDRAFTHOST2 *);
+	SetHostPtr pfnSetHost = hPatcherDLL ? (SetHostPtr)GetProcAddress(hPatcherDLL, "MPQDraftSetHost") : NULL;
+	if (pfnSetHost)
+	{
+		if (!bLanguageSet)
+			SetPluginLanguage(NULL);
+		pfnSetHost(GetSetupHost());
+	}
+}
 
 bool IsLanguageTag(LPCSTR lpszLanguage)
 {
@@ -279,8 +326,6 @@ void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize)
 		snprintf(lpszLanguage, nBufferSize, "%s", szLanguage);
 }
 
-// Whether SetPluginLanguage has been called
-static bool bLanguageSet = false;
 
 bool SetPluginLanguage(LPCSTR lpszLanguage)
 {
@@ -342,7 +387,7 @@ CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDra
 		const MPQDRAFTPLUGIN2 *lpPlugin = NULL;
 		if (!bLanguageSet)
 			SetPluginLanguage(NULL);
-		const MPQDRAFTHOST2 *lpHost = dwWhere == MPQDRAFT_HOST_GAME ? &GameHost : &SetupHost;
+		const MPQDRAFTHOST2 *lpHost = dwWhere == MPQDRAFT_HOST_GAME ? &GameHost : GetSetupHost();
 		if (!pGetMPQDraftPlugin2(lpHost, &lpPlugin) || !IsUsablePlugin2(lpPlugin))
 			return NULL;
 

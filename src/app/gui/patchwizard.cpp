@@ -13,6 +13,7 @@
 #include "../../dll/PatcherLimits.h"
 #include "../../core/GameData.h"
 #include "../../core/GameDetection.h"
+#include "../../core/PluginLoader.h"
 #include "../../core/PatchLimits.h"
 #include "../../core/LaunchPaths.h"
 #include "../../core/GameReports.h"
@@ -1340,6 +1341,8 @@ void PatchWizard::performPatch()
 
     // The errors the plugins report in the game are shown once it has ended
     const std::string reportFile = startCollectingGameReports(hDLL);
+    // The plugins are loaded here already, and prepare the game with the host they have
+    SharePluginHost(hDLL);
 
     // Execute the patcher
     qDebug("Calling MPQDraftPatcher with %d MPQs and %d modules", (int)mpqPtrs.size(), (int)modules.size());

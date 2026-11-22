@@ -26,6 +26,7 @@
 #include "../../core/PatchLimits.h"
 #include "../../core/LaunchPaths.h"
 #include "../../core/GameReports.h"
+#include "../../core/PluginLoader.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "../resource_ids.h"
 #include "version.h"
@@ -406,6 +407,8 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 
 	// What the plugins report in the game is printed once it has ended
 	const std::string reportFile = startCollectingGameReports(hDLL);
+	// The plugins are loaded here already, and prepare the game with the host they have
+	SharePluginHost(hDLL);
 
 	// Execute the patcher
 	BOOL bPatchSuccess = MPQDraftPatcher(

@@ -155,6 +155,7 @@ typedef struct MPQDRAFTPLUGININFO2 MPQDRAFTPLUGININFO2;
 typedef struct MPQDRAFTREADINESS2 MPQDRAFTREADINESS2;
 typedef struct MPQDRAFTSETTING2 MPQDRAFTSETTING2;
 typedef struct MPQDRAFTMPQINFO2 MPQDRAFTMPQINFO2;
+typedef struct MPQDRAFTLAUNCH2 MPQDRAFTLAUNCH2;
 
 // The maximum length of a plugin module's filename. INCLUDES final NULL.
 #define MPQDRAFT_MAX_PATH 264
@@ -524,15 +525,21 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 
 	- WHEN AND WHERE NEW-STYLE PLUGINS ARE CALLED -
 	A new-style plugin is loaded in two places, which MPQDRAFTHOST2::dwWhere
-	tells apart: in MPQDraft itself (or the command line version), and in the
-	game. Each is a separate process, so nothing the plugin keeps in memory
-	in one is seen by the other.
+	tells apart: outside the game, which is in MPQDraft itself (or the
+	command line version) or in a SEMPQ, and in the game. Each is a separate
+	process, so nothing the plugin keeps in memory in one is seen by the
+	other.
 
 	In MPQDraft, GetMPQDraftPlugin2, CanPatchExecutable, CheckReady,
 	GetModules and GetErrorMessage are called on MPQDraft's main thread,
 	one at a time, and the plugin may be asked several times. MPQDraft may
 	load a plugin without calling anything but GetMPQDraftPlugin2, and may
 	unload it at any time when none of its functions is running.
+
+	Each time the game is about to be started, PrepareGame is called in the
+	program that starts it, before the game's process exists. In MPQDraft
+	that's after CheckReady. A SEMPQ loads its plugins only for this call,
+	with GetMPQDraftPlugin2 first, and nothing else is called in it.
 
 	In the game, MPQDraft calls, in order:
 	  1. GetMPQDraftPlugin2, then InitializePlugin, on the game's main
@@ -715,7 +722,7 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 #define MPQDRAFT_FIRST_RESERVED_MODULE_ID 0xFFFF0000u
 
 // Where a new-style plugin has been loaded, in MPQDRAFTHOST2::dwWhere
-#define MPQDRAFT_HOST_SETUP 1	// In MPQDraft itself, such as in its wizards
+#define MPQDRAFT_HOST_SETUP 1	// Outside the game: in MPQDraft itself, such as in its wizards, or in a SEMPQ that's about to start the game
 #define MPQDRAFT_HOST_GAME 2	// Inside the game
 
 /*
@@ -742,6 +749,7 @@ struct MPQDRAFTHOST2
 	//   - In MPQDraft, it's the language MPQDraft is shown in. It changes in
 	//     place if the user picks another, so read it each time it's needed
 	//     rather than keeping a copy.
+	//   - In a SEMPQ, it's the Windows display language.
 	//   - In the game, it's the language MPQDraft was shown in when it
 	//     started the game. When that isn't known, such as when the game is
 	//     started from the command line or a SEMPQ, it's the Windows display
@@ -1105,11 +1113,11 @@ struct MPQDRAFTSETTING2
 #define MPQDRAFT_READY_SEMPQ 0x1	// Creating a SEMPQ, rather than starting the game now
 #define MPQDRAFT_READY_NO_UI 0x2	// From the command line, so the plugin mustn't show any windows
 
-// How serious a report is, for MPQDRAFTREADINESS2::Report and
-// MPQDRAFTSERVER2::Report
+// How serious a report is, for MPQDRAFTREADINESS2::Report,
+// MPQDRAFTSERVER2::Report and MPQDRAFTLAUNCH2::Report, which is as in the game
 #define MPQDRAFT_REPORT_ERROR 1		// In CheckReady, stops the game from starting, or the SEMPQ from being made. In the game, shown to the user when the game has ended.
 #define MPQDRAFT_REPORT_WARNING 2	// In CheckReady, shown to the user, who can choose to go on. In the game, only kept.
-#define MPQDRAFT_REPORT_INFO 3		// Only in the game: something for the plugin's log. In CheckReady, it counts as an error, as anything else does.
+#define MPQDRAFT_REPORT_INFO 3		// Only in the game and in PrepareGame: something for the plugin's log. In CheckReady, it counts as an error, as anything else does.
 
 /*
 	MPQDRAFTREADINESS2
@@ -1172,6 +1180,62 @@ struct MPQDRAFTREADINESS2
 
 // The size of the first version of MPQDRAFTREADINESS2
 #define MPQDRAFTREADINESS2_SIZE_V1 (offsetof(MPQDRAFTREADINESS2, lpSettings) + sizeof(void *))
+
+/*
+	MPQDRAFTLAUNCH2
+	What MPQDRAFTPLUGIN2::PrepareGame is given: what the game is about to be
+	started with, where the plugin's files are, and a way to report
+	problems. Only valid during the call. Text is UTF-8, and never NULL:
+	what isn't known is an empty string.
+*/
+struct MPQDRAFTLAUNCH2
+{
+	// cbSize: The size of this structure, as MPQDraft knows it. Check it
+	// before using a member added after the first version.
+	DWORD cbSize;
+
+	// lpszGame, lpszTargetPath, lpszGameVersion: As MPQDRAFTSERVER2 will
+	// have them in the game: the game, by the name the command line uses
+	// for it, guessed from the program's file name, the game's program, and
+	// its version. If a launcher starts the game, this is still the game's
+	// program, where the plugins will be loaded, and not the launcher.
+	LPCSTR lpszGame;
+	LPCSTR lpszTargetPath;
+	LPCSTR lpszGameVersion;
+
+	// The patch MPQs, the one with the lowest priority first, as files on
+	// disk. A SEMPQ's own MPQ is the SEMPQ's file.
+	DWORD nMPQs;
+	const LPCSTR *lplpszMPQs;
+
+	// The selected plugins, including this one, in the order they're loaded,
+	// as MPQDRAFTSERVER2 will have them in the game. Each entry is
+	// cbPluginInfo bytes.
+	DWORD nPlugins;
+	DWORD cbPluginInfo;
+	const MPQDRAFTPLUGININFO2 *lpPlugins;
+
+	// The values of the plugin's settings, as MPQDRAFTSERVER2 will have
+	// them in the game. Each entry is cbSetting bytes.
+	DWORD nSettings;
+	DWORD cbSetting;
+	const MPQDRAFTSETTING2 *lpSettings;
+
+	// GetPluginModule: As MPQDRAFTSERVER2::GetPluginModule, and gives the
+	// same files as it will in the game. For a SEMPQ, they're unpacked
+	// already.
+	//   lpLaunch [in] - The structure the plugin was given
+	BOOL (WINAPI *GetPluginModule)(const MPQDRAFTLAUNCH2 *lpLaunch, DWORD dwModuleID, LPSTR lpszFileName, DWORD nBufferSize);
+
+	// Report: As MPQDRAFTSERVER2::Report: the errors are shown to the user
+	// once the game has ended, or straight away if the plugin stops it from
+	// starting, and the rest is kept.
+	//   lpLaunch [in] - The structure the plugin was given
+	void (WINAPI *Report)(const MPQDRAFTLAUNCH2 *lpLaunch, DWORD dwSeverity, LPCSTR lpszMessage);
+};
+
+// The size of the first version of MPQDRAFTLAUNCH2
+#define MPQDRAFTLAUNCH2_SIZE_V1 (offsetof(MPQDRAFTLAUNCH2, Report) + sizeof(void *))
 
 /*
 	MPQDRAFTPLUGIN2
@@ -1305,6 +1369,37 @@ struct MPQDRAFTPLUGIN2
 	//     dialogs made from dialog templates, aren't seen.
 	// The plugins are called in the order they're loaded.
 	void (WINAPI *OnGameWindow)(HWND hWnd);
+
+	// PrepareGame: Optional. Called each time the game is about to be
+	// started, in the program that starts it, which is MPQDraft itself or a
+	// SEMPQ, before the game's process exists. It's for what has to be in
+	// place before any of the game runs, such as files the game reads as it
+	// starts, and for checking what only the player's computer can tell.
+	// For a SEMPQ it's the only call outside the game, as CheckReady was
+	// called where the SEMPQ was made. If NULL, the plugin has nothing to
+	// prepare.
+	//   lpLaunch [in] - What the game is started with. Only valid during
+	//   the call.
+	// Returning FALSE stops the game from starting. The plugin should tell
+	// the user why, by reporting an error with lpLaunch->Report first.
+	//   - It's not the game's process, so nothing the plugin keeps in memory
+	//     here is there in InitializePlugin. What it prepares has to be in
+	//     files, or elsewhere that outlives the call.
+	//   - It's called once for each start, however many processes the game
+	//     then runs in, and before any launcher of the game's.
+	//   - GetMPQDraftPlugin2 is called first, with MPQDRAFT_HOST_SETUP. In
+	//     MPQDraft itself, the plugin is usually loaded already, and gets
+	//     the same host again. A SEMPQ loads the plugin only for this call,
+	//     and unloads it after, so a plugin mustn't leave threads or hooks
+	//     behind.
+	//   - It's called on the thread that starts the game, which isn't
+	//     always the one CheckReady is called on, and the user is waiting
+	//     for the game, so be quick.
+	//   - The plugins are called in the order they're loaded, and those
+	//     after one that returns FALSE aren't called. Old-style plugins
+	//     aren't loaded here at all.
+	//   - MPQDraft doesn't catch a crash here, as it does in the game.
+	BOOL (WINAPI *PrepareGame)(const MPQDRAFTLAUNCH2 *lpLaunch);
 };
 
 // What happened to an MPQ, for MPQDRAFTPLUGIN2::OnMPQChange
@@ -1312,9 +1407,9 @@ struct MPQDRAFTPLUGIN2
 #define MPQDRAFT_MPQ_CLOSED 2
 
 // The size of the first version of MPQDRAFTPLUGIN2. Later versions only add
-// members after OnGameWindow. A plugin built for the first version sets
+// members after PrepareGame. A plugin built for the first version sets
 // cbSize to this, and MPQDraft refuses a plugin whose cbSize is smaller.
-#define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, OnGameWindow) + sizeof(void *))
+#define MPQDRAFTPLUGIN2_SIZE_V1 (offsetof(MPQDRAFTPLUGIN2, PrepareGame) + sizeof(void *))
 
 // The first version's layout. Plugins and games are 32-bit, so the structures
 // with function pointers are only checked there.
@@ -1326,7 +1421,8 @@ MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 80);
-MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
+MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 40);
+MPQDRAFT_CHECK(MPQDraftCheckLaunch2, MPQDRAFTLAUNCH2_SIZE_V1 == 56);
 #endif
 
 /*

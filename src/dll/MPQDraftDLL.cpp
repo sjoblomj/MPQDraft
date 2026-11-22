@@ -1494,17 +1494,9 @@ static std::string gameName, targetPath, gameVersion, parentPath;
 static std::vector<PLUGINTEXT> pluginTexts;
 static std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
 
-// Finds out what new-style plugins are told they're used with, before any plugin runs. Plugins are described from their description resources, which doesn't run them. Old-style plugins have none, so they're only known by their place in the list.
-static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules)
+// Describes each plugin among the modules from its description resource, which doesn't run it. Old-style plugins have none, so theirs are empty.
+static void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules, OUT std::vector<PLUGINTEXT> &texts)
 {
-	char szProgram[MPQDRAFT_MAX_PATH] = "";
-	GetModuleFileNameA(NULL, szProgram, sizeof(szProgram));
-	szProgram[sizeof(szProgram) - 1] = '\0';
-	targetPath = ansiToUtf8(szProgram);
-	gameName = gameForProgram(szProgram);
-	gameVersion = getProgramVersion(szProgram);
-	parentPath = ansiToUtf8(szParentPath);
-
 	for (DWORD iModule = 0; iModule < nModules; iModule++)
 	{
 		if (!lpModules[iModule].bExecute)
@@ -1522,8 +1514,22 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 			text.version = description.version;
 			text.settings = description.settings;
 		}
-		pluginTexts.push_back(text);
+		texts.push_back(text);
 	}
+}
+
+// Finds out what new-style plugins are told they're used with, before any plugin runs. Plugins are described from their description resources, which doesn't run them. Old-style plugins have none, so they're only known by their place in the list.
+static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules)
+{
+	char szProgram[MPQDRAFT_MAX_PATH] = "";
+	GetModuleFileNameA(NULL, szProgram, sizeof(szProgram));
+	szProgram[sizeof(szProgram) - 1] = '\0';
+	targetPath = ansiToUtf8(szProgram);
+	gameName = gameForProgram(szProgram);
+	gameVersion = getProgramVersion(szProgram);
+	parentPath = ansiToUtf8(szParentPath);
+
+	DescribePlugins(lpModules, nModules, pluginTexts);
 
 	for (size_t i = 0; i < pluginTexts.size(); i++)
 	{
@@ -1927,19 +1933,24 @@ static void *WINAPI Server2GetPluginInterface(IN const MPQDRAFTSERVER2 *lpServer
 static char szReportFile[MPQDRAFT_MAX_PATH] = "";
 
 // Adds the report to the file as one line, written in one go at the end of the file, so reports from several threads don't mix, and one made just before a crash is kept. Does nothing if nothing collects the reports.
-static void WriteGameReport(IN const GameReport &report)
+static void WriteReportTo(IN LPCSTR lpszFile, IN const GameReport &report)
 {
-	if (!szReportFile[0])
+	if (!lpszFile[0])
 		return;
 
 	const std::string line = formatGameReport(report);
-	HANDLE hFile = CreateFileA(szReportFile, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	HANDLE hFile = CreateFileA(lpszFile, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (hFile != INVALID_HANDLE_VALUE)
 	{
 		DWORD nWritten = 0;
 		WriteFile(hFile, line.data(), (DWORD)line.size(), &nWritten, NULL);
 		CloseHandle(hFile);
 	}
+}
+
+static void WriteGameReport(IN const GameReport &report)
+{
+	WriteReportTo(szReportFile, report);
 }
 
 static void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverity, IN LPCSTR lpszMessage)
@@ -2027,11 +2038,11 @@ static std::string ReadWholeFile(IN LPCSTR lpszPath)
 }
 
 // Finds the values of a plugin's settings from the modules MPQDraft gave it, as PluginSettings.h describes. Settings without one get their defaults.
-static void FindPluginSettings(IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, OUT PLUGINSETTINGS &found)
+static void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, OUT PLUGINSETTINGS &found)
 {
 	char szFileName[MPQDRAFT_MAX_PATH] = "";
 	std::map<std::string, std::string> given;
-	if (PluginServer.GetPluginModule(dwComponentID, SETTINGS_VALUES_MODULE_ID, szFileName))
+	if (server.GetPluginModule(dwComponentID, SETTINGS_VALUES_MODULE_ID, szFileName))
 		given = ParseSettingValues(ReadWholeFile(szFileName));
 
 	for (size_t i = 0; i < declared.size(); i++)
@@ -2040,7 +2051,7 @@ static void FindPluginSettings(IN DWORD dwComponentID, IN const std::vector<Plug
 		if (declared[i].type == PluginSetting::File)
 		{
 			value.clear();
-			if (PluginServer.GetPluginModule(dwComponentID, settingFileModuleID((uint32_t)i), szFileName))
+			if (server.GetPluginModule(dwComponentID, settingFileModuleID((uint32_t)i), szFileName))
 				value = ansiToUtf8(szFileName);
 		}
 		else if (given.count(declared[i].name))
@@ -2112,7 +2123,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
 			lpServer2->server.lpPlugins = pluginInfos.empty() ? NULL : &pluginInfos[0];
 			PLUGINSETTINGS &settings = PluginSettings2[nNumPlugins];
-			FindPluginSettings(lpModules[iCurAuxModule].dwComponentID, pluginTexts[nNumPlugins].settings, settings);
+			FindPluginSettings(PluginServer, lpModules[iCurAuxModule].dwComponentID, pluginTexts[nNumPlugins].settings, settings);
 			lpServer2->server.nSettings = (DWORD)settings.settings.size();
 			lpServer2->server.cbSetting = sizeof(MPQDRAFTSETTING2);
 			lpServer2->server.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
@@ -2153,6 +2164,159 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 
 			nNumPlugins++;
 		}
+	}
+
+	return TRUE;
+}
+
+// What a plugin is given while it prepares the game, in the process that starts it. Only one at a time.
+struct LAUNCHENTRY
+{
+	MPQDRAFTLAUNCH2 launch;
+	CPluginServer *lpServer;
+	DWORD dwComponentID;
+	std::string pluginName;
+	LPCSTR lpszReportFile;
+	bool bErrorReported;
+};
+static LAUNCHENTRY *lpCurrentLaunch = NULL;
+
+static BOOL WINAPI LaunchGetPluginModule(IN const MPQDRAFTLAUNCH2 *lpLaunch, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+{
+	LAUNCHENTRY *lpEntry = lpCurrentLaunch;
+	char szFileName[MPQDRAFT_MAX_PATH] = "";
+	if (!lpEntry || lpLaunch != &lpEntry->launch || !lpszFileName || !lpEntry->lpServer->GetPluginModule(lpEntry->dwComponentID, dwModuleID, szFileName))
+		return FALSE;
+
+	const std::string fileName = ansiToUtf8(szFileName);
+	if (fileName.length() >= nBufferSize)
+		return FALSE;
+
+	memcpy(lpszFileName, fileName.c_str(), fileName.length() + 1);
+	return TRUE;
+}
+
+static void WINAPI LaunchReport(IN const MPQDRAFTLAUNCH2 *lpLaunch, IN DWORD dwSeverity, IN LPCSTR lpszMessage)
+{
+	LAUNCHENTRY *lpEntry = lpCurrentLaunch;
+	if (!lpEntry || lpLaunch != &lpEntry->launch || !lpszMessage)
+		return;
+
+	// As in the game, a severity that isn't known counts as an error
+	if (dwSeverity != MPQDRAFT_REPORT_WARNING && dwSeverity != MPQDRAFT_REPORT_INFO)
+		lpEntry->bErrorReported = true;
+
+	GameReport report;
+	report.severity = dwSeverity;
+	report.plugin = lpEntry->pluginName;
+	report.message = lpszMessage;
+	WriteReportTo(lpEntry->lpszReportFile, report);
+	QDebugWriteEntry("LaunchReport : Severity %d, \"%s\"", dwSeverity, lpszMessage);
+}
+
+// Has each new-style plugin prepare for the game, in this process, which is the one about to start it. Returns FALSE if one of them stops the game from starting. Old-style plugins aren't loaded, and a plugin that can't be loaded here is left for the game to refuse.
+static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpszTargetPath, IN DWORD nPatchMPQs, IN OPTIONAL const LPCSTR *lplpszMPQNames)
+{
+	if (!lpContext->nModules)
+		return TRUE;
+
+	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpContext + lpContext->dwModulesOffset);
+	std::vector<PLUGINTEXT> texts;
+	DescribePlugins(lpModules, lpContext->nModules, texts);
+
+	bool bAnyNewStyle = false;
+	for (size_t i = 0; i < texts.size(); i++)
+		bAnyNewStyle = bAnyNewStyle || !texts[i].id.empty();
+	if (!bAnyNewStyle)
+		return TRUE;
+
+	// Only used if the caller hasn't given a host of its own
+	char szLanguage[sizeof(lpContext->szLanguage)];
+	memcpy(szLanguage, lpContext->szLanguage, sizeof(szLanguage));
+	szLanguage[sizeof(szLanguage) - 1] = '\0';
+	if (!SetPluginLanguage(szLanguage))
+		SetPluginLanguage(NULL);
+
+	const std::string game = gameForProgram(lpszTargetPath), target = ansiToUtf8(lpszTargetPath), version = getProgramVersion(lpszTargetPath);
+	std::vector<std::string> mpqs;
+	for (DWORD i = 0; i < nPatchMPQs; i++)
+		mpqs.push_back(ansiToUtf8(lplpszMPQNames[i]));
+	std::vector<LPCSTR> mpqPointers;
+	for (size_t i = 0; i < mpqs.size(); i++)
+		mpqPointers.push_back(mpqs[i].c_str());
+	std::vector<MPQDRAFTPLUGININFO2> infos;
+	for (size_t i = 0; i < texts.size(); i++)
+	{
+		MPQDRAFTPLUGININFO2 info = { texts[i].id.c_str(), texts[i].name.c_str(), texts[i].version.c_str() };
+		infos.push_back(info);
+	}
+
+	CPluginServer server;
+	server.SetModules(lpModules, lpContext->nModules);
+
+	size_t iPlugin = 0;
+	for (DWORD iModule = 0; iModule < lpContext->nModules; iModule++)
+	{
+		if (!lpModules[iModule].bExecute)
+			continue;
+		const PLUGINTEXT &text = texts[iPlugin++];
+		if (text.id.empty())
+			continue;
+
+		HMODULE hDLLModule = LoadLibraryExA(lpModules[iModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+		QDebugWriteEntry("PrepareGame : LoadLibrary returned 0x%X on \"%s\"", hDLLModule, lpModules[iModule].szModuleFileName);
+		if (!hDLLModule)
+			continue;
+
+		BOOL bRetVal = TRUE;
+		CPlugin *pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_SETUP, NULL, NULL);
+		if (pPlugin && pPlugin->HasPrepareGame())
+		{
+			PLUGINSETTINGS settings;
+			FindPluginSettings(server, lpModules[iModule].dwComponentID, text.settings, settings);
+
+			LAUNCHENTRY entry;
+			memset(&entry.launch, 0, sizeof(entry.launch));
+			entry.launch.cbSize = sizeof(MPQDRAFTLAUNCH2);
+			entry.launch.lpszGame = game.c_str();
+			entry.launch.lpszTargetPath = target.c_str();
+			entry.launch.lpszGameVersion = version.c_str();
+			entry.launch.nMPQs = (DWORD)mpqPointers.size();
+			entry.launch.lplpszMPQs = mpqPointers.empty() ? NULL : &mpqPointers[0];
+			entry.launch.nPlugins = (DWORD)infos.size();
+			entry.launch.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
+			entry.launch.lpPlugins = &infos[0];
+			entry.launch.nSettings = (DWORD)settings.settings.size();
+			entry.launch.cbSetting = sizeof(MPQDRAFTSETTING2);
+			entry.launch.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
+			entry.launch.GetPluginModule = LaunchGetPluginModule;
+			entry.launch.Report = LaunchReport;
+			entry.lpServer = &server;
+			entry.dwComponentID = lpModules[iModule].dwComponentID;
+			entry.pluginName = text.name;
+			entry.lpszReportFile = lpContext->szReportFile;
+			entry.bErrorReported = false;
+
+			lpCurrentLaunch = &entry;
+			bRetVal = pPlugin->PrepareGame(&entry.launch);
+			lpCurrentLaunch = NULL;
+			QDebugWriteEntry("PrepareGame : PrepareGame returned %d", bRetVal);
+
+			// Whoever started this shows the errors, so there has to be one
+			if (!bRetVal && !entry.bErrorReported)
+			{
+				GameReport report;
+				report.severity = MPQDRAFT_REPORT_ERROR;
+				report.plugin = text.name;
+				report.message = "Stopped the game from starting, without saying why";
+				WriteReportTo(lpContext->szReportFile, report);
+			}
+		}
+
+		delete pPlugin;
+		FreeLibrary(hDLLModule);
+		if (!bRetVal)
+			return FALSE;
 	}
 
 	return TRUE;
@@ -2262,6 +2426,14 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 
 	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszCurrentDirectory, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext, hPatchMutex))
 		return FALSE;
+
+	// The plugins get to prepare before the game's process exists, and may stop it from starting
+	if (!PrepareGame(pPatchContext, lpszTargetPath, nPatchMPQs, lplpszMPQNames))
+	{
+		CloseContext(hPatchContext, pPatchContext, hPatchMutex);
+		SetLastError(ERROR_CANCELLED);
+		return FALSE;
+	}
 
 	// Now we have a context. Everything else that's part of the patching process will be done by CreateAndPatchProcess.
 	PROCESS_INFORMATION processInfo;

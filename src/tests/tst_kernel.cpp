@@ -306,6 +306,9 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_INTERFACE_FROM");
 		qunsetenv("MPQDRAFT_TEST_INTERFACE_VERSION");
 		qunsetenv("MPQDRAFT_TEST_CRASH_ONLY");
+		qunsetenv("MPQDRAFT_TEST_PREPARE");
+		qunsetenv("MPQDRAFT_TEST_PREPARE_FILE");
+		setHost(NULL);
 		setLanguage(NULL);
 		setReportFile(NULL);
 	}
@@ -314,6 +317,13 @@ private slots:
 	{
 		MPQDraftSetLanguagePtr pfn = (MPQDraftSetLanguagePtr)GetProcAddress(hPatcherDLL, "MPQDraftSetLanguage");
 		return pfn && pfn(lpszLanguage);
+	}
+
+	void setHost(const MPQDRAFTHOST2* lpHost)
+	{
+		MPQDraftSetHostPtr pfn = (MPQDraftSetHostPtr)GetProcAddress(hPatcherDLL, "MPQDraftSetHost");
+		if (pfn)
+			pfn(lpHost);
 	}
 
 	BOOL setReportFile(LPCSTR lpszReportFile)
@@ -395,6 +405,172 @@ private slots:
 		QCOMPARE(run.value("game.depth"), QString("1"));
 		QCOMPARE(run.value("game.earlier"), QString("0"));
 		QCOMPARE(run.value("game.parent"), QString("DummyGame.exe"));
+	}
+
+	// --- Before the game starts -----------------------------------------------
+
+	void aPluginPreparesTheGameInTheProcessThatStartsIt()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.values("launch.pid"), QStringList({QString::number(GetCurrentProcessId())}));
+		QCOMPARE(run.value("launch.where"), QString("setup"));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	void aPluginPreparingTheGameIsToldWhatItIsStartedWith()
+	{
+		QFile values(inTemp("values.txt"));
+		QVERIFY(values.open(QIODevice::WriteOnly));
+		values.write("player=Zeratul\nfast=1\nquality=low\n");
+		values.close();
+		QFile modFile(inTemp("mod-setting.dat"));
+		QVERIFY(modFile.open(QIODevice::WriteOnly));
+		modFile.write("the mod");
+		modFile.close();
+		firstPluginModules = {{SETTINGS_VALUES_MODULE_ID, inTemp("values.txt")}, {settingFileModuleID(0), inTemp("mod-setting.dat")}};
+		gameName = "StarCraft.exe";
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const QString other = writeArchive("other.mpq", {{"patch.txt", "from-other"}});
+
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {mod, other},
+			{besideTests("TestPlugin2.dll"), besideTests("TestPlugin.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("launch.game"), QString("starcraft"));
+		QCOMPARE(run.value("launch.target"), QString("StarCraft.exe"));
+		QCOMPARE(run.value("launch.version"), QString("1.16.1.1"));
+		QCOMPARE(run.value("launch.mpqs"), QString("mod.mpq|other.mpq"));
+		QCOMPARE(run.value("launch.plugins"), QString("org.mpqdraft.test2:Test plugin 2:2.0|::"));
+		QCOMPARE(run.value("launch.settings"), QString("mod_file=the mod|player=Zeratul|fast=1|quality=low"));
+		QCOMPARE(run.value("launch.ownmodule.file"), QString("TestPlugin2.dll"));
+	}
+
+	void aPluginPreparingTheGameIsToldTheLanguageGiven()
+	{
+		QVERIFY(setLanguage("ko"));
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("launch.language"), QString("ko"));
+	}
+
+	// MPQDraft has the plugin loaded already, and gives the patcher the host the plugin got then
+	void aPluginPreparingTheGameGetsTheHostMPQDraftShares()
+	{
+		MPQDRAFTHOST2 host = {sizeof(MPQDRAFTHOST2), 20261201, MPQDRAFT_HOST_SETUP, "sv"};
+		setHost(&host);
+		QVERIFY(setLanguage("ko"));
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("launch.language"), QString("sv"));
+		QVERIFY(run.report.values("host.version").contains("20261201"));
+		// The game is another process
+		QCOMPARE(run.value("host.language"), QString("ko"));
+	}
+
+	void whatAPluginPreparesIsThereWhenTheGameStarts()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		qputenv("MPQDRAFT_TEST_PREPARE_FILE", inTemp("prepared.txt").toLocal8Bit());
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.prepared"), QString("prepared"));
+	}
+
+	void aPluginCanStopTheGameFromStarting()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		qputenv("MPQDRAFT_TEST_PREPARE", "fail");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(run.report.count("launch.pid"), 1);
+		QVERIFY(!run.report.contains("plugin.initialized"));
+		QVERIFY(!run.report.contains("open"));
+		QCOMPARE(describeGameErrors(reports), std::string("Test plugin 2: Not prepared"));
+	}
+
+	void aPluginThatStopsTheGameWithoutSayingWhyIsReported()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		qputenv("MPQDRAFT_TEST_PREPARE", "silentfail");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY(!run.report.contains("open"));
+		QCOMPARE(describeGameErrors(reports), std::string("Test plugin 2: Stopped the game from starting, without saying why"));
+	}
+
+	void aWarningWhilePreparingTheGameIsCollectedAndTheGameStarts()
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		qputenv("MPQDRAFT_TEST_PREPARE", "warn");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		QVERIFY(run.bFinished);
+		QCOMPARE((int)reports.size(), 1);
+		QCOMPARE(reports[0].severity, (unsigned int)MPQDRAFT_REPORT_WARNING);
+		QCOMPARE(reports[0].message, std::string("Barely prepared"));
+	}
+
+	void aPluginCanStopTheGameWhenNothingCollectsTheReports()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "fail");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY(!run.report.contains("open"));
+	}
+
+	void pluginsPrepareTheGameInTheOrderTheyAreLoaded()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
+			{besideTests("TestPlugin2.dll"), besideTests("TestPluginRelated.dll")});
+		QVERIFY(run.bFinished);
+		// The latest first
+		QCOMPARE(run.report.values("launch.ownmodule.file"), QStringList({"TestPluginRelated.dll", "TestPlugin2.dll"}));
+	}
+
+	void pluginsAfterOneThatStopsTheGameAreNotAsked()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "fail");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
+			{besideTests("TestPlugin2.dll"), besideTests("TestPluginRelated.dll")}, 0, 8000);
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(run.report.values("launch.ownmodule.file"), QStringList({"TestPlugin2.dll"}));
+	}
+
+	void theGameIsPreparedOnceEvenIfItRestartsItself()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"spawn", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("launch.pid"), 1);
+		QCOMPARE(run.report.count("plugin.initialized"), 2);
+	}
+
+	// Its DllMain reports "plugin.loaded=1" wherever it's loaded
+	void anOldStylePluginIsOnlyLoadedInTheGame()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.loaded"), 1);
+	}
+
+	// A plugin without PrepareGame is still loaded to find that out, and unloaded again
+	void aNewStylePluginIsUnloadedAgainWhereTheGameIsStartedFrom()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.loaded"), 2);
+		QCOMPARE(run.report.count("plugin.unloaded"), 1);
+		QVERIFY(!run.report.contains("launch.pid"));
+		QVERIFY(!GetModuleHandleA("TestPlugin2.dll"));
 	}
 
 	// --- Patch MPQs ---------------------------------------------------------
@@ -730,6 +906,21 @@ private slots:
 		result.bExecute = bExecute;
 		strncpy(result.szModuleFileName, path.toLocal8Bit().constData(), sizeof(result.szModuleFileName) - 1);
 		return result;
+	}
+
+	// Nothing else of the plugin's runs before the game for a SEMPQ
+	void aSEMPQHasItsPluginsPrepareTheGame()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		qputenv("MPQDRAFT_TEST_PREPARE_FILE", inTemp("prepared.txt").toLocal8Bit());
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("launch.pid"), 1);
+		QVERIFY(run.value("launch.pid") != QString::number(GetCurrentProcessId()));
+		QCOMPARE(run.value("launch.target"), QString("DummyGame.exe"));
+		QCOMPARE(run.value("launch.ownmodule.file"), QString("TestPlugin2.dll"));
+		QCOMPARE(run.value("plugin.prepared"), QString("prepared"));
 	}
 
 	void aSEMPQRunsItsPlugins()

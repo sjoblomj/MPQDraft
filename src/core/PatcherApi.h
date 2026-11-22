@@ -117,6 +117,15 @@ typedef BOOL (WINAPI *MPQDraftSetLanguagePtr)(IN LPCSTR lpszLanguage);
 // nothing, if the path is too long.
 typedef BOOL (WINAPI *MPQDraftSetReportFilePtr)(IN LPCSTR lpszReportFile);
 
+// Function pointer type for MPQDraftSetHost, exported by the patcher DLL. Gives
+// the MPQDRAFTHOST2 that MPQDraftPatcher passes to new-style plugins it loads
+// in the calling process, for MPQDRAFTPLUGIN2::PrepareGame. A program that has
+// the plugins loaded already gives the host they got then, so they don't get a
+// second one. It must stay valid until this is called again. NULL, as if it's
+// never called, has the patcher DLL use a host of its own, with the language
+// given to MPQDraftSetLanguage.
+typedef void (WINAPI *MPQDraftSetHostPtr)(IN OPTIONAL const MPQDRAFTHOST2 *lpHost);
+
 // Function pointer type for GetMPQDraftPlugin
 typedef BOOL (WINAPI *GetMPQDraftPluginPtr)(OUT IMPQDraftPlugin **lppMPQDraftPlugin);
 

@@ -81,6 +81,15 @@ public:
 	// Tells the plugin that the game's first window is shown
 	virtual void OnGameWindow(HWND hWnd) = 0;
 
+	// Whether the plugin has something to do before the game is started,
+	// which only new-style plugins can
+	virtual bool HasPrepareGame() const = 0;
+
+	// Has the plugin prepare for the game that's about to be started, in the
+	// program that starts it. False if the plugin stops the game from
+	// starting. True if the plugin has no such step.
+	virtual bool PrepareGame(const MPQDRAFTLAUNCH2 *lpLaunch) = 0;
+
 protected:
 	CPlugin() : m_dwID(0) {}
 
@@ -103,6 +112,19 @@ void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize);
 // display language, which plugins are told until this is called. Returns
 // false, changing nothing, if it isn't a language tag.
 bool SetPluginLanguage(LPCSTR lpszLanguage);
+
+// The host new-style plugins get outside the game, with MPQDRAFT_HOST_SETUP
+const MPQDRAFTHOST2 *GetSetupHost();
+
+// Has LoadPlugin give new-style plugins this host outside the game, in place
+// of its own, until it's called again. NULL goes back to its own. Used by the
+// patcher DLL, which has its own copy of this code, to give plugins the host
+// they already got from the program that loaded the DLL.
+void SetSetupHost(IN OPTIONAL const MPQDRAFTHOST2 *lpHost);
+
+// Gives the patcher DLL this program's host, with its MPQDraftSetHost, so the
+// plugins it loads to prepare the game get the host they have already
+void SharePluginHost(IN HMODULE hPatcherDLL);
 
 /*
 	LoadPlugin
