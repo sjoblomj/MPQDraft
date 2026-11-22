@@ -121,6 +121,10 @@ BOOL CMPQDraftCLI::ExecutePatch(
 
 	// Print configuration
 	printf("Target executable: %s\n", cmd.target.c_str());
+	// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+	const std::string patchTarget = patchTargetForProgram(cmd.target);
+	if (patchTarget != cmd.target)
+		printf("Program to patch, which it starts: %s\n", patchTarget.c_str());
 	if (!cmd.parameters.empty())
 		printf("Parameters: %s\n", cmd.parameters.c_str());
 	printf("Extended redirection: %s\n", cmd.extendedRedir ? "enabled" : "disabled");
@@ -151,8 +155,8 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	{
 		// The last --mpq has the highest priority
 		PluginManager::ReadinessInput readiness;
-		readiness.targetPath = cmd.target;
-		readiness.game = gameForProgram(cmd.target);
+		readiness.targetPath = patchTarget;
+		readiness.game = gameForProgram(patchTarget);
 		readiness.mpqs = cmd.mpqs;
 		if (!LoadPluginModules(pluginManager, cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, modules))
 		{
@@ -177,7 +181,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	const DWORD dwFlags = patchFlags(cmd);
 	if ((dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !modules.empty())
 	{
-		printf("The game will wait for a debugger before it loads the plugins. Attach one to %s, which then stops in it.\n", cmd.target.c_str());
+		printf("The game will wait for a debugger before it loads the plugins. Attach one to %s, which then stops in it.\n", patchTarget.c_str());
 		fflush(stdout);
 	}
 
@@ -186,6 +190,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	BOOL bSuccess = ExecutePatcher(
 		lpszPatcherDLLPath,
 		cmd.target.c_str(),
+		patchTarget.c_str(),
 		cmd.parameters.c_str(),
 		dwFlags,
 		cmd.shuntCount,
@@ -351,6 +356,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 BOOL CMPQDraftCLI::ExecutePatcher(
 	IN LPCSTR lpszPatcherDLLPath,
 	IN LPCSTR lpszProgramPath,
+	IN LPCSTR lpszTargetPath,
 	IN LPCSTR lpszParameters,
 	IN DWORD dwFlags,
 	IN int shuntCount,
@@ -426,7 +432,7 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 		&si,                       // Startup info
 		dwFlags,                   // Patching flags
 		szCurDir,                  // MPQDraft directory
-		lpszProgramPath,           // Spawn path (same as target)
+		lpszTargetPath,            // The program to patch, which the one started may start in turn
 		(DWORD)shuntCount,         // Shunt count
 		(DWORD)mpqs.size(),        // Number of MPQs
 		(DWORD)modules.size(),     // Number of modules

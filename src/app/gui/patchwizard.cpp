@@ -1180,6 +1180,8 @@ PatchWizard::PatchWizard(QWidget *parent)
     pluginPage->setReadinessInput([this]() {
         PluginManager::ReadinessInput input;
         if (toAnsiPath(targetPage->getTargetPath(), input.targetPath)) {
+            // The game itself, when it's started through a launcher
+            input.targetPath = patchTargetForProgram(input.targetPath);
             input.game = gameForProgram(input.targetPath);
         }
         // Higher up in the list takes priority, and the plugins get the lowest first
@@ -1323,6 +1325,9 @@ void PatchWizard::performPatch()
         return;
     }
 
+    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+    const std::string patchTarget = patchTargetForProgram(programPath);
+
     char szCurDir[MAX_PATH + 1];
 
     // Get the startup directory (directory of the target program)
@@ -1358,7 +1363,7 @@ void PatchWizard::performPatch()
         &si,                       // Startup info
         dwFlags,                   // Patching flags
         szCurDir,                  // MPQDraft directory
-        programPath.c_str(),       // Spawn path (same as target)
+        patchTarget.c_str(),       // The program to patch, which the one started may start in turn
         (DWORD)shuntCount,         // Shunt count
         (DWORD)mpqPtrs.size(),     // Number of MPQs
         (DWORD)modules.size(),     // Number of modules

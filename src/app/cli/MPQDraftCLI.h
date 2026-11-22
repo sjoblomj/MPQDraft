@@ -61,6 +61,7 @@ private:
 	BOOL ExecutePatcher(
 		IN LPCSTR lpszPatcherDLLPath,
 		IN LPCSTR lpszProgramPath,
+		IN LPCSTR lpszTargetPath,
 		IN LPCSTR lpszParameters,
 		IN DWORD dwFlags,
 		IN int shuntCount,

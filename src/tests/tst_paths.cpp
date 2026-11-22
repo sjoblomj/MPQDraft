@@ -128,6 +128,48 @@ private slots:
 		QVERIFY(gameForProgram("C:\\Games\\Warcraft III\\War3.exe").empty());
 	}
 
+	// --- Games that are started through a launcher ---------------------------
+
+	void aLaunchersGameIsThePatchTarget()
+	{
+		const QString launcher = createFile("d2/Diablo II.exe");
+		const QString game = createFile("d2/Game.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(launcher.toLocal8Bit().toStdString()).c_str()), game);
+	}
+
+	void bothWarcraftLaunchersHaveTheSameGame()
+	{
+		const QString game = createFile("war3/War3.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(createFile("war3/Warcraft III.exe").toLocal8Bit().toStdString()).c_str()), game);
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(createFile("war3/FROZEN THRONE.EXE").toLocal8Bit().toStdString()).c_str()), game);
+	}
+
+	void aLauncherIsKnownWithForwardSlashes()
+	{
+		createFile("d2/Diablo II.exe");
+		const QString game = createFile("d2/Game.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram((tempDir->path() + "/d2/Diablo II.exe").toLocal8Bit().toStdString()).c_str()),
+			tempDir->path() + "/d2/Game.exe");
+	}
+
+	// Such as a copy of the launcher on its own, or a version of the game without one
+	void aLauncherWithoutItsGameIsItsOwnPatchTarget()
+	{
+		const QString launcher = createFile("alone/Diablo II.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(launcher.toLocal8Bit().toStdString()).c_str()), launcher);
+	}
+
+	void otherProgramsAreTheirOwnPatchTarget()
+	{
+		createFile("sc/Game.exe");
+		const QString game = createFile("sc/StarCraft.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(game.toLocal8Bit().toStdString()).c_str()), game);
+		const QString d2 = createFile("d2/Game.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(d2.toLocal8Bit().toStdString()).c_str()), d2);
+		QCOMPARE(patchTargetForProgram("Other.exe"), std::string("Other.exe"));
+		QCOMPARE(patchTargetForProgram(""), std::string());
+	}
+
 	void init()
 	{
 		tempDir.reset(new QTemporaryDir());

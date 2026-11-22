@@ -41,6 +41,8 @@ Example:
 MPQDraft.exe patch --target "C:\Starcraft\StarCraft.exe" --mpq "C:\Mod\my_mod_1.mpq" --mpq "C:\Mod\my_mod_2.mpq" --plugin "C:\Mod\my_plugin_1.qdp" --plugin "C:\Mod\my_plugin_2.qdp"
 ```
 
+Diablo II and Warcraft III are started through a launcher. Give the launcher as the target, such as `Diablo II.exe`, `Warcraft III.exe` or `Frozen Throne.exe`: MPQDraft starts it, and patches the game it starts, `Game.exe` or `War3.exe` in the same folder.
+
 ### SEMPQ Command
 
 To create a SEMPQ (Self-Executing MPQ), use the `sempq` command. Three modes are available using the `sempq` command

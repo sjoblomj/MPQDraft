@@ -297,3 +297,36 @@ std::string locateInstalledProgram(const GameComponent& component) {
     }
     return std::string();
 }
+
+static std::string lowerCase(std::string text) {
+    for (char& c : text) {
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+    }
+    return text;
+}
+
+std::string patchTargetForProgram(const std::string& programPath) {
+    const size_t separator = programPath.find_last_of("\\/");
+    const size_t nameStart = separator == std::string::npos ? 0 : separator + 1;
+    const std::string fileName = lowerCase(programPath.substr(nameStart));
+
+    for (const SupportedGame& game : getSupportedGames()) {
+        for (const GameComponent& component : game.components) {
+            if (lowerCase(component.fileName) != fileName || lowerCase(component.targetFileName) == fileName) {
+                continue;
+            }
+
+            // Only with the game beside it. A launcher on its own is patched itself, as any other program.
+            const std::string targetPath = programPath.substr(0, nameStart) + component.targetFileName;
+#ifdef _WIN32
+            const DWORD attributes = GetFileAttributesA(targetPath.c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                return targetPath;
+            }
+#endif
+        }
+    }
+    return programPath;
+}
