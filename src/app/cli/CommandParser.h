@@ -74,6 +74,9 @@ struct SEMPQCommand {
 	std::string iconPath;               // Custom icon path
 };
 
+// The patching flags a SEMPQ command asks for, as the patcher takes them; see PatcherFlags.h
+unsigned long sempqFlags(const SEMPQCommand& cmd);
+
 class CommandParser
 {
 public:

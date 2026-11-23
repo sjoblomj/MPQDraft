@@ -522,11 +522,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 	params.shuntCount = cmd.shuntCount;
 
 	// Build flags
-	params.flags = 0;
-	if (cmd.extendedRedir)
-		params.flags |= MPQD_EXTENDED_REDIR;
-	if (cmd.noSpawning)
-		params.flags |= MPQD_NO_SPAWNING;
+	params.flags = sempqFlags(cmd);
 
 	// Set up target based on mode
 	switch (cmd.mode)
@@ -550,16 +546,6 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 			params.spawnFileName = comp->fileName;
 			params.targetFileName = comp->targetFileName;
 			params.shuntCount = comp->shuntCount;
-
-			// Apply component's default flags if not overridden
-			if (comp->extendedRedir && !cmd.extendedRedir)
-			{
-				// User explicitly disabled, keep disabled
-			}
-			else if (comp->extendedRedir)
-			{
-				params.flags |= MPQD_EXTENDED_REDIR;
-			}
 			break;
 		}
 

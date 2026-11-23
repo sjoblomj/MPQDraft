@@ -104,6 +104,16 @@ private:
 		return path;
 	}
 
+	// Whether a SEMPQ made with these target arguments would have extended redirection
+	bool sempqExtendedRedirection(const QStringList& targetArguments)
+	{
+		createFile("mod.mpq");
+		CommandParser parser;
+		if (!parseArguments(parser, QStringList({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", "mod.mpq"}) + targetArguments))
+			qFatal("The sempq command was refused: %s", parser.GetMessage().c_str());
+		return (sempqFlags(parser.GetSEMPQCommand()) & MPQD_EXTENDED_REDIR) != 0;
+	}
+
 private slots:
 	// --- Telling which game a program is ------------------------------------
 
@@ -297,6 +307,27 @@ private slots:
 		QVERIFY(parseArguments(accepted, arguments));
 		arguments << "--wait-for-debugger";
 		QVERIFY(!parseArguments(refused, arguments));
+	}
+
+	// --- Command line: sempq's extended redirection --------------------------
+
+	// A game from the list keeps its own setting, as Diablo II has it off
+	void sempqForAGameUsesTheGamesExtendedRedirection()
+	{
+		QVERIFY(!sempqExtendedRedirection({"--game", "d2"}));
+		QVERIFY(sempqExtendedRedirection({"--game", "sc"}));
+	}
+
+	void sempqForAGameTakesExtendedRedirectionFromTheCommandLine()
+	{
+		QVERIFY(sempqExtendedRedirection({"--game", "d2", "--extended-redir"}));
+		QVERIFY(!sempqExtendedRedirection({"--game", "sc", "--no-extended-redir"}));
+	}
+
+	void sempqForAProgramHasExtendedRedirectionUnlessTurnedOff()
+	{
+		QVERIFY(sempqExtendedRedirection({"--target", "Game.exe"}));
+		QVERIFY(!sempqExtendedRedirection({"--target", "Game.exe", "--no-extended-redir"}));
 	}
 
 	void patchMakesRelativePathsAbsolute()

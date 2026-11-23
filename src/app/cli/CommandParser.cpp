@@ -178,6 +178,16 @@ unsigned long patchFlags(const PatchCommand& cmd)
 	return flags;
 }
 
+unsigned long sempqFlags(const SEMPQCommand& cmd)
+{
+	unsigned long flags = 0;
+	if (cmd.extendedRedir)
+		flags |= MPQD_EXTENDED_REDIR;
+	if (cmd.noSpawning)
+		flags |= MPQD_NO_SPAWNING;
+	return flags;
+}
+
 bool CommandParser::ParseCommandLine(int argc, char** argv)
 {
 	m_commandType = CommandType::None;
@@ -348,8 +358,8 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->transform(CLI::Validator(ansiText, "TEXT"))
 		->group("Patching Options");
 
-	sempq->add_flag("--extended-redir,!--no-extended-redir", m_sempqCommand.extendedRedir,
-		"Enable/disable extended file redirection (default: enabled)")
+	CLI::Option* sempqExtendedRedir = sempq->add_flag("--extended-redir,!--no-extended-redir", m_sempqCommand.extendedRedir,
+		"Enable/disable extended file redirection (default: the game's own setting with --game, otherwise enabled)")
 		->group("Patching Options");
 
 	sempq->add_flag("--no-spawning", m_sempqCommand.noSpawning,
@@ -456,6 +466,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 				m_message = "Error: Unknown game alias '" + m_sempqCommand.gameName + "'\n\n" + buildGameList();
 				return false;
 			}
+
+			// The game's own setting, unless the command line gives one
+			if (sempqExtendedRedir->count() == 0)
+				m_sempqCommand.extendedRedir = component->extendedRedir;
 		} else if (hasRegistry) {
 			m_sempqCommand.mode = SEMPQTargetMode::CustomRegistry;
 
