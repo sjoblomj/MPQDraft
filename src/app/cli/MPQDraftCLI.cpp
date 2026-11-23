@@ -368,18 +368,19 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	if (!lpszPatcherDLLPath || !lpszProgramPath || !lpszParameters)
 		return FALSE;
 
-	// Load the patcher DLL
-	HMODULE hDLL = GetModuleHandle(lpszPatcherDLLPath);
+	// Load the patcher DLL, and free it on the way out, as Windows won't delete it while it's loaded
+	HMODULE hDLL = LoadLibrary(lpszPatcherDLLPath);
 	if (!hDLL)
 	{
-		hDLL = LoadLibrary(lpszPatcherDLLPath);
-		if (!hDLL)
-		{
-			printf("Failed to load patcher DLL: %s\n", lpszPatcherDLLPath);
-			QDebugOut("Failed to load patcher DLL: %s", lpszPatcherDLLPath);
-			return FALSE;
-		}
+		printf("Failed to load patcher DLL: %s\n", lpszPatcherDLLPath);
+		QDebugOut("Failed to load patcher DLL: %s", lpszPatcherDLLPath);
+		return FALSE;
 	}
+	struct LibraryRelease
+	{
+		HMODULE hModule;
+		~LibraryRelease() { FreeLibrary(hModule); }
+	} releaseDLL = { hDLL };
 
 	// Get the patcher function
 	MPQDraftPatcherPtr MPQDraftPatcher = (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcher");

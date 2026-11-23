@@ -196,6 +196,31 @@ static QString windowsLanguage()
 	return QString("%1-%2").arg(szLanguage, szCountry);
 }
 
+// Gives this process, and the programs it starts, a temporary folder of their own while it exists
+class OwnTemporaryFolder
+{
+public:
+	explicit OwnTemporaryFolder(const QString& path) : path(path), oldTmp(qgetenv("TMP")), oldTemp(qgetenv("TEMP"))
+	{
+		if (!QDir().mkpath(path))
+			qFatal("Could not make a temporary folder");
+		qputenv("TMP", path.toLocal8Bit());
+		qputenv("TEMP", path.toLocal8Bit());
+	}
+	~OwnTemporaryFolder()
+	{
+		qputenv("TMP", oldTmp);
+		qputenv("TEMP", oldTemp);
+	}
+	QStringList contents() const
+	{
+		return QDir(path).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+	}
+private:
+	const QString path;
+	const QByteArray oldTmp, oldTemp;
+};
+
 class KernelTests : public QObject
 {
 	Q_OBJECT
@@ -1506,6 +1531,58 @@ private slots:
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 		QCOMPARE(run.value("game.depth"), QString("1"));
+	}
+
+	// The patcher DLL and the plugins' modules are unpacked there, and deleted once the game has ended
+	void aSEMPQLeavesNothingInTheTemporaryFolder()
+	{
+		GameRun run;
+		QStringList left;
+		{
+			OwnTemporaryFolder temp(inTemp("temp"));
+			run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+			left = temp.contents();
+		}
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QVERIFY2(left.isEmpty(), qPrintable(left.join(", ")));
+	}
+
+	// MPQDraft unpacks its patcher DLL there for each patch
+	void theCommandLineLeavesNothingInTheTemporaryFolder()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const QString base = writeBaseArchive();
+		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
+
+		QStringList left;
+		{
+			OwnTemporaryFolder temp(inTemp("temp"));
+			std::string commandLine = "\"" + besideTests("MPQDraft.exe").toStdString() + "\" patch --target \""
+				+ besideTests("kernel/full/DummyGame.exe").toStdString() + "\" --mpq \"" + mod.toStdString()
+				+ "\" --plugin \"" + besideTests("TestPlugin2.dll").toStdString()
+				+ "\" --params \"open:" + base.toStdString() + " read:patch.txt sleep:2500\"";
+			STARTUPINFOA si = {};
+			si.cb = sizeof(si);
+			PROCESS_INFORMATION pi = {};
+			QVERIFY(CreateProcessA(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, nativePath(tempDir->path()).toLocal8Bit().constData(), &si, &pi));
+			const bool bEnded = WaitForSingleObject(pi.hProcess, DEFAULT_TIMEOUT_MS) == WAIT_OBJECT_0;
+			if (!bEnded)
+			{
+				killDummyGames();
+				TerminateProcess(pi.hProcess, 1);
+				WaitForSingleObject(pi.hProcess, 5000);
+			}
+			CloseHandle(pi.hThread);
+			CloseHandle(pi.hProcess);
+			QVERIFY(bEnded);
+			left = temp.contents();
+		}
+
+		const QMultiMap<QString, QString> report = readReport();
+		QCOMPARE(report.value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE(report.count("plugin.initialized"), 1);
+		QVERIFY2(left.isEmpty(), qPrintable(left.join(", ")));
 	}
 
 	// As Diablo II and Warcraft III, which are started through a launcher

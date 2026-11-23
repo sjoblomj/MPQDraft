@@ -378,6 +378,8 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 					MessageBox(NULL, "Unable to perform the patch: MPQDraft's patcher could not be loaded. Antivirus software may have removed or blocked it.",
 						lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
 
+					if (hDLL)
+						FreeLibrary(hDLL);
 					delete [] pAuxModules;
 					DeleteUnpackFolder(unpackFolder);
 					UnmapViewOfFile(lpvSEMPQMapping);
@@ -407,6 +409,9 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 					ShowPluginErrors(pluginErrors, bStoppedByPlugin, lpStubData->szCustomName);
 				else if (!bPatched)
 					MessageBox(NULL, "The patch was unsuccessful.", lpStubData->szCustomName, MB_OK | MB_ICONEXCLAMATION);
+
+				// Windows won't delete it while it's loaded
+				FreeLibrary(hDLL);
 
 				bCorrupted = FALSE;
 			}

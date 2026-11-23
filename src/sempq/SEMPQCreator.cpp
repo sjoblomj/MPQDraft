@@ -253,6 +253,7 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	EFSHANDLEFORWRITE hEFSFile = OpenEFSFileForWrite(params.outputPath.c_str(), 0);
 	if (!hEFSFile)
 	{
+		DeleteFileA(szPatcherDLLPath);
 		errorMessage = "Unable to open EFS file for writing";
 		return false;
 	}
@@ -263,10 +264,13 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	// The stub executable looks for this specific DLL by these IDs.
 	// Note: bExecute (dwData) must be FALSE - the patcher DLL is not a plugin,
 	// it's loaded directly by the stub to perform patching.
-	if (!AddToEFSFile(hEFSFile, szPatcherDLLPath,
+	const BOOL bAddedDLL = AddToEFSFile(hEFSFile, szPatcherDLLPath,
 		MPQDRAFT_COMPONENT,
 		MPQDRAFTDLL_MODULE,
-		FALSE, 0))  // bExecute=FALSE - not a plugin
+		FALSE, 0);  // bExecute=FALSE - not a plugin
+	// It's in the SEMPQ now, so the copy isn't left in the temporary folder until MPQDraft exits
+	DeleteFileA(szPatcherDLLPath);
+	if (!bAddedDLL)
 	{
 		errorMessage = "Unable to write patcher DLL to EFS file";
 		CloseEFSFileForWrite(hEFSFile);

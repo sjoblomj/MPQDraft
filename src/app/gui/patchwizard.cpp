@@ -1236,17 +1236,25 @@ void PatchWizard::performPatch()
         return;
     }
 
-    // Load the patcher DLL
-    HMODULE hDLL = GetModuleHandleA(szPatcherPath);
+    // Load the patcher DLL. This copy is only for this patch, so it's freed and deleted on the way out,
+    // as Windows won't delete it while it's loaded, rather than piling up until MPQDraft exits.
+    struct PatcherRelease
+    {
+        HMODULE hModule;
+        const char* lpszPath;
+        ~PatcherRelease()
+        {
+            if (hModule)
+                FreeLibrary(hModule);
+            DeleteFileA(lpszPath);
+        }
+    } releasePatcher = { LoadLibraryA(szPatcherPath), szPatcherPath };
+    HMODULE hDLL = releasePatcher.hModule;
     if (!hDLL)
     {
-        hDLL = LoadLibraryA(szPatcherPath);
-        if (!hDLL)
-        {
-            QMessageBox::critical(this, tr("Error"), tr("Failed to load patcher DLL: %1").arg(szPatcherPath));
-            qDebug("Failed to load patcher DLL: %s", szPatcherPath);
-            return;
-        }
+        QMessageBox::critical(this, tr("Error"), tr("Failed to load patcher DLL: %1").arg(szPatcherPath));
+        qDebug("Failed to load patcher DLL: %s", szPatcherPath);
+        return;
     }
 
     // Get the patcher function
