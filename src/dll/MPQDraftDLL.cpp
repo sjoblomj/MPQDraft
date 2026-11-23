@@ -1265,29 +1265,29 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	if (bWatchStorm)
 	{
 		// If we're watching Storm in this process, patch the Storm functions
-		dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenArchive, (FARPROC)PatchOpenArchive, TRUE);
+		dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenArchive, (FARPROC)PatchOpenArchive, TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-		dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileCloseArchive, (FARPROC)PatchCloseArchive, TRUE);
+		dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileCloseArchive, (FARPROC)PatchCloseArchive, TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 		// Patch extended redirect functions if that's what the caller wants to do
 		if (bRedirectReads)
 		{
-			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenFileEx, (FARPROC)PatchOpenFileEx, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenFileEx, (FARPROC)PatchOpenFileEx, TRUE);
 			QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 			if (SFileLoadFileEx)
-				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileLoadFileEx, (FARPROC)PatchLoadFileEx, TRUE);
+				dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileLoadFileEx, (FARPROC)PatchLoadFileEx, TRUE);
 			if (SFileLoadFileEx2)
-				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileLoadFileEx2, (FARPROC)PatchLoadFileEx2, TRUE);
+				dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileLoadFileEx2, (FARPROC)PatchLoadFileEx2, TRUE);
 		}
 
 		// With MPQs of our own, its hook redirects, so it's only patched along with the others that do. Without, it only watches.
 		if (SFileOpenPathAsArchive && (bRedirectReads || !bLoadMPQs))
-			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
 
 		if (SFileOpenFileAsArchive)
-			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenFileAsArchive, (FARPROC)PatchOpenFileAsArchive, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenFileAsArchive, (FARPROC)PatchOpenFileAsArchive, TRUE);
 	}
 
 	// A DLL loaded after the plugins may be the one that shows the game's window

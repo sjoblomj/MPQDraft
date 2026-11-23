@@ -25,6 +25,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- Builds of the games whose Storm library has another name, such as some beta versions, now work fully with mods and plugins.
 - SEMPQs made on the command line for a game from the list now use that game's own file redirection setting, unless told otherwise. Those for Diablo II used to get a setting the game isn't meant to have.
 - SEMPQs for Diablo II and Warcraft III made from the launcher's path now patch the game, as those made from the list of games do.
 - A SEMPQ now starts the game in the game's own folder, as MPQDraft does, instead of in the SEMPQ's folder.

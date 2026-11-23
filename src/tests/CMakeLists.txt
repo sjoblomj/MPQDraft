@@ -235,8 +235,9 @@ set(FAKE_STORM_OPTIONAL
     "SFileOpenFileAsArchive 20 293" "SFileOpenPathAsArchive 20 300"
 )
 
-function(add_fake_storm target)
-    set(def "LIBRARY Storm\nEXPORTS\n")
+# The DLL is named <dll_name>.dll, as Storm has other names in some builds of the games
+function(add_fake_storm target dll_name)
+    set(def "LIBRARY ${dll_name}\nEXPORTS\n")
     foreach(entry ${ARGN})
         separate_arguments(parts UNIX_COMMAND "${entry}")
         list(GET parts 0 name)
@@ -251,19 +252,27 @@ function(add_fake_storm target)
     file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${target}.def CONTENT "${def}")
 
     add_library(${target} SHARED kernel/fakestorm.cpp ${CMAKE_CURRENT_BINARY_DIR}/${target}.def)
-    set_target_properties(${target} PROPERTIES OUTPUT_NAME Storm PREFIX ""
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME ${dll_name} PREFIX ""
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target}
         ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target})
     target_compile_definitions(${target} PRIVATE ${COMMON_DEFINITIONS})
 endfunction()
 
-add_fake_storm(FakeStormFull ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
-add_fake_storm(FakeStormMinimal ${FAKE_STORM_REQUIRED})
+add_fake_storm(FakeStormFull Storm ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
+add_fake_storm(FakeStormMinimal Storm ${FAKE_STORM_REQUIRED})
+add_fake_storm(FakeStormAE StormAE ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
 
 # It has version information, as a game's program would
 add_executable(DummyGame kernel/dummygame.cpp kernel/dummygame.rc)
 target_compile_definitions(DummyGame PRIVATE ${COMMON_DEFINITIONS})
 target_link_libraries(DummyGame PRIVATE FakeStormFull)
+
+# The same game with Storm by the name some builds of the games give it
+add_executable(DummyGameAE kernel/dummygame.cpp kernel/dummygame.rc)
+target_compile_definitions(DummyGameAE PRIVATE ${COMMON_DEFINITIONS})
+target_link_libraries(DummyGameAE PRIVATE FakeStormAE)
+set_target_properties(DummyGameAE PROPERTIES OUTPUT_NAME DummyGame
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/DummyGameAE)
 
 # A DLL the dummy game loads while it runs
 add_library(LateReader SHARED kernel/latereader.c)
@@ -307,12 +316,14 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/stormae
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE_DIR:KernelTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE_DIR:KernelTests>/kernel/stormae
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelTests>
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/helped
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelTests>/helped
-    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin DummyGame LateReader NoStormGame FakeStormFull FakeStormMinimal KernelTests
+    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin DummyGame DummyGameAE LateReader NoStormGame FakeStormFull FakeStormMinimal FakeStormAE KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)

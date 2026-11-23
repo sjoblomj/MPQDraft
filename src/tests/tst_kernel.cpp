@@ -1199,6 +1199,26 @@ private slots:
 		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-base"));
 	}
 
+	// --- Storm by another name ----------------------------------------------
+
+	// Some builds of the games have StormAE.dll, which has to be hooked as Storm.dll is
+	void extendedRedirectionWorksWithStormAE()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("stormae", {"open:" + writeBaseArchive(), "readfrom:patch.txt"}, {mod}, {}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-mod"));
+	}
+
+	void aPluginIsToldWhenTheGameOpensAnMPQWithStormAE()
+	{
+		qputenv("MPQDRAFT_TEST_MPQ_CHANGES", "patch.txt");
+		const GameRun run = runGame("stormae", {"open:" + writeBaseArchive(), "exit"}, writeMod(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("exiting"), QString("1"));
+		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
+	}
+
 	// --- Plugins ------------------------------------------------------------
 
 	void pluginsAreInitializedOnceInTheGame()
