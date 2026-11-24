@@ -573,7 +573,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 	if (bLoadMPQs && hostMPQs.empty() && !bMPQsLoaded)
 	{
 		bRetVal = LoadPatchMPQs();
-		QDebugWriteEntry("PatchOpenArchive : LoadPatchMPQs returned %d", bRetVal);
+		QDebugWriteEntry("PatchOpenFileAsArchive : LoadPatchMPQs returned %d", bRetVal);
 
 		if (!bRetVal)
 		{
@@ -597,13 +597,14 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 	return bRetVal;
 }
 
-// SFileOpenPathAsArchive hook. While we need to redirect it to use the priority chain, we don't need to deal with loading our MPQs, because this can't be the first archive open in a process - an archive has to be opened with one of the other two functions first.
+// SFileOpenPathAsArchive hook. Like PatchOpenFileAsArchive, it's always hooked, to see the archive open, and only uses the priority chain in MPQD_EXTENDED_REDIR mode. We don't need to deal with loading our MPQs, because this can't be the first archive open in a process - an archive has to be opened with one of the other two functions first.
 BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN DWORD nArchivePriority, DWORD dwUnused, OUT HANDLE *lphChildArchive)
 {
 	QDebugWriteEntry("PatchOpenPathAsArchive(0x%X, \"%s\", %d, 0x%X, x)", hParentMPQ, lpszPath, nArchivePriority, dwUnused);
 
-	// Without MPQs of our own, this is only hooked to see the archive open, so the game's call is left as it is
-	BOOL bRetVal = SFileOpenPathAsArchive(bLoadMPQs ? NULL : hParentMPQ, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
+	if (bRedirectReads)
+		hParentMPQ = NULL;	// Search open MPQs
+	BOOL bRetVal = SFileOpenPathAsArchive(hParentMPQ, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
 
 	EnterCriticalSection(&g_csDataLock);
 
@@ -1282,8 +1283,8 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 				dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileLoadFileEx2, (FARPROC)PatchLoadFileEx2, TRUE);
 		}
 
-		// With MPQs of our own, its hook redirects, so it's only patched along with the others that do. Without, it only watches.
-		if (SFileOpenPathAsArchive && (bRedirectReads || !bLoadMPQs))
+		// These two are hooked either way, as they open archives. Their hooks only redirect with extended redirection.
+		if (SFileOpenPathAsArchive)
 			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
 
 		if (SFileOpenFileAsArchive)
@@ -1637,7 +1638,7 @@ static FARPROC OwnHookFor(IN FARPROC pfnReal)
 			if (SFileLoadFileEx2 && pfnReal == (FARPROC)SFileLoadFileEx2)
 				return (FARPROC)PatchLoadFileEx2;
 		}
-		if (SFileOpenPathAsArchive && pfnReal == (FARPROC)SFileOpenPathAsArchive && (bRedirectReads || !bLoadMPQs))
+		if (SFileOpenPathAsArchive && pfnReal == (FARPROC)SFileOpenPathAsArchive)
 			return (FARPROC)PatchOpenPathAsArchive;
 		if (SFileOpenFileAsArchive && pfnReal == (FARPROC)SFileOpenFileAsArchive)
 			return (FARPROC)PatchOpenFileAsArchive;

@@ -1224,6 +1224,96 @@ private slots:
 		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-base"));
 	}
 
+	// --- Archives inside archives -------------------------------------------
+
+	// The game's archive and the mod each have an archive by the same name
+	// inside them, with a file that says which of the two it is. Returns the mod.
+	QStringList writeArchivesWithAnArchiveInside() const
+	{
+		const QString baseInner = writeArchive("base-inner.mpq", {{"which.txt", "in-base"}, {"patch.txt", "from-base-inner"}});
+		const QString modInner = writeArchive("mod-inner.mpq", {{"which.txt", "in-mod"}, {"patch.txt", "from-mod-inner"}});
+		writeArchive("base.mpq", {{"patch.txt", "from-base"}, {"inner.mpq", baseInner}});
+		return {writeArchive("mod.mpq", {{"patch.txt", "from-mod"}, {"inner.mpq", modInner}})};
+	}
+
+	// The ways the dummy game can open an archive inside the last one it opened.
+	// Returns a value so that Qt Test doesn't take it for a test.
+	bool waysToOpenAnArchiveInside()
+	{
+		QTest::addColumn<QString>("command");
+
+		QTest::newRow("SFileOpenFileAsArchive, from GetProcAddress") << "openinmpqfrom";
+		QTest::newRow("SFileOpenPathAsArchive, from GetProcAddress") << "openpathfrom";
+		QTest::newRow("SFileOpenPathAsArchive, imported") << "openpathlate";
+		return true;
+	}
+
+	void withoutExtendedRedirectionAnArchiveInsideTheGamesOwnIsOpenedFromIt_data() { waysToOpenAnArchiveInside(); }
+	void withoutExtendedRedirectionAnArchiveInsideTheGamesOwnIsOpenedFromIt()
+	{
+		QFETCH(QString, command);
+
+		const QStringList mod = writeArchivesWithAnArchiveInside();
+		const GameRun run = runGame("full", {"open:" + inTemp("base.mpq"), command + ":inner.mpq", "read:which.txt"}, mod);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value(command), QString("1"));
+		QCOMPARE(run.value("read.which.txt"), QString("in-base"));
+	}
+
+	void extendedRedirectionOpensTheModsArchiveInsideAnArchive_data() { waysToOpenAnArchiveInside(); }
+	void extendedRedirectionOpensTheModsArchiveInsideAnArchive()
+	{
+		QFETCH(QString, command);
+
+		const QStringList mod = writeArchivesWithAnArchiveInside();
+		const GameRun run = runGame("full", {"open:" + inTemp("base.mpq"), command + ":inner.mpq", "read:which.txt"}, mod, {}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value(command), QString("1"));
+		QCOMPARE(run.value("read.which.txt"), QString("in-mod"));
+	}
+
+	// Without a mod, there's nothing to redirect to
+	void withoutPatchMPQsAnArchiveInsideTheGamesOwnIsOpenedFromIt_data() { waysToOpenAnArchiveInside(); }
+	void withoutPatchMPQsAnArchiveInsideTheGamesOwnIsOpenedFromIt()
+	{
+		QFETCH(QString, command);
+
+		const QString other = writeArchivesWithAnArchiveInside().first();
+		const GameRun run = runGame("full", {"openat:2000:" + other, "open:" + inTemp("base.mpq"), command + ":inner.mpq", "read:which.txt"}, {},
+			{besideTests("TestPlugin2.dll")}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value(command), QString("1"));
+		QCOMPARE(run.value("read.which.txt"), QString("in-base"));
+	}
+
+	// Plugins are told of it, and it counts as one of the game's open archives, with or without extended redirection
+	void anArchiveInsideAnArchiveIsSeenHoweverItIsOpened_data()
+	{
+		QTest::addColumn<QString>("command");
+		QTest::addColumn<DWORD>("flags");
+		QTest::addColumn<QString>("kind");
+
+		QTest::newRow("SFileOpenFileAsArchive, from GetProcAddress") << "openinmpqfrom" << (DWORD)0 << "inmpq";
+		QTest::newRow("SFileOpenPathAsArchive, from GetProcAddress") << "openpathfrom" << (DWORD)0 << "path";
+		QTest::newRow("SFileOpenPathAsArchive, imported") << "openpathlate" << (DWORD)0 << "path";
+		QTest::newRow("SFileOpenPathAsArchive, imported, with extended redirection") << "openpathlate" << (DWORD)MPQD_EXTENDED_REDIR << "path";
+	}
+
+	void anArchiveInsideAnArchiveIsSeenHoweverItIsOpened()
+	{
+		QFETCH(QString, command);
+		QFETCH(DWORD, flags);
+		QFETCH(QString, kind);
+
+		const QStringList mod = writeArchivesWithAnArchiveInside();
+		const GameRun run = runListingMPQs({"open:" + inTemp("base.mpq"), command + ":inner.mpq"}, mod, flags);
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value(command), QString("1"));
+		const QString inner = flags & MPQD_EXTENDED_REDIR ? "from-mod-inner" : "from-base-inner";
+		QCOMPARE(run.value("plugin.gameexit.open"),
+			QString("patch:10000:mod.mpq:0=from-mod|file:1000:base.mpq:-=from-base|%1:1000:inner.mpq:-=%2").arg(kind, inner));
+	}
+
 	// --- Storm by another name ----------------------------------------------
 
 	// Some builds of the games have StormAE.dll, which has to be hooked as Storm.dll is

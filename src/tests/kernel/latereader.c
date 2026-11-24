@@ -15,6 +15,7 @@
 BOOL WINAPI SFileOpenFileEx(HANDLE hMPQ, LPCSTR lpFileName, DWORD dwSearchScope, HANDLE* lphFile);
 BOOL WINAPI SFileReadFile(HANDLE hFile, LPVOID lpBuffer, DWORD nBytes, LPDWORD lpnBytesRead, LPVOID lpOverlapped);
 BOOL WINAPI SFileCloseFile(HANDLE hFile);
+BOOL WINAPI SFileOpenPathAsArchive(HANDLE hParentMPQ, LPCSTR lpszPath, DWORD dwPriority, DWORD dwFlags, HANDLE* lphMPQ);
 
 // Reads a file from whichever archive Storm chooses, as text. Returns FALSE if
 // there's no such file.
@@ -29,4 +30,11 @@ __declspec(dllexport) BOOL ReadLate(const char* lpszName, char* lpszContents, DW
 	SFileCloseFile(hFile);
 	lpszContents[nRead] = '\0';
 	return TRUE;
+}
+
+// Opens an archive inside another with SFileOpenPathAsArchive, which this DLL
+// imports, as a game whose Storm has the function would
+__declspec(dllexport) BOOL OpenPathLate(HANDLE hParentMPQ, const char* lpszPath, HANDLE* lphMPQ)
+{
+	return SFileOpenPathAsArchive(hParentMPQ, lpszPath, 1000, 0, lphMPQ);
 }

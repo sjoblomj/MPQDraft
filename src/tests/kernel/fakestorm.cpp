@@ -183,14 +183,35 @@ BOOL WINAPI SFileLoadFileEx2(HANDLE hMPQ, LPCSTR lpFileName, LPVOID* lplpFileDat
 	return loadFile(hMPQ, lpFileName, lplpFileData, lpFileSize);
 }
 
-BOOL WINAPI SFileOpenFileAsArchive(HANDLE, LPCSTR lpszFileName, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+// An archive inside an archive is a file there that holds the path of the "MPQ"
+// to open. With a parent, only that archive is looked in. Without one, the
+// highest priority wins, and a name no open archive has is taken as a path.
+static BOOL openChildArchive(HANDLE hParent, LPCSTR lpszName, DWORD dwPriority, HANDLE* lphMPQ)
 {
-	return openArchive(lpszFileName, dwPriority, lphMPQ);
+	const std::string* pPath = findFile(hParent, lpszName);
+	if (pPath)
+	{
+		// A copy, as opening the archive adds to the list the path is kept in
+		const std::string path = *pPath;
+		return openArchive(path.c_str(), dwPriority, lphMPQ);
+	}
+
+	if (hParent)
+	{
+		SetLastError(ERROR_FILE_NOT_FOUND);
+		return FALSE;
+	}
+	return openArchive(lpszName, dwPriority, lphMPQ);
 }
 
-BOOL WINAPI SFileOpenPathAsArchive(HANDLE, LPCSTR lpszPath, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+BOOL WINAPI SFileOpenFileAsArchive(HANDLE hParent, LPCSTR lpszFileName, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
 {
-	return openArchive(lpszPath, dwPriority, lphMPQ);
+	return openChildArchive(hParent, lpszFileName, dwPriority, lphMPQ);
+}
+
+BOOL WINAPI SFileOpenPathAsArchive(HANDLE hParent, LPCSTR lpszPath, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+{
+	return openChildArchive(hParent, lpszPath, dwPriority, lphMPQ);
 }
 
 }

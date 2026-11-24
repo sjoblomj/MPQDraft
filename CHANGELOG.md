@@ -25,6 +25,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- When a game opens an MPQ that's inside one of its own MPQs, it now gets the mod's copy only if extended file redirection is on, as with other files. It used to depend on how the game was built. Plugins are now told of such MPQs either way.
 - MPQDraft and SEMPQs no longer leave a copy of their patcher in the temporary folder each time a game is started. Making a SEMPQ no longer leaves one there until MPQDraft is closed.
 - Builds of the games whose Storm library has another name, such as some beta versions, now work fully with mods and plugins.
 - SEMPQs made on the command line for a game from the list now use that game's own file redirection setting, unless told otherwise. Those for Diablo II used to get a setting the game isn't meant to have.

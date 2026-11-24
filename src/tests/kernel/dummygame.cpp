@@ -18,6 +18,11 @@
 //   openinmpq:<path> Opens an archive with SFileOpenFileAsArchive, which the fake
 //                    Storm takes as a path
 //   openpath:<path>  Opens an archive with SFileOpenPathAsArchive
+//   openinmpqfrom:<name>  As openinmpq, asking for the archive by that name
+//                    inside the last archive opened
+//   openpathfrom:<name>  As openpath, asking for the last archive opened
+//   openpathlate:<name>  As openpathfrom, by having LateReader.dll, which
+//                    imports SFileOpenPathAsArchive, make the call
 //   close            Closes the last archive opened
 //   read:<name>      Reads a file from whichever archive Storm chooses
 //   readfrom:<name>  Reads a file, asking for the last archive opened
@@ -223,13 +228,21 @@ int main(int argc, char** argv)
 			const DWORD dwPriority = (DWORD)strtoul(argument.substr(0, separator).c_str(), NULL, 10);
 			report("openat", SFileOpenArchive(argument.substr(separator + 1).c_str(), dwPriority, 0, &hLastMPQ) ? "1" : "0");
 		}
-		else if (name == "openinmpq" || name == "openpath")
+		else if (name == "openinmpq" || name == "openpath" || name == "openinmpqfrom" || name == "openpathfrom")
 		{
 			// Not every Storm has these, so they aren't imported. MPQDraft's
 			// GetProcAddress hook gives its own versions.
 			typedef BOOL (WINAPI *OpenAsArchivePtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
-			OpenAsArchivePtr pfnOpen = (OpenAsArchivePtr)lookUp(moduleNamed("storm"), name == "openinmpq" ? "#293" : "#300");
-			report(name, pfnOpen && pfnOpen(NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+			const bool bFromLast = name == "openinmpqfrom" || name == "openpathfrom";
+			OpenAsArchivePtr pfnOpen = (OpenAsArchivePtr)lookUp(moduleNamed("storm"), name.compare(0, 9, "openinmpq") == 0 ? "#293" : "#300");
+			report(name, pfnOpen && pfnOpen(bFromLast ? hLastMPQ : NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "openpathlate")
+		{
+			typedef BOOL (*OpenPathLatePtr)(HANDLE, const char*, HANDLE*);
+			HMODULE hReader = LoadLibraryA("LateReader.dll");
+			OpenPathLatePtr pfnOpen = hReader ? (OpenPathLatePtr)GetProcAddress(hReader, "OpenPathLate") : NULL;
+			report(name, !pfnOpen ? "(no reader)" : pfnOpen(hLastMPQ, argument.c_str(), &hLastMPQ) ? "1" : "0");
 		}
 		else if (name == "close")
 			report("close", SFileCloseArchive(hLastMPQ) ? "1" : "0");
