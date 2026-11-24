@@ -305,6 +305,21 @@ add_mpqdraft_test(KernelTests
 add_dependencies(KernelTests MPQDraftDLL MPQStub)
 set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
 
+# Making SEMPQs, which needs the same two resources. One test runs MPQDraft.exe,
+# which MPQDraftTestFiles puts beside the tests.
+add_mpqdraft_test(SEMPQTests
+    tst_sempq.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
+    ../sempq/SEMPQCreator.cpp
+    ../core/ModuleNames.cpp
+    ../sempq/IconFile.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+    ../core/PatchLimits.cpp
+    ../core/LaunchPaths.cpp
+)
+add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
+
 #############################################################################
 # Files the tests need next to them
 #############################################################################

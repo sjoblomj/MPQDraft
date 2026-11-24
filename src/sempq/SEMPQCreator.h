@@ -77,6 +77,9 @@ public:
 
 	// Main entry point: Create a complete SEMPQ file
 	// Returns true on success, false on failure
+	// The file is written under another name beside outputPath, and only replaces
+	// a file by that name once it's complete, so a failure leaves that file as it
+	// was. Refuses an outputPath that's one of the files the SEMPQ is made from.
 	// Calls progressCallback periodically with progress updates
 	// Calls cancellationCheck periodically to check if operation should be cancelled
 	bool createSEMPQ(
@@ -87,9 +90,13 @@ public:
 	);
 
 private:
+	// Each step writes to filePath, the name the SEMPQ is written under until
+	// it's complete. Errors name params.outputPath, which the user asked for.
+
 	// Step 1: Write executable code (0% - 5%)
 	bool writeStubToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage
@@ -98,6 +105,7 @@ private:
 	// Step 2: Write plugins (5% - 20%)
 	bool writePluginsToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage
@@ -106,6 +114,7 @@ private:
 	// Step 3: Write MPQ data (20% - 100%)
 	bool writeMPQToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage
@@ -114,6 +123,7 @@ private:
 	// Optional: Write custom icon to SEMPQ (called after writeStubToSEMPQ if iconPath is set)
 	bool writeIconToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage

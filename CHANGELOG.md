@@ -25,6 +25,8 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- Making a SEMPQ that fails or is cancelled no longer leaves a broken file behind, and a file that already had the SEMPQ's name is left as it was. It used to be replaced as soon as MPQDraft started writing.
+- A SEMPQ can no longer be saved over its own MPQ, icon or plugin files, or over the game it starts. Saving it over its MPQ used to destroy the MPQ.
 - When a game opens an MPQ that's inside one of its own MPQs, it now gets the mod's copy only if extended file redirection is on, as with other files. It used to depend on how the game was built. Plugins are now told of such MPQs either way.
 - MPQDraft and SEMPQs no longer leave a copy of their patcher in the temporary folder each time a game is started. Making a SEMPQ no longer leaves one there until MPQDraft is closed.
 - Builds of the games whose Storm library has another name, such as some beta versions, now work fully with mods and plugins.
