@@ -43,6 +43,10 @@ struct GameRun
 	bool bFinished = false;	// The game got to the end of its commands
 	BOOL bPatcherResult = FALSE;
 	DWORD dwPatcherError = 0;	// GetLastError, if the patcher failed
+	// With startThenWait: whether the game was started, the thread that was asked on, and whether the game had got to the end of its commands by then
+	BOOL bStarted = FALSE;
+	DWORD dwStartThread = 0;
+	bool bFinishedWhenStarted = false;
 	QMultiMap<QString, QString> report;
 
 	QString value(const QString& key) const { return report.value(key, "(not reported)"); }
@@ -243,6 +247,10 @@ private:
 	// If set, runGame calls this on the test's thread once the patcher has been
 	// started, before waiting for the game to end
 	std::function<void()> whileGameRuns;
+	// If set, runGame starts the game with MPQDraftPatcherStart and then waits
+	// for it with MPQDraftPatcherWait, as the patch wizard does, rather than
+	// with MPQDraftPatcher, which does both
+	bool startThenWait = false;
 	// Changes what a SEMPQ is made with in runSEMPQ
 	std::function<void(SEMPQCreationParams&)> adjustSEMPQ;
 
@@ -363,6 +371,32 @@ private:
 		QScopedPointer<QThread> thread(QThread::create([&]() {
 			STARTUPINFOA si;
 			GetStartupInfoA(&si);
+			if (startThenWait)
+			{
+				MPQDraftPatcherPtr start = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcherStart");
+				MPQDraftPatcherWaitPtr wait = (MPQDraftPatcherWaitPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcherWait");
+				if (!start || !wait)
+				{
+					run.dwPatcherError = ERROR_PROC_NOT_FOUND;
+					return;
+				}
+
+				run.dwStartThread = GetCurrentThreadId();
+				run.bStarted = start(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
+					&si, dwFlags, directory.c_str(), target.c_str(), shuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
+					mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
+				run.dwPatcherError = run.bStarted ? 0 : GetLastError();
+				run.bFinishedWhenStarted = readReport().contains("finished");
+				if (run.bStarted)
+				{
+					// Waiting calls no plugin, so it can be left to another thread
+					QScopedPointer<QThread> waiter(QThread::create([&]() { run.bPatcherResult = wait(); }));
+					waiter->start();
+					waiter->wait();
+				}
+				return;
+			}
+
 			run.bPatcherResult = patcher(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
 				&si, dwFlags, directory.c_str(), target.c_str(), shuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
 				mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
@@ -428,6 +462,7 @@ private slots:
 		launcherName.clear();
 		shuntCount = 0;
 		whileGameRuns = nullptr;
+		startThenWait = false;
 		adjustSEMPQ = nullptr;
 		deleteTestRegistryKeys();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
@@ -2973,6 +3008,54 @@ private slots:
 		const GameRun run = runGame("full", {"writableexec"}, {}, {}, 0, 8000);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("writableexec"), QString("0"));
+	}
+
+	// --- Starting a game without waiting for it -----------------------------
+
+	// MPQDraft's wizard starts the game and then waits elsewhere, so its window isn't stuck while the game runs
+	void aGameCanBeStartedWithoutWaitingForItToEnd()
+	{
+		startThenWait = true;
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"}, {mod}, {besideTests("TestPlugin2.dll")});
+		QCOMPARE(run.dwPatcherError, (DWORD)0);
+		QVERIFY(run.bStarted);
+		QVERIFY(!run.bFinishedWhenStarted);
+		QVERIFY(run.bFinished);
+		QVERIFY(run.bPatcherResult);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	void waitingForAGameThatEndsWithinTwoSecondsCountsAsFailure()
+	{
+		startThenWait = true;
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(run.bStarted);
+		QVERIFY(run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+	}
+
+	// The plugins are only called while the game is being started, on the thread that asks for it
+	void pluginsPrepareOnTheThreadThatStartsTheGame()
+	{
+		startThenWait = true;
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:2500"}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bStarted);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("launch.thread"), QString::number(run.dwStartThread));
+	}
+
+	void aPluginCanStopAGameStartedWithoutWaiting()
+	{
+		startThenWait = true;
+		qputenv("MPQDRAFT_TEST_PREPARE", "silentfail");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bStarted);
+		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_CANCELLED);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.report.contains("open"));
 	}
 
 	// --- The patcher's result -----------------------------------------------

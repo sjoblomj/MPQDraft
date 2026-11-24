@@ -26,6 +26,8 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- The patch wizard no longer stays on screen, not responding, for as long as the game runs. MPQDraft's windows are hidden until the game has ended, and anything that went wrong in the game is shown then.
+- If the game can't be started from the patch wizard, the wizard now stays open, so what's wrong can be changed without entering everything again.
 - The SEMPQ wizard no longer reads its pages and asks plugins for their files in the background while it writes the SEMPQ, which could crash MPQDraft or a plugin.
 - Making a SEMPQ that fails or is cancelled no longer leaves a broken file behind, and a file that already had the SEMPQ's name is left as it was. It used to be replaced as soon as MPQDraft started writing.
 - A SEMPQ can no longer be saved over its own MPQ, icon or plugin files, or over the game it starts. Saving it over its MPQ used to destroy the MPQ.

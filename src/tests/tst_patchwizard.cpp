@@ -1,0 +1,327 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_patchwizard.cpp : Runs the patch wizard from its first page to a patched
+// game, the dummy game of the kernel tests, without putting the wizard on
+// screen. What a user would have entered is put in the wizard's saved settings,
+// which are kept under a name of the tests' own and removed after each test.
+// Message boxes are closed as they come up, and their text kept.
+
+#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
+#include <windows.h>
+// Before Qt's headers, as Qt's qresource.h uses the same include guard
+#include "common/QResource.h"
+#include <QtTest>
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QMessageBox>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTimer>
+#include "app/gui/patchwizard.h"
+
+class PatchWizardTests : public QObject
+{
+	Q_OBJECT
+
+private:
+	QScopedPointer<QTemporaryDir> dir;
+	QTimer messageCloser;
+	QStringList messagesShown;
+
+	QString inTemp(const QString& name) const
+	{
+		return QDir::toNativeSeparators(dir->filePath(name));
+	}
+
+	static QString besideTests(const QString& name)
+	{
+		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + name);
+	}
+
+	// An "MPQ" for the fake Storm, with one file
+	QString writeArchive(const QString& name, const QString& contents) const
+	{
+		QFile file(inTemp(name));
+		if (!file.open(QIODevice::WriteOnly) || file.write(("patch.txt=" + contents + "\n").toLocal8Bit()) < 0)
+			qFatal("Could not create a test archive");
+		return inTemp(name);
+	}
+
+	// What the user entered on the wizard's pages: the dummy game, picked by its
+	// path, with these commands as its parameters, and these MPQs and plugins ticked
+	void enter(const QString& commands, const QStringList& mpqs = {}, const QStringList& plugins = {}) const
+	{
+		QSettings settings;
+		settings.setValue("PatchWizard/Target/currentTab", 1);
+		settings.setValue("PatchWizard/Target/customTargetPath", besideTests("kernel/full/DummyGame.exe"));
+		settings.setValue("PatchWizard/Target/customParameters", commands);
+		settings.setValue("PatchWizard/Target/customExtendedRedir", false);
+		for (int i = 0; i < mpqs.size(); i++)
+		{
+			settings.setValue(QString("PatchWizard/MPQ/mpqs/%1/path").arg(i), mpqs[i]);
+			settings.setValue(QString("PatchWizard/MPQ/mpqs/%1/checked").arg(i), true);
+		}
+		for (int i = 0; i < plugins.size(); i++)
+		{
+			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/path").arg(i), besideTests(plugins[i]));
+			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/checked").arg(i), true);
+		}
+		settings.sync();
+	}
+
+	// Goes through the pages to the last. Returns false if a page wouldn't let
+	// the wizard past it. The wizard counts as shown, as when a user sees it,
+	// but isn't put on screen.
+	static bool goToTheLastPage(PatchWizard& wizard)
+	{
+		wizard.setAttribute(Qt::WA_DontShowOnScreen);
+		wizard.show();
+		wizard.restart();
+		const QList<int> pages = wizard.pageIds();
+		for (int i = 1; i < pages.size(); i++)
+		{
+			wizard.next();
+			if (wizard.currentId() != pages[i])
+				return false;
+		}
+		return true;
+	}
+
+	// What the dummy game and the test plugins reported under this name
+	QStringList reported(const QString& key) const
+	{
+		QStringList values;
+		QFile file(inTemp("report.txt"));
+		if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+		{
+			while (!file.atEnd())
+			{
+				const QString line = QString::fromLocal8Bit(file.readLine()).trimmed();
+				if (line.startsWith(key + "="))
+					values << line.mid(key.size() + 1);
+			}
+		}
+		return values;
+	}
+
+	// Whether the game has started on its commands and not yet got to their end
+	bool gameIsRunning() const
+	{
+		return !reported("cwd").isEmpty() && reported("finished").isEmpty();
+	}
+
+private slots:
+	void initTestCase()
+	{
+		QCoreApplication::setOrganizationName("MPQDraftTests");
+		QCoreApplication::setApplicationName("PatchWizardTests");
+		// The wizard unpacks the patcher DLL as a temporary file, which are kept in a list
+		QResourceInitialize();
+
+		connect(&messageCloser, &QTimer::timeout, this, [this]() {
+			if (QMessageBox* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+			{
+				messagesShown << box->text();
+				box->reject();
+			}
+		});
+		messageCloser.start(20);
+	}
+
+	void cleanupTestCase()
+	{
+		DeleteTemporaryFiles();
+		QResourceDestroy();
+	}
+
+	void init()
+	{
+		dir.reset(new QTemporaryDir());
+		QVERIFY(dir->isValid());
+		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
+		messagesShown.clear();
+	}
+
+	void cleanup()
+	{
+		QSettings().clear();
+		qunsetenv("MPQDRAFT_TEST_REPORT");
+		qunsetenv("MPQDRAFT_TEST_PREPARE");
+		qunsetenv("MPQDRAFT_TEST_REPORTS");
+		dir.reset();
+	}
+
+	// The game runs for longer than two seconds, as one that ends sooner is taken to have failed
+	void theWizardStartsTheGameWithTheModAndThePlugins()
+	{
+		const QString base = writeArchive("base.mpq", "from-base");
+		enter("cwd open:" + base + " read:patch.txt sleep:2500", {writeArchive("mod.mpq", "from-mod")}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		QCOMPARE(wizard.result(), (int)QDialog::Accepted);
+		QCOMPARE(wizard.waitForGame(), QString());
+
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+		QCOMPARE(reported("read.patch.txt"), QStringList({"from-mod"}));
+		QCOMPARE(reported("plugin.initialized").size(), 1);
+		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+	}
+
+	// Waiting returns once the game has ended, not before
+	void waitingForTheGameLastsUntilItHasEnded()
+	{
+		enter("cwd sleep:2500");
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		QVERIFY(reported("finished").isEmpty());
+		QCOMPARE(wizard.waitForGame(), QString());
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+		// And there's nothing more to wait for
+		QCOMPARE(wizard.waitForGame(), QString());
+	}
+
+	void withoutAGameThereIsNothingToWaitFor()
+	{
+		enter("cwd");
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		QCOMPARE(wizard.waitForGame(), QString());
+		wizard.reject();
+		QCOMPARE(wizard.waitForGame(), QString());
+		QVERIFY(reported("cwd").isEmpty());
+	}
+
+	// A game that's over within two seconds most likely couldn't be patched
+	void aGameThatEndsAtOnceIsToldOfOnceItHasEnded()
+	{
+		enter("cwd");
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+		QCOMPARE(wizard.waitForGame(), QString("MPQDraftPatcher failed"));
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+	}
+
+	// The wizard is closed by then, so it's for whoever opened it to show
+	void whatAPluginReportsInTheGameIsToldOfOnceItHasEnded()
+	{
+		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		const QString problem = wizard.waitForGame();
+		QVERIFY2(problem.contains("Missing file"), qPrintable(problem));
+		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+	}
+
+	// The wizard's copy of the patcher DLL, one for each game started, is deleted once the game has ended
+	void nothingIsLeftInTheTemporaryFolder()
+	{
+		const QByteArray oldTmp = qgetenv("TMP"), oldTemp = qgetenv("TEMP");
+		QVERIFY(QDir().mkpath(inTemp("temp")));
+		qputenv("TMP", inTemp("temp").toLocal8Bit());
+		qputenv("TEMP", inTemp("temp").toLocal8Bit());
+
+		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		{
+			PatchWizard wizard;
+			if (goToTheLastPage(wizard))
+			{
+				wizard.accept();
+				wizard.waitForGame();
+			}
+		}
+		const QStringList left = QDir(inTemp("temp")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+		qputenv("TMP", oldTmp);
+		qputenv("TEMP", oldTemp);
+
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+		QVERIFY2(left.isEmpty(), qPrintable(left.join(", ")));
+	}
+
+	// A wizard that goes away without anybody waiting waits itself, as the plugins it holds have to outlast the game
+	void aWizardThatIsDestroyedWaitsForItsGame()
+	{
+		enter("cwd sleep:2500");
+		{
+			PatchWizard wizard;
+			QVERIFY(goToTheLastPage(wizard));
+			wizard.accept();
+			QVERIFY(reported("finished").isEmpty());
+		}
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+	}
+
+	// The wizard used to stay on screen, not responding, for as long as the game ran
+	void theWizardIsOutOfTheWayAndNotStuckWhileTheGameRuns()
+	{
+		enter("cwd sleep:3000");
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		QVERIFY(wizard.isVisible());
+
+		// Only a thread that's free gets to run this
+		int timesFreeWhileRunning = 0;
+		bool visibleWhileRunning = false;
+		QTimer watcher;
+		connect(&watcher, &QTimer::timeout, this, [&]() {
+			if (gameIsRunning())
+			{
+				timesFreeWhileRunning++;
+				visibleWhileRunning = visibleWhileRunning || wizard.isVisible();
+			}
+		});
+		watcher.start(50);
+
+		wizard.accept();
+		QCOMPARE(wizard.waitForGame(), QString());
+		watcher.stop();
+
+		QVERIFY2(timesFreeWhileRunning >= 10, qPrintable(QString::number(timesFreeWhileRunning)));
+		QVERIFY(!visibleWhileRunning);
+	}
+
+	// Plugins are promised MPQDraft's main thread
+	void pluginsAreToldTheGameIsStartingOnTheWizardsThread()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		QCOMPARE(wizard.waitForGame(), QString());
+
+		QCOMPARE(reported("launch.thread"), QStringList({QString::number(GetCurrentThreadId())}));
+	}
+
+	// So that the user can change what's wrong and try again, with everything still as it was entered
+	void theWizardStaysOpenWhenTheGameCannotBeStarted()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "fail");
+		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+
+		QVERIFY(reported("cwd").isEmpty());
+		QCOMPARE(messagesShown.size(), 1);
+		QVERIFY2(messagesShown.first().contains("Not prepared"), qPrintable(messagesShown.first()));
+		QVERIFY(wizard.isVisible());
+		QCOMPARE(wizard.result(), (int)QDialog::Rejected);
+		QCOMPARE(wizard.waitForGame(), QString());
+	}
+};
+
+QTEST_MAIN(PatchWizardTests)
+#include "tst_patchwizard.moc"

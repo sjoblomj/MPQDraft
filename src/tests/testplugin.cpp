@@ -179,7 +179,8 @@
 // contents, or "(missing <path>)" if it can't be read.
 //
 // MPQDRAFT_TEST_PREPARE gives the new-style plugin a PrepareGame, which reports
-// the process it's called in as "launch.pid=<ID>", the host it last got as
+// the process and thread it's called in as "launch.pid=<ID>" and
+// "launch.thread=<ID>", the host it last got as
 // "launch.where=setup" or "launch.where=game" and "launch.language=<language>",
 // and what it's told, as the game's lines above: "launch.game", "launch.target",
 // "launch.version", "launch.mpqs=<file name>|...", "launch.plugins",
@@ -1077,6 +1078,7 @@ static BOOL WINAPI prepareGame2(const MPQDRAFTLAUNCH2* lpLaunch)
 	}
 
 	report(("launch.pid=" + std::to_string(GetCurrentProcessId())).c_str());
+	report(("launch.thread=" + std::to_string(GetCurrentThreadId())).c_str());
 	report(!g_lpHost ? "launch.where=none" : g_lpHost->dwWhere == MPQDRAFT_HOST_SETUP ? "launch.where=setup"
 		: g_lpHost->dwWhere == MPQDRAFT_HOST_GAME ? "launch.where=game" : "launch.where=unknown");
 	report(("launch.language=" + std::string(g_lpHost ? g_lpHost->szLanguage : "")).c_str());

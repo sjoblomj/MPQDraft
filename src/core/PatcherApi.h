@@ -103,6 +103,22 @@ typedef BOOL (WINAPI *MPQDraftPatcherPtr)(
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules
 );
 
+// MPQDraftPatcherStart, exported by the patcher DLL, takes what MPQDraftPatcher
+// does, and has its type. It does everything MPQDraftPatcher does up to the
+// game running: it asks the plugins, starts the game and patches it, and then
+// returns, without waiting for the game to end. The plugins are called on the
+// thread that calls it. If it returns TRUE, MPQDraftPatcherWait must be called
+// before another game is started.
+
+// Function pointer type for MPQDraftPatcherWait, exported by the patcher DLL.
+// After MPQDraftPatcherStart has returned TRUE, waits until the game and every
+// process it started have ended, and returns what MPQDraftPatcher would have:
+// FALSE if that was within two seconds of the game being started, which most
+// likely means it couldn't be patched. It calls no plugin, and can be called on
+// another thread than the game was started on. MPQDraftPatcher is the same as
+// the two, one after the other.
+typedef BOOL (WINAPI *MPQDraftPatcherWaitPtr)();
+
 // Function pointer type for MPQDraftSetLanguage, exported by the patcher DLL. Sets
 // the language new-style plugins are told in the games MPQDraftPatcher starts, as
 // a language tag such as "sv", or NULL for the Windows display language, as they

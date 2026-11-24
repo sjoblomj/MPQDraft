@@ -383,8 +383,15 @@ void MainWindow::onPatchClicked()
 
     wizard.exec();
 
+    // If the wizard started a game, MPQDraft stays out of the way, with nothing on screen, until it has ended
+    const QString problem = wizard.waitForGame();
+
     // Show main window again after wizard closes
     this->show();
+
+    if (!problem.isEmpty()) {
+        QMessageBox::critical(this, PatchWizard::tr("Error"), problem);
+    }
 }
 
 void MainWindow::onSEMPQClicked()

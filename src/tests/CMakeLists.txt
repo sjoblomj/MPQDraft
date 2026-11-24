@@ -349,6 +349,33 @@ target_link_libraries(SEMPQWizardTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets ve
 set_target_properties(SEMPQWizardTests PROPERTIES AUTORCC ON)
 add_dependencies(SEMPQWizardTests MPQDraftDLL MPQStub)
 
+# The patch wizard as a whole, starting the kernel tests' dummy game
+add_mpqdraft_test(PatchWizardTests
+    tst_patchwizard.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
+    ../app/gui/patchwizard.cpp
+    ../app/gui/mpqpage.cpp
+    ../app/gui/pluginpage.cpp
+    ../app/gui/pluginsettingsdialog.cpp
+    ../app/gui/resources/mpqdraft.qrc
+    ../core/PluginManager.cpp
+    ../core/PluginLoader.cpp
+    ../core/PluginDescription.cpp
+    ../core/PluginSettings.cpp
+    ../core/ProgramVersion.cpp
+    ../core/TextEncoding.cpp
+    ../core/GameData.cpp
+    ../core/GameDetection.cpp
+    ../core/GameReports.cpp
+    ../core/LaunchPaths.cpp
+    ../core/PatchLimits.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+)
+target_link_libraries(PatchWizardTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
+set_target_properties(PatchWizardTests PROPERTIES AUTORCC ON)
+add_dependencies(PatchWizardTests MPQDraftDLL MPQStub)
+
 #############################################################################
 # Files the tests need next to them
 #############################################################################

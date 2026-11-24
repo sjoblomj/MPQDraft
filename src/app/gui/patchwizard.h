@@ -95,8 +95,18 @@ class PatchWizard : public QWizard
 
 public:
     explicit PatchWizard(QWidget *parent = nullptr);
+    ~PatchWizard();
 
+    // Starts the game. If it can't be started, the user is told why, and the
+    // wizard stays open with everything as it was entered. Otherwise the wizard
+    // closes with the game running, and waitForGame is to be called.
     void accept() override;
+
+    // If the wizard has started a game, waits until it has ended, with
+    // MPQDraft's windows free to respond meanwhile. Returns what the user
+    // should be told went wrong in the game, or nothing. Returns at once, with
+    // nothing, if no game is running.
+    QString waitForGame();
 
 private:
     PatchIntroPage *introPage;
@@ -104,7 +114,14 @@ private:
     MPQSelectionPage *mpqPage;
     PluginPage *pluginPage;
 
-    void performPatch();
+    // The game that was started, until waitForGame has seen it end
+    struct RunningGame;
+    RunningGame *runningGame;
+
+    // Starts the game, on the wizard's own thread, as the plugins are asked
+    // about it first. Returns false, having told the user why, if it couldn't
+    // be started.
+    bool startPatch();
 };
 
 #endif // PATCHWIZARD_H

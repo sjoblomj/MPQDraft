@@ -2492,8 +2492,11 @@ void MPQDraftAbort()
 	ExitProcess(0x93);
 }
 
-// Finally, the patcher function that is the border between MPQDraft and the MPQDraftDLL, the latter performing all patching itself
-extern "C" BOOL WINAPI MPQDraftPatcher(
+// When MPQDraftPatcherStart last started a game, for MPQDraftPatcherWait
+static DWORD dwPatcherStartTick = 0;
+
+// Exported. The first half of MPQDraftPatcher: everything up to the game running, patched. The plugins that prepare the game are called here, on the caller's thread. MPQDraft's wizard calls this and then MPQDraftPatcherWait on a thread of its own, so its windows aren't stuck while the game runs.
+extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
 	IN LPCSTR lpszApplicationName,
 	IN OUT LPSTR lpszCommandLine,
@@ -2552,7 +2555,7 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 	PROCESS_INFORMATION processInfo;
 	memset(&processInfo, 0, sizeof(processInfo));
 
-	DWORD dwInitialTick = GetTickCount();
+	dwPatcherStartTick = GetTickCount();
 
 	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, hPatchMutex, nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
@@ -2561,14 +2564,54 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 	CloseHandle(processInfo.hThread);
 	CloseHandle(processInfo.hProcess);
 
-	if (!bRetVal)
-		return FALSE;	// Injection failed
+	// Injection may have failed. If not, the game is running now, and MPQDraftPatcherWait waits for it to finish.
+	return bRetVal;
+}
 
-	// All done injecting. Now we wait for it to finish. We time the execution because a very quick exit probably indicates injection failure, rather than the program closing normally.
+// Exported. The second half of MPQDraftPatcher, for after MPQDraftPatcherStart: waits for the game to end. It calls no plugin, and can be on another thread than the game was started on.
+extern "C" BOOL WINAPI MPQDraftPatcherWait()
+{
+	// We time the execution because a very quick exit probably indicates injection failure, rather than the program closing normally.
 	WaitForContextClose();
 
-	if (GetTickCount() - dwInitialTick < 2000)
+	if (GetTickCount() - dwPatcherStartTick < 2000)
 		return FALSE;	// Doesn't look good
 
 	return TRUE;	// V
+}
+
+// Finally, the patcher function that is the border between MPQDraft and the MPQDraftDLL, the latter performing all patching itself: starts the game, and waits for it to end
+extern "C" BOOL WINAPI MPQDraftPatcher(
+	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
+	IN LPCSTR lpszApplicationName,
+	IN OUT LPSTR lpszCommandLine,
+
+	IN OPTIONAL LPSECURITY_ATTRIBUTES lpProcessAttributes,
+	IN OPTIONAL LPSECURITY_ATTRIBUTES lpThreadAttributes,
+
+	IN BOOL bInheritHandles,
+	IN DWORD dwCreationFlags,
+	IN OPTIONAL LPVOID lpszEnvironment,
+	IN OPTIONAL LPCSTR lpszCurrentDirectory,
+
+	IN LPSTARTUPINFO lpStartupInfo,
+
+	IN DWORD dwFlags,
+
+	IN LPCSTR lpszMPQDraftDir,
+
+	IN LPCSTR lpszTargetPath,
+	IN OPTIONAL DWORD nShuntCount,
+
+	IN OPTIONAL DWORD nPatchMPQs,
+	IN OPTIONAL DWORD nAuxModules,
+
+	IN OPTIONAL LPCSTR *lplpszMPQNames,
+	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules
+)
+{
+	if (!MPQDraftPatcherStart(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, dwFlags, lpszMPQDraftDir, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules))
+		return FALSE;
+
+	return MPQDraftPatcherWait();
 }

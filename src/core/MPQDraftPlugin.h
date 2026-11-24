@@ -537,7 +537,8 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 
 	Each time the game is about to be started, CanPatchExecutable and then
 	PrepareGame are called in the program that starts it, before the game's
-	process exists. In MPQDraft that's after CheckReady. A SEMPQ loads its
+	process exists. In MPQDraft that's after CheckReady, and on its main
+	thread too. A SEMPQ loads its
 	plugins only for these calls, with GetMPQDraftPlugin2 first, and
 	GetErrorMessage if CanPatchExecutable returns FALSE, and nothing else is
 	called in it.
