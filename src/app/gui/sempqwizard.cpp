@@ -1982,27 +1982,39 @@ void SEMPQProgressPage::startCreation()
         worker = nullptr;
     }
 
+    // Everything is read from the pages, and asked of the plugins, here on the
+    // wizard's thread. The worker thread only writes the file.
+    SEMPQWizard *sempqWizard = qobject_cast<SEMPQWizard*>(wizard());
+    SEMPQCreationParams params;
+    QString errorMessage = "Internal error: invalid wizard type";
+    if (!sempqWizard || !sempqWizard->buildCreationParams(params, errorMessage)) {
+        onCreationComplete(false, errorMessage);
+        return;
+    }
+
     // Create and start the worker thread
-    worker = new SEMPQCreationWorker(this);
-    worker->setWizard(wizard());
+    worker = new SEMPQCreationWorker(params, this);
 
     // Connect signals
     connect(worker, &SEMPQCreationWorker::progressUpdate,   this, &SEMPQProgressPage::onProgressUpdate);
     connect(worker, &SEMPQCreationWorker::creationComplete, this, &SEMPQProgressPage::onCreationComplete);
 
-    // Connect the wizard's Cancel button to the worker
+    // Connect the wizard's Cancel button to the worker. Only once, however many times a SEMPQ is made.
     QPushButton *cancelButton = qobject_cast<QPushButton*>(wizard()->button(QWizard::CancelButton));
     if (cancelButton) {
-        connect(cancelButton, &QPushButton::clicked, this, [this]() {
-            if (worker) {
-                worker->requestCancellation();
-                cancelRequested = true;
-                statusLabel->setText(tr("Cancelling operation..."));
-            }
-        });
+        connect(cancelButton, &QPushButton::clicked, this, &SEMPQProgressPage::onCancelClicked, Qt::UniqueConnection);
     }
 
     worker->start();
+}
+
+void SEMPQProgressPage::onCancelClicked()
+{
+    if (worker) {
+        worker->requestCancellation();
+        cancelRequested = true;
+        statusLabel->setText(tr("Cancelling operation..."));
+    }
 }
 
 void SEMPQProgressPage::rebuildProgressLog(int progress)
@@ -2157,23 +2169,11 @@ void SEMPQProgressPage::onCreationComplete(bool success, const QString& message)
 //=============================================================================
 // SEMPQ Creation Worker Thread
 //=============================================================================
-SEMPQCreationWorker::SEMPQCreationWorker(QObject *parent)
+SEMPQCreationWorker::SEMPQCreationWorker(const SEMPQCreationParams &params, QObject *parent)
     : QThread(parent)
-    , wizard(nullptr)
-    , creator(nullptr)
+    , params(params)
     , cancelRequested(false)
 {
-    creator = new SEMPQCreator();
-}
-
-SEMPQCreationWorker::~SEMPQCreationWorker()
-{
-    delete creator;
-}
-
-void SEMPQCreationWorker::setWizard(QWizard *w)
-{
-    wizard = w;
 }
 
 void SEMPQCreationWorker::requestCancellation()
@@ -2209,43 +2209,8 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
     return true;
 }
 
-void SEMPQCreationWorker::run()
+bool SEMPQWizard::buildCreationParams(SEMPQCreationParams &params, QString &errorMessage)
 {
-    if (!wizard) {
-        emit creationComplete(false, "Internal error: wizard not set");
-        return;
-    }
-
-    // Get wizard pages
-    SEMPQWizard *sempqWizard = qobject_cast<SEMPQWizard*>(wizard);
-    if (!sempqWizard) {
-        emit creationComplete(false, "Internal error: invalid wizard type");
-        return;
-    }
-
-    // Get the wizard pages - we need to access them through the wizard
-    SEMPQSettingsPage *settingsPage = nullptr;
-    SEMPQTargetPage *targetPage = nullptr;
-    PluginPage *pluginPage = nullptr;
-
-    // Find the pages by iterating through wizard pages
-    for (int i = 0; i < wizard->pageIds().count(); i++) {
-        int pageId = wizard->pageIds().at(i);
-        QWizardPage *page = wizard->page(pageId);
-
-        if (!settingsPage)
-            settingsPage = qobject_cast<SEMPQSettingsPage*>(page);
-        if (!targetPage)
-            targetPage = qobject_cast<SEMPQTargetPage*>(page);
-        if (!pluginPage)
-            pluginPage = qobject_cast<PluginPage*>(page);
-    }
-
-    if (!settingsPage || !targetPage || !pluginPage) {
-        emit creationComplete(false, "Internal error: could not find wizard pages");
-        return;
-    }
-
     // Extract basic settings from wizard pages
     SEMPQBasicSettings basicSettings;
     basicSettings.sempqName  = settingsPage->getSEMPQName() .toStdString();
@@ -2259,31 +2224,28 @@ void SEMPQCreationWorker::run()
 
     // Get plugin modules with full metadata (component IDs, module IDs, etc.)
     std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
-    QString modulesError;
-    if (!pluginPage->getSelectedPluginModules(pluginModules, modulesError)) {
-        emit creationComplete(false, modulesError);
-        return;
+    if (!pluginPage->getSelectedPluginModules(pluginModules, errorMessage)) {
+        return false;
     }
 
     // Build SEMPQ creation parameters
-    std::string errorMessage;
-    SEMPQCreationParams params;
-    if (!SEMPQParamsBuilder::buildParams(basicSettings, targetSettings, pluginModules, params, errorMessage)) {
-        emit creationComplete(false, QString::fromStdString(errorMessage));
-        return;
+    std::string builderError;
+    if (!SEMPQParamsBuilder::buildParams(basicSettings, targetSettings, pluginModules, params, builderError)) {
+        errorMessage = QString::fromStdString(builderError);
+        return false;
     }
 
     // The wizard's text is UTF-8 up to here, and the SEMPQ creator and stub need it in ANSI
     QString unsupportedText;
     if (!convertParamsToAnsi(params, unsupportedText)) {
-        emit creationComplete(false, unsupportedTextMessage(unsupportedText));
-        return;
+        errorMessage = unsupportedTextMessage(unsupportedText);
+        return false;
     }
 
-    executeCreation(params);
+    return true;
 }
 
-void SEMPQCreationWorker::executeCreation(const SEMPQCreationParams &params)
+void SEMPQCreationWorker::run()
 {
     // Create the progress callback (converts std::string to QString)
     auto progressCallback = [this](int progress, const std::string& statusText) {
@@ -2292,13 +2254,13 @@ void SEMPQCreationWorker::executeCreation(const SEMPQCreationParams &params)
 
     // Create the cancellation check
     auto cancellationCheck = [this]() -> bool {
-        return cancelRequested;
+        return cancelRequested.load();
     };
 
     std::string errorMessage;
     bool success = false;
 #ifdef _WIN32
-    success = creator->createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
+    success = creator.createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
 #else
     errorMessage = "SEMPQ creation is not supported on this platform.";
 

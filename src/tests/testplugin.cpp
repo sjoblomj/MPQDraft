@@ -21,6 +21,9 @@
 // MPQDRAFT_TEST_STRUCT_SIZE sets the new-style plugin's cbSize, and
 // MPQDRAFT_TEST_NO_INIT leaves out its InitializePlugin, which isn't optional.
 //
+// MPQDRAFT_TEST_MODULES_THREAD makes either plugin report the thread each call
+// of GetModules comes on, as "modules.thread=<thread ID>".
+//
 // The new-style plugin has as many modules as the first number in
 // MPQDRAFT_TEST_MODULES, and keeps to the capacity it's given.
 // MPQDRAFT_TEST_FIRST_MODULE_ID gives its first module that ID, as a number
@@ -283,8 +286,16 @@ static BOOL WINAPI identify(LPDWORD lpdwPluginID)
 	return TRUE;
 }
 
+static void reportModulesThread()
+{
+	if (isSet("MPQDRAFT_TEST_MODULES_THREAD"))
+		report(("modules.thread=" + std::to_string(GetCurrentThreadId())).c_str());
+}
+
 static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules)
 {
+	reportModulesThread();
+
 	DWORD count, returned;
 	getModuleCounts(count, returned);
 
@@ -397,6 +408,8 @@ static const MPQDRAFTHOST2* g_lpHost = NULL;
 // Also reports the language it's told then, as "host.language.now=<language>"
 static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDWORD lpnModules)
 {
+	reportModulesThread();
+
 	if (g_lpHost && g_lpHost->cbSize >= MPQDRAFTHOST2_SIZE_V1)
 	{
 		char szLine[64];

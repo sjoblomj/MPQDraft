@@ -320,6 +320,35 @@ add_mpqdraft_test(SEMPQTests
 )
 add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
 
+# The SEMPQ wizard as a whole, making SEMPQs with the test plugins beside it
+add_mpqdraft_test(SEMPQWizardTests
+    tst_sempqwizard.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
+    ../app/gui/sempqwizard.cpp
+    ../app/gui/pluginpage.cpp
+    ../app/gui/pluginsettingsdialog.cpp
+    ../app/gui/helpers/sempqparamsbuilder.cpp
+    ../app/gui/resources/mpqdraft.qrc
+    ../core/PluginManager.cpp
+    ../core/PluginLoader.cpp
+    ../core/PluginDescription.cpp
+    ../core/PluginSettings.cpp
+    ../core/ProgramVersion.cpp
+    ../core/TextEncoding.cpp
+    ../core/GameData.cpp
+    ../core/GameDetection.cpp
+    ../core/LaunchPaths.cpp
+    ../core/PatchLimits.cpp
+    ../core/ModuleNames.cpp
+    ../sempq/SEMPQCreator.cpp
+    ../sempq/IconFile.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+)
+target_link_libraries(SEMPQWizardTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
+set_target_properties(SEMPQWizardTests PROPERTIES AUTORCC ON)
+add_dependencies(SEMPQWizardTests MPQDraftDLL MPQStub)
+
 #############################################################################
 # Files the tests need next to them
 #############################################################################
