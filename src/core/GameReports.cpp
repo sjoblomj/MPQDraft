@@ -92,17 +92,7 @@ std::vector<GameReport> parseGameReports(const std::string& text)
 
 std::vector<GameReport> readGameReports(const std::string& path)
 {
-	std::string text;
-	FILE* pFile = path.empty() ? NULL : fopen(path.c_str(), "rb");
-	if (pFile)
-	{
-		char buffer[4096];
-		size_t nRead;
-		while ((nRead = fread(buffer, 1, sizeof(buffer), pFile)) > 0)
-			text.append(buffer, nRead);
-		fclose(pFile);
-	}
-	return parseGameReports(text);
+	return parseGameReports(readGameReportFile(path));
 }
 
 std::string describeGameErrors(const std::vector<GameReport>& reports)
@@ -119,6 +109,84 @@ std::string describeGameErrors(const std::vector<GameReport>& reports)
 		description += reports[i].message;
 	}
 	return description;
+}
+
+std::string describeOwnErrors(const std::vector<GameReport>& reports)
+{
+	// Each is a text of its own, which may have several lines
+	std::string description;
+	for (size_t i = 0; i < reports.size(); i++)
+	{
+		if (reports[i].severity != MPQDRAFT_REPORT_ERROR || !reports[i].plugin.empty())
+			continue;
+		if (!description.empty())
+			description += "\n\n";
+		description += reports[i].message;
+	}
+	return description;
+}
+
+std::string describePluginErrors(const std::vector<GameReport>& reports)
+{
+	std::vector<GameReport> plugins;
+	for (size_t i = 0; i < reports.size(); i++)
+	{
+		if (!reports[i].plugin.empty())
+			plugins.push_back(reports[i]);
+	}
+	return describeGameErrors(plugins);
+}
+
+const char* const GAME_NOTE_PATCHED = "#patched";
+const char* const GAME_NOTE_STOPPED = "#stopped";
+
+std::string formatGameNote(const char* lpszNote)
+{
+	return std::string(lpszNote) + "\n";
+}
+
+GameOutcome judgeGameReports(const std::string& text)
+{
+	// A note is a line of its own
+	bool bPatched = false, bStopped = false;
+	for (size_t start = 0; start < text.size();)
+	{
+		size_t end = text.find('\n', start);
+		if (end == std::string::npos)
+			end = text.size();
+		std::string line = text.substr(start, end - start);
+		start = end + 1;
+		if (!line.empty() && line[line.size() - 1] == '\r')
+			line.erase(line.size() - 1);
+
+		bPatched = bPatched || line == GAME_NOTE_PATCHED;
+		bStopped = bStopped || line == GAME_NOTE_STOPPED;
+	}
+
+	const std::vector<GameReport> reports = parseGameReports(text);
+	if (!describeOwnErrors(reports).empty())
+		return GAME_FAILED;
+	// A plugin's error doesn't undo a patch. It's shown either way.
+	if (bPatched)
+		return GAME_PATCHED;
+	if (bStopped)
+		return GAME_STOPPED_BY_PLUGIN;
+	return describeGameErrors(reports).empty() ? GAME_NOT_PATCHED : GAME_FAILED;
+}
+
+std::string readGameReportFile(const std::string& path)
+{
+	std::string text;
+	FILE* pFile = path.empty() ? NULL : fopen(path.c_str(), "rb");
+	if (pFile)
+	{
+		char buffer[4096];
+		size_t nRead;
+		while ((nRead = fread(buffer, 1, sizeof(buffer), pFile)) > 0)
+			text.append(buffer, nRead);
+		fclose(pFile);
+	}
+	return text;
 }
 
 const char* gameReportSeverityName(unsigned int severity)

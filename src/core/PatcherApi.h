@@ -112,11 +112,19 @@ typedef BOOL (WINAPI *MPQDraftPatcherPtr)(
 
 // Function pointer type for MPQDraftPatcherWait, exported by the patcher DLL.
 // After MPQDraftPatcherStart has returned TRUE, waits until the game and every
-// process it started have ended, and returns what MPQDraftPatcher would have:
-// FALSE if that was within two seconds of the game being started, which most
-// likely means it couldn't be patched. It calls no plugin, and can be called on
-// another thread than the game was started on. MPQDraftPatcher is the same as
-// the two, one after the other.
+// process it started have ended, and returns what MPQDraftPatcher would have.
+// It calls no plugin, and can be called on another thread than the game was
+// started on. MPQDraftPatcher is the same as the two, one after the other.
+//
+// Why a patch fails: when MPQDraftPatcher, or either of the two, returns FALSE,
+// the reason has been added to the file given to MPQDraftSetReportFile, as an
+// error without a plugin's name, unless a plugin stopped the game, which then
+// has told the user why itself, or reported it, and GetLastError gives
+// ERROR_CANCELLED. With such a file, the game counts as patched if the process
+// the MPQs and plugins are for got them loaded, however soon it ended. Without
+// one, errors in the game are shown in a window there, and the game counts as
+// patched if it ran for two seconds, as it also does if the game was started
+// as the program to patch but left nothing at all in the file.
 typedef BOOL (WINAPI *MPQDraftPatcherWaitPtr)();
 
 // Function pointer type for MPQDraftSetLanguage, exported by the patcher DLL. Sets

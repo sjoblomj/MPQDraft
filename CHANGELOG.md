@@ -15,6 +15,8 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- When a game can't be started or patched, MPQDraft, its command line and SEMPQs now say why, in English: the program can't be found or needs administrator rights, it's a 64-bit program, it doesn't use MPQs, an MPQ or a plugin couldn't be loaded, or the game was never started by its launcher. They used to say only that the patch failed. Problems found inside the game are no longer shown in a window there, but once the game has ended, together with what the plugins reported.
+- Whether a game was patched is no longer guessed from how long it ran. A patched game that's closed within two seconds isn't called a failure, and a game that couldn't be patched is, however long its error stayed on screen.
 - On the command line, `sempq` no longer replaces an existing file unless it's a SEMPQ, so a mistyped `--output` can't wipe another file. The new `--overwrite` replaces any file.
 - Up to 64 MPQs and 32 plugins can now be used at once, instead of 8 of each, and the plugins can bring up to 256 files of their own, instead of 32.
 - When an MPQ can't be loaded in the game, the error now names the MPQ and says why.
@@ -26,6 +28,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- A patched game can start 64-bit programs of its own again, such as a helper or a launcher. MPQDraft closed them as soon as they started.
 - The patch wizard no longer stays on screen, not responding, for as long as the game runs. MPQDraft's windows are hidden until the game has ended, and anything that went wrong in the game is shown then.
 - If the game can't be started from the patch wizard, the wizard now stays open, so what's wrong can be changed without entering everything again.
 - The SEMPQ wizard no longer reads its pages and asks plugins for their files in the background while it writes the SEMPQ, which could crash MPQDraft or a plugin.

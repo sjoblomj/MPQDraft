@@ -172,29 +172,111 @@ private slots:
 		QCOMPARE(checkPatchLimits(0, (DWORD)modules.size(), modules.data()), (const char*)NULL);
 	}
 
-	// --- The message when an MPQ can't be loaded ------------------------------
+	// --- What the user is told when the patch fails ---------------------------
 
-	void anMPQLoadErrorNamesTheMPQAndTheError()
+	void aSystemErrorHasWindowsTextAndTheCode()
 	{
-		QCOMPARE(describeMPQLoadError("C:\\Mods\\mod.mpq", 2, "The system cannot find the file specified."),
-			std::string("MPQDraft has encountered a fatal error: an MPQ could not be loaded.\n\n"
-				"C:\\Mods\\mod.mpq\n\n"
-				"The system cannot find the file specified. (error 2)\n\n"
-				"The game will now close."));
+		QCOMPARE(describeSystemError(2, "The system cannot find the file specified."), std::string("The system cannot find the file specified. (error 2)"));
 	}
 
 	// Storm has error codes of its own, which Windows has no text for
-	void anMPQLoadErrorWithoutATextGivesTheCode()
+	void aSystemErrorWithoutATextGivesTheCode()
 	{
-		const std::string message = describeMPQLoadError("C:\\mod.mpq", 0x85100083, "");
-		QVERIFY2(message.find("C:\\mod.mpq\n\nError 0x85100083\n\n") != std::string::npos, message.c_str());
+		QCOMPARE(describeSystemError(0x85100083, ""), std::string("Error 0x85100083"));
+		QCOMPARE(describeSystemError(1234, " \r\n"), std::string("Error 1234"));
 	}
 
 	// Windows ends its texts with a line break
-	void anMPQLoadErrorTrimsTheText()
+	void aSystemErrorsTextIsTrimmed()
 	{
-		const std::string message = describeMPQLoadError("C:\\mod.mpq", 15, "  The system cannot find the drive specified.\r\n");
-		QVERIFY2(message.find("\n\nThe system cannot find the drive specified. (error 15)\n\n") != std::string::npos, message.c_str());
+		QCOMPARE(describeSystemError(15, "  The system cannot find the drive specified.\r\n"), std::string("The system cannot find the drive specified. (error 15)"));
+	}
+
+	void anMPQLoadErrorNamesTheMPQAndTheError()
+	{
+		QCOMPARE(describeMPQLoadError("C:\\Mods\\mod.mpq", 2, "The system cannot find the file specified.\r\n"),
+			std::string("An MPQ could not be loaded.\n\n"
+				"C:\\Mods\\mod.mpq\n\n"
+				"The system cannot find the file specified. (error 2)"));
+	}
+
+	void aProgramThatCantBeStartedIsNamedWithTheError()
+	{
+		QCOMPARE(describeStartError("C:\\Game\\Game.exe", 2, "The system cannot find the file specified.\r\n"),
+			std::string("The program could not be started.\n\n"
+				"C:\\Game\\Game.exe\n\n"
+				"The system cannot find the file specified. (error 2)"));
+	}
+
+	// Error 740 is what Windows gives when the program asks for administrator rights and the one starting it hasn't got them
+	void aProgramThatNeedsAdministratorRightsSaysWhatToDo()
+	{
+		const std::string message = describeStartError("C:\\Game\\Game.exe", 740, "The requested operation requires elevation.");
+		QVERIFY2(message.find("C:\\Game\\Game.exe") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("(error 740)") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("as administrator") != std::string::npos, message.c_str());
+		const std::string other = describeStartError("C:\\Game\\Game.exe", 5, "Access is denied.");
+		QVERIFY2(other.find("administrator") == std::string::npos, other.c_str());
+	}
+
+	void a64BitProgramIsSaidToBeOne()
+	{
+		const std::string message = describe64BitProgram("C:\\Game\\Game.exe");
+		QVERIFY2(message.find("C:\\Game\\Game.exe") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("64-bit") != std::string::npos, message.c_str());
+	}
+
+	void aProgramThePatcherCantGetIntoIsNamedWithTheError()
+	{
+		const std::string message = describeInjectionError("C:\\Game\\Game.exe", 5, "Access is denied.");
+		QVERIFY2(message.find("C:\\Game\\Game.exe") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("Access is denied. (error 5)") != std::string::npos, message.c_str());
+	}
+
+	void aPluginThatCantBeLoadedIsNamedWithTheError()
+	{
+		QCOMPARE(describePluginLoadError("Some plugin", "loaded", 126, "The specified module could not be found."),
+			std::string("The plugin Some plugin could not be loaded.\n\nThe specified module could not be found. (error 126)"));
+		// Not every step has an error of Windows' to give
+		QCOMPARE(describePluginLoadError("plugin.qdp", "started", 0, ""), std::string("The plugin plugin.qdp could not be started."));
+	}
+
+	// The game ran, but nothing says that anything was patched or what went wrong
+	void aGameThatEndedBeforeItWasPatchedIsSaidTo()
+	{
+		const std::string message = describeNotPatched("C:\\Game\\Game.exe", "C:\\Game\\Game.exe", 0, true, 126);
+		QVERIFY2(message.find("before MPQDraft could patch it") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("exit code 126") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("ecurity software") != std::string::npos, message.c_str());
+
+		const std::string unknown = describeNotPatched("C:\\Game\\Game.exe", "c:\\game\\GAME.EXE", 0, false, 0);
+		QVERIFY2(unknown.find("before MPQDraft could patch it") != std::string::npos, unknown.c_str());
+		QVERIFY2(unknown.find("exit code") == std::string::npos, unknown.c_str());
+	}
+
+	// Diablo II's launcher, say, closed without the game being started from it
+	void aGameItsLauncherNeverStartedIsSaidNotToHaveBeenStarted()
+	{
+		const std::string message = describeNotPatched("C:\\Game\\Launcher.exe", "C:\\Game\\Game.exe", 0, true, 0);
+		QVERIFY2(message.find("Nothing was patched") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("Launcher.exe") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("Game.exe") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("before MPQDraft could patch it") == std::string::npos, message.c_str());
+		QVERIFY2(message.find("shunt") == std::string::npos, message.c_str());
+	}
+
+	// A game that's set to be patched only once it has started itself again, and never did
+	void aGameThatNeverRestartedItselfIsSaidToHaveTheWrongShuntCount()
+	{
+		const std::string message = describeNotPatched("C:\\Game\\Game.exe", "C:\\Game\\Game.exe", 1, true, 0);
+		QVERIFY2(message.find("Nothing was patched") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("shunt count of 1") != std::string::npos, message.c_str());
+		QVERIFY2(message.find("Game.exe") != std::string::npos, message.c_str());
+	}
+
+	void anErrorShownInTheGameSaysTheGameWillClose()
+	{
+		QCOMPARE(gameErrorWindowText("An MPQ could not be loaded."), std::string("An MPQ could not be loaded.\n\nThe game will now close."));
 	}
 
 	// --- The patcher --------------------------------------------------------

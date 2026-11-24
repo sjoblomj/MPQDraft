@@ -47,6 +47,8 @@ struct GameRun
 	BOOL bStarted = FALSE;
 	DWORD dwStartThread = 0;
 	bool bFinishedWhenStarted = false;
+	// With runGameCollecting: what was reported, by the plugins and the patcher itself
+	std::vector<GameReport> reports;
 	QMultiMap<QString, QString> report;
 
 	QString value(const QString& key) const { return report.value(key, "(not reported)"); }
@@ -247,6 +249,10 @@ private:
 	// If set, runGame calls this on the test's thread once the patcher has been
 	// started, before waiting for the game to end
 	std::function<void()> whileGameRuns;
+	// If set, the launcher doesn't start the game, as when the user closes it instead
+	bool launcherSkipsGame = false;
+	// If set, runGame starts this program instead of a dummy game, and it's also the one to patch
+	QString programOverride;
 	// If set, runGame starts the game with MPQDraftPatcherStart and then waits
 	// for it with MPQDraftPatcherWait, as the patch wizard does, rather than
 	// with MPQDraftPatcher, which does both
@@ -332,8 +338,11 @@ private:
 			if (gameName.isEmpty() || !QFile::copy(besideTests("kernel/" + stormVariant + "/DummyGame.exe"), inTemp("game/" + launcherName)))
 				qFatal("Could not copy the dummy game as a launcher");
 			program = inTemp("game/" + launcherName).toStdString();
-			allCommands.prepend("spawnexe:" + QString::fromStdString(target));
+			if (!launcherSkipsGame)
+				allCommands.prepend("spawnexe:" + QString::fromStdString(target));
 		}
+		if (!programOverride.isEmpty())
+			program = target = programOverride.toStdString();
 
 		std::string commandLine = "\"" + program + "\"";
 		for (const QString& command : allCommands)
@@ -462,6 +471,8 @@ private slots:
 		launcherName.clear();
 		shuntCount = 0;
 		whileGameRuns = nullptr;
+		launcherSkipsGame = false;
+		programOverride.clear();
 		startThenWait = false;
 		adjustSEMPQ = nullptr;
 		deleteTestRegistryKeys();
@@ -2853,6 +2864,65 @@ private slots:
 		QCOMPARE(describeGameErrors({reports[0], reports[2]}), std::string());
 	}
 
+	// MPQDraft's own errors have no plugin's name, and are told apart from the plugins'
+	void thePatchersOwnErrorsAreToldFromThePlugins()
+	{
+		const std::vector<GameReport> reports = {{MPQDRAFT_REPORT_ERROR, "", "An MPQ could not be loaded.\n\nC:\\mod.mpq"}, {MPQDRAFT_REPORT_ERROR, "A", "Broken"},
+			{MPQDRAFT_REPORT_WARNING, "", "Careful"}, {MPQDRAFT_REPORT_ERROR, "", "Second"}, {MPQDRAFT_REPORT_INFO, "B", "Started"}, {MPQDRAFT_REPORT_ERROR, "B", "Too"}};
+		QCOMPARE(describeOwnErrors(reports), std::string("An MPQ could not be loaded.\n\nC:\\mod.mpq\n\nSecond"));
+		QCOMPARE(describePluginErrors(reports), std::string("A: Broken\nB: Too"));
+		QCOMPARE(describeOwnErrors({reports[1], reports[2]}), std::string());
+		QCOMPARE(describePluginErrors({reports[0], reports[4]}), std::string());
+	}
+
+	// The patcher's notes on how the patch went are in the file too, and aren't reports
+	void thePatchersNotesAreNotReports()
+	{
+		const std::string text = formatGameNote(GAME_NOTE_PATCHED) + formatGameReport({MPQDRAFT_REPORT_INFO, "A", "Started"}) + formatGameNote(GAME_NOTE_STOPPED);
+		QCOMPARE(formatGameNote(GAME_NOTE_PATCHED), std::string("#patched\n"));
+		QCOMPARE((int)parseGameReports(text).size(), 1);
+	}
+
+	void aPatchIsJudgedByWhatTheFileSays_data()
+	{
+		QTest::addColumn<QString>("text");
+		QTest::addColumn<int>("outcome");
+
+		const QString patched = "#patched\n", stopped = "#stopped\n";
+		// The severities are MPQDRAFT_REPORT_ERROR, 1, MPQDRAFT_REPORT_WARNING, 2, and MPQDRAFT_REPORT_INFO, 3
+		const QString ownError = "1\t\tAn MPQ could not be loaded.\n", pluginError = "1\tPlugin\tBroken\n", warning = "2\tPlugin\tCareful\n";
+		QTest::newRow("nothing") << "" << (int)GAME_NOT_PATCHED;
+		QTest::newRow("only a warning") << warning << (int)GAME_NOT_PATCHED;
+		QTest::newRow("patched") << patched << (int)GAME_PATCHED;
+		QTest::newRow("patched, with Windows line ends") << "#patched\r\n" << (int)GAME_PATCHED;
+		QTest::newRow("patched, with a plugin's error") << patched + pluginError << (int)GAME_PATCHED;
+		QTest::newRow("patched, and then the patcher's own error") << patched + ownError << (int)GAME_FAILED;
+		QTest::newRow("the patcher's own error") << ownError << (int)GAME_FAILED;
+		QTest::newRow("a plugin's error, such as a crash") << pluginError << (int)GAME_FAILED;
+		QTest::newRow("stopped by a plugin") << stopped << (int)GAME_STOPPED_BY_PLUGIN;
+		QTest::newRow("stopped by a plugin that reported an error") << pluginError + stopped << (int)GAME_STOPPED_BY_PLUGIN;
+		QTest::newRow("a plugin's message that looks like a note") << "3\tPlugin\t#patched\n" << (int)GAME_NOT_PATCHED;
+		QTest::newRow("patched in a second process after the first was stopped") << stopped + patched << (int)GAME_PATCHED;
+	}
+
+	void aPatchIsJudgedByWhatTheFileSays()
+	{
+		QFETCH(QString, text);
+		QFETCH(int, outcome);
+		QCOMPARE((int)judgeGameReports(text.toStdString()), outcome);
+	}
+
+	void aReportFilesTextCanBeRead()
+	{
+		QFile file(inTemp("reports.txt"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("#patched\n1\t\tBroken\n");
+		file.close();
+		QCOMPARE(readGameReportFile(inTemp("reports.txt").toLocal8Bit().toStdString()), std::string("#patched\n1\t\tBroken\n"));
+		QCOMPARE(readGameReportFile(inTemp("no-such-file.txt").toLocal8Bit().toStdString()), std::string());
+		QCOMPARE(readGameReportFile(std::string()), std::string());
+	}
+
 	// As MPQDraft, the command line and SEMPQs do
 	void reportsAreCollectedInATemporaryFileThatIsDeletedAfterwards()
 	{
@@ -3008,6 +3078,294 @@ private slots:
 		const GameRun run = runGame("full", {"writableexec"}, {}, {}, 0, 8000);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("writableexec"), QString("0"));
+	}
+
+	// --- Telling why a patch failed -----------------------------------------
+
+	// Runs the game as MPQDraft, its command line and SEMPQs do: collecting what the plugins and the patcher report, to show once the game has ended
+	GameRun runGameCollecting(const QString& stormVariant, const QStringList& commands, const QStringList& mpqs = {},
+		const QStringList& plugins = {}, DWORD dwFlags = 0, int timeoutMs = 8000)
+	{
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		GameRun run = runGame(stormVariant, commands, mpqs, plugins, dwFlags, timeoutMs);
+		run.reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		return run;
+	}
+
+	// What the patcher itself reported as errors, and what the plugins did
+	static QString ownErrors(const GameRun& run)
+	{
+		return QString::fromUtf8(describeOwnErrors(run.reports).c_str());
+	}
+
+	static QString pluginErrors(const GameRun& run)
+	{
+		return QString::fromUtf8(describePluginErrors(run.reports).c_str());
+	}
+
+	// A 64-bit program that's on every 64-bit Windows, by a path that works from a 32-bit program, or an empty string on a 32-bit Windows. Started without anything to do, it just ends.
+	static QString a64BitProgram()
+	{
+		char szWindows[MAX_PATH] = "";
+		GetWindowsDirectoryA(szWindows, sizeof(szWindows));
+		const QString path = QString::fromLocal8Bit(szWindows) + "\\Sysnative\\rundll32.exe";
+		DWORD dwType = 0;
+		return GetBinaryTypeA(path.toLocal8Bit().constData(), &dwType) && dwType == SCS_64BIT_BINARY ? path : QString();
+	}
+
+	void aProgramThatCannotBeStartedIsReportedWithTheError()
+	{
+		programOverride = inTemp("no-such-folder\\Game.exe");
+		const GameRun run = runGameCollecting("full", {});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_PATH_NOT_FOUND);
+		QVERIFY2(ownErrors(run).contains("could not be started"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains(programOverride), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("(error 3)"), qPrintable(ownErrors(run)));
+	}
+
+	void a64BitProgramIsReportedAsOne()
+	{
+		programOverride = a64BitProgram();
+		if (programOverride.isEmpty())
+			QSKIP("There's no 64-bit program to try here");
+
+		const GameRun run = runGameCollecting("full", {});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY2(ownErrors(run).contains("64-bit"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains(programOverride), qPrintable(ownErrors(run)));
+	}
+
+	// A game's own 64-bit helper used to be closed as soon as it started, and the game told that it couldn't be started
+	void aPatchedGameCanStartA64BitProgram()
+	{
+		const QString helper = a64BitProgram();
+		if (helper.isEmpty())
+			QSKIP("There's no 64-bit program to try here");
+
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "spawnexe:" + helper}, {mod});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE(run.value("spawnexe"), QString("1"));
+	}
+
+	// Each of these used to be a window in the game, which whoever started the game then knew nothing of
+	void aGameWithoutStormIsReportedRatherThanShownInTheGame()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("nostorm", {}, {mod});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY2(ownErrors(run).contains("does not appear to use MPQs"), qPrintable(ownErrors(run)));
+		QVERIFY2(!ownErrors(run).contains("will now close"), qPrintable(ownErrors(run)));
+	}
+
+	void aPatchMPQThatCantBeLoadedIsReportedRatherThanShownInTheGame()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive()}, {mod, inTemp("missing.mpq")});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY2(ownErrors(run).contains(inTemp("missing.mpq")), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("(error 2)"), qPrintable(ownErrors(run)));
+		QVERIFY2(!ownErrors(run).contains("will now close"), qPrintable(ownErrors(run)));
+	}
+
+	void aPluginThatCantBeLoadedIsReportedByItsFile()
+	{
+		const QString notAPlugin = writeArchive("broken.qdp", {{"not", "a DLL"}});
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive()}, {}, {notAPlugin});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY2(ownErrors(run).contains("broken.qdp"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("could not be loaded"), qPrintable(ownErrors(run)));
+	}
+
+	// An old-style plugin can't say why itself
+	void anOldStylePluginThatWontStartIsReported()
+	{
+		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY2(ownErrors(run).contains("TestPlugin.dll"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("could not be started"), qPrintable(ownErrors(run)));
+	}
+
+	// It has told the user why itself, so MPQDraft has nothing to add, and whoever started the game is told that a plugin stopped it
+	void aNewStylePluginThatStopsTheGameGetsNoErrorOfMPQDrafts()
+	{
+		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_CANCELLED);
+		QCOMPARE(ownErrors(run), QString());
+		QCOMPARE(pluginErrors(run), QString());
+	}
+
+	// What the plugin's crash is reported as says it all
+	void aPluginThatCrashesGetsNoSecondError()
+	{
+		qputenv("MPQDRAFT_TEST_CRASH", "init");
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(ownErrors(run), QString());
+		QVERIFY2(pluginErrors(run).contains("Crashed in InitializePlugin"), qPrintable(pluginErrors(run)));
+	}
+
+	// Whether the game was patched used to be guessed from how long it ran
+	void aPatchedGameThatEndsAtOnceIsNoFailure()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QVERIFY(run.bPatcherResult);
+		QVERIFY(run.reports.empty());
+	}
+
+	void aPatchedGameThatEndsAtOnceIsNoFailureWhenWaitedForSeparately()
+	{
+		startThenWait = true;
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bStarted);
+		QVERIFY(run.bFinished);
+		QVERIFY(run.bPatcherResult);
+	}
+
+	// If the game can't write to the file, nothing says that it was patched. A game that then ran for a while isn't called a failure for that: it's judged by how long it ran, as when nothing collects the reports.
+	void aGameThatCannotNoteThatItWasPatchedIsJudgedByHowLongItRan_data()
+	{
+		QTest::addColumn<QStringList>("commands");
+		QTest::addColumn<bool>("patched");
+		QTest::newRow("for a while") << QStringList({"read:patch.txt", "sleep:2500"}) << true;
+		QTest::newRow("for no time") << QStringList({"read:patch.txt"}) << false;
+	}
+
+	void aGameThatCannotNoteThatItWasPatchedIsJudgedByHowLongItRan()
+	{
+		QFETCH(QStringList, commands);
+		QFETCH(bool, patched);
+
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		QVERIFY(SetFileAttributesA(reportFile.c_str(), FILE_ATTRIBUTE_READONLY));
+		const GameRun run = runGame("full", QStringList({"open:" + writeBaseArchive()}) + commands, {mod});
+		SetFileAttributesA(reportFile.c_str(), FILE_ATTRIBUTE_NORMAL);
+		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE((bool)run.bPatcherResult, patched);
+		QVERIFY(reports.empty());
+	}
+
+	// As when the user closes Diablo II's launcher without starting the game
+	void aGameItsLauncherNeverStartsIsReported()
+	{
+		gameName = "StarCraft.exe";
+		launcherName = "Launcher.exe";
+		launcherSkipsGame = true;
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("full", {"cwd", "sleep:2500"}, {mod});
+		QVERIFY(run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY2(ownErrors(run).contains("Nothing was patched"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("Launcher.exe"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("StarCraft.exe"), qPrintable(ownErrors(run)));
+	}
+
+	void aGamePatchedThroughItsLauncherIsNoFailure()
+	{
+		gameName = "StarCraft.exe";
+		launcherName = "Launcher.exe";
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QVERIFY(run.bPatcherResult);
+		QVERIFY(run.reports.empty());
+	}
+
+	// With a shunt count, the game is only patched once it has started itself again, which this one never does
+	void aGameThatNeverStartsItselfAgainIsReported()
+	{
+		shuntCount = 1;
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY2(ownErrors(run).contains("shunt count of 1"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("DummyGame.exe"), qPrintable(ownErrors(run)));
+	}
+
+	// Runs MPQDraft's command line, with what it prints sent to a file, as with ">" in a terminal. Returns its exit code, or -1 if it didn't end.
+	int runCommandLine(const QString& arguments, QString& output)
+	{
+		SECURITY_ATTRIBUTES inheritable = {sizeof(inheritable), NULL, TRUE};
+		const QString outputFile = inTemp("output.txt");
+		HANDLE hOutput = CreateFileA(outputFile.toLocal8Bit().constData(), GENERIC_WRITE, FILE_SHARE_READ, &inheritable, CREATE_ALWAYS, 0, NULL);
+		if (hOutput == INVALID_HANDLE_VALUE)
+			return -1;
+
+		std::string commandLine = "\"" + besideTests("MPQDraft.exe").toStdString() + "\" " + arguments.toStdString();
+		STARTUPINFOA si = {};
+		si.cb = sizeof(si);
+		si.dwFlags = STARTF_USESTDHANDLES;
+		si.hStdOutput = hOutput;
+		si.hStdError = hOutput;
+		PROCESS_INFORMATION pi = {};
+		DWORD dwExitCode = (DWORD)-1;
+		if (CreateProcessA(NULL, &commandLine[0], NULL, NULL, TRUE, 0, NULL, nativePath(tempDir->path()).toLocal8Bit().constData(), &si, &pi))
+		{
+			if (WaitForSingleObject(pi.hProcess, DEFAULT_TIMEOUT_MS) == WAIT_OBJECT_0)
+				GetExitCodeProcess(pi.hProcess, &dwExitCode);
+			else
+			{
+				killDummyGames();
+				TerminateProcess(pi.hProcess, 1);
+				WaitForSingleObject(pi.hProcess, 5000);
+			}
+			CloseHandle(pi.hThread);
+			CloseHandle(pi.hProcess);
+		}
+		CloseHandle(hOutput);
+
+		QFile file(outputFile);
+		if (file.open(QIODevice::ReadOnly))
+			output = QString::fromLocal8Bit(file.readAll());
+		return (int)dwExitCode;
+	}
+
+	void theCommandLinePrintsWhyThePatchFailed()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		QString output;
+		const int exitCode = runCommandLine("patch --target \"" + besideTests("kernel/nostorm/DummyGame.exe") + "\" --mpq \"" + mod + "\"", output);
+		QCOMPARE(exitCode, 1);
+		QVERIFY2(output.contains("[error] The game does not appear to use MPQs"), qPrintable(output));
+	}
+
+	// It's what scripts go by, and a patched game that ends at once is no failure
+	void theCommandLineSucceedsWhenAPatchedGameEndsAtOnce()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
+		QString output;
+		const int exitCode = runCommandLine("patch --target \"" + besideTests("kernel/full/DummyGame.exe") + "\" --mpq \"" + mod
+			+ "\" --params \"open:" + writeBaseArchive() + " read:patch.txt\"", output);
+		QCOMPARE(readReport().value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE(exitCode, 0);
+		QVERIFY2(!output.contains("failed"), qPrintable(output));
 	}
 
 	// --- Starting a game without waiting for it -----------------------------

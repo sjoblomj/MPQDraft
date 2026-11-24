@@ -126,6 +126,7 @@ struct MPQDRAFTPATCHERDATA
 };
 
 // The common function called to patch a process by either of the two paths. As the two methods only differ by how the patch context is created, creation of the patch context must be done before this function is called to actually do the patching, either through CreatePatchContext or the patch context for the current process.
+// A process of a 64-bit program that a patched game starts, such as a helper of its own, can't be patched, and is left to run as it is, which counts as success.
 BOOL CreateAndPatchProcess(
 	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
 	IN LPCSTR lpszApplicationName,
@@ -155,7 +156,18 @@ BOOL CreateAndPatchProcess(
 	IN LPCSTR lpszParentPath,
 
 	// The MPQDraftDLL patching function - don't make this CPP include the MPQDraftDLL header
-	IN LPPATCHERENTRYPOINT pfnEntryPoint
+	IN LPPATCHERENTRYPOINT pfnEntryPoint,
+
+	// If it fails, how far it got: one of PATCH_FAILED_*. The error is left for GetLastError.
+	OUT OPTIONAL DWORD *lpdwFailedAt = NULL
 );
+
+// Where CreateAndPatchProcess failed
+#define PATCH_FAILED_AT_START 1		// The program couldn't be started
+#define PATCH_FAILED_64_BIT 2		// It's a 64-bit program, started by MPQDraft itself, which can't be patched
+#define PATCH_FAILED_AT_INJECTION 3	// It was started, but the patcher couldn't be put in it
+
+// The file that collects what's reported for the game this process starts, as given to MPQDraftSetReportFile. Empty if nothing collects it.
+LPCSTR GetLaunchReportFile();
 
 #endif

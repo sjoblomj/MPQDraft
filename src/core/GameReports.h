@@ -47,6 +47,35 @@ std::vector<GameReport> readGameReports(const std::string& path);
 // "<plugin's name>: <message>". Empty if there are none.
 std::string describeGameErrors(const std::vector<GameReport>& reports);
 
+// The errors MPQDraft's own patcher reported, which have no plugin's name, one
+// to a paragraph, and those the plugins reported, as describeGameErrors gives
+// them. Either is empty if there are none.
+std::string describeOwnErrors(const std::vector<GameReport>& reports);
+std::string describePluginErrors(const std::vector<GameReport>& reports);
+
+// Besides reports, the patcher notes in the file how the patch went, on lines
+// that aren't reports, which parseGameReports skips:
+//   "#patched"  The game was patched: the process the MPQs and plugins are for
+//               has them loaded. Written in the game.
+//   "#stopped"  A new-style plugin stopped the game as it started, in
+//               InitializePlugin, and has told the user why itself.
+std::string formatGameNote(const char* lpszNote);
+extern const char* const GAME_NOTE_PATCHED;
+extern const char* const GAME_NOTE_STOPPED;
+
+// How a patch went, going by the file's text once the game has ended
+enum GameOutcome
+{
+	GAME_PATCHED,			// Patched, and the patcher reported no error of its own
+	GAME_STOPPED_BY_PLUGIN,	// A plugin stopped the game, which isn't for MPQDraft to explain
+	GAME_FAILED,			// An error was reported, by the patcher or a plugin, which says why
+	GAME_NOT_PATCHED		// Nothing was patched, and nothing says why
+};
+GameOutcome judgeGameReports(const std::string& text);
+
+// A file's whole text, by its path in the system code page. Empty if it can't be read.
+std::string readGameReportFile(const std::string& path);
+
 // "error", "warning" or "info"
 const char* gameReportSeverityName(unsigned int severity);
 

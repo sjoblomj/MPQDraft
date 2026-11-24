@@ -56,11 +56,11 @@ private:
 
 	// What the user entered on the wizard's pages: the dummy game, picked by its
 	// path, with these commands as its parameters, and these MPQs and plugins ticked
-	void enter(const QString& commands, const QStringList& mpqs = {}, const QStringList& plugins = {}) const
+	void enter(const QString& commands, const QStringList& mpqs = {}, const QStringList& plugins = {}, const QString& program = QString()) const
 	{
 		QSettings settings;
 		settings.setValue("PatchWizard/Target/currentTab", 1);
-		settings.setValue("PatchWizard/Target/customTargetPath", besideTests("kernel/full/DummyGame.exe"));
+		settings.setValue("PatchWizard/Target/customTargetPath", program.isEmpty() ? besideTests("kernel/full/DummyGame.exe") : program);
 		settings.setValue("PatchWizard/Target/customParameters", commands);
 		settings.setValue("PatchWizard/Target/customExtendedRedir", false);
 		for (int i = 0; i < mpqs.size(); i++)
@@ -155,6 +155,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_REPORT");
 		qunsetenv("MPQDRAFT_TEST_PREPARE");
 		qunsetenv("MPQDRAFT_TEST_REPORTS");
+		qunsetenv("MPQDRAFT_TEST_ABORT");
 		dir.reset();
 	}
 
@@ -200,16 +201,65 @@ private slots:
 		QVERIFY(reported("cwd").isEmpty());
 	}
 
-	// A game that's over within two seconds most likely couldn't be patched
-	void aGameThatEndsAtOnceIsToldOfOnceItHasEnded()
+	// Whether it was patched used to be guessed from how long it ran
+	void aPatchedGameThatEndsAtOnceIsNoProblem()
 	{
-		enter("cwd");
+		const QString base = writeArchive("base.mpq", "from-base");
+		enter("cwd open:" + base + " read:patch.txt", {writeArchive("mod.mpq", "from-mod")});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
+		QCOMPARE(wizard.waitForGame(), QString());
+		QCOMPARE(reported("read.patch.txt"), QStringList({"from-mod"}));
 		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
-		QCOMPARE(wizard.waitForGame(), QString("MPQDraftPatcher failed"));
-		QCOMPARE(reported("finished"), QStringList({"1"}));
+	}
+
+	// What MPQDraft's own patcher found wrong in the game is told as it is, not as a plugin's problem
+	void whyTheGameCouldNotBePatchedIsToldOfOnceItHasEnded()
+	{
+		enter("cwd", {writeArchive("mod.mpq", "from-mod")}, {}, besideTests("kernel/nostorm/DummyGame.exe"));
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		QCOMPARE(wizard.result(), (int)QDialog::Accepted);
+		const QString problem = wizard.waitForGame();
+		QVERIFY2(problem.contains("does not appear to use MPQs"), qPrintable(problem));
+		QVERIFY2(!problem.contains("plugin"), qPrintable(problem));
+		QVERIFY2(!problem.contains("MPQDraftPatcher failed"), qPrintable(problem));
+		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+	}
+
+	// A new-style plugin that stops the game as it starts tells the user why itself
+	void aGameStoppedByAPluginIsNotAlsoCalledAFailure()
+	{
+		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		QCOMPARE(wizard.waitForGame(), QString());
+		QVERIFY(reported("cwd").isEmpty());
+	}
+
+	// A file that isn't a program at all, here
+	void whyTheGameCouldNotBeStartedIsShownAndTheWizardStaysOpen()
+	{
+		QFile notAProgram(inTemp("NotAGame.exe"));
+		QVERIFY(notAProgram.open(QIODevice::WriteOnly));
+		notAProgram.write("not a program");
+		notAProgram.close();
+
+		enter("cwd", {}, {"TestPlugin2.dll"}, inTemp("NotAGame.exe"));
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+
+		QCOMPARE(messagesShown.size(), 1);
+		QVERIFY2(messagesShown.first().contains("could not be started"), qPrintable(messagesShown.first()));
+		QVERIFY2(messagesShown.first().contains(inTemp("NotAGame.exe")), qPrintable(messagesShown.first()));
+		QVERIFY2(!messagesShown.first().contains("A plugin reported"), qPrintable(messagesShown.first()));
+		QVERIFY(wizard.isVisible());
+		QCOMPARE(wizard.waitForGame(), QString());
 	}
 
 	// The wizard is closed by then, so it's for whoever opened it to show

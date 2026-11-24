@@ -81,6 +81,11 @@ extern "C" BOOL WINAPI MPQDraftSetReportFile(IN LPCSTR lpszReportFile)
 	return TRUE;
 }
 
+LPCSTR GetLaunchReportFile()
+{
+	return szLaunchReportFile;
+}
+
 BOOL CreatePatchContext(
 	// Various patching flags
 	IN DWORD dwFlags,
@@ -288,6 +293,16 @@ void WaitForContextClose()
 	// It's not there. The patching process is finished.
 }
 
+// Whether the process runs a 64-bit program. On 64-bit Windows, every 32-bit process, as this one, runs under WOW64, and no 64-bit one does.
+static BOOL Is64BitProcess(IN HANDLE hProcess)
+{
+	BOOL bSelfUnderWow64 = FALSE, bUnderWow64 = FALSE;
+	if (!IsWow64Process(GetCurrentProcess(), &bSelfUnderWow64) || !bSelfUnderWow64)
+		return FALSE;	// A 32-bit Windows has no 64-bit programs
+
+	return IsWow64Process(hProcess, &bUnderWow64) && !bUnderWow64;
+}
+
 BOOL CreateAndPatchProcess(
 	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
 	IN LPCSTR lpszApplicationName,
@@ -317,7 +332,9 @@ BOOL CreateAndPatchProcess(
 	IN LPCSTR lpszParentPath,
 
 	// The MPQDraftDLL patching function - don't make this CPP include the MPQDraftDLL header
-	IN LPPATCHERENTRYPOINT pfnEntryPoint
+	IN LPPATCHERENTRYPOINT pfnEntryPoint,
+
+	OUT OPTIONAL DWORD *lpdwFailedAt
 )
 {
 	assert(hPatchContext);
@@ -325,16 +342,38 @@ BOOL CreateAndPatchProcess(
 	assert(pfnEntryPoint);
 
 	memset(lpProcessInformation, 0, sizeof(*lpProcessInformation));
+	DWORD dwFailedAt = PATCH_FAILED_AT_START;
 
 	// First, create the target process. Use the supplied parameters, but create it suspended so that we can inject into it. If the caller doesn't want it suspended, we'll resume it later.
 	if (!CreateProcess(lpszApplicationName, 
 		lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, lpProcessInformation))
+	{
+		if (lpdwFailedAt)
+			*lpdwFailedAt = dwFailedAt;
 		return FALSE;
+	}
+
+	// Our loader is 32-bit code, so a 64-bit process can't be patched
+	DWORD dwError = ERROR_SUCCESS;
+	if (Is64BitProcess(lpProcessInformation->hProcess))
+	{
+		if (nProcessDepth > 0)
+		{
+			// A patched game started it, such as a helper program of its own. It runs as it is, as it would without MPQDraft.
+			if (!(dwCreationFlags & CREATE_SUSPENDED))
+				ResumeThread(lpProcessInformation->hThread);
+			return TRUE;
+		}
+
+		// It's the program we were asked to start, where there's then nothing we can do
+		dwFailedAt = PATCH_FAILED_64_BIT;
+		dwError = ERROR_BAD_EXE_FORMAT;
+	}
 
 	// Next, inject the context into the process
 	HANDLE hChildContext, hChildMutex;
 
-	if (DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hPatchMutex, hChildContext, hChildMutex))
+	if (dwFailedAt != PATCH_FAILED_64_BIT && DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hPatchMutex, hChildContext, hChildMutex))
 	{
 		// Set up the data to pass to the patcher
 		MPQDRAFTPATCHERDATA patcherData;
@@ -358,11 +397,21 @@ BOOL CreateAndPatchProcess(
 		}
 	}
 
-	// Failure. Clean up the process.
+	// Failure. Clean up the process, and leave the caller with the error that stopped us, and no handles to close a second time.
+	if (dwFailedAt != PATCH_FAILED_64_BIT)
+	{
+		dwFailedAt = PATCH_FAILED_AT_INJECTION;
+		dwError = GetLastError();
+	}
+
 	TerminateProcess(lpProcessInformation->hProcess, 0);
 
 	CloseHandle(lpProcessInformation->hProcess);
 	CloseHandle(lpProcessInformation->hThread);
+	memset(lpProcessInformation, 0, sizeof(*lpProcessInformation));
 
+	if (lpdwFailedAt)
+		*lpdwFailedAt = dwFailedAt;
+	SetLastError(dwError);
 	return FALSE;
 }

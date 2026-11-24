@@ -40,7 +40,7 @@ When the game has ended, MPQDraft prints each report on a line:
 [info] File log (sample plugin): Logging the files the game opens, in: C:\Starcraft\StarCraft.exe
 [info] File log (sample plugin): Opened: rez\gluAll.tbl
 ```
-`start /wait` makes `cmd.exe` wait for MPQDraft, which it otherwise doesn't. The exit code is 0 if the game ran, and 1 if it couldn't be started, or ended within two seconds, which MPQDraft takes for a failed start.
+`start /wait` makes `cmd.exe` wait for MPQDraft, which it otherwise doesn't. The exit code is 0 if the game was patched, however soon it ended, and 1 if it couldn't be started or patched, or a plugin stopped it. The reason is printed as an `[error]` line, with what the plugins reported.
 
 Options for trying plugins:
 

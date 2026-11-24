@@ -1213,6 +1213,7 @@ struct PatchWizard::RunningGame
     bool reportsCollected = true;   // Whether the patcher DLL has been told to stop collecting them
     QThread *waiter = nullptr;      // Waits for the game to end, so the wizard's thread doesn't have to
     std::atomic<bool> succeeded{false};
+    std::atomic<bool> stoppedByPlugin{false};   // A plugin stopped the game as it started, and has told the user why itself
 
     // What the plugins reported in the game. Only once it has ended.
     std::vector<GameReport> collectReports()
@@ -1240,6 +1241,27 @@ struct PatchWizard::RunningGame
     }
 #endif
 };
+
+#ifdef _WIN32
+// What the user is told when the game couldn't be started or patched, from what was reported: the
+// patcher's own reasons as they are, which are in English, and then the plugins'. If nothing was
+// reported, only that it failed, unless a plugin stopped the game, which has then said why itself.
+static QString describePatchProblem(const std::vector<GameReport> &reports, bool failed, bool stoppedByPlugin)
+{
+    const std::string ownErrors = describeOwnErrors(reports), pluginErrors = describePluginErrors(reports);
+    QStringList parts;
+    if (!ownErrors.empty()) {
+        parts << QString::fromUtf8(ownErrors.c_str());
+    }
+    if (!pluginErrors.empty()) {
+        parts << PatchWizard::tr("A plugin reported a problem in the game:\n\n%1").arg(QString::fromUtf8(pluginErrors.c_str()));
+    }
+    if (parts.isEmpty() && failed && !stoppedByPlugin) {
+        parts << PatchWizard::tr("MPQDraftPatcher failed");
+    }
+    return parts.join("\n\n");
+}
+#endif
 
 PatchWizard::~PatchWizard()
 {
@@ -1275,14 +1297,10 @@ QString PatchWizard::waitForGame()
     }
     game->waiter->wait();
 
-    // A plugin's own reason says more than that the patch failed
-    const std::string pluginErrors = describeGameErrors(game->collectReports());
-    if (!pluginErrors.empty()) {
-        problem = tr("A plugin reported a problem in the game:\n\n%1").arg(QString::fromUtf8(pluginErrors.c_str()));
-        qDebug("Plugins reported errors in the game: %s", pluginErrors.c_str());
-    } else if (!game->succeeded) {
-        problem = tr("MPQDraftPatcher failed");
-        qDebug("MPQDraftPatcher failed");
+    // Why the patch failed, if it did, is among what was reported
+    problem = describePatchProblem(game->collectReports(), !game->succeeded, game->stoppedByPlugin);
+    if (!problem.isEmpty()) {
+        qDebug("Problems in the game: %s", qPrintable(problem));
     }
 #endif
     return problem;
@@ -1461,18 +1479,10 @@ bool PatchWizard::startPatch()
 
     if (!bStarted)
     {
-        // A plugin's own reason, for stopping the game from starting, says more than that the patch failed
-        const std::string pluginErrors = describeGameErrors(game->collectReports());
-        if (!pluginErrors.empty())
-        {
-            QMessageBox::critical(this, tr("Error"), tr("A plugin reported a problem in the game:\n\n%1").arg(QString::fromUtf8(pluginErrors.c_str())));
-            qDebug("Plugins reported errors before the game: %s", pluginErrors.c_str());
-        }
-        else
-        {
-            QMessageBox::critical(this, tr("Error"), tr("MPQDraftPatcher failed"));
-            qDebug("MPQDraftPatcherStart failed");
-        }
+        // Why it couldn't be started is among what was reported: by the patcher, or by a plugin that stopped it
+        const QString problem = describePatchProblem(game->collectReports(), true, false);
+        QMessageBox::critical(this, tr("Error"), problem);
+        qDebug("The game could not be started: %s", qPrintable(problem));
         return false;
     }
 
@@ -1480,7 +1490,10 @@ bool PatchWizard::startPatch()
     // own, so that this one, which MPQDraft's windows are on, isn't stuck for as long as the game runs.
     RunningGame *started = game.get();
     game->waiter = QThread::create([started, MPQDraftPatcherWait]() {
-        started->succeeded = MPQDraftPatcherWait() != FALSE;
+        const bool succeeded = MPQDraftPatcherWait() != FALSE;
+        // The error code is this thread's own
+        started->stoppedByPlugin = !succeeded && GetLastError() == ERROR_CANCELLED;
+        started->succeeded = succeeded;
     });
     game->waiter->start();
     runningGame = game.release();

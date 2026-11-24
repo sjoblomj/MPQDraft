@@ -95,7 +95,7 @@ MPQDraft prints what it does, and any errors, in the terminal it was started fro
 ```
 start /wait MPQDraft.exe patch --target "C:\Starcraft\StarCraft.exe" --mpq "C:\Mod\my_mod_1.mpq"
 ```
-In PowerShell, `Start-Process -Wait -NoNewWindow MPQDraft.exe -ArgumentList ...` does the same. The output can also be sent to a file with `> output.txt`. The exit code is 0 if the command worked, and 1 if it didn't.
+In PowerShell, `Start-Process -Wait -NoNewWindow MPQDraft.exe -ArgumentList ...` does the same. The output can also be sent to a file with `> output.txt`. The exit code is 0 if the command worked, and 1 if it didn't. For `patch`, it worked if the game was patched, however long it then ran, and if not, the reason is printed as an `[error]` line.
 
 ### Patching Options
 Additional options can also be passed on:

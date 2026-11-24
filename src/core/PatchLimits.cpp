@@ -46,7 +46,7 @@ const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCST
 	return NULL;
 }
 
-std::string describeMPQLoadError(const std::string& mpqPath, unsigned long error, const std::string& systemMessage)
+std::string describeSystemError(unsigned long error, const std::string& systemMessage)
 {
 	const char* lpszSpace = " \t\r\n";
 	const size_t first = systemMessage.find_first_not_of(lpszSpace);
@@ -57,7 +57,78 @@ std::string describeMPQLoadError(const std::string& mpqPath, unsigned long error
 	char szCode[32];
 	sprintf(szCode, error < 0x10000 ? "%lu" : "0x%08lX", error);
 
-	return "MPQDraft has encountered a fatal error: an MPQ could not be loaded.\n\n" + mpqPath + "\n\n"
-		+ (text.empty() ? std::string("Error ") + szCode : text + " (error " + szCode + ")")
-		+ "\n\nThe game will now close.";
+	return text.empty() ? std::string("Error ") + szCode : text + " (error " + szCode + ")";
+}
+
+std::string describeMPQLoadError(const std::string& mpqPath, unsigned long error, const std::string& systemMessage)
+{
+	return "An MPQ could not be loaded.\n\n" + mpqPath + "\n\n" + describeSystemError(error, systemMessage);
+}
+
+std::string describeStartError(const std::string& programPath, unsigned long error, const std::string& systemMessage)
+{
+	std::string message = "The program could not be started.\n\n" + programPath + "\n\n" + describeSystemError(error, systemMessage);
+
+	// ERROR_ELEVATION_REQUIRED: the program asks for administrator rights, which whoever starts it has to have already
+	if (error == 740)
+		message += "\n\nThe program has to be run as administrator, so MPQDraft, or the SEMPQ, has to be run as administrator too.";
+	return message;
+}
+
+std::string describe64BitProgram(const std::string& programPath)
+{
+	return "The program is a 64-bit program, which MPQDraft can't patch. It only works with 32-bit programs.\n\n" + programPath;
+}
+
+std::string describeInjectionError(const std::string& programPath, unsigned long error, const std::string& systemMessage)
+{
+	return "The program was started, but MPQDraft could not get into it to patch it, so it was closed again. Security software may have stopped MPQDraft.\n\n"
+		+ programPath + "\n\n" + describeSystemError(error, systemMessage);
+}
+
+std::string describePluginLoadError(const std::string& plugin, const std::string& step, unsigned long error, const std::string& systemMessage)
+{
+	std::string message = "The plugin " + plugin + " could not be " + step + ".";
+	if (error)
+		message += "\n\n" + describeSystemError(error, systemMessage);
+	return message;
+}
+
+// The file's name, without its folder
+static std::string fileNameOf(const std::string& path)
+{
+	const size_t separator = path.find_last_of("\\/");
+	return separator == std::string::npos ? path : path.substr(separator + 1);
+}
+
+std::string describeNotPatched(const std::string& programPath, const std::string& targetPath, unsigned long shuntCount,
+	bool exitCodeKnown, unsigned long exitCode)
+{
+	char szNumber[32];
+	const bool bSameProgram = _stricmp(programPath.c_str(), targetPath.c_str()) == 0;
+
+	if (shuntCount)
+	{
+		sprintf(szNumber, "%lu", shuntCount);
+		return "Nothing was patched. With a shunt count of " + std::string(szNumber) + ", " + fileNameOf(targetPath)
+			+ " is only patched once it has been started that many times before, as a game that starts itself again is, and it wasn't."
+			+ " If the game doesn't start itself again, its shunt count should be 0.";
+	}
+
+	if (!bSameProgram)
+		return "Nothing was patched. " + fileNameOf(programPath) + " was started, but " + fileNameOf(targetPath)
+			+ ", which the patch is for, was not started from it, or was started in a way MPQDraft can't follow.";
+
+	std::string message = "The game ended before MPQDraft could patch it";
+	if (exitCodeKnown)
+	{
+		sprintf(szNumber, "%lu", exitCode);
+		message += std::string(", with exit code ") + szNumber;
+	}
+	return message + ". Security software may have removed or blocked MPQDraft's patcher.";
+}
+
+std::string gameErrorWindowText(const std::string& message)
+{
+	return message + "\n\nThe game will now close.";
 }
