@@ -25,7 +25,10 @@ function(add_mpqdraft_test name)
         Qt${QT_VERSION_MAJOR}::Test
         shlwapi
     )
-    add_test(NAME ${name} COMMAND ${name})
+    # The results are also kept in a file beside the test, as what a test prints
+    # doesn't reach ctest through Wine, and a test that only fails now and then
+    # would otherwise leave no trace of which it was
+    add_test(NAME ${name} COMMAND ${name} -o -,txt -o ${CMAKE_CURRENT_BINARY_DIR}/${name}.results.txt,txt)
     add_dependencies(MPQDraftAllTests ${name})
 endfunction()
 
