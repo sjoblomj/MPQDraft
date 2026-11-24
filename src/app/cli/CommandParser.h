@@ -48,6 +48,7 @@ struct SEMPQCommand {
 
 	// Output
 	std::string outputPath;             // Output SEMPQ file path
+	bool overwrite = false;             // Replace the output file even if it isn't a SEMPQ
 	std::string sempqName;              // Display name for the SEMPQ
 
 	// Supported game mode

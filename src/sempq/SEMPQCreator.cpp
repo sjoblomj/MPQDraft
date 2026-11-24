@@ -128,6 +128,20 @@ public:
 	std::string path;
 };
 
+bool isSEMPQFile(const std::string& path)
+{
+	// Loaded for its resources only, so nothing in it is run. As an image, only the program at the start of the file is mapped, and not the MPQ after it, however large that is.
+	HMODULE hFile = LoadLibraryExA(path.c_str(), NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE);
+	if (!hFile)
+		return false;
+
+	HRSRC hStubData = FindResourceA(hFile, "STUBDATA", "BIN");
+	const bool bSEMPQ = hStubData && SizeofResource(hFile, hStubData) >= STUBDATASIZE;
+
+	FreeLibrary(hFile);
+	return bSEMPQ;
+}
+
 // Whether the file is missing, or there and can be written to. A SEMPQ that's running can't be, nor a read-only file.
 static bool CanBeReplaced(const std::string& path)
 {
@@ -949,6 +963,11 @@ bool SEMPQCreator::writeIconToSEMPQ(
 
 // non-Windows stub implementation
 // SEMPQ creation is Windows-only functionality
+
+bool isSEMPQFile(const std::string&)
+{
+	return false;
+}
 
 bool SEMPQCreator::createSEMPQ(
 	const SEMPQCreationParams& params,

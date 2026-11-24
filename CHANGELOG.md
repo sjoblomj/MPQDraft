@@ -15,6 +15,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- On the command line, `sempq` no longer replaces an existing file unless it's a SEMPQ, so a mistyped `--output` can't wipe another file. The new `--overwrite` replaces any file.
 - Up to 64 MPQs and 32 plugins can now be used at once, instead of 8 of each, and the plugins can bring up to 256 files of their own, instead of 32.
 - When an MPQ can't be loaded in the game, the error now names the MPQ and says why.
 - MPQDraft now opens a mod's MPQs before the game starts, instead of when the game opens its own, so plugins can read the mod as soon as they start.

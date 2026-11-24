@@ -280,6 +280,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->transform(CLI::Validator(ansiFullPath, "FILE"))
 		->group("Output");
 
+	sempq->add_flag("--overwrite", m_sempqCommand.overwrite,
+		"Replace the output file even if it exists and isn't a SEMPQ")
+		->group("Output");
+
 	sempq->add_option("-n,--name", m_sempqCommand.sempqName,
 		"Display name for the SEMPQ")
 		->required()

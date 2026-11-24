@@ -513,6 +513,14 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		printf("  [%d] %s\n", (int)i, cmd.plugins[i].c_str());
 	}
 
+	// Nobody can be asked here whether to replace a file. A SEMPQ is replaced, as when a mod's is made again, but any other file is most likely a mistake.
+	if (!cmd.overwrite && GetFileAttributesA(cmd.outputPath.c_str()) != INVALID_FILE_ATTRIBUTES && !isSEMPQFile(cmd.outputPath))
+	{
+		printf("ERROR: The output file already exists, and isn't a SEMPQ: %s\nUse --overwrite to replace it.\n", cmd.outputPath.c_str());
+		QDebugOut("The output file already exists, and isn't a SEMPQ");
+		return FALSE;
+	}
+
 	// Build SEMPQCreationParams
 	SEMPQCreationParams params;
 	params.outputPath = cmd.outputPath;

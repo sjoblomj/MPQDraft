@@ -94,6 +94,38 @@ private:
 		return module;
 	}
 
+	static QString besideTests(const QString& relativePath)
+	{
+		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + relativePath);
+	}
+
+	// Runs MPQDraft's command line from the temporary folder, and returns its exit code, or -1 if it didn't end
+	int runCommandLine(const QString& arguments) const
+	{
+		std::string commandLine = "\"" + besideTests("MPQDraft.exe").toStdString() + "\" " + arguments.toStdString();
+
+		STARTUPINFOA si = {};
+		si.cb = sizeof(si);
+		PROCESS_INFORMATION pi = {};
+		if (!CreateProcessA(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), &si, &pi))
+			return -1;
+
+		const bool bEnded = WaitForSingleObject(pi.hProcess, 30000) == WAIT_OBJECT_0;
+		if (!bEnded)
+			TerminateProcess(pi.hProcess, 1);
+		DWORD dwExitCode = 0;
+		GetExitCodeProcess(pi.hProcess, &dwExitCode);
+		CloseHandle(pi.hThread);
+		CloseHandle(pi.hProcess);
+		return bEnded ? (int)dwExitCode : -1;
+	}
+
+	// The command for a SEMPQ of mod.mpq, saved as mod.exe
+	static QString sempqCommand()
+	{
+		return "sempq --output mod.exe --mpq mod.mpq --name Mod --target C:\\Game\\Game.exe";
+	}
+
 	static bool create(const SEMPQCreationParams& params, std::string& errorMessage, CancellationCheck cancellationCheck = nullptr)
 	{
 		SEMPQCreator creator;
@@ -253,27 +285,11 @@ private slots:
 		QVERIFY2(QString::fromStdString(errorMessage).contains("Game.exe"), errorMessage.c_str());
 	}
 
-	// Through MPQDraft's command line, from the MPQ's folder, as "--output mod.mpq --mpq mod.mpq"
+	// Through MPQDraft's command line, from the MPQ's folder
 	void theCommandLineRefusesToWriteTheSEMPQOverItsMPQ()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		const QString program = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/MPQDraft.exe");
-		std::string commandLine = "\"" + program.toStdString() + "\" sempq --output mod.mpq --mpq mod.mpq --name Mod --target C:\\Game\\Game.exe";
-
-		STARTUPINFOA si = {};
-		si.cb = sizeof(si);
-		PROCESS_INFORMATION pi = {};
-		QVERIFY(CreateProcessA(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), &si, &pi));
-		const bool bEnded = WaitForSingleObject(pi.hProcess, 30000) == WAIT_OBJECT_0;
-		if (!bEnded)
-			TerminateProcess(pi.hProcess, 1);
-		DWORD dwExitCode = 0;
-		GetExitCodeProcess(pi.hProcess, &dwExitCode);
-		CloseHandle(pi.hThread);
-		CloseHandle(pi.hProcess);
-
-		QVERIFY(bEnded);
-		QVERIFY(dwExitCode != 0);
+		QCOMPARE(runCommandLine("sempq --output mod.mpq --mpq mod.mpq --name Mod --target C:\\Game\\Game.exe --overwrite"), 1);
 		QCOMPARE(readFile(mpq), mpqContents());
 		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
 	}
@@ -287,6 +303,75 @@ private slots:
 		QVERIFY2(create(paramsFor(inTemp("out/mod.mpq"), mpq), errorMessage), errorMessage.c_str());
 		QVERIFY(readFile(inTemp("out/mod.mpq")).startsWith("MZ"));
 		QCOMPARE(readFile(mpq), mpqContents());
+	}
+
+	// --- Telling a SEMPQ from other files ------------------------------------
+
+	void aSEMPQIsToldFromOtherFiles()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+
+		QVERIFY(isSEMPQFile(inTemp("mod.exe").toStdString()));
+		QVERIFY(!isSEMPQFile(mpq.toStdString()));
+		QVERIFY(!isSEMPQFile(writeFile("notes.txt", "some notes").toStdString()));
+		QVERIFY(!isSEMPQFile(writeFile("empty.exe", "").toStdString()));
+		QVERIFY(!isSEMPQFile(inTemp("missing.exe").toStdString()));
+		QVERIFY(!isSEMPQFile(QDir::toNativeSeparators(tempDir->path()).toStdString()));
+		// Another program, and MPQDraft itself, which has the SEMPQ's program inside it
+		QVERIFY(!isSEMPQFile(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdString()));
+		QVERIFY(!isSEMPQFile(besideTests("MPQDraft.exe").toStdString()));
+	}
+
+	// --- Replacing a file from the command line, which can't ask -------------
+
+	// As when a mod's SEMPQ is made again after a change
+	void theCommandLineReplacesASEMPQ()
+	{
+		writeFile("mod.mpq", mpqContents());
+		QCOMPARE(runCommandLine(sempqCommand()), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
+
+		const QByteArray changed = mpqContents() + "changed";
+		writeFile("mod.mpq", changed);
+		QCOMPARE(runCommandLine(sempqCommand()), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(changed));
+	}
+
+	void theCommandLineDoesNotReplaceAFileThatIsNotASEMPQ()
+	{
+		writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "something else");
+		QCOMPARE(runCommandLine(sempqCommand()), 1);
+		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("something else"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	// Such as the game itself, which a SEMPQ for a game from the list isn't compared with
+	void theCommandLineDoesNotReplaceAnotherProgram()
+	{
+		writeFile("mod.mpq", mpqContents());
+		const QByteArray program = readFile(QCoreApplication::applicationFilePath());
+		writeFile("mod.exe", program);
+		QCOMPARE(runCommandLine(sempqCommand()), 1);
+		QCOMPARE(readFile(inTemp("mod.exe")), program);
+	}
+
+	void withOverwriteTheCommandLineReplacesAnyFile()
+	{
+		writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "something else");
+		QCOMPARE(runCommandLine(sempqCommand() + " --overwrite"), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).startsWith("MZ"));
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
+	}
+
+	void overwriteIsNotNeededForANewFile()
+	{
+		writeFile("mod.mpq", mpqContents());
+		QCOMPARE(runCommandLine(sempqCommand() + " --overwrite"), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
 	}
 
 	// --- A SEMPQ that can't be finished --------------------------------------

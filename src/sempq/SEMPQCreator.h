@@ -60,6 +60,10 @@ struct SEMPQCreationParams
 	std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
 };
 
+// Whether the file is a SEMPQ: a program with a SEMPQ's settings inside it.
+// False for any other file, and for one that's missing or can't be read.
+bool isSEMPQFile(const std::string& path);
+
 /////////////////////////////////////////////////////////////////////////////
 // SEMPQCreator - SEMPQ creation class
 /////////////////////////////////////////////////////////////////////////////

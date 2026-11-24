@@ -86,6 +86,10 @@ Example:
 MPQDraft.exe sempq --output starwars_tc.exe --name "Star Wars TC" --icon starwars.ico --mpq sctc.mpq --plugin "C:\Mod\my_plugin_1.qdp" --target "C:\SomeGame.exe"
 ```
 
+#### Replacing a file
+
+If the output file already exists, a SEMPQ is replaced, so the same command can be run again after the mod has changed. Any other file is left alone, and the command fails, unless `--overwrite` is given. The file is only replaced once the new SEMPQ is complete. A SEMPQ is never saved over the MPQ, icon or plugin files it's made from.
+
 ### Output in the terminal
 MPQDraft prints what it does, and any errors, in the terminal it was started from. As it's a windowed program, the terminal doesn't wait for it: the prompt comes back at once, and the output follows it. To have `cmd.exe` wait, and to get the exit code in `%ERRORLEVEL%`, start it with `start /wait`:
 ```
