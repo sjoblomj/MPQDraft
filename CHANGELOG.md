@@ -28,6 +28,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- A SEMPQ that's been cut short or damaged, such as by a download that didn't finish, is now noticed in more cases, instead of crashing when it's started.
 - SEMPQs no longer contain a few stray bytes of whatever was in MPQDraft's memory when they were made.
 - Two rare failures while a game is being started are now handled properly. They could close something else that MPQDraft, or a patched game starting another program, had open, or start the game in a state where it crashed.
 - Starting a game while one started earlier, by another MPQDraft or SEMPQ, is still running could in rare cases crash MPQDraft or change the mod under the running game. Each game now keeps its own.

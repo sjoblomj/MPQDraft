@@ -31,7 +31,143 @@ private:
 			buffer[i] = byFill;
 	}
 
+	// A file as a SEMPQ is: something else first, as the stub is, and then two
+	// embedded files, "first" and "second". Where the embedded files' header
+	// starts is returned in headerOffset.
+	static QByteArray fileWithEmbeddedFiles(int& headerOffset)
+	{
+		QTemporaryDir dir;
+		const QByteArray efsPath = QDir::toNativeSeparators(dir.filePath("sempq.bin")).toLocal8Bit();
+		QFile stub(efsPath);
+		if (!stub.open(QIODevice::WriteOnly) || stub.write(QByteArray(1000, '\0')) != 1000)
+			qFatal("Could not create a test file");
+		stub.close();
+
+		EFSHANDLEFORWRITE hEFS = OpenEFSFileForWrite(efsPath.constData(), 0);
+		if (!hEFS)
+			qFatal("Could not add embedded files to a test file");
+		int nFileID = 1;
+		for (const char* lpszContents : {"first", "second"})
+		{
+			const QString filePath = dir.filePath(QString("file%1.txt").arg(nFileID));
+			QFile file(filePath);
+			if (!file.open(QIODevice::WriteOnly) || file.write(lpszContents) < 0)
+				qFatal("Could not create a test file");
+			file.close();
+			if (!AddToEFSFile(hEFS, QDir::toNativeSeparators(filePath).toLocal8Bit().constData(), 1, nFileID++, 0, 0))
+				qFatal("Could not embed a test file");
+		}
+		if (!CloseEFSFileForWrite(hEFS))
+			qFatal("Could not finish a test file");
+
+		QFile efsFile(efsPath);
+		if (!efsFile.open(QIODevice::ReadOnly))
+			qFatal("Could not read a test file");
+		headerOffset = 1024;	// The next multiple of 512 after the stub
+		return efsFile.readAll();
+	}
+
+	// The 32-bit numbers of the header, and of the directory's entries, which are six numbers each
+	static quint32* headerOf(QByteArray& data, int headerOffset)
+	{
+		return (quint32*)(data.data() + headerOffset);
+	}
+	static quint32* directoryOf(QByteArray& data, int headerOffset)
+	{
+		return (quint32*)(data.data() + headerOffset + headerOf(data, headerOffset)[3]);
+	}
+	enum { HEADER_FILE_SIZE = 2, HEADER_DIRECTORY_OFFSET = 3, HEADER_ENTRIES = 4, ENTRY_OFFSET = 3, ENTRY_SIZE = 4 };
+
+	static bool isAccepted(const QByteArray& data)
+	{
+		return GetEFSHandleFromMappedFile((const BYTE*)data.constData(), (DWORD)data.size()) != NULL;
+	}
+
 private slots:
+	// --- Embedded files that are damaged -------------------------------------
+	// A SEMPQ may be cut short or damaged on its way to the player. Its stub then
+	// has to notice, rather than read outside the file. The numbers are the
+	// file's own, so sums of them may be too large for 32 bits.
+
+	void embeddedFilesAreFoundAfterTheStub()
+	{
+		int headerOffset = 0;
+		QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		QCOMPARE(QByteArray(data.constData() + headerOffset, 4), QByteArray("EFS "));
+		QCOMPARE((int)headerOf(data, headerOffset)[HEADER_ENTRIES], 2);
+
+		EFSHANDLEFORREAD hRead = GetEFSHandleFromMappedFile((const BYTE*)data.constData(), (DWORD)data.size());
+		QVERIFY(hRead);
+		LPCVOID lpData = NULL;
+		DWORD nSize = 0;
+		QVERIFY(LookupEFSFile(hRead, 1, 2, &lpData, &nSize, NULL));
+		QCOMPARE(QByteArray((const char*)lpData, (int)nSize), QByteArray("second"));
+	}
+
+	// One byte past the end, which is still less than the size of the whole file, stub included
+	void aFileReachingPastTheEndIsRefused()
+	{
+		int headerOffset = 0;
+		QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		quint32* entry = directoryOf(data, headerOffset);
+		entry[ENTRY_SIZE] = (quint32)(data.size() - headerOffset) - entry[ENTRY_OFFSET] + 1;
+		QVERIFY(!isAccepted(data));
+	}
+
+	void aFileWhoseEndIsTooLargeANumberIsRefused()
+	{
+		int headerOffset = 0;
+		QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		quint32* entry = directoryOf(data, headerOffset) + 6;	// The second file
+		entry[ENTRY_OFFSET] = 0xFFFFFFF0;
+		entry[ENTRY_SIZE] = 0x20;
+		QVERIFY(!isAccepted(data));
+	}
+
+	// 24 bytes an entry, which for this many is 8 bytes more than 32 bits hold
+	void aDirectoryWhoseSizeIsTooLargeANumberIsRefused()
+	{
+		int headerOffset = 0;
+		QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		headerOf(data, headerOffset)[HEADER_ENTRIES] = 0x0AAAAAAB;
+		QVERIFY(!isAccepted(data));
+	}
+
+	void aDirectoryPastTheEndIsRefused()
+	{
+		int headerOffset = 0;
+		QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		// With the 1024 bytes before the header, one more than 32 bits hold, which would make the start of the stub the directory
+		headerOf(data, headerOffset)[HEADER_DIRECTORY_OFFSET] = 0xFFFFFC00;
+		headerOf(data, headerOffset)[HEADER_ENTRIES] = 1;
+		QVERIFY(!isAccepted(data));
+	}
+
+	void aTotalSizePastTheEndIsRefused()
+	{
+		int headerOffset = 0;
+		QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		headerOf(data, headerOffset)[HEADER_FILE_SIZE] = 0xFFFFFC40;	// With the 1024 bytes before the header, 64 past what 32 bits hold
+		QVERIFY(!isAccepted(data));
+	}
+
+	// A SEMPQ is always made from the stub alone
+	void filesCannotBeAddedToAFileThatHasSomeAlready()
+	{
+		QTemporaryDir dir;
+		int headerOffset = 0;
+		const QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		const QByteArray efsPath = QDir::toNativeSeparators(dir.filePath("sempq.bin")).toLocal8Bit();
+		QFile file(efsPath);
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(data) == data.size());
+		file.close();
+
+		QVERIFY(!OpenEFSFileForWrite(efsPath.constData(), 0));
+		QFile again(efsPath);
+		QVERIFY(again.open(QIODevice::ReadOnly));
+		QCOMPARE(again.readAll(), data);
+	}
+
 	// Storm looks for an MPQ at every 512 bytes of a SEMPQ, from its start, so
 	// a file that's an MPQ itself, such as a plugin's file setting, mustn't
 	// start at one, or Storm may take it for the SEMPQ's own MPQ
