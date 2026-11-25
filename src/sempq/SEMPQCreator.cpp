@@ -805,6 +805,53 @@ typedef struct {
 
 #pragma pack(pop)
 
+// The stub's own icon, IDI_MAINICON in stub/resource.h
+static const WORD STUB_ICON_ID = 105;
+
+// A resource of a program, in one language
+struct ExistingResource
+{
+	LPCSTR lpszType;
+	bool bNamedByNumber;
+	WORD wID;
+	std::string name;
+	WORD wLanguage;
+};
+
+static BOOL CALLBACK AddExistingResource(HMODULE, LPCSTR lpszType, LPCSTR lpszName, WORD wLanguage, LONG_PTR lParam)
+{
+	ExistingResource resource;
+	resource.lpszType = lpszType;
+	resource.bNamedByNumber = IS_INTRESOURCE(lpszName);
+	resource.wID = resource.bNamedByNumber ? (WORD)(UINT_PTR)lpszName : 0;
+	if (!resource.bNamedByNumber)
+		resource.name = lpszName;
+	resource.wLanguage = wLanguage;
+	((std::vector<ExistingResource>*)lParam)->push_back(resource);
+	return TRUE;
+}
+
+static BOOL CALLBACK AddExistingResourcesByName(HMODULE hModule, LPCSTR lpszType, LPSTR lpszName, LONG_PTR lParam)
+{
+	EnumResourceLanguagesA(hModule, lpszType, lpszName, AddExistingResource, lParam);
+	return TRUE;
+}
+
+// The icons a program has, and their images, in every language
+static bool FindIconResources(const std::string& filePath, std::vector<ExistingResource>& resources)
+{
+	HMODULE hProgram = LoadLibraryExA(filePath.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	if (!hProgram)
+		return false;
+
+	EnumResourceNamesA(hProgram, RT_GROUP_ICON, AddExistingResourcesByName, (LONG_PTR)&resources);
+	EnumResourceNamesA(hProgram, RT_ICON, AddExistingResourcesByName, (LONG_PTR)&resources);
+
+	// The file has to be let go of before its resources can be changed
+	FreeLibrary(hProgram);
+	return true;
+}
+
 bool SEMPQCreator::writeIconToSEMPQ(
 	const SEMPQCreationParams& params,
 	const std::string& filePath,
@@ -866,6 +913,15 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	WORD nIconCount = pIconDir->idCount;
 	ICONDIRENTRY* pIconEntries = (ICONDIRENTRY*)(lpIconData + sizeof(ICONDIR));
 
+	// The stub's own icon and its images are replaced. Windows shows the first icon a program has, and picks an image by its number and then by language, so if the stub's were left in, which of the two icons is shown would depend on their numbers, and on the language Windows is in where their images have the same number.
+	std::vector<ExistingResource> stubIcons;
+	if (!FindIconResources(filePath, stubIcons))
+	{
+		delete[] lpIconData;
+		errorMessage = "Unable to read the resources of: " + params.outputPath;
+		return false;
+	}
+
 	// Begin updating resources in the SEMPQ file
 	HANDLE hUpdate = BeginUpdateResource(filePath.c_str(), FALSE);
 	if (hUpdate == NULL)
@@ -876,6 +932,36 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	bool bSuccess = true;
+
+	// The new icon gets the number and the language of the stub's own, and its images are numbered from 1 in that language, as the stub's are, so that they're written over the stub's
+	WORD wIconID = STUB_ICON_ID, wIconLanguage = MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL);
+	for (const ExistingResource& resource : stubIcons)
+	{
+		if (resource.lpszType == RT_GROUP_ICON && resource.bNamedByNumber)
+		{
+			wIconID = resource.wID;
+			wIconLanguage = resource.wLanguage;
+			break;
+		}
+	}
+
+	// Whatever else the stub has of icons and images is removed. Wine removes nothing here, though it says it has, which is why they're written over where they can be.
+	for (const ExistingResource& resource : stubIcons)
+	{
+		const bool bSameLanguage = resource.bNamedByNumber && resource.wLanguage == wIconLanguage;
+		if (bSameLanguage && resource.lpszType == RT_GROUP_ICON && resource.wID == wIconID)
+			continue;
+		if (bSameLanguage && resource.lpszType == RT_ICON && resource.wID >= 1 && resource.wID <= nIconCount)
+			continue;
+
+		LPCSTR lpszName = resource.bNamedByNumber ? MAKEINTRESOURCE(resource.wID) : resource.name.c_str();
+		if (!UpdateResource(hUpdate, resource.lpszType, lpszName, resource.wLanguage, NULL, 0))
+		{
+			bSuccess = false;
+			errorMessage = "Unable to remove the stub's own icon";
+			break;
+		}
+	}
 
 	// Create the GRPICONDIR structure for RT_GROUP_ICON
 	// Size = header + entries
@@ -901,7 +987,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 
 		// Update the RT_ICON resource
 		if (!UpdateResource(hUpdate, RT_ICON, MAKEINTRESOURCE(nIconId),
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL),
+			wIconLanguage,
 			lpImageData, dwImageSize))
 		{
 			bSuccess = false;
@@ -919,31 +1005,18 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		pGrpEntries[i].nId = nIconId;
 	}
 
-	// Update the RT_GROUP_ICON resource
-	// The stub uses IDI_MAINICON (105) as the icon resource ID
+	// Add the icon itself, which lists the images, in place of the stub's own
 	if (bSuccess)
 	{
-		// First, try to update the existing group icon (ID 105 = IDI_MAINICON from stub/resource.h)
-		// We use ID 1 as that's typically the main icon in Windows executables
-		if (!UpdateResource(hUpdate, RT_GROUP_ICON, MAKEINTRESOURCE(1),
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL),
+		if (!UpdateResource(hUpdate, RT_GROUP_ICON, MAKEINTRESOURCE(wIconID),
+			wIconLanguage,
 			lpGrpIconData, dwGrpIconSize))
 		{
-			// If ID 1 doesn't exist, try the stub's icon ID (105)
-			if (!UpdateResource(hUpdate, RT_GROUP_ICON, MAKEINTRESOURCE(105),
-				MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL),
-				lpGrpIconData, dwGrpIconSize))
-			{
-				bSuccess = false;
-				errorMessage = "Unable to update group icon resource";
-			}
+			bSuccess = false;
+			errorMessage = "Unable to update group icon resource";
 		}
 	}
 
-	delete[] lpGrpIconData;
-	delete[] lpIconData;
-
-	// Commit the resource updates
 	if (!EndUpdateResource(hUpdate, !bSuccess))
 	{
 		if (bSuccess)

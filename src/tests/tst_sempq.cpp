@@ -17,6 +17,8 @@
 #include <QtTest>
 #include <QDir>
 #include <QFile>
+#include <QList>
+#include <QMap>
 #include <QTemporaryDir>
 #include <string>
 #include "core/MPQDraftPlugin.h"
@@ -64,6 +66,62 @@ private:
 		icon[6 + 8] = 8;	// Its size
 		icon[6 + 12] = 6 + 16;	// Where it starts
 		return icon;
+	}
+
+	// A valid icon with two images, "IMAGE-ONE" and "THE-SECOND-ONE"
+	static QByteArray twoImageIconContents()
+	{
+		const QByteArray images[] = {"IMAGE-ONE", "THE-SECOND-ONE"};
+		QByteArray icon(6 + 2 * 16, '\0');
+		icon[2] = 1;	// An icon, not a cursor
+		icon[4] = 2;	// Two images
+		for (int i = 0; i < 2; i++)
+		{
+			icon[6 + i * 16] = (char)(16 << i);	// Width and height
+			icon[6 + i * 16 + 1] = (char)(16 << i);
+			icon[6 + i * 16 + 8] = (char)images[i].size();
+			icon[6 + i * 16 + 12] = (char)icon.size();	// Where it starts
+			icon += images[i];
+		}
+		return icon;
+	}
+
+	struct ProgramResource
+	{
+		int id;
+		int language;
+		QByteArray data;
+	};
+
+	static BOOL CALLBACK addResource(HMODULE hModule, LPCSTR lpszType, LPCSTR lpszName, WORD wLanguage, LONG_PTR lParam)
+	{
+		HRSRC hResource = FindResourceExA(hModule, lpszType, lpszName, wLanguage);
+		HGLOBAL hLoaded = hResource ? LoadResource(hModule, hResource) : NULL;
+		ProgramResource resource;
+		resource.id = IS_INTRESOURCE(lpszName) ? (int)(UINT_PTR)lpszName : -1;
+		resource.language = wLanguage;
+		if (hLoaded)
+			resource.data = QByteArray((const char*)LockResource(hLoaded), (int)SizeofResource(hModule, hResource));
+		((QList<ProgramResource>*)lParam)->append(resource);
+		return TRUE;
+	}
+
+	static BOOL CALLBACK addResourcesByName(HMODULE hModule, LPCSTR lpszType, LPSTR lpszName, LONG_PTR lParam)
+	{
+		EnumResourceLanguagesA(hModule, lpszType, lpszName, addResource, lParam);
+		return TRUE;
+	}
+
+	// What a program has of a kind of resource, in every language
+	static QList<ProgramResource> resourcesOf(const QString& path, LPCSTR lpszType)
+	{
+		QList<ProgramResource> resources;
+		HMODULE hProgram = LoadLibraryExA(path.toLocal8Bit().constData(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+		if (!hProgram)
+			qFatal("Could not read a program's resources");
+		EnumResourceNamesA(hProgram, lpszType, addResourcesByName, (LONG_PTR)&resources);
+		FreeLibrary(hProgram);
+		return resources;
 	}
 
 	QStringList filesInTemp() const
@@ -251,6 +309,46 @@ private slots:
 		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
 		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.ico", "mod.mpq"}));
+	}
+
+	void aSEMPQWithoutAnIconHasTheStubsOwn()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+
+		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON).size(), 1);
+		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_ICON).size(), 1);
+	}
+
+	// Windows shows the first icon a program has, and picks its images by their
+	// numbers, and then by language. The stub's own icon and its image have to
+	// go, or which of the two is shown depends on their numbers and on the
+	// language Windows is in.
+	void aSEMPQsIconReplacesTheStubsOwn()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QString icon = writeFile("mod.ico", twoImageIconContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.iconPath = icon.toStdString();
+
+		std::string errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+
+		const QList<ProgramResource> groups = resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON);
+		const QList<ProgramResource> images = resourcesOf(inTemp("mod.exe"), RT_ICON);
+		QCOMPARE(groups.size(), 1);
+		QCOMPARE(images.size(), 2);
+
+		// The icon lists its two images by their numbers, in its last two bytes for each, of 14
+		const QByteArray group = groups[0].data;
+		QCOMPARE(group.size(), 6 + 2 * 14);
+		QCOMPARE((int)group[4], 2);
+		QMap<int, QByteArray> imageByID;
+		for (const ProgramResource& image : images)
+			imageByID[image.id] = image.data;
+		QCOMPARE(imageByID.value((uchar)group[6 + 12]), QByteArray("IMAGE-ONE"));
+		QCOMPARE(imageByID.value((uchar)group[6 + 14 + 12]), QByteArray("THE-SECOND-ONE"));
 	}
 
 	// --- A SEMPQ that would be written over what it's made from --------------

@@ -28,6 +28,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- A SEMPQ's custom icon now replaces the default icon, rather than being added beside it, so the SEMPQ has only the one icon for Windows to show.
 - A SEMPQ that's been cut short or damaged, such as by a download that didn't finish, is now noticed in more cases, instead of crashing when it's started.
 - SEMPQs no longer contain a few stray bytes of whatever was in MPQDraft's memory when they were made.
 - Two rare failures while a game is being started are now handled properly. They could close something else that MPQDraft, or a patched game starting another program, had open, or start the game in a state where it crashed.
