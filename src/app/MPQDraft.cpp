@@ -18,6 +18,7 @@
 #include <string>
 #include "../common/QResource.h"
 #include "cli/main_cli.h"
+#include "cli/CommandParser.h"
 #include "gui/main_gui.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -75,16 +76,6 @@ static void getArgcArgv(int& argc, std::vector<std::string>& argStorage, std::ve
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// Check if command line has CLI arguments
-// Returns true if we should run in CLI mode
-
-static bool hasCLIArguments(int argc)
-{
-	// If we have more than just the program name, we have arguments
-	return argc > 1;
-}
-
-/////////////////////////////////////////////////////////////////////////////
 // Main entry point
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
@@ -105,7 +96,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	int result;
 
-	if (hasCLIArguments(argc))
+	// Only a command or an option means the command line. Anything else, such
+	// as a file dropped on the exe, opens the GUI.
+	if (CommandParser::IsCommandLine(argc, argv.data()))
 	{
 		// CLI mode - run command line interface
 		result = runCli(argc, argv.data());

@@ -14,6 +14,12 @@
 #include "../../dll/PatcherLimits.h"
 #include <sstream>
 
+// The commands. Anything else that doesn't start with a dash opens the GUI.
+static const char* const PATCH_COMMAND = "patch";
+static const char* const SEMPQ_COMMAND = "sempq";
+static const char* const LIST_GAMES_COMMAND = "list-games";
+static const char* const COMMANDS[] = {PATCH_COMMAND, SEMPQ_COMMAND, LIST_GAMES_COMMAND};
+
 /////////////////////////////////////////////////////////////////////////////
 // Custom formatter for better visual spacing in help output
 
@@ -185,7 +191,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// =========================================================================
 	// Patch subcommand
 	// =========================================================================
-	auto* patch = app.add_subcommand("patch", "Patch and launch a game executable");
+	auto* patch = app.add_subcommand(PATCH_COMMAND, "Patch and launch a game executable");
 
 	// Use custom formatter for better visual grouping
 	auto patchFormatter = std::make_shared<GroupedFormatter>();
@@ -229,7 +235,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// =========================================================================
 	// SEMPQ subcommand
 	// =========================================================================
-	auto* sempq = app.add_subcommand("sempq", "Create a Self-Executing MPQ");
+	auto* sempq = app.add_subcommand(SEMPQ_COMMAND, "Create a Self-Executing MPQ");
 
 	// Use custom formatter for better visual grouping
 	auto formatter = std::make_shared<GroupedFormatter>();
@@ -335,7 +341,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// =========================================================================
 	// List-games subcommand
 	// =========================================================================
-	auto* listGames = app.add_subcommand("list-games", "List supported games");
+	auto* listGames = app.add_subcommand(LIST_GAMES_COMMAND, "List supported games");
 
 	// =========================================================================
 	// Parse
@@ -466,4 +472,21 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	m_helpRequested = true;
 	m_message = app.help();
 	return true;
+}
+
+bool CommandParser::IsCommandLine(int argc, char** argv)
+{
+	if (argc < 2 || !argv[1])
+		return false;
+
+	const std::string first = argv[1];
+	if (first.size() > 1 && first[0] == '-')
+		return true;
+
+	for (const char* command : COMMANDS)
+	{
+		if (first == command)
+			return true;
+	}
+	return false;
 }

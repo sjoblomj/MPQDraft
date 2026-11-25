@@ -70,6 +70,11 @@ struct SEMPQCommand {
 class CommandParser
 {
 public:
+	// Whether the command line is for the command line interface: its first
+	// argument is one of the commands or an option. Anything else, such as a
+	// file dropped on the exe or a shortcut's argument, is for the GUI.
+	static bool IsCommandLine(int argc, char** argv);
+
 	// Parse command line arguments
 	// Returns true on success, false on error
 	bool ParseCommandLine(int argc, char** argv);

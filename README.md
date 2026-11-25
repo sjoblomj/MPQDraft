@@ -24,7 +24,7 @@ There is built in-support for the following games. Other 32-bit games that use M
 
 
 ## GUI
-MPQDraft comes with a GUI written in Qt. To start it, simply run the MPQDraft executable without passing in any arguments. Passing in arguments will make it run in CLI mode.
+MPQDraft comes with a GUI written in Qt. To start it, simply run the MPQDraft executable. It runs in CLI mode when the first argument is a command (`patch`, `sempq` or `list-games`) or an option starting with `-`, such as `--help`. Other arguments, such as files dropped on the executable, open the GUI.
 
 
 ## Command Line Usage

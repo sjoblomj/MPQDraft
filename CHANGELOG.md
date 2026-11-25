@@ -27,6 +27,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Extended redirection is off again for games picked with a Browse button, as in 2009, and the SEMPQ wizard no longer turns it back on when switching tabs. Supported games still use their own setting.
 - The patch wizard no longer lets you remember a game without picking its executable, which left the game unusable in the list.
 - The SEMPQ wizard's Custom Registry tab now fills in the selected game's shunt count, as it does its extended redirection setting.
+- Dropping a file on MPQDraft, or starting it from a shortcut with extra arguments, opens the window again, instead of quietly doing nothing.
 
 
 

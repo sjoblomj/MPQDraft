@@ -17,6 +17,21 @@
 #include "app/cli/CommandParser.h"
 
 // Parses as MPQDraft.cpp hands arguments to the parser: as UTF-8
+// Whether these arguments, after the program name, are for the command line
+inline bool isCommandLine(const QStringList& arguments)
+{
+	std::vector<std::string> storage{"MPQDraft"};
+	for (const QString& argument : arguments)
+		storage.push_back(argument.toUtf8().toStdString());
+
+	std::vector<char*> argv;
+	for (std::string& argument : storage)
+		argv.push_back(&argument[0]);
+	argv.push_back(nullptr);
+
+	return CommandParser::IsCommandLine((int)storage.size(), argv.data());
+}
+
 inline bool parseArguments(CommandParser& parser, const QStringList& arguments)
 {
 	std::vector<std::string> storage{"MPQDraft"};
