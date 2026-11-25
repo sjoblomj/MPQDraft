@@ -6,7 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// tst_binaries.cpp : Checks the built SEMPQ stub and patcher DLL for things that
+// tst_binaries.cpp : Checks the built SEMPQ stub, patcher DLL and MPQDraft for things that
 // make antivirus software more likely to flag them. The stub is the start of
 // every SEMPQ, so what holds for it holds for every SEMPQ users make.
 
@@ -76,6 +76,33 @@ private:
 		return names;
 	}
 
+	// The file's application manifest, or an empty array
+	static QByteArray manifest(const QString& path)
+	{
+		HMODULE hModule = LoadLibraryExW(path.toStdWString().c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+		if (!hModule)
+			return QByteArray();
+
+		QByteArray result;
+		HRSRC hResource = FindResourceW(hModule, MAKEINTRESOURCEW(1), MAKEINTRESOURCEW(24));  // RT_MANIFEST
+		if (hResource)
+		{
+			HGLOBAL hData = LoadResource(hModule, hResource);
+			if (hData)
+				result = QByteArray((const char*)LockResource(hData), (int)SizeofResource(hModule, hResource));
+		}
+		FreeLibrary(hModule);
+		return result;
+	}
+
+	static void addPrograms()
+	{
+		QTest::addColumn<QString>("fileName");
+
+		QTest::newRow("SEMPQ stub") << "MPQStub.exe";
+		QTest::newRow("MPQDraft") << "MPQDraft.exe";
+	}
+
 	static void addBinaries()
 	{
 		QTest::addColumn<QString>("fileName");
@@ -99,6 +126,22 @@ private slots:
 		QVERIFY(versionString(path, "CompanyName") != "(missing)");
 		QVERIFY(versionString(path, "FileDescription") != "(missing)");
 		QVERIFY(versionString(path, "FileVersion") != "(missing)");
+	}
+
+	void programsHaveAManifest_data() { addPrograms(); }
+
+	// Without one, Windows guesses from the file name whether a program is an
+	// installer, and runs SEMPQs named "... Patch.exe" or "... Update.exe" as
+	// administrator, along with the game they start
+	void programsHaveAManifest()
+	{
+		QFETCH(QString, fileName);
+		const QString path = besideTests(fileName);
+		QVERIFY2(QFile::exists(path), qPrintable(path + " is missing"));
+
+		const QByteArray xml = manifest(path);
+		QVERIFY2(!xml.isEmpty(), qPrintable(fileName + " has no manifest"));
+		QVERIFY(xml.contains("<requestedExecutionLevel level=\"asInvoker\" uiAccess=\"false\""));
 	}
 
 	void haveNoDebugInformationInReleaseBuilds_data() { addBinaries(); }

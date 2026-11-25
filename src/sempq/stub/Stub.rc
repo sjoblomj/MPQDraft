@@ -72,6 +72,7 @@ STUBDATA                BIN     DISCARDABLE     "StubData.bin"
 #define VI_FILENAME "MPQStub.exe"
 #define VI_FILETYPE VFT_APP
 #include "common/VersionInfo.rc"
+#include "common/Manifest.rc"
 
 #endif    // English (U.S.) resources
 /////////////////////////////////////////////////////////////////////////////

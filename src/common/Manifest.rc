@@ -1,0 +1,13 @@
+// The application manifest for MPQDraft's programs: the SEMPQ stub, and with
+// it every SEMPQ, and MPQDraft itself. It says to run with the user's own
+// rights. Without it, Windows guesses from the file name whether a program is
+// an installer, and runs one named "... Patch.exe", "... Update.exe" or
+// "... Setup.exe" as administrator, along with the game it starts.
+//
+// Visual Studio's linker adds the same manifest by itself, as it did for the
+// 2009 builds, and a second one would clash. Only MinGW's resource compiler,
+// which runs GCC's preprocessor, needs it here.
+
+#if defined(__GNUC__)
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "common/asInvoker.manifest"
+#endif

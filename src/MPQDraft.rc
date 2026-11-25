@@ -107,5 +107,7 @@ IDR_PATCHERDLL          DLL                     "MPQDraftDLL.dll"
 
 IDR_SEMPQSTUB           EXE                     "MPQStub.exe"
 
+#include "common/Manifest.rc"
+
 #endif    // English (U.S.) resources
 /////////////////////////////////////////////////////////////////////////////

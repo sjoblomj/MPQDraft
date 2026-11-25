@@ -29,6 +29,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The patch wizard no longer lets you remember a game without picking its executable, which left the game unusable in the list.
 - The SEMPQ wizard's Custom Registry tab now fills in the selected game's shunt count, as it does its extended redirection setting.
 - Diablo II Mod Manager files (.d2m), which are MPQs, can be picked in the wizards and added from a folder again, as in 2009. They can also be dropped on MPQDraft.
+- SEMPQs with words like "Patch", "Update" or "Setup" in their name no longer ask for administrator rights, or start the game as administrator. The same goes for MPQDraft itself.
 - Dropping a file on MPQDraft, or starting it from a shortcut with extra arguments, opens the window again, instead of quietly doing nothing.
 
 
