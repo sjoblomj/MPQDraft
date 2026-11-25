@@ -987,7 +987,7 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     QHBoxLayout *customRegExtendedRedirLayout = new QHBoxLayout();
 
     customRegExtendedRedirCheckbox = new QCheckBox(tr("Use extended file redirection"), customRegContentWidget);
-    customRegExtendedRedirCheckbox->setChecked(true);  // Default to true
+    customRegExtendedRedirCheckbox->setChecked(defaultExtendedRedir(nullptr));
     customRegExtendedRedirLayout->addWidget(customRegExtendedRedirCheckbox);
 
     QLabel *customRegExtendedRedirHelp = new QLabel(customRegContentWidget);
@@ -1199,7 +1199,7 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     QHBoxLayout *customTargetExtendedRedirLayout = new QHBoxLayout();
 
     customTargetExtendedRedirCheckbox = new QCheckBox(tr("Use extended file redirection"), customTargetContentWidget);
-    customTargetExtendedRedirCheckbox->setChecked(true);  // Default to true
+    customTargetExtendedRedirCheckbox->setChecked(defaultExtendedRedir(nullptr));
     customTargetExtendedRedirLayout->addWidget(customTargetExtendedRedirCheckbox);
 
     QLabel *customTargetExtendedRedirHelp = new QLabel(customTargetContentWidget);
@@ -1285,7 +1285,7 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
         // For supported games, extendedRedir comes from the component's default
         settings.mode = SEMPQTargetMode::SUPPORTED_GAME;
         settings.selectedComponent = selectedComponent;
-        settings.extendedRedir = selectedComponent ? selectedComponent->extendedRedir : true;
+        settings.extendedRedir = defaultExtendedRedir(selectedComponent);
 
     } else if (tabIndex == 1) {
         // Mode 2: Custom Registry
@@ -1393,7 +1393,6 @@ void SEMPQTargetPage::onTabChanged(int index)
         updateCustomRegistryPlaceholders();
     }
 
-    updateExtendedRedirCheckbox();
     emit completeChanged();
 }
 
@@ -1423,29 +1422,21 @@ void SEMPQTargetPage::validateCustomPath()
     }
 }
 
+// Called when the selected game changes. The Custom Registry tab is based on the
+// selected game, so its checkbox takes that game's default. The Custom Target tab
+// isn't, so it keeps whatever the user chose.
 void SEMPQTargetPage::updateExtendedRedirCheckbox()
 {
     // Temporarily disconnect to avoid triggering warning when we update programmatically
     disconnect(customRegExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
-    disconnect(customTargetExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
 
-    if (selectedComponent) {
-        // Set Custom Registry checkbox to the default for the selected component
-        customRegExtendedRedirCheckbox->setChecked(selectedComponent->extendedRedir);
-    } else {
-        // No component selected - default to true
-        customRegExtendedRedirCheckbox->setChecked(true);
-    }
-
-    // Custom Target always defaults to true (most games need it)
-    customTargetExtendedRedirCheckbox->setChecked(true);
+    customRegExtendedRedirCheckbox->setChecked(defaultExtendedRedir(selectedComponent));
 
     // Reset warning flag when changing games
     warnOnExtendedRedirChange = true;
 
-    // Reconnect the signals
+    // Reconnect the signal
     connect(customRegExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
-    connect(customTargetExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
 }
 
 void SEMPQTargetPage::onExtendedRedirChanged(int state)
@@ -1457,14 +1448,13 @@ void SEMPQTargetPage::onExtendedRedirChanged(int state)
         return;
     }
 
-    // Determine which checkbox triggered this (based on current tab)
+    // Only warn about changing a game's own default: on the Custom Registry tab,
+    // which is based on the selected game. A custom target has no default to keep.
     int tabIndex = tabWidget->currentIndex();
-    QCheckBox *checkbox = (tabIndex == 1) ? customRegExtendedRedirCheckbox : customTargetExtendedRedirCheckbox;
-
-    // For Custom Registry tab, only warn if there's a selected component
-    if (tabIndex == 1 && !selectedComponent) {
+    if (tabIndex != 1 || !selectedComponent) {
         return;
     }
+    QCheckBox *checkbox = customRegExtendedRedirCheckbox;
 
     QMessageBox msgBox(this);
     msgBox.setIcon(QMessageBox::Question);
@@ -1622,8 +1612,8 @@ void SEMPQTargetPage::loadSettings()
     tabWidget->setCurrentIndex(savedTab);
 
     // Save the extended redir values to restore later (after game selection updates them)
-    bool savedCustomRegExtendedRedir = settings.value("customRegExtendedRedir", true).toBool();
-    bool savedCustomTargetExtendedRedir = settings.value("customTargetExtendedRedir", true).toBool();
+    bool savedCustomRegExtendedRedir = settings.value("customRegExtendedRedir", defaultExtendedRedir(nullptr)).toBool();
+    bool savedCustomTargetExtendedRedir = settings.value("customTargetExtendedRedir", defaultExtendedRedir(nullptr)).toBool();
 
     // Restore selected game
     QString selectedGame = settings.value("selectedGame", "").toString();

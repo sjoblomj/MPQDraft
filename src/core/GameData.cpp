@@ -192,3 +192,7 @@ std::vector<SupportedGame> getSupportedGames() {
 
     return games;
 }
+
+bool defaultExtendedRedir(const GameComponent* component) {
+    return component ? component->extendedRedir : false;
+}

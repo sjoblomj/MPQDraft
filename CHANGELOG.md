@@ -24,6 +24,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Damaged icon files are now rejected with a clear error when creating a SEMPQ.
 - Fixed crashes in games that look up certain system or Storm functions while patched.
 - Diablo, Hellfire and Lords of Magic SE are patched again when started from the patch wizard, as in 2009. The wizard waited for the game to restart itself, so nothing was patched if it didn't.
+- Extended redirection is off again for games picked with a Browse button, as in 2009, and the SEMPQ wizard no longer turns it back on when switching tabs. Supported games still use their own setting.
 
 
 

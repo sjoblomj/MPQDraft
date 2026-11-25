@@ -450,6 +450,22 @@ private slots:
 		QCOMPARE(games[0].gameName, std::string("Diablo"));
 		QCOMPARE(games[0].components[0].shuntCount, 1);
 	}
+
+	// --- Extended redirection -----------------------------------------------
+
+	void extendedRedirectionIsOffForCustomTargets()
+	{
+		QCOMPARE(defaultExtendedRedir(nullptr), false);
+	}
+
+	void extendedRedirectionFollowsTheGameTable()
+	{
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			for (const GameComponent& component : game.components)
+				QCOMPARE(defaultExtendedRedir(&component), component.extendedRedir);
+		}
+	}
 };
 
 QTEST_GUILESS_MAIN(PathTests)

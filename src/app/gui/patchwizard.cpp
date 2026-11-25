@@ -263,7 +263,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     QHBoxLayout *extendedRedirLayout = new QHBoxLayout();
 
     customExtendedRedirCheck = new QCheckBox(tr("Use extended file redirection"), advancedWidget);
-    customExtendedRedirCheck->setChecked(true);  // Default to checked (most games need it)
+    customExtendedRedirCheck->setChecked(defaultExtendedRedir(nullptr));
     extendedRedirLayout->addWidget(customExtendedRedirCheck);
 
     // Info icon with detailed explanation
@@ -797,7 +797,7 @@ void TargetSelectionPage::loadSettings()
     // Restore custom executable settings
     customTargetPathEdit->setText(settings.value("customTargetPath", "").toString());
     customParametersEdit->setText(settings.value("customParameters", "").toString());
-    customExtendedRedirCheck->setChecked(settings.value("customExtendedRedir", true).toBool());
+    customExtendedRedirCheck->setChecked(settings.value("customExtendedRedir", defaultExtendedRedir(nullptr)).toBool());
     customShuntCountSpinBox->setValue(settings.value("customShuntCount", 0).toInt());
     customNoSpawningCheck->setChecked(settings.value("customNoSpawning", false).toBool());
 
@@ -958,7 +958,7 @@ void TargetSelectionPage::populateInstalledGames()
         app.executablePath = settings.value("executablePath").toString().toStdString();
         app.iconPath = settings.value("iconPath").toString().toStdString();
         app.parameters = settings.value("parameters").toString().toStdString();
-        app.extendedRedir = settings.value("extendedRedir", true).toBool();
+        app.extendedRedir = settings.value("extendedRedir", defaultExtendedRedir(nullptr)).toBool();
         app.shuntCount = settings.value("shuntCount", 0).toInt();
         app.noSpawning = settings.value("noSpawning", false).toBool();
         settings.endGroup();

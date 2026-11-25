@@ -28,4 +28,8 @@ struct SupportedGame {
 // Get the list of all supported games
 std::vector<SupportedGame> getSupportedGames();
 
+// Whether extended redirection starts out on for a target. A supported game's
+// component decides for itself; for anything else (nullptr) it starts out off.
+bool defaultExtendedRedir(const GameComponent* component);
+
 #endif // GAMEDATA_H
