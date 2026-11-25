@@ -1599,7 +1599,12 @@ private slots:
 		return inTemp("sempqmod.mpq");
 	}
 
-	static const char* testRegistryKey() { return "Software\\MPQDraftKernelTests"; }
+	// A key of this run's own. Every test deletes it afterwards, so two runs at the same time, such as of two builds, would otherwise take it from under each other's SEMPQs.
+	static const char* testRegistryKey()
+	{
+		static const std::string key = "Software\\MPQDraftKernelTests-" + std::to_string(GetCurrentProcessId());
+		return key.c_str();
+	}
 
 	static bool setTestRegistryValue(HKEY hRoot, const QString& value)
 	{
