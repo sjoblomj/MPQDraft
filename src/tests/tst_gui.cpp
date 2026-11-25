@@ -14,10 +14,13 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSettings>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include "patchwizard.h"
+#include "sempqwizard.h"
 #include "core/GameData.h"
 
 // The display name of the first supported game component with this shunt count
@@ -45,6 +48,13 @@ static T* child(QWidget& parent, const char* name)
 	if (!widget)
 		qFatal("No widget named %s", name);
 	return widget;
+}
+
+static void select(QListWidget* list, const QString& text)
+{
+	const QList<QListWidgetItem*> items = list->findItems(text, Qt::MatchExactly);
+	QCOMPARE(items.size(), 1);
+	list->setCurrentItem(items[0]);
 }
 
 class GuiTests : public QObject
@@ -106,6 +116,33 @@ private slots:
 		name->setCurrentText("My Game");
 		path->setText("");
 		QVERIFY(!save->isEnabled());
+	}
+
+	// --- SEMPQ wizard: custom registry shunt count ---------------------------
+
+	void customRegistryShuntCountFollowsTheSelectedGame()
+	{
+		SEMPQTargetPage page;
+		QListWidget* games = child<QListWidget>(page, "gameList");
+		QSpinBox* shuntCount = child<QSpinBox>(page, "customRegShuntCountSpinBox");
+
+		select(games, gameWithShuntCount(1));
+		QCOMPARE(shuntCount->value(), 1);
+
+		select(games, gameWithShuntCount(0));
+		QCOMPARE(shuntCount->value(), 0);
+	}
+
+	void savedCustomRegistryShuntCountIsKept()
+	{
+		QSettings settings;
+		settings.setValue("SEMPQWizard/Target/selectedGame", gameWithShuntCount(0));
+		settings.setValue("SEMPQWizard/Target/customRegShuntCount", 3);
+		settings.sync();
+
+		SEMPQTargetPage page;
+		page.initializePage();
+		QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 3);
 	}
 };
 

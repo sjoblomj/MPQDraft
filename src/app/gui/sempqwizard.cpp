@@ -610,6 +610,7 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
 
     // Game list
     gameList = new QListWidget(supportedGamesTab);
+    gameList->setObjectName("gameList");
     gameList->setIconSize(QSize(32, 32));
     connect(gameList, &QListWidget::currentItemChanged, this, &SEMPQTargetPage::onGameSelectionChanged);
 
@@ -907,6 +908,7 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
 
     QHBoxLayout *shuntCountInputLayout = new QHBoxLayout();
     customRegShuntCountSpinBox = new QSpinBox(customRegContentWidget);
+    customRegShuntCountSpinBox->setObjectName("customRegShuntCountSpinBox");
     customRegShuntCountSpinBox->setMinimum(0);
     customRegShuntCountSpinBox->setMaximum(INT_MAX);  // Unlimited (max int value)
     customRegShuntCountSpinBox->setValue(0);
@@ -1346,8 +1348,9 @@ void SEMPQTargetPage::onGameSelectionChanged(QListWidgetItem *current, QListWidg
     void* ptr = current->data(Qt::UserRole).value<void*>();
     selectedComponent = static_cast<const GameComponent*>(ptr);
 
-    // Update the extended redir checkbox to show the default for this component
+    // The Custom Registry tab starts from the selected game's settings
     updateExtendedRedirCheckbox();
+    customRegShuntCountSpinBox->setValue(selectedComponent->shuntCount);
 
     // Update Custom Registry placeholders to show values from the selected game
     updateCustomRegistryPlaceholders();
@@ -1611,7 +1614,8 @@ void SEMPQTargetPage::loadSettings()
     int savedTab = settings.value("currentTab", 0).toInt();
     tabWidget->setCurrentIndex(savedTab);
 
-    // Save the extended redir values to restore later (after game selection updates them)
+    // Save the values that follow the selected game, to restore later (after game selection updates them)
+    int savedCustomRegShuntCount = settings.value("customRegShuntCount", 0).toInt();
     bool savedCustomRegExtendedRedir = settings.value("customRegExtendedRedir", defaultExtendedRedir(nullptr)).toBool();
     bool savedCustomTargetExtendedRedir = settings.value("customTargetExtendedRedir", defaultExtendedRedir(nullptr)).toBool();
 
@@ -1631,7 +1635,6 @@ void SEMPQTargetPage::loadSettings()
     customRegValueEdit            ->setText   (settings.value("customRegValue",        "")   .toString());
     customRegExeEdit              ->setText   (settings.value("customRegExe",          "")   .toString());
     customRegTargetFileEdit       ->setText   (settings.value("customRegTargetFile",   "")   .toString());
-    customRegShuntCountSpinBox    ->setValue  (settings.value("customRegShuntCount",   0)    .toInt());
     customRegIsFullPathCheckbox   ->setChecked(settings.value("customRegIsFullPath",   false).toBool());
     customRegNoSpawningCheckbox   ->setChecked(settings.value("customRegNoSpawning",   false).toBool());
     customRegParametersEdit       ->setText   (settings.value("customRegParameters",   "")   .toString());
@@ -1662,8 +1665,12 @@ void SEMPQTargetPage::loadSettings()
     }
     onTabChanged(savedTab);
 
-    // Restore the extended redir checkboxes AFTER all updates (which overwrite them with defaults).
+    // Restore the values that follow the selected game AFTER all updates (which overwrite them with defaults).
     // Block signals to avoid triggering the warning dialog
+    customRegShuntCountSpinBox->blockSignals(true);
+    customRegShuntCountSpinBox->setValue(savedCustomRegShuntCount);
+    customRegShuntCountSpinBox->blockSignals(false);
+
     customRegExtendedRedirCheckbox->blockSignals(true);
     customRegExtendedRedirCheckbox->setChecked(savedCustomRegExtendedRedir);
     customRegExtendedRedirCheckbox->blockSignals(false);
