@@ -16,10 +16,14 @@
 #include "../core/PluginLoader.h"
 
 // The maximum length of a patch context name
-#define CONTEXT_NAME_LENGTH 32
+#define CONTEXT_NAME_LENGTH 48
 
 // The template used to create the name of the patch context based on MPQDraft's process ID
 const char szSectionName[] = "MPQDRAFT_%08x_SECTION";
+// The same with a number added, for when that name is taken
+const char szNumberedSectionName[] = "MPQDRAFT_%08x_SECTION_%u";
+// The name of the section CreatePatchContext made last, which WaitForContextClose waits for
+static char szOwnContextName[CONTEXT_NAME_LENGTH] = "";
 
 BOOL ClaimContext(IN HANDLE hContextMutex)
 {
@@ -154,11 +158,22 @@ BOOL CreatePatchContext(
 	char szContextName[CONTEXT_NAME_LENGTH] = "";
 	sprintf(szContextName, szSectionName, GetCurrentProcessId());
 
-	// Create the context itself
+	// Create the context itself. A game keeps its section for as long as it runs, and one from an earlier run, started by a process that had the ID this one has now, still has a section by our name. CreateFileMapping then opens that one. It isn't ours to write to, as the game is still using it, and it may be smaller than what we need, so another name is used.
 	rhContext = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, 
 		PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
+	for (DWORD nNumber = 2; rhContext && GetLastError() == ERROR_ALREADY_EXISTS; nNumber++)
+	{
+		CloseHandle(rhContext);
+
+		sprintf(szContextName, szNumberedSectionName, GetCurrentProcessId(), nNumber);
+		rhContext = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, 
+			PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
+	}
+
 	if (rhContext)
 	{
+		strcpy(szOwnContextName, szContextName);
+
 		// Map the context so that we can fill it in
 		MPQDRAFTPATCHCONTEXT *pContext = (MPQDRAFTPATCHCONTEXT *)MapViewOfFile(rhContext, FILE_MAP_WRITE, 0, 0, 0);
 
@@ -277,7 +292,7 @@ void WaitForContextClose()
 	// This is an evil but effective hack to wait for patching completion. Note that we inject a HANDLE to the section and mutex into every single process, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the context reference count reaches 0, at which point we won't be able to open it anymore. This implies that this will be called from the MPQDraft (master patching) process, and that the context must be closed in this process before calling this function.
 	// The name of the context we created earlier
 	char szContextName[CONTEXT_NAME_LENGTH] = "";
-	sprintf(szContextName, szSectionName, GetCurrentProcessId());
+	strcpy(szContextName, szOwnContextName);
 
 	HANDLE hContext = OpenFileMapping(FILE_MAP_READ, FALSE, szContextName);
 	while (hContext)

@@ -3416,6 +3416,86 @@ private slots:
 		QVERIFY(!run.report.contains("open"));
 	}
 
+	// --- The section the patch is passed to the game in -----------------------
+
+	// The patcher names the section after its process's ID, and a game from an
+	// earlier run keeps its section for as long as it runs. If this process has
+	// got the ID that the one that started that game had, the name is taken,
+	// and the section is that game's: not ours to write to, and maybe too small.
+	void aSectionLeftByAnEarlierRunIsLeftAlone_data()
+	{
+		QTest::addColumn<QStringList>("suffixes");
+		QTest::newRow("one") << QStringList({""});
+		QTest::newRow("several") << QStringList({"", "_2", "_3"});
+	}
+
+	void aSectionLeftByAnEarlierRunIsLeftAlone()
+	{
+		QFETCH(QStringList, suffixes);
+
+		const DWORD dwSize = 0x10000;
+		std::vector<HANDLE> sections;
+		std::vector<BYTE*> views;
+		for (const QString& suffix : suffixes)
+		{
+			const QString name = QString("MPQDRAFT_%1_SECTION%2").arg(GetCurrentProcessId(), 8, 16, QChar('0')).arg(suffix);
+			HANDLE hSection = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, dwSize, name.toLocal8Bit().constData());
+			QVERIFY(hSection != NULL);
+			QVERIFY2(GetLastError() != ERROR_ALREADY_EXISTS, "A section by that name was left by an earlier test");
+			BYTE* lpView = (BYTE*)MapViewOfFile(hSection, FILE_MAP_WRITE, 0, 0, 0);
+			QVERIFY(lpView != NULL);
+			memset(lpView, 0xAB, dwSize);
+			sections.push_back(hSection);
+			views.push_back(lpView);
+		}
+
+		// Looked at once the game has got to its end, and then let go of, as a patcher waiting for one of them to go would never return
+		bool bGameFinished = false, bLeftAlone = true;
+		whileGameRuns = [&]() {
+			QElapsedTimer timer;
+			timer.start();
+			while (!bGameFinished && timer.elapsed() < 15000)
+			{
+				QTest::qSleep(100);
+				bGameFinished = readReport().contains("finished");
+			}
+			for (size_t i = 0; i < sections.size(); i++)
+			{
+				for (DWORD iByte = 0; iByte < dwSize; iByte++)
+					bLeftAlone = bLeftAlone && views[i][iByte] == 0xAB;
+				UnmapViewOfFile(views[i]);
+				CloseHandle(sections[i]);
+			}
+		};
+
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QVERIFY(bGameFinished);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QVERIFY2(bLeftAlone, "The patcher wrote to a section that wasn't its own");
+	}
+
+	// The patcher still waits for the game when its section has another name than usual
+	void thePatcherWaitsForAGameWhoseSectionHadToBeNamedAnew()
+	{
+		const QString name = QString("MPQDRAFT_%1_SECTION").arg(GetCurrentProcessId(), 8, 16, QChar('0'));
+		HANDLE hSection = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 0x10000, name.toLocal8Bit().constData());
+		QVERIFY(hSection != NULL);
+
+		// Let go of before the game has got to its end
+		whileGameRuns = [&]() {
+			QTest::qSleep(500);
+			CloseHandle(hSection);
+		};
+
+		QElapsedTimer timer;
+		timer.start();
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:3000"});
+		QVERIFY(run.bFinished);
+		QVERIFY2(timer.elapsed() >= 3000, "The patcher returned before the game had ended");
+	}
+
 	// --- The patcher's result -----------------------------------------------
 
 	// A very short run is taken to mean that something went wrong in the game
