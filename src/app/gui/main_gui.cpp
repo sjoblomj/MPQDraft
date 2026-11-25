@@ -19,7 +19,8 @@ static int runQtGuiCore(int argc, char *argv[])
     QApplication app(argc, argv);
 
     // Set application metadata
-    // Use same organization name as original MFC app for registry compatibility on Windows
+    // Settings are kept under HKCU\Software\Team MoPaQ\MPQDraft. The 2009 version
+    // used "MPQDraft for Windows" and a different layout, and its settings aren't read.
     QApplication::setOrganizationName("Team MoPaQ");
     QApplication::setApplicationName("MPQDraft");
     QApplication::setApplicationVersion("1.0");
