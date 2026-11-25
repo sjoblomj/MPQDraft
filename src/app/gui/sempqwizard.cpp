@@ -10,6 +10,7 @@
 
 #include "sempqwizard.h"
 #include "pluginpage.h"
+#include "helpers/ansilengthvalidator.h"
 #include "helpers/ansitext.h"
 #include "helpers/gamedata_qt.h"
 #include "../../sempq/SEMPQCreator.h"
@@ -112,12 +113,14 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
     QVBoxLayout *layout = new QVBoxLayout(this);
 
-    // SEMPQ name (max 31 chars - stored in fixed 32-byte buffer in STUBDATA)
+    // SEMPQ name. The SEMPQ holds 31 bytes of it in ANSI, which is fewer
+    // characters in Chinese, Japanese or Korean.
     QLabel *nameLabel = new QLabel(tr("SEMPQ Name:"), this);
     layout->addWidget(nameLabel);
     sempqNameEdit = new QLineEdit(this);
+    sempqNameEdit->setObjectName("sempqNameEdit");
     sempqNameEdit->setPlaceholderText(tr("e.g., My Mod"));
-    sempqNameEdit->setMaxLength(31);
+    sempqNameEdit->setValidator(new AnsiLengthValidator(31, 0, sempqNameEdit));
     layout->addWidget(sempqNameEdit);
 
     layout->addSpacing(20);

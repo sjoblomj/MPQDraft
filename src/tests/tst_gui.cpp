@@ -24,6 +24,7 @@
 #include "pluginpage.h"
 #include "droppedfiles.h"
 #include "mpqfiles.h"
+#include "ansilengthvalidator.h"
 #include <QWizard>
 #include "core/GameData.h"
 
@@ -179,6 +180,55 @@ private slots:
 		SEMPQTargetPage page;
 		page.initializePage();
 		QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 3);
+	}
+
+	// --- SEMPQ wizard: name ----------------------------------------------------
+
+	void sempqNameStopsAt31Bytes()
+	{
+		SEMPQSettingsPage page;
+		QLineEdit* name = child<QLineEdit>(page, "sempqNameEdit");
+
+		QTest::keyClicks(name, QString(40, 'a'));
+		QCOMPARE(name->text(), QString(31, 'a'));
+	}
+
+	// Korean takes 2 bytes a character in code page 949, so 15 of them fit
+	void sempqNameIsMeasuredInTheCodePage_data()
+	{
+		const QString korean = QString::fromUtf8("\xEA\xB0\x80");  // 가
+		const QString full = korean.repeated(15);
+
+		QTest::addColumn<QString>("before");
+		QTest::addColumn<int>("cursor");
+		QTest::addColumn<QString>("inserted");
+		QTest::addColumn<QString>("expected");
+		QTest::addColumn<int>("expectedCursor");
+
+		QTest::newRow("fits") << korean.repeated(14) << 14 << korean << full << 15;
+		QTest::newRow("typed at the end") << full << 15 << korean << full << 15;
+		QTest::newRow("typed in the middle") << full << 5 << korean << full << 5;
+		QTest::newRow("last byte") << full << 15 << QString("a") << full + "a" << 16;
+		QTest::newRow("pasted") << QString("ab") << 1 << korean.repeated(20)
+			<< "a" + korean.repeated(14) + "b" << 15;
+	}
+
+	void sempqNameIsMeasuredInTheCodePage()
+	{
+		QFETCH(QString, before);
+		QFETCH(int, cursor);
+		QFETCH(QString, inserted);
+		QFETCH(QString, expected);
+		QFETCH(int, expectedCursor);
+
+		AnsiLengthValidator validator(31, 949);
+		QString text = before;
+		text.insert(cursor, inserted);
+		int pos = cursor + inserted.size();
+
+		QCOMPARE(validator.validate(text, pos), QValidator::Acceptable);
+		QCOMPARE(text, expected);
+		QCOMPARE(pos, expectedCursor);
 	}
 
 	// --- Files dropped on MPQDraft -------------------------------------------
