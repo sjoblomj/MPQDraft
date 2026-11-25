@@ -28,8 +28,10 @@
 // MPQDRAFT_TEST_MODULES, and keeps to the capacity it's given.
 // MPQDRAFT_TEST_FIRST_MODULE_ID gives its first module that ID, as a number
 // in C's notation, such as 0xFFFF0000.
-// MPQDRAFT_TEST_MODULE_ID_ZERO gives its first module the ID 0, which is the
-// plugin's own.
+// MPQDRAFT_TEST_MODULE_ID_ZERO gives either plugin's first module the ID 0,
+// which is the plugin's own. MPQDRAFT_TEST_SAME_MODULE_IDS gives all of either
+// plugin's modules the ID 1, and MPQDRAFT_TEST_SAME_MODULE_FILES gives them
+// all the first one's file name.
 //
 // MPQDRAFT_TEST_ON_EXIT gives the new-style plugin an OnGameExit, which reports
 // "plugin.gameexit=1", and then reads patch.txt through Storm, as
@@ -310,12 +312,14 @@ static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumMod
 	for (DWORD i = 0; i < returned; i++)
 	{
 		lpModules[i].dwComponentID = 0;
-		lpModules[i].dwModuleID = i + 1;
+		lpModules[i].dwModuleID = i == 0 && isSet("MPQDRAFT_TEST_MODULE_ID_ZERO") ? 0 : i + 1;
+		if (isSet("MPQDRAFT_TEST_SAME_MODULE_IDS"))
+			lpModules[i].dwModuleID = 1;
 		lpModules[i].bExecute = FALSE;
 		if (bUnterminated)
 			memset(lpModules[i].szModuleFileName, 'x', sizeof(lpModules[i].szModuleFileName));
 		else
-			sprintf(lpModules[i].szModuleFileName, "module%lu.dat", (unsigned long)i + 1);
+			sprintf(lpModules[i].szModuleFileName, "module%lu.dat", isSet("MPQDRAFT_TEST_SAME_MODULE_FILES") ? 1UL : (unsigned long)i + 1);
 	}
 
 	*lpnNumModules = returned;
@@ -434,10 +438,12 @@ static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDW
 		char szFirstID[32] = "";
 		if (i == 0 && GetEnvironmentVariableA("MPQDRAFT_TEST_FIRST_MODULE_ID", szFirstID, sizeof(szFirstID)))
 			lpModules[i].dwModuleID = (DWORD)strtoul(szFirstID, NULL, 0);
+		if (isSet("MPQDRAFT_TEST_SAME_MODULE_IDS"))
+			lpModules[i].dwModuleID = 1;
 		if (bUnterminated)
 			memset(lpModules[i].szFileName, 'x', sizeof(lpModules[i].szFileName));
 		else
-			sprintf(lpModules[i].szFileName, "module%s%lu.dat", testLetter(true), (unsigned long)i + 1);
+			sprintf(lpModules[i].szFileName, "module%s%lu.dat", testLetter(true), isSet("MPQDRAFT_TEST_SAME_MODULE_FILES") ? 1UL : (unsigned long)i + 1);
 	}
 	return TRUE;
 }

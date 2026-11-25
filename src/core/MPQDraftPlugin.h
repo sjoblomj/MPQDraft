@@ -185,7 +185,9 @@ struct MPQDRAFTPLUGINMODULE
 	returned by IMPQDraftPlugin::Identify. Must be globally unique. */
 	DWORD dwComponentID;
 	/* dwModuleID: The unique ID of the plugin module. This will be used
-	instead of the actual filename for identifying plugin modules. */
+	instead of the actual filename for identifying plugin modules. Must not
+	be 0, which is the plugin's own file. MPQDraft refuses a plugin whose
+	modules have 0 or share an ID, unless they're the same file. */
 	DWORD dwModuleID;
 	// bExecute: Used internally by MPQDraft. Must be set to FALSE.
 	BOOL bExecute;
@@ -237,8 +239,9 @@ struct IMPQDraftServer
 			MPQDRAFT_MAX_PATH), a crash will result.
 			- If no module identified by dwPluginID and dwModuleID can be
 			found, GetPluginModule will fail.
-			- If more than one module with identical dwPluginID and
-			dwModuleID exist, MPQDraft will arbitrarily choose one to return.
+			- No two modules have identical dwPluginID and dwModuleID, as
+			MPQDraft refuses them when the plugin gives them. Before 2026,
+			it would arbitrarily choose one to return.
 
 			- If the desired module exists, GetPluginModule will copy the
 			filename of the module to lpszFileName.
@@ -817,7 +820,9 @@ struct MPQDRAFTMODULE2
 {
 	// dwModuleID: The module's ID, unique within the plugin. Must not be 0,
 	// which is the plugin's own file, nor MPQDRAFT_FIRST_RESERVED_MODULE_ID
-	// or above, which MPQDraft uses for the plugin's settings.
+	// or above, which MPQDraft uses for the plugin's settings. MPQDraft
+	// refuses a plugin whose modules share an ID, unless they're the same
+	// file.
 	DWORD dwModuleID;
 
 	// szFileName: The absolute path of the file. Must end with a NULL within

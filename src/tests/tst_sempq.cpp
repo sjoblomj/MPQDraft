@@ -351,6 +351,42 @@ private slots:
 		QCOMPARE(imageByID.value((uchar)group[6 + 14 + 12]), QByteArray("THE-SECOND-ONE"));
 	}
 
+	// A SEMPQ's stub unpacks each file by the plugin's number and the file's, so
+	// of two with the same numbers, the second would get the first one's contents
+	void aSEMPQCannotHaveTwoPluginFilesWithTheSameNumbers()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.pluginModules.push_back(pluginModule(writeFile("plugin.qdp", "the plugin")));
+		for (const char* lpszName : {"first.dat", "second.dat"})
+		{
+			MPQDRAFTPLUGINMODULE module = pluginModule(writeFile(lpszName, lpszName));
+			module.dwModuleID = 7;
+			module.bExecute = FALSE;
+			params.pluginModules.push_back(module);
+		}
+
+		std::string errorMessage;
+		QVERIFY(!create(params, errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("same number"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage).contains("first.dat") && QString::fromStdString(errorMessage).contains("second.dat"), errorMessage.c_str());
+		QVERIFY(!QFile::exists(inTemp("mod.exe")));
+	}
+
+	// The same file number under two plugins is two different files
+	void twoPluginsFilesCanHaveTheSameFileNumber()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		MPQDRAFTPLUGINMODULE first = pluginModule(writeFile("first.qdp", "one plugin"));
+		MPQDRAFTPLUGINMODULE second = pluginModule(writeFile("second.qdp", "another plugin"));
+		second.dwComponentID = first.dwComponentID + 1;
+		params.pluginModules = {first, second};
+
+		std::string errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+	}
+
 	// --- A SEMPQ that would be written over what it's made from --------------
 
 	void theSEMPQCannotBeWrittenOverItsMPQ_data()

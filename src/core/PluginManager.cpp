@@ -15,6 +15,41 @@
 #include <fstream>
 #include "../dll/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
+#include <cctype>
+
+// Whether two file names are the same, whatever the case of their letters
+static bool isSameFileName(const char *first, const char *second) {
+    for (; *first && *second; first++, second++) {
+        if (tolower((unsigned char)*first) != tolower((unsigned char)*second)) {
+            return false;
+        }
+    }
+    return *first == *second;
+}
+
+// Makes sure a plugin's modules, with the plugin's own file first as module 0,
+// can be told apart. A module is found by its ID, in the game and when a SEMPQ
+// unpacks it, so of two with the same ID the second would be taken for the
+// first, and one with ID 0 for the plugin's own file. The same file given
+// twice is kept once, as it can't be taken for another. Returns why they can't
+// be told apart, or an empty text if they can.
+static std::string removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modules) {
+    for (size_t i = 1; i < modules.size(); i++) {
+        for (size_t earlier = 0; earlier < i; earlier++) {
+            if (modules[earlier].dwModuleID != modules[i].dwModuleID) {
+                continue;
+            }
+            if (!isSameFileName(modules[earlier].szModuleFileName, modules[i].szModuleFileName)) {
+                return modules[i].dwModuleID == 0 ? "One of the plugin's files has the number 0, which is the plugin's own."
+                    : "Two of the plugin's files have the same number (" + std::to_string(modules[i].dwModuleID) + ").";
+            }
+            modules.erase(modules.begin() + i);
+            i--;
+            break;
+        }
+    }
+    return std::string();
+}
 
 #ifdef _WIN32
 #include <windows.h>
@@ -477,6 +512,11 @@ bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRA
         if (!message.empty()) {
             error += " " + message;
         }
+        return false;
+    }
+    const std::string repeated = removeRepeatedModules(found);
+    if (!repeated.empty()) {
+        error = "The plugin's files can't be told apart in the game. " + repeated;
         return false;
     }
     modules.insert(modules.end(), found.begin(), found.end());
@@ -995,7 +1035,7 @@ std::vector<MPQDRAFTPLUGINMODULE> PluginManager::getPluginModules(const std::str
     modules[0].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
 
     // Get auxiliary modules (if any)
-    if (!getAuxiliaryModules(info, modules)) {
+    if (!getAuxiliaryModules(info, modules) || !removeRepeatedModules(modules).empty()) {
         // Failed to get auxiliary modules - return just the plugin DLL
         modules.resize(1);
     }

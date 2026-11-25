@@ -204,6 +204,26 @@ bool SEMPQCreator::createSEMPQ(
 		return false;
 	}
 
+	// The stub unpacks each file by its plugin's number and its own, so of two with the same numbers, the second would get the first one's contents
+	for (size_t iModule = 0; iModule < params.pluginModules.size(); iModule++)
+	{
+		const MPQDRAFTPLUGINMODULE& module = params.pluginModules[iModule];
+		for (size_t iEarlier = 0; iEarlier < iModule; iEarlier++)
+		{
+			const MPQDRAFTPLUGINMODULE& earlier = params.pluginModules[iEarlier];
+			// The same file twice is no harm
+			if (earlier.dwComponentID == module.dwComponentID && earlier.dwModuleID == module.dwModuleID
+				&& _stricmp(earlier.szModuleFileName, module.szModuleFileName) != 0)
+			{
+				char szNumbers[64];
+				sprintf(szNumbers, "plugin 0x%08lX, file %lu", (unsigned long)module.dwComponentID, (unsigned long)module.dwModuleID);
+				errorMessage = std::string("Two of the plugins' files have the same numbers (") + szNumbers + "), so the SEMPQ couldn't tell them apart: "
+					+ earlier.szModuleFileName + " and " + module.szModuleFileName;
+				return false;
+			}
+		}
+	}
+
 	if (hasMPQ)
 	{
 		// Check if MPQ file exists

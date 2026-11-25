@@ -125,6 +125,8 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_NO_INIT");
 		qunsetenv("MPQDRAFT_TEST_REPORT");
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
+		qunsetenv("MPQDRAFT_TEST_SAME_MODULE_IDS");
+		qunsetenv("MPQDRAFT_TEST_SAME_MODULE_FILES");
 		qunsetenv("MPQDRAFT_TEST_FIRST_MODULE_ID");
 		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
@@ -790,6 +792,79 @@ private slots:
 		std::string error;
 		QVERIFY(!modulesOrError(newStylePluginPath(), modules, error));
 		QVERIFY(!error.empty());
+	}
+
+	// A file is found by its number, in the game and when a SEMPQ unpacks it, so
+	// of two with the same number, one would be taken for the other
+	void modulesWithTheSameIDAreAnError_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::newRow("old style") << QString::fromStdString(pluginPath());
+		QTest::newRow("new style") << QString::fromStdString(newStylePluginPath());
+	}
+
+	void modulesWithTheSameIDAreAnError()
+	{
+		QFETCH(QString, plugin);
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(plugin.toStdString(), modules, error));
+		QVERIFY(modules.empty());
+		QVERIFY2(QString::fromStdString(error).contains("same number (1)"), error.c_str());
+	}
+
+	// The same file given twice can't be taken for another, and old-style
+	// plugins have always been allowed it
+	void aModuleGivenTwiceIsKeptOnce_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::newRow("old style") << QString::fromStdString(pluginPath());
+		QTest::newRow("new style") << QString::fromStdString(newStylePluginPath());
+	}
+
+	void aModuleGivenTwiceIsKeptOnce()
+	{
+		QFETCH(QString, plugin);
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_FILES", "1");
+		setModuleCounts(3, 3);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY2(modulesOrError(plugin.toStdString(), modules, error), error.c_str());
+		QCOMPARE((int)modules.size(), 2);
+		QCOMPARE(modules[1].dwModuleID, (DWORD)1);
+	}
+
+	// One module with that number is fine
+	void aSingleModuleWithAnIDIsNotTakenForTwo()
+	{
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		setModuleCounts(1, 1);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY2(modulesOrError(pluginPath(), modules, error), error.c_str());
+		QCOMPARE((int)modules.size(), 2);
+	}
+
+	// Number 0 is the plugin's own file, which is what the game would get
+	void anOldStylePluginsModuleWithIDZeroIsAnError()
+	{
+		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(pluginPath(), modules, error));
+		QVERIFY(modules.empty());
+		QVERIFY2(QString::fromStdString(error).contains("number 0"), error.c_str());
+	}
+
+	// Without the reason, the plugin's own file is all that's given
+	void modulesThatCannotBeToldApartAreLeftOut()
+	{
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		QCOMPARE((int)modulesWithCounts(2, 2).size(), 1);
 	}
 
 	// More than it said it has
