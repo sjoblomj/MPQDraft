@@ -29,9 +29,14 @@ static const DWORD MESSAGE_BUFFER_SIZE = 1024;
 class COldStylePlugin : public CPlugin
 {
 public:
-	COldStylePlugin(IMPQDraftPlugin *pPlugin, IMPQDraftServer *lpServer)
+	COldStylePlugin(IMPQDraftPlugin *pPlugin, DWORD dwWhere, IMPQDraftServer *lpServer)
 		: m_pPlugin(pPlugin), m_lpServer(lpServer)
 	{
+		// In 2009, the game only called InitializePlugin, and nothing there needs the
+		// number or name. A plugin could depend on being asked only outside the game.
+		if (dwWhere == MPQDRAFT_HOST_GAME)
+			return;
+
 		DWORD dwID = 0;
 		if (m_pPlugin->Identify(&dwID))
 			m_dwID = dwID;
@@ -414,7 +419,7 @@ CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDra
 	if (!pGetMPQDraftPlugin || !pGetMPQDraftPlugin(&pPlugin) || !pPlugin)
 		return NULL;
 
-	return new COldStylePlugin(pPlugin, lpServer);
+	return new COldStylePlugin(pPlugin, dwWhere, lpServer);
 }
 
 #endif // _WIN32

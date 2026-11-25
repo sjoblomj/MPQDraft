@@ -76,6 +76,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Fixed crashes in games that look up certain system or Storm functions while patched.
 - The command line version now shows its output and errors in the terminal it's started from. Before, they were only seen when sent to a file. Letters outside English in them are now readable.
 - The SEMPQ wizard no longer refuses to save in folders such as Desktop or Documents when Windows has marked them read-only, which it does to folders with a custom look. It now tries making a file there instead.
+- Old plugins are again only started in the game, as in 2009, and not also asked their name and number there, which some might not expect.
 
 
 

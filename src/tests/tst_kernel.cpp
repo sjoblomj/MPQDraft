@@ -777,6 +777,17 @@ private slots:
 		QCOMPARE(run.report.count("plugin.loaded"), 1);
 	}
 
+	// In 2009, the game only called InitializePlugin. One that keeps what it's
+	// asked outside the game could misbehave if asked again there.
+	void anOldStylePluginIsOnlyInitializedInTheGame()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QVERIFY(!run.report.contains("plugin.identified"));
+		QVERIFY(!run.report.contains("plugin.named"));
+	}
+
 	// A plugin without PrepareGame is still loaded to find that out, and unloaded again
 	void aNewStylePluginIsUnloadedAgainWhereTheGameIsStartedFrom()
 	{

@@ -378,9 +378,15 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID lpReserved)
 class TestPlugin : public IMPQDraftPlugin
 {
 public:
-	BOOL WINAPI Identify(LPDWORD lpdwPluginID) override { return identify(lpdwPluginID); }
+	// Report "plugin.identified=1" and "plugin.named=1", as 2009 only asked these outside the game
+	BOOL WINAPI Identify(LPDWORD lpdwPluginID) override
+	{
+		report("plugin.identified=1");
+		return identify(lpdwPluginID);
+	}
 	BOOL WINAPI GetPluginName(LPSTR lpszPluginName, DWORD nNameBufferLength) override
 	{
+		report("plugin.named=1");
 		snprintf(lpszPluginName, nNameBufferLength, "Test plugin%s", testLetter(false));
 		return TRUE;
 	}
