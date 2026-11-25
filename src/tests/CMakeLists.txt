@@ -85,6 +85,29 @@ endif()
 add_mpqdraft_test(TranslationTests tst_translations.cpp ../app/gui/helpers/qttranslations.cpp ${TEST_QT_TRANSLATIONS_RCC})
 target_include_directories(TranslationTests PRIVATE ../app/gui/helpers)
 
+# The wizards' pages, driven through their widgets
+find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Widgets Svg)
+add_mpqdraft_test(GuiTests
+    tst_gui.cpp
+    ../app/gui/patchwizard.cpp
+    ../app/gui/sempqwizard.cpp
+    ../app/gui/pluginpage.cpp
+    ../app/gui/helpers/sempqparamsbuilder.cpp
+    ../app/gui/resources/mpqdraft.qrc
+    ../core/GameData.cpp
+    ../core/GameDetection.cpp
+    ../core/PluginManager.cpp
+    ../core/PatchLimits.cpp
+    ../core/LaunchPaths.cpp
+    ../sempq/SEMPQCreator.cpp
+    ../sempq/IconFile.cpp
+    ../common/QResource.cpp
+    ../common/QDebug.cpp
+)
+set_target_properties(GuiTests PROPERTIES AUTORCC ON)
+target_include_directories(GuiTests PRIVATE ../app ../app/gui ../app/gui/helpers)
+target_link_libraries(GuiTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Svg psapi)
+
 add_mpqdraft_test(PluginTests
     tst_plugins.cpp
     ../core/PluginManager.cpp

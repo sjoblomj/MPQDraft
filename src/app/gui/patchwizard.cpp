@@ -201,6 +201,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
 
     QHBoxLayout *targetLayout = new QHBoxLayout();
     customTargetPathEdit = new QLineEdit(customScrollWidget);
+    customTargetPathEdit->setObjectName("customTargetPathEdit");
     customTargetPathEdit->setPlaceholderText(tr("Path to game executable (e.g., StarCraft.exe)"));
     customBrowseButton = new QPushButton(tr("Bro&wse..."), customScrollWidget);
     connect(customBrowseButton, &QPushButton::clicked, this, &TargetSelectionPage::onBrowseClicked);
@@ -433,6 +434,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     dropdownLayout->addWidget(appNameLabel);
 
     QComboBox *appNameCombo = new QComboBox(rememberAppWidget);
+    appNameCombo->setObjectName("appNameCombo");
     appNameCombo->setEditable(true);
     appNameCombo->setInsertPolicy(QComboBox::NoInsert);
 
@@ -499,6 +501,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
 
     // Save button
     QPushButton *saveAppButton = new QPushButton(tr("Save"), rememberAppWidget);
+    saveAppButton->setObjectName("saveAppButton");
     saveAppButton->setMinimumHeight(40);
     saveAppButton->setEnabled(false);  // Start disabled
     rememberAppLayout->addWidget(saveAppButton);
@@ -528,34 +531,11 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
             return;
         }
 
-        // Check if this is a pre-configured game
-        const auto &games = getSupportedGames();
-        bool isPreConfigured = false;
-        for (const auto &game : games) {
-            for (const auto &component : game.components) {
-                QString displayName = QString::fromStdString(game.gameName);
-                if (game.components.size() != 1) {
-                    displayName += " - " + QString::fromStdString(component.componentName);
-                }
-                if (displayName == appName) {
-                    isPreConfigured = true;
-                    break;
-                }
-            }
-            if (isPreConfigured) break;
-        }
-
-        // For pre-configured games, we don't need to validate the executable path
-        // (it will use the default path from gamedata)
-        bool executableValid = isPreConfigured;
-        if (!isPreConfigured) {
-            // For custom applications, check executable path
-            QString executablePath = customTargetPathEdit->text().trimmed();
-            if (!executablePath.isEmpty()) {
-                QFileInfo execFileInfo(executablePath);
-                executableValid = execFileInfo.exists() && execFileInfo.isFile();
-            }
-        }
+        // The saved entry replaces a supported game's detected one, path
+        // included, so every entry needs an executable
+        QString executablePath = customTargetPathEdit->text().trimmed();
+        QFileInfo execFileInfo(executablePath);
+        bool executableValid = !executablePath.isEmpty() && execFileInfo.exists() && execFileInfo.isFile();
 
         // Check icon path (only relevant for custom applications)
         QString iconPath = iconPathEdit->text().trimmed();
@@ -577,7 +557,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
             iconPathEdit->setStyleSheet("");
         }
 
-        // Enable save button if executable is valid (or pre-configured) and the icon is valid
+        // Enable save button if the executable and the icon are valid
         saveAppButton->setEnabled(executableValid && iconValid);
     };
 
