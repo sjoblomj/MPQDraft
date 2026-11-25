@@ -173,6 +173,36 @@ private slots:
 		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
 	}
 
+	// Windows wouldn't run the SEMPQ under such a name
+	void theSettingsPageWontGoOnWithAnOutputThatDoesNotEndInExe_data()
+	{
+		QTest::addColumn<QString>("outputName");
+		QTest::addColumn<bool>("isComplete");
+		QTest::newRow("exe") << "mod.exe" << true;
+		QTest::newRow("no extension") << "mod" << false;
+		QTest::newRow("another extension") << "mod.mpq2" << false;
+	}
+
+	void theSettingsPageWontGoOnWithAnOutputThatDoesNotEndInExe()
+	{
+		QFETCH(QString, outputName);
+		QFETCH(bool, isComplete);
+
+		enter(writeFile("mod.mpq", mpqContents()));
+		QSettings settings;
+		settings.setValue("SEMPQWizard/Settings/outputPath", inTemp(outputName));
+		settings.sync();
+
+		SEMPQWizard wizard;
+		wizard.restart();
+		SEMPQSettingsPage* settingsPage = wizard.findChild<SEMPQSettingsPage*>();
+		QVERIFY(settingsPage);
+		for (int i = 0; i < wizard.pageIds().size() && wizard.currentPage() != settingsPage; i++)
+			wizard.next();
+		QCOMPARE(wizard.currentPage(), (QWizardPage*)settingsPage);
+		QCOMPARE(settingsPage->isComplete(), isComplete);
+	}
+
 	void theWizardPutsTheTickedPluginsInTheSEMPQ()
 	{
 		enter(writeFile("mod.mpq", mpqContents()), {"TestPlugin.dll", "TestPlugin2.dll"});

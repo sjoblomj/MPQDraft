@@ -566,6 +566,10 @@ File: %1</source>
         <translation>디렉터리가 존재하지 않습니다</translation>
     </message>
     <message>
+        <source>The file name has to end in .exe</source>
+        <translation>파일 이름은 .exe로 끝나야 합니다</translation>
+    </message>
+    <message>
         <source>No write permission to directory</source>
         <translation>디렉터리에 쓰기 권한이 없습니다</translation>
     </message>

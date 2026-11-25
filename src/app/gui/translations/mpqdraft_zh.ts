@@ -566,6 +566,10 @@ File: %1</source>
         <translation>目录不存在</translation>
     </message>
     <message>
+        <source>The file name has to end in .exe</source>
+        <translation>文件名必须以 .exe 结尾</translation>
+    </message>
+    <message>
         <source>No write permission to directory</source>
         <translation>目录无写入权限</translation>
     </message>

@@ -32,4 +32,8 @@ bool isPathShortEnough(const std::string& path);
 // as a path.
 bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut, size_t outSize);
 
+// Whether the path's file name ends in ".exe", in any letter case, with a name
+// before it, as Windows needs to run the file as a program
+bool hasExeExtension(const std::string& path);
+
 #endif // LAUNCHPATHS_H

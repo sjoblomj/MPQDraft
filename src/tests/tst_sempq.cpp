@@ -447,10 +447,10 @@ private slots:
 	void aSEMPQCanHaveTheNameOfItsMPQInAnotherFolder()
 	{
 		QVERIFY(QDir(tempDir->path()).mkdir("out"));
-		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QString mpq = writeFile("mod.exe", mpqContents());
 		std::string errorMessage;
-		QVERIFY2(create(paramsFor(inTemp("out/mod.mpq"), mpq), errorMessage), errorMessage.c_str());
-		QVERIFY(readFile(inTemp("out/mod.mpq")).startsWith("MZ"));
+		QVERIFY2(create(paramsFor(inTemp("out/mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		QVERIFY(readFile(inTemp("out/mod.exe")).startsWith("MZ"));
 		QCOMPARE(readFile(mpq), mpqContents());
 	}
 

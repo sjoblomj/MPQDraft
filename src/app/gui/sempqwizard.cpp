@@ -13,6 +13,7 @@
 #include "helpers/ansitext.h"
 #include "../../core/GameDetection.h"
 #include "../../core/GameData.h"
+#include "../../core/LaunchPaths.h"
 #include "helpers/gamedata_qt.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "helpers/sempqparamsbuilder.h"
@@ -538,6 +539,12 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
     QRegularExpressionMatch match = illegalChars.match(outputPath);
     if (match.hasMatch()) {
         if (errorMessage) *errorMessage = tr("Path contains illegal character: '%1'").arg(match.captured(0));
+        return false;
+    }
+
+    // A SEMPQ is a program, and Windows only runs it as one if its name says so
+    if (!hasExeExtension(outputPath.toStdString())) {
+        if (errorMessage) *errorMessage = tr("The file name has to end in .exe");
         return false;
     }
 

@@ -568,6 +568,10 @@ Fil: %1</translation>
         <translation>Mappen existerar inte</translation>
     </message>
     <message>
+        <source>The file name has to end in .exe</source>
+        <translation>Filnamnet måste sluta på .exe</translation>
+    </message>
+    <message>
         <source>No write permission to directory</source>
         <translation>Saknar skrivrättigheter till mappen</translation>
     </message>

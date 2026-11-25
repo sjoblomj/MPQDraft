@@ -218,6 +218,13 @@ bool SEMPQCreator::createSEMPQ(
 	if (IsOutputAnInput(params, errorMessage))
 		return false;
 
+	// A SEMPQ is a program, and Windows only runs it as one if its name says so
+	if (!hasExeExtension(params.outputPath))
+	{
+		errorMessage = "The SEMPQ's file name has to end in .exe, or Windows won't run it: " + params.outputPath;
+		return false;
+	}
+
 	// Found out now, rather than once everything has been written
 	if (!CanBeReplaced(params.outputPath))
 	{

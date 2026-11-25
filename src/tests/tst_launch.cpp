@@ -270,6 +270,59 @@ private slots:
 		verifyTooLong({"sempq", "--output", path, "--name", "Mod", "--mpq", createFile("mod.mpq"), "--target", "Game.exe"});
 	}
 
+	// --- A SEMPQ's file name ------------------------------------------------
+	// A SEMPQ is a program, and Windows only runs it if its name ends in .exe
+
+	void programNamesEndInExe_data()
+	{
+		QTest::addColumn<QString>("path");
+		QTest::addColumn<bool>("isProgramName");
+
+		QTest::newRow("exe") << "C:\\Mods\\mod.exe" << true;
+		QTest::newRow("upper case") << "MOD.EXE" << true;
+		QTest::newRow("dots in the name") << "my.mod.v2.exe" << true;
+		QTest::newRow("no extension") << "C:\\Mods\\mod" << false;
+		QTest::newRow("another extension") << "mod.mpq" << false;
+		QTest::newRow("exe before another") << "mod.exe.bak" << false;
+		QTest::newRow("a dot in a folder only") << "C:\\my.exe\\mod" << false;
+		QTest::newRow("a dot in a folder only, forward slash") << "C:/my.exe/mod" << false;
+		QTest::newRow("nothing before the extension") << "C:\\Mods\\.exe" << false;
+		QTest::newRow("empty") << "" << false;
+	}
+
+	void programNamesEndInExe()
+	{
+		QFETCH(QString, path);
+		QFETCH(bool, isProgramName);
+		QCOMPARE(hasExeExtension(path.toStdString()), isProgramName);
+	}
+
+	void sempqRejectsAnOutputThatWindowsWouldNotRun()
+	{
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, {"sempq", "--output", "mod", "--name", "Mod", "--mpq", createFile("mod.mpq"), "--target", "Game.exe"}));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains(".exe"), parser.GetMessage().c_str());
+	}
+
+	void sempqAcceptsAnOutputEndingInExe()
+	{
+		CommandParser parser;
+		QVERIFY2(parseArguments(parser, {"sempq", "--output", "Mod.EXE", "--name", "Mod", "--mpq", createFile("mod.mpq"), "--target", "Game.exe"}),
+			parser.GetMessage().c_str());
+	}
+
+	void sempqCreatorRejectsAnOutputThatWindowsWouldNotRun()
+	{
+		SEMPQCreationParams params = validSempqParams();
+		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod").toStdString();
+
+		SEMPQCreator creator;
+		std::string errorMessage;
+		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains(".exe"), errorMessage.c_str());
+		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
+	}
+
 	// --- SEMPQ creation -----------------------------------------------------
 
 	void sempqCreatorRejectsPathsThatAreTooLong()

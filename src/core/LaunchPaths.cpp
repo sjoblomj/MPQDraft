@@ -72,3 +72,16 @@ bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut
 	strcpy(lpszOut, szJoined);
 	return true;
 }
+
+bool hasExeExtension(const std::string& path)
+{
+	const size_t separator = path.find_last_of("\\/");
+	const std::string fileName = separator == std::string::npos ? path : path.substr(separator + 1);
+
+	const char* lpszExtension = ".exe";
+	const size_t extensionLength = strlen(lpszExtension);
+	if (fileName.length() <= extensionLength)
+		return false;
+
+	return _stricmp(fileName.c_str() + fileName.length() - extensionLength, lpszExtension) == 0;
+}

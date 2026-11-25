@@ -12,6 +12,7 @@
 #include "AnsiArgs.h"
 #include "version.h"
 #include "../../core/GameData.h"
+#include "../../core/LaunchPaths.h"
 #include "../../dll/PatcherLimits.h"
 #include <sstream>
 
@@ -448,6 +449,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		}
 		if (m_sempqCommand.plugins.size() > MAX_MPQDRAFT_PLUGINS) {
 			m_message = "Error: Too many plugins (--plugin). The maximum is " + std::to_string(MAX_MPQDRAFT_PLUGINS) + ".\n\n" + sempq->help();
+			return false;
+		}
+		if (!hasExeExtension(m_sempqCommand.outputPath)) {
+			m_message = "Error: The SEMPQ's file name (--output) has to end in .exe, or Windows won't run it.\n\n" + sempq->help();
 			return false;
 		}
 
