@@ -52,8 +52,8 @@
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;경고:&lt;/b&gt; 일부 MPQ 파일이 존재하지 않습니다: %1&lt;/font&gt;</translation>
     </message>
     <message>
-        <source>MPQ Archives (*.mpq);;All Files (*.*)</source>
-        <translation>MPQ 아카이브 (*.mpq);;모든 파일 (*.*)</translation>
+        <source>MPQ Archives (*.mpq *.d2m);;All Files (*.*)</source>
+        <translation>MPQ 아카이브 (*.mpq *.d2m);;모든 파일 (*.*)</translation>
     </message>
     <message>
         <source>Select Folder Containing MPQ Files</source>
@@ -383,8 +383,8 @@ File: %1</source>
         <translation>MPQ 파일 선택</translation>
     </message>
     <message>
-        <source>MPQ Archives (*.mpq);;All Files (*.*)</source>
-        <translation>MPQ 아카이브 (*.mpq);;모든 파일 (*.*)</translation>
+        <source>MPQ Archives (*.mpq *.d2m);;All Files (*.*)</source>
+        <translation>MPQ 아카이브 (*.mpq *.d2m);;모든 파일 (*.*)</translation>
     </message>
     <message>
         <source>Save SEMPQ File As</source>

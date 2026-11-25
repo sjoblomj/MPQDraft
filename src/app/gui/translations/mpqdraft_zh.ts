@@ -52,8 +52,8 @@
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;警告：&lt;/b&gt;部分 MPQ 文件不存在：%1&lt;/font&gt;</translation>
     </message>
     <message>
-        <source>MPQ Archives (*.mpq);;All Files (*.*)</source>
-        <translation>MPQ 文件 (*.mpq);;所有文件 (*.*)</translation>
+        <source>MPQ Archives (*.mpq *.d2m);;All Files (*.*)</source>
+        <translation>MPQ 文件 (*.mpq *.d2m);;所有文件 (*.*)</translation>
     </message>
     <message>
         <source>Select Folder Containing MPQ Files</source>
@@ -383,8 +383,8 @@ File: %1</source>
         <translation>选择 MPQ 文件</translation>
     </message>
     <message>
-        <source>MPQ Archives (*.mpq);;All Files (*.*)</source>
-        <translation>MPQ 文件 (*.mpq);;所有文件 (*.*)</translation>
+        <source>MPQ Archives (*.mpq *.d2m);;All Files (*.*)</source>
+        <translation>MPQ 文件 (*.mpq *.d2m);;所有文件 (*.*)</translation>
     </message>
     <message>
         <source>Save SEMPQ File As</source>

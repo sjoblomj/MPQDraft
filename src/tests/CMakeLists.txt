@@ -94,6 +94,7 @@ add_mpqdraft_test(GuiTests
     ../app/gui/pluginpage.cpp
     ../app/gui/helpers/sempqparamsbuilder.cpp
     ../app/gui/helpers/droppedfiles.cpp
+    ../app/gui/helpers/mpqfiles.cpp
     ../app/gui/resources/mpqdraft.qrc
     ../core/GameData.cpp
     ../core/GameDetection.cpp

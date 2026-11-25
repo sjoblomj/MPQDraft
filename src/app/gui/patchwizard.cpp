@@ -17,6 +17,7 @@
 #include "../../core/LaunchPaths.h"
 #include "helpers/gamedata_qt.h"
 #include "helpers/ansitext.h"
+#include "helpers/mpqfiles.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -1369,7 +1370,7 @@ void MPQSelectionPage::onAddClicked()
         this,
         tr("Select MPQ Files"),
         startDir,
-        tr("MPQ Archives (*.mpq);;All Files (*.*)")
+        tr("MPQ Archives (*.mpq *.d2m);;All Files (*.*)")
     );
 
     // Save the directory for next time
@@ -1414,14 +1415,12 @@ void MPQSelectionPage::onAddFolderClicked()
     lastMPQDirectory = folderPath;
 
     // Find all MPQ files in the selected folder
-    QDir dir(folderPath);
-    QStringList mpqFiles = dir.entryList(QStringList() << "*.mpq" << "*.MPQ", QDir::Files);
+    const QStringList mpqFiles = mpqFilesInFolder(folderPath);
 
     // Clear selection before adding new items
     mpqListWidget->clearSelection();
 
-    for (const QString &fileName : mpqFiles) {
-        QString fullPath = dir.absoluteFilePath(fileName);
+    for (const QString &fullPath : mpqFiles) {
         int oldCount = mpqListWidget->count();
         addMPQFile(fullPath, false);  // Add as unchecked
 

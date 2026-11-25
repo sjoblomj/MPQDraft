@@ -383,7 +383,7 @@ void SEMPQSettingsPage::onBrowseMPQClicked()
         this,
         tr("Select MPQ File"),
         startDir,
-        tr("MPQ Archives (*.mpq);;All Files (*.*)")
+        tr("MPQ Archives (*.mpq *.d2m);;All Files (*.*)")
     );
 
     if (!fileName.isEmpty()) {

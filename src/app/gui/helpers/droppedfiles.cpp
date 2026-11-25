@@ -7,6 +7,7 @@
 */
 
 #include "droppedfiles.h"
+#include "mpqfiles.h"
 #include <QDir>
 #include <QFileInfo>
 
@@ -20,10 +21,9 @@ DroppedFiles findDroppedFiles(const QStringList &arguments)
         }
 
         const QString path = QDir::toNativeSeparators(info.absoluteFilePath());
-        const QString suffix = info.suffix().toLower();
-        if (suffix == "mpq") {
+        if (isMPQFileName(path)) {
             files.mpqs << path;
-        } else if (suffix == "qdp") {
+        } else if (info.suffix().toLower() == "qdp") {
             files.plugins << path;
         }
     }

@@ -23,6 +23,7 @@
 #include "sempqwizard.h"
 #include "pluginpage.h"
 #include "droppedfiles.h"
+#include "mpqfiles.h"
 #include <QWizard>
 #include "core/GameData.h"
 
@@ -193,6 +194,43 @@ private slots:
 		QCOMPARE(files.mpqs, QStringList({mpq, upperMpq}));
 		QCOMPARE(files.plugins, QStringList({plugin}));
 		QVERIFY(!files.isEmpty());
+	}
+
+	// Diablo II Mod Manager files are MPQs
+	void droppedD2MFilesAreMPQs()
+	{
+		const QString d2m = createFile("mod.d2m");
+		const QString upperD2m = createFile("MOD2.D2M");
+		const DroppedFiles files = findDroppedFiles({d2m, upperD2m});
+		QCOMPARE(files.mpqs, QStringList({d2m, upperD2m}));
+		QVERIFY(files.plugins.isEmpty());
+	}
+
+	void mpqFilesAreRecognisedByExtension()
+	{
+		QVERIFY(isMPQFileName("mod.mpq"));
+		QVERIFY(isMPQFileName("C:\\Mods\\MOD.MPQ"));
+		QVERIFY(isMPQFileName("mod.d2m"));
+		QVERIFY(isMPQFileName("MOD.D2M"));
+		QVERIFY(!isMPQFileName("plugin.qdp"));
+		QVERIFY(!isMPQFileName("mpq"));
+		QVERIFY(!isMPQFileName("mod.mpq.txt"));
+	}
+
+	void mpqFoldersListMPQAndD2MFiles()
+	{
+		QTemporaryDir folder;
+		QVERIFY(folder.isValid());
+		for (const char* name : {"a.mpq", "b.D2M", "c.txt", "d.qdp", "e.MPQ"})
+		{
+			QFile file(folder.filePath(name));
+			QVERIFY(file.open(QIODevice::WriteOnly));
+		}
+		QVERIFY(QDir(folder.path()).mkdir("f.mpq"));  // A folder, not a file
+
+		QStringList found = mpqFilesInFolder(folder.path());
+		found.sort(Qt::CaseInsensitive);
+		QCOMPARE(found, QStringList({folder.filePath("a.mpq"), folder.filePath("b.D2M"), folder.filePath("e.MPQ")}));
 	}
 
 	void droppedFilesMustExist()

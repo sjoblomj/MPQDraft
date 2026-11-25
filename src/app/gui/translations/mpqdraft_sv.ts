@@ -52,8 +52,8 @@
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Varning:&lt;/b&gt; Vissa MPQ-filer existerar inte: %1&lt;/font&gt;</translation>
     </message>
     <message>
-        <source>MPQ Archives (*.mpq);;All Files (*.*)</source>
-        <translation>MPQ-arkiv (*.mpq);;Alla filer (*.*)</translation>
+        <source>MPQ Archives (*.mpq *.d2m);;All Files (*.*)</source>
+        <translation>MPQ-arkiv (*.mpq *.d2m);;Alla filer (*.*)</translation>
     </message>
     <message>
         <source>Select Folder Containing MPQ Files</source>
@@ -385,8 +385,8 @@ Fil: %1</translation>
         <translation>Välj MPQ-fil</translation>
     </message>
     <message>
-        <source>MPQ Archives (*.mpq);;All Files (*.*)</source>
-        <translation>MPQ-arkiv (*.mpq);;Alla filer (*.*)</translation>
+        <source>MPQ Archives (*.mpq *.d2m);;All Files (*.*)</source>
+        <translation>MPQ-arkiv (*.mpq *.d2m);;Alla filer (*.*)</translation>
     </message>
     <message>
         <source>Save SEMPQ File As</source>
