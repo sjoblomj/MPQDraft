@@ -72,6 +72,20 @@ add_mpqdraft_test(LaunchTests
     ../common/QDebug.cpp
 )
 
+# The steps that put the patcher in a new process, on a process that never runs
+add_mpqdraft_test(InjectionTests
+    tst_injection.cpp
+    ../dll/Patcher.cpp
+    ../common/QInjectDLL.cpp
+    ../common/QDebug.cpp
+    ../core/PluginLoader.cpp
+    ../core/PluginDescription.cpp
+    ../core/PluginSettings.cpp
+    ../core/ProgramVersion.cpp
+    ../core/TextEncoding.cpp
+)
+target_link_libraries(InjectionTests PRIVATE version)
+
 add_mpqdraft_test(IconTests
     tst_icons.cpp
     ../core/LaunchPaths.cpp

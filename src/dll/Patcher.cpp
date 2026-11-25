@@ -261,8 +261,12 @@ BOOL DuplicatePatchContextInChild(
 		&rhChildContextMutex, 0, FALSE, DUPLICATE_SAME_ACCESS))
 		return TRUE;	// Success
 
-	// Failed to inject the mutex. Clean up.
-	CloseHandle(rhChildContext);
+	// Failed to inject the mutex. Clean up. The handle is the child's, so it's closed there: as one of ours, that number is some other handle, or none. It's taken back as a handle of ours, and that one closed, as Wine can't close a handle in another process without a process to move it to.
+	const DWORD dwError = GetLastError();
+	HANDLE hTakenBack = NULL;
+	if (DuplicateHandle(hChildProcess, rhChildContext, hCurProcess, &hTakenBack, 0, FALSE, DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE))
+		CloseHandle(hTakenBack);
+	SetLastError(dwError);
 
 	return FALSE;
 }
