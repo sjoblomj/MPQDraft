@@ -31,6 +31,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Diablo II Mod Manager files (.d2m), which are MPQs, can be picked in the wizards and added from a folder again, as in 2009. They can also be dropped on MPQDraft.
 - SEMPQs with words like "Patch", "Update" or "Setup" in their name no longer ask for administrator rights, or start the game as administrator. The same goes for MPQDraft itself.
 - Dropping a file on MPQDraft, or starting it from a shortcut with extra arguments, opens the window again, instead of quietly doing nothing.
+- A game with unusual or protected program files no longer crashes while MPQDraft patches it, as in 2009.
 
 
 

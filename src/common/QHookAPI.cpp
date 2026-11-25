@@ -9,11 +9,46 @@
 #include "QHookAPI.h"
 #include <winnt.h>
 #include <assert.h>
+#include <string.h>
 
 using namespace std;
 
-// Get a given data directory entry from an HMODULE. The data directory contains entries for important sections in the module, such as the import and export tables. This requires a bit of parsing of the PE file format - just enough to determine that it's a PE file and find its data directory.
-BOOL FindDataDirectoryEntry(
+// Everything this file reads from a module goes through these functions. A module's tables may run into memory that can't be read: a packer may protect them, or another thread may unload the module. Reading through ReadProcessMemory makes that a failed call instead of an access violation, under any compiler. The original release caught the access violation with SEH, which only MSVC supports.
+
+// Copies nSize bytes, failing if any of them can't be read
+static BOOL SafeRead(IN LPCVOID lpAddress, OUT LPVOID lpBuffer, IN SIZE_T nSize)
+{
+	SIZE_T nRead = 0;
+	return ReadProcessMemory(GetCurrentProcess(), lpAddress, lpBuffer, nSize, &nRead)
+		&& nRead == nSize;
+}
+
+// Copies a null-terminated string that fits in the buffer, failing if it can't be read or is too long. It reads up to a page at a time, as reading past the end of a string that ends just before unreadable memory would fail.
+static BOOL SafeReadString(IN LPCSTR lpszString, OUT LPSTR lpszBuffer, IN SIZE_T nBufferSize)
+{
+	const UINT_PTR nPageSize = 0x1000;
+
+	for (SIZE_T nCopied = 0; nCopied < nBufferSize; )
+	{
+		UINT_PTR nAddress = (UINT_PTR)lpszString + nCopied;
+		SIZE_T nChunk = nPageSize - nAddress % nPageSize;
+		if (nChunk > nBufferSize - nCopied)
+			nChunk = nBufferSize - nCopied;
+
+		if (!SafeRead((LPCVOID)nAddress, lpszBuffer + nCopied, nChunk))
+			return FALSE;
+
+		if (memchr(lpszBuffer + nCopied, '\0', nChunk))
+			return TRUE;
+
+		nCopied += nChunk;
+	}
+
+	return FALSE;
+}
+
+// Get a given data directory entry from an HMODULE. The data directory contains entries for important sections in the module, such as the import and export tables. This requires a bit of parsing of the PE file format - just enough to determine that it's a PE file and find its data directory. Returns ERROR_SUCCESS, ERROR_NOT_FOUND if the module has no such entry, or ERROR_NOACCESS if its headers can't be read.
+DWORD FindDataDirectoryEntry(
 	// The module to find the desired data directory in
 	IN HMODULE hModule,
 	// The index of the desired data directory. See winnt.h for the list.
@@ -27,39 +62,43 @@ BOOL FindDataDirectoryEntry(
 	assert(lplpDirEntry);
 
 	// The HMODULE is actually a pointer to the image's IMAGE_DOS_HEADER
-	PIMAGE_DOS_HEADER pDosHeader = (PIMAGE_DOS_HEADER)hModule;
+	IMAGE_DOS_HEADER dosHeader;
+	if (!SafeRead(hModule, &dosHeader, sizeof(dosHeader)))
+		return ERROR_NOACCESS;
 
 	// Check if it looks like a DOS header, and pass up the DOS header to
 	// get to the Win32 (PE) header
-	if (pDosHeader->e_magic != IMAGE_DOS_SIGNATURE
-		|| pDosHeader->e_lfanew == 0)
-		return FALSE;
+	if (dosHeader.e_magic != IMAGE_DOS_SIGNATURE
+		|| dosHeader.e_lfanew == 0)
+		return ERROR_NOT_FOUND;
 
 	// The DOS header contains a field that indicates the offset to the
 	// Windows PE header.
-	PIMAGE_NT_HEADERS pNTHeader = (PIMAGE_NT_HEADERS)
-		((LPBYTE)pDosHeader + pDosHeader->e_lfanew);
+	IMAGE_NT_HEADERS ntHeader;
+	if (!SafeRead((LPBYTE)hModule + dosHeader.e_lfanew, &ntHeader, sizeof(ntHeader)))
+		return ERROR_NOACCESS;
 
 	// Verify that it's the proper file format for this address space
-	if (pNTHeader->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR_MAGIC)
-		return FALSE;
+	if (ntHeader.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR_MAGIC)
+		return ERROR_NOT_FOUND;
 
 	// It's possible the directory entry in the table doesn't exist. The table
 	// is variable size, to allow new entries to be created later.
-	if (iEntryIndex >= pNTHeader->OptionalHeader.NumberOfRvaAndSizes)
-		return FALSE;
+	if (iEntryIndex >= ntHeader.OptionalHeader.NumberOfRvaAndSizes
+		|| iEntryIndex >= IMAGE_NUMBEROF_DIRECTORY_ENTRIES)
+		return ERROR_NOT_FOUND;
 
 	// It's also possible that the entry in the table is empty
-	IMAGE_DATA_DIRECTORY &dirEntry = pNTHeader->OptionalHeader.DataDirectory[iEntryIndex];
+	const IMAGE_DATA_DIRECTORY &dirEntry = ntHeader.OptionalHeader.DataDirectory[iEntryIndex];
 	if (!dirEntry.Size || !dirEntry.VirtualAddress)
-		return FALSE;
+		return ERROR_NOT_FOUND;
 
 	// Return the info that is requested
 	*lplpDirEntry = (PVOID)((LPBYTE)hModule + dirEntry.VirtualAddress);
 	if (lpnEntrySize)
 		*lpnEntrySize = dirEntry.Size;
 
-	return TRUE;
+	return ERROR_SUCCESS;
 }
 
 // Does the actual patching. The public functions merely set up some of the more peculiar parameters to this function before calling it. Also, this function may execute recursively, depending on whether we want to patch the import entry in all modules, or just a specific one. In the case of the former, we expect to have this function called for the EXE itself, and any DLLs that get loaded; this should account for all modules in the process. Returns the number of import table entries replaced, or (DWORD)-1 on failure.
@@ -101,49 +140,40 @@ DWORD PatchImportCore(
 	// Find the import table for the module
 	PIMAGE_IMPORT_DESCRIPTOR pImportDesc;
 	DWORD nImportSize;
-	if (!FindDataDirectoryEntry(hHostProgram, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, &nImportSize))
+	DWORD dwFindResult = FindDataDirectoryEntry(hHostProgram, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, &nImportSize);
+	if (dwFindResult == ERROR_NOT_FOUND)
 		return 0;
-
-	// Validate that the import descriptor is in valid memory
-	MEMORY_BASIC_INFORMATION mbi;
-	if (!VirtualQuery(pImportDesc, &mbi, sizeof(mbi)))
-		return (DWORD)-1;
-
-	if (mbi.State != MEM_COMMIT || !(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
+	if (dwFindResult != ERROR_SUCCESS)
 		return (DWORD)-1;
 
 	// The import table entries will be arranged according to the module that
 	// they're imported from. So first we need to find the right module in the
 	// import table.
-	DWORD iDescIndex = 0;
 	DWORD nPatchCount = 0;	// Number of patches made in this module and children
 
-	for (DWORD iDescIndex = 0; pImportDesc[iDescIndex].Name; iDescIndex++)
+	for (DWORD iDescIndex = 0; ; iDescIndex++)
 	{
 		// Validate we're still within the import table bounds
 		if ((iDescIndex + 1) * sizeof(IMAGE_IMPORT_DESCRIPTOR) > nImportSize)
 			break;
 
-		// Validate the Name RVA is reasonable (not NULL, within module bounds)
-		if (pImportDesc[iDescIndex].Name == 0)
+		IMAGE_IMPORT_DESCRIPTOR importDesc;
+		if (!SafeRead(&pImportDesc[iDescIndex], &importDesc, sizeof(importDesc)))
+			return (DWORD)-1;
+
+		// The table ends with an empty entry
+		if (!importDesc.Name)
 			break;
 
-		LPCSTR lpszImportName = (LPCSTR)
-			((LPBYTE)hHostProgram + pImportDesc[iDescIndex].Name);
+		char szImportName[MAX_PATH + 1];
+		if (!SafeReadString((LPCSTR)((LPBYTE)hHostProgram + importDesc.Name),
+				szImportName, sizeof(szImportName)))
+			return (DWORD)-1;
 
-		// Validate the import name string is in valid memory
-		if (!VirtualQuery(lpszImportName, &mbi, sizeof(mbi)))
+		if (!szImportName[0])
 			continue;
 
-		if (mbi.State != MEM_COMMIT || !(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
-			continue;
-
-		// Validate string length is reasonable
-		size_t importNameLen = strnlen(lpszImportName, MAX_PATH + 1);
-		if (importNameLen == 0 || importNameLen > MAX_PATH)
-			continue;
-
-		HMODULE hChildModule = GetModuleHandle(lpszImportName);
+		HMODULE hChildModule = GetModuleHandle(szImportName);
 
 		// Is this the module we're looking for?
 		if (hChildModule != NULL && hChildModule != hExportModule)
@@ -168,38 +198,29 @@ DWORD PatchImportCore(
 		// Technically these are IMAGE_THUNK_DATA entries, but for the purpose
 		// of maintaining a single code branch for both 32-bit and 64-bit address
 		// spaces, considering it a table of FARPROCs works much better.
-		DWORD iThunkIndex = 0;
-
-		// Validate FirstThunk RVA is reasonable
-		if (pImportDesc[iDescIndex].FirstThunk == 0)
+		if (!importDesc.FirstThunk)
 			continue;
 
 		FARPROC *pThunk = (FARPROC *)
-			((LPBYTE)hHostProgram + pImportDesc[iDescIndex].FirstThunk);
-
-		// Validate the thunk table is in valid memory before accessing it
-		if (!VirtualQuery(pThunk, &mbi, sizeof(mbi)))
-			continue;
-
-		if (mbi.State != MEM_COMMIT)
-			continue;
+			((LPBYTE)hHostProgram + importDesc.FirstThunk);
 
 		// Search through the whole table of imported functions
-		for (DWORD iThunkIndex = 0; pThunk[iThunkIndex]; iThunkIndex++)
+		for (DWORD iThunkIndex = 0; ; iThunkIndex++)
 		{
 			// Sanity check: don't iterate forever if the table is corrupted
 			if (iThunkIndex > 10000)
 				break;
 
-			// Validate each thunk entry before accessing it
-			if (!VirtualQuery(&pThunk[iThunkIndex], &mbi, sizeof(mbi)))
-				break;
+			FARPROC pfnImport;
+			if (!SafeRead(&pThunk[iThunkIndex], &pfnImport, sizeof(pfnImport)))
+				return (DWORD)-1;
 
-			if (mbi.State != MEM_COMMIT)
+			// The table ends with an empty entry
+			if (!pfnImport)
 				break;
 
 			// See if this is the function we're looking for
-			if (pThunk[iThunkIndex] != pfnOldFunction)
+			if (pfnImport != pfnOldFunction)
 				continue;	// Nope
 
 			DWORD dwOldProtection, dwUnused;
@@ -210,9 +231,15 @@ DWORD PatchImportCore(
 			if (!VirtualProtect(&pThunk[iThunkIndex], sizeof(pThunk[iThunkIndex]), PAGE_READWRITE, &dwOldProtection))
 				return (DWORD)-1;
 
-			pThunk[iThunkIndex] = pfnNewFunction;
+			SIZE_T nWritten = 0;
+			BOOL bWritten = WriteProcessMemory(GetCurrentProcess(), &pThunk[iThunkIndex],
+				&pfnNewFunction, sizeof(pfnNewFunction), &nWritten)
+				&& nWritten == sizeof(pfnNewFunction);
 
 			VirtualProtect(&pThunk[iThunkIndex], sizeof(pThunk[iThunkIndex]), dwOldProtection, &dwUnused);
+
+			if (!bWritten)
+				return (DWORD)-1;
 
 			nPatchCount++;
 
@@ -228,8 +255,7 @@ DWORD PatchImportCore(
 }
 
 // This is actually just a thin wrapper around PatchImportCore. All it does is
-// set up an SEH frame, get the HMODULE from the exporting module name, and
-// then call PatchImportCore.
+// get the HMODULE from the exporting module name, and then call PatchImportCore.
 DWORD WINAPI PatchImportEntry(
 	IN HMODULE hHostProgram,
 	IN LPCSTR lpszModuleName,
@@ -241,64 +267,23 @@ DWORD WINAPI PatchImportEntry(
 	assert(lpszModuleName);
 	assert(lpModuleSet);
 
-	// Validate all input parameters before doing anything dangerous
 	if (!hHostProgram || !lpszModuleName || !pfnOldFunction || !pfnNewFunction || !lpModuleSet)
 		return (DWORD)-1;
 
-	// Validate module name string - check it's readable and has reasonable length
-	// We need to be careful here as the string might be in invalid memory
-	MEMORY_BASIC_INFORMATION mbi;
-	if (!VirtualQuery(lpszModuleName, &mbi, sizeof(mbi)))
+	char szModuleName[MAX_PATH + 1];
+	if (!SafeReadString(lpszModuleName, szModuleName, sizeof(szModuleName)) || !szModuleName[0])
 		return (DWORD)-1;
 
-	if (mbi.State != MEM_COMMIT || !(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
+	// Look up the module that is being imported from. This seems really weird,
+	// but it was the most reliable way I could think of of checking whether a
+	// module being imported from is equal to a module that we've already
+	// patched, as there can be many file name forms in the import table (or
+	// specified by the caller, for that matter).
+	HMODULE hExportModule = GetModuleHandle(szModuleName);
+	if (!hExportModule)
 		return (DWORD)-1;
 
-	// Check string length is reasonable (not too long, not empty)
-	size_t nameLen = strnlen(lpszModuleName, MAX_PATH + 1);
-	if (nameLen == 0 || nameLen > MAX_PATH)
-		return (DWORD)-1;
-
-	// Validate hHostProgram points to valid committed memory
-	if (!VirtualQuery(hHostProgram, &mbi, sizeof(mbi)))
-		return (DWORD)-1;
-
-	if (mbi.State != MEM_COMMIT)
-		return (DWORD)-1;
-
-	// There are a lot of things that could go wrong, here. So lay down a
-	// blanked SEH frame, just in case. The validation above should catch most
-	// issues, but SEH provides a safety net for edge cases.
-
-#ifdef _MSC_VER
-	__try
-	{
-#endif
-		// Look up the module that is being imported from. This seems really weird,
-		// but it was the most reliable way I could think of of checking whether a
-		// module being imported from is equal to a module that we've already
-		// patched, as there can be many file name forms in the import table (or
-		// specified by the caller, for that matter).
-		HMODULE hExportModule = GetModuleHandle(lpszModuleName);
-		if (!hExportModule)
-			return (DWORD)-1;
-
-		// Validate the export module handle before passing it on
-		if (!VirtualQuery(hExportModule, &mbi, sizeof(mbi)))
-			return (DWORD)-1;
-
-		if (mbi.State != MEM_COMMIT)
-			return (DWORD)-1;
-
-		// Do the patching itself
-		return PatchImportCore(hHostProgram, hExportModule,
-			pfnOldFunction, pfnNewFunction, bRecurse, lpModuleSet);
-#ifdef _MSC_VER
-	}
-	__except(EXCEPTION_EXECUTE_HANDLER)
-	{
-		// It fell down and went boom. Pick it up and kick it out the door.
-		return (DWORD)-1;
-	}
-#endif
+	// Do the patching itself
+	return PatchImportCore(hHostProgram, hExportModule,
+		pfnOldFunction, pfnNewFunction, bRecurse, lpModuleSet);
 }

@@ -111,6 +111,11 @@ target_include_directories(GuiTests PRIVATE ../app ../app/gui ../app/gui/helpers
 target_link_libraries(GuiTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Svg psapi)
 add_dependencies(GuiTests TestPlugin)  # Copied next to the tests by MPQDraftTestFiles
 
+add_mpqdraft_test(HookTests
+    tst_hookapi.cpp
+    ../common/QHookAPI.cpp
+)
+
 add_mpqdraft_test(PluginTests
     tst_plugins.cpp
     ../core/PluginManager.cpp
