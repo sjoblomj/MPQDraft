@@ -426,6 +426,30 @@ private slots:
 		QCOMPARE(QString::fromStdString(found), gameFile);
 		QVERIFY(missing.empty());
 	}
+
+	// The patch wizard starts the game itself, so the game's own restart
+	// can't be relied on. The shunt counts in the game table are for SEMPQs.
+	void supportedGamesArePatchedWithoutShunting()
+	{
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			for (const GameComponent& component : game.components)
+			{
+				const ApplicationData app = supportedGameApplication(game, component, "C:\\Game\\Game.exe");
+				QCOMPARE(app.shuntCount, 0);
+				QCOMPARE(app.extendedRedir, component.extendedRedir);
+				QCOMPARE(app.executablePath, std::string("C:\\Game\\Game.exe"));
+			}
+		}
+	}
+
+	void diabloIsShuntedInSEMPQs()
+	{
+		// The table value is what a SEMPQ for Diablo uses
+		const std::vector<SupportedGame> games = getSupportedGames();
+		QCOMPARE(games[0].gameName, std::string("Diablo"));
+		QCOMPARE(games[0].components[0].shuntCount, 1);
+	}
 };
 
 QTEST_GUILESS_MAIN(PathTests)

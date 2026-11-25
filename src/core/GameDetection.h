@@ -41,6 +41,10 @@ std::string locateComponent(const std::string& registryKey, const std::string& r
 // Get list of installed games (only games that are actually detected on the system)
 std::vector<const SupportedGame*> getInstalledGames();
 
+// The patch wizard's settings for a supported game's component, found at executablePath
+ApplicationData supportedGameApplication(const SupportedGame& game, const GameComponent& component,
+                                         const std::string& executablePath);
+
 // Build a merged list of applications from installed games and user overrides
 // - Starts with installed games from getInstalledGames()
 // - Applies overrides from the provided list (matching by displayText)

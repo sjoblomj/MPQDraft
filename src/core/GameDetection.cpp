@@ -200,6 +200,22 @@ static bool isDisplayNameInGameData(const std::string& displayName, std::string*
 }
 
 
+ApplicationData supportedGameApplication(const SupportedGame& game, const GameComponent& component,
+                                         const std::string& executablePath) {
+    ApplicationData data;
+    data.displayText = generateDisplayName(game, component);
+    data.executablePath = executablePath;
+    data.iconPath = component.iconPath;
+    data.parameters = "";
+    data.extendedRedir = component.extendedRedir;
+    // The table's shunt count is for SEMPQs. The patch wizard starts the game
+    // itself and patches every copy of it, as in 2009; waiting for a restart
+    // would patch nothing if the game doesn't restart.
+    data.shuntCount = 0;
+    data.noSpawning = (component.flags & MPQD_NO_SPAWNING) != 0;
+    return data;
+}
+
 // Build a merged list of applications from installed games and user overrides
 // - Starts with installed games from getInstalledGames()
 // - Applies overrides from the provided list (matching by displayText)
@@ -248,13 +264,7 @@ std::vector<ApplicationEntry> buildInstalledApplicationList(const std::vector<Ap
                     continue;
                 }
 
-                entry.data.displayText = displayName;
-                entry.data.executablePath = componentPath;
-                entry.data.iconPath = component.iconPath;
-                entry.data.parameters = "";
-                entry.data.extendedRedir = component.extendedRedir;
-                entry.data.shuntCount = component.shuntCount;
-                entry.data.noSpawning = (component.flags & MPQD_NO_SPAWNING) != 0;
+                entry.data = supportedGameApplication(*game, component, componentPath);
                 entry.isOverridden = false;
             }
 
