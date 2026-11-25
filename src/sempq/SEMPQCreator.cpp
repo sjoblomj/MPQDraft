@@ -23,6 +23,30 @@
 #include <stdio.h>
 #include <shlwapi.h>
 
+std::string cutSEMPQName(const std::string& name, unsigned int codePage)
+{
+	const size_t maxBytes = sizeof(((STUBDATA*)0)->szCustomName) - 1;
+	const UINT cp = codePage ? codePage : GetACP();
+
+	// Step a whole character at a time, and stop before one that doesn't fit
+	size_t end = 0;
+	while (end < name.size())
+	{
+		const unsigned char c = (unsigned char)name[end];
+		size_t charSize = 1;
+		if (cp == CP_UTF8)
+			charSize = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+		else if (IsDBCSLeadByteEx(cp, c))
+			charSize = 2;
+
+		if (end + charSize > maxBytes)
+			break;
+		end += charSize;
+	}
+
+	return name.substr(0, end);
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // Forward declarations
 /////////////////////////////////////////////////////////////////////////////
@@ -543,8 +567,8 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 	pDataSEMPQ->cbSize = nStubSize;
 	pDataSEMPQ->bHasMPQ = params.mpqPath.empty() ? FALSE : TRUE;
 	pDataSEMPQ->patchTarget.grfFlags = params.flags;
-	strncpy(pDataSEMPQ->szCustomName, params.sempqName.c_str(), sizeof(pDataSEMPQ->szCustomName) - 1);
-	pDataSEMPQ->szCustomName[sizeof(pDataSEMPQ->szCustomName) - 1] = '\0';
+	const std::string customName = cutSEMPQName(params.sempqName);
+	strcpy(pDataSEMPQ->szCustomName, customName.c_str());
 
 	// Set up the string pointers for the patch target
 	PATCHTARGETEX& patchTarget = pDataSEMPQ->patchTarget;
@@ -771,6 +795,12 @@ bool SEMPQCreator::writeIconToSEMPQ(
 
 // non-Windows stub implementation
 // SEMPQ creation is Windows-only functionality
+
+std::string cutSEMPQName(const std::string& name, unsigned int codePage)
+{
+	(void)codePage;
+	return name.substr(0, 31);
+}
 
 bool SEMPQCreator::createSEMPQ(
 	const SEMPQCreationParams& params,

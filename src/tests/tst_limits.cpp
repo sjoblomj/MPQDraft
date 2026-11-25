@@ -216,6 +216,36 @@ private slots:
 		QVERIFY2(QString::fromStdString(errorMessage).contains("Too many plugins"), errorMessage.c_str());
 		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
 	}
+
+	// --- SEMPQ name ---------------------------------------------------------
+
+	void sempqNameIsCutWithoutSplittingACharacter_data()
+	{
+		QTest::addColumn<uint>("codePage");
+		QTest::addColumn<QByteArray>("name");
+		QTest::addColumn<QByteArray>("expected");
+
+		const QByteArray korean("\xB0\xA1");     // 가 in code page 949
+		const QByteArray japanese("\x82\xA0");   // あ in code page 932
+		const QByteArray swedish("\xC3\xA4");    // ä in UTF-8
+
+		QTest::newRow("short") << 1252u << QByteArray("My Mod") << QByteArray("My Mod");
+		QTest::newRow("single-byte") << 1252u << QByteArray(40, 'a') << QByteArray(31, 'a');
+		QTest::newRow("double-byte") << 949u << korean.repeated(16) << korean.repeated(15);
+		QTest::newRow("double-byte, odd start") << 949u << "a" + korean.repeated(16) << "a" + korean.repeated(15);
+		QTest::newRow("double-byte, exact") << 949u << korean.repeated(15) + "a" << korean.repeated(15) + "a";
+		QTest::newRow("Shift-JIS") << 932u << japanese.repeated(16) << japanese.repeated(15);
+		QTest::newRow("UTF-8") << 65001u << swedish.repeated(16) << swedish.repeated(15);
+	}
+
+	void sempqNameIsCutWithoutSplittingACharacter()
+	{
+		QFETCH(uint, codePage);
+		QFETCH(QByteArray, name);
+		QFETCH(QByteArray, expected);
+
+		QCOMPARE(QByteArray::fromStdString(cutSEMPQName(name.toStdString(), codePage)), expected);
+	}
 };
 
 QTEST_GUILESS_MAIN(LimitTests)

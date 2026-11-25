@@ -58,6 +58,10 @@ struct SEMPQCreationParams
 	std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
 };
 
+// The SEMPQ's name, in ANSI, cut to what the stub can hold (31 bytes) without
+// splitting a character in two. codePage 0 is the system's ANSI code page.
+std::string cutSEMPQName(const std::string& name, unsigned int codePage = 0);
+
 /////////////////////////////////////////////////////////////////////////////
 // SEMPQCreator - SEMPQ creation class
 /////////////////////////////////////////////////////////////////////////////
