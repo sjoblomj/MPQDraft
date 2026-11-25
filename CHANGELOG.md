@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to this project from 2009 and onwards will be documented in this file. Listed are a number of old releases (between 2002-05-25 and 2008-08-21) - but that list is not comprehensive. It is unknown what was changed in those releases.
+All notable changes to this project from 2009 and onwards will be documented in this file. Listed are a number of old releases (between 2002-01-01 and 2008-08-21) - but that list is not comprehensive. It is unknown what was changed in those releases.
 
 ## Unreleased
 
@@ -76,7 +76,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 ### Added
 - GitHub Actions build pipeline to compile for Windows.
-- The CLI will now check that plugins are properly cuonfigured.
+- The CLI will now check that plugins are properly configured.
 - Added `--help` and `--version` arguments to the CLI.
 - The pipeline will now build separate executables, one CLI (MFC free) and one GUI (MFC dependent, also including CLI).
 
