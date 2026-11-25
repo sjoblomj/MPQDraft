@@ -562,7 +562,8 @@ BOOL SaveEFSFile(
 	DWORD dwDirectorySize = 
 		pEFSFile->nNumDirectoryEntries * sizeof(EFSDIRECTORYENTRY), dwBytesWritten;
 
-	ZeroMemory(&header, sizeof(EFSDIRECTORYENTRY));
+	// All of it, as its unused end is written to the file too
+	ZeroMemory(&header, sizeof(EFSFILEHEADER));
 
 	header.dwSignature = EFS_SIGNATURE;
 	header.dwVersion = 0x00000001;

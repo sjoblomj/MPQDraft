@@ -22,6 +22,15 @@ class EFSTests : public QObject
 {
 	Q_OBJECT
 
+private:
+	// Leaves that byte in the part of the stack that the next calls will use
+	Q_NEVER_INLINE static void useTheStack(BYTE byFill)
+	{
+		volatile BYTE buffer[4096];
+		for (size_t i = 0; i < sizeof(buffer); i++)
+			buffer[i] = byFill;
+	}
+
 private slots:
 	// Storm looks for an MPQ at every 512 bytes of a SEMPQ, from its start, so
 	// a file that's an MPQ itself, such as a plugin's file setting, mustn't
@@ -68,6 +77,35 @@ private slots:
 			QCOMPARE((int)nSize, 4 + i % 7);
 			QCOMPARE(QByteArray((const char*)lpData, 4), QByteArray("MPQ\x1A"));
 		}
+	}
+
+	// The header ends with 12 bytes that aren't used, which must be empty rather
+	// than whatever was in MPQDraft's memory
+	void theHeadersUnusedPartIsEmpty()
+	{
+		QTemporaryDir dir;
+		const QByteArray efsPath = QDir::toNativeSeparators(dir.filePath("sempq.bin")).toLocal8Bit();
+		QFile empty(efsPath);
+		QVERIFY(empty.open(QIODevice::WriteOnly));
+		empty.close();
+
+		const QString filePath = dir.filePath("file.txt");
+		QFile file(filePath);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("contents");
+		file.close();
+
+		EFSHANDLEFORWRITE hEFS = OpenEFSFileForWrite(efsPath.constData(), 0);
+		QVERIFY(hEFS);
+		QVERIFY(AddToEFSFile(hEFS, QDir::toNativeSeparators(filePath).toLocal8Bit().constData(), 1, 1, 0, 0));
+		useTheStack(0xCD);
+		QVERIFY(CloseEFSFileForWrite(hEFS));
+
+		QFile efsFile(efsPath);
+		QVERIFY(efsFile.open(QIODevice::ReadOnly));
+		const QByteArray header = efsFile.read(32);
+		QCOMPARE(header.left(4), QByteArray("EFS "));
+		QCOMPARE(header.mid(20).toHex(), QByteArray(12, '\0').toHex());
 	}
 
 	// --- Module names --------------------------------------------------------

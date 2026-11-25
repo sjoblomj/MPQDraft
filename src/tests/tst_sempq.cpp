@@ -21,6 +21,7 @@
 #include <string>
 #include "core/MPQDraftPlugin.h"
 #include "sempq/SEMPQCreator.h"
+#include "sempq/SEMPQData.h"
 
 class SEMPQTests : public QObject
 {
@@ -126,6 +127,34 @@ private:
 		return "sempq --output mod.exe --mpq mod.mpq --name Mod --target C:\\Game\\Game.exe";
 	}
 
+	// The settings a SEMPQ was made with, as its stub reads them
+	static QByteArray stubDataOf(const QString& sempqPath)
+	{
+		QByteArray data;
+		HMODULE hSEMPQ = LoadLibraryExA(sempqPath.toLocal8Bit().constData(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+		if (!hSEMPQ)
+			return data;
+		HRSRC hResource = FindResourceA(hSEMPQ, "STUBDATA", "BIN");
+		HGLOBAL hLoaded = hResource ? LoadResource(hSEMPQ, hResource) : NULL;
+		if (hLoaded)
+			data = QByteArray((const char*)LockResource(hLoaded), (int)SizeofResource(hSEMPQ, hResource));
+		FreeLibrary(hSEMPQ);
+		return data;
+	}
+
+	// Leaves that byte in memory that's been used and freed, of the sizes a SEMPQ's settings can have
+	static void leaveInFreedMemory(BYTE byFill)
+	{
+		for (size_t nSize = 16; nSize <= STUBDATASIZE; nSize += 4)
+		{
+			BYTE* lpBlock = new BYTE[nSize];
+			memset(lpBlock, byFill, nSize);
+			// Looked at, so that the compiler doesn't leave the block out
+			if (lpBlock[nSize - 1] == byFill)
+				delete [] lpBlock;
+		}
+	}
+
 	static bool create(const SEMPQCreationParams& params, std::string& errorMessage, CancellationCheck cancellationCheck = nullptr)
 	{
 		SEMPQCreator creator;
@@ -168,6 +197,28 @@ private slots:
 		QVERIFY(sempq.startsWith("MZ"));
 		QVERIFY(sempq.endsWith(mpqContents()));
 		QCOMPARE(readFile(mpq), mpqContents());
+	}
+
+	// Its settings have parts that aren't used, and those must be empty rather
+	// than whatever was in MPQDraft's memory
+	void aSEMPQsSettingsHaveNothingLeftFromMemory()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+
+		leaveInFreedMemory(0xCD);
+		QVERIFY2(create(paramsFor(inTemp("first.exe"), mpq), errorMessage), errorMessage.c_str());
+		leaveInFreedMemory(0x5A);
+		QVERIFY2(create(paramsFor(inTemp("second.exe"), mpq), errorMessage), errorMessage.c_str());
+
+		const QByteArray first = stubDataOf(inTemp("first.exe")), second = stubDataOf(inTemp("second.exe"));
+		QVERIFY(first.size() >= (int)sizeof(STUBDATA));
+		const STUBDATA* lpFirst = (const STUBDATA*)first.constData();
+		QCOMPARE((quint32)lpFirst->patchTarget.iIcon, (quint32)0);
+		QCOMPARE((quint32)lpFirst->patchTarget.bValueIsFileName, (quint32)FALSE);
+
+		// The same settings give the same bytes. The first four are the time it was made.
+		QCOMPARE(first.mid(4).toHex(), second.mid(4).toHex());
 	}
 
 	void makingASEMPQLeavesNothingElseInItsFolder()

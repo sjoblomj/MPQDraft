@@ -723,13 +723,8 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 		return nullptr;
 	}
 
-	// Allocate space for all the data
-	STUBDATA* pDataSEMPQ = (STUBDATA*)new BYTE[nStubSize];
-	if (!pDataSEMPQ)
-	{
-		errorMessage = "Unable to allocate memory (" + std::to_string(nStubSize) + " bytes)";
-		return nullptr;
-	}
+	// Allocate space for all the data, cleared, as all of it is written to the SEMPQ, including the fields that aren't used
+	STUBDATA* pDataSEMPQ = (STUBDATA*)new BYTE[nStubSize]();
 
 	// Set up the basic stub data fields
 	pDataSEMPQ->dwDummy = GetTickCount();
