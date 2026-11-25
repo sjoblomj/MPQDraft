@@ -26,6 +26,7 @@
 #include <QTimer>
 #include "app/gui/sempqwizard.h"
 #include "sempq/SEMPQCreator.h"
+#include "app/gui/helpers/writablefolder.h"
 
 class SEMPQWizardTests : public QObject
 {
@@ -201,6 +202,36 @@ private slots:
 			wizard.next();
 		QCOMPARE(wizard.currentPage(), (QWizardPage*)settingsPage);
 		QCOMPARE(settingsPage->isComplete(), isComplete);
+	}
+
+	// Windows sets the read-only flag on folders such as Desktop to mark them as
+	// customised, and still lets files be made in them
+	void theWizardSavesInAFolderMarkedReadOnly()
+	{
+		const QString folder = inTemp("Desktop");
+		QVERIFY(QDir().mkdir(folder));
+		QVERIFY(SetFileAttributesW((LPCWSTR)folder.utf16(), FILE_ATTRIBUTE_READONLY));
+		const QString output = QDir::toNativeSeparators(folder + "/mod.exe");
+
+		enter(writeFile("mod.mpq", mpqContents()));
+		QSettings settings;
+		settings.setValue("SEMPQWizard/Settings/outputPath", output);
+		settings.sync();
+
+		SEMPQWizard wizard;
+		const bool finished = runToTheEnd(wizard);
+		SetFileAttributesW((LPCWSTR)folder.utf16(), FILE_ATTRIBUTE_NORMAL);
+		QVERIFY(finished);
+		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+		QVERIFY(isSEMPQFile(output.toStdString()));
+	}
+
+	void filesCanOnlyBeMadeInARealFolder()
+	{
+		QVERIFY(canCreateFilesIn(dir->path()));
+		QVERIFY(!canCreateFilesIn(writeFile("file.txt", "x")));
+		QVERIFY(!canCreateFilesIn(inTemp("missing")));
+		QCOMPARE(QDir(dir->path()).entryList(QDir::Files), QStringList({"file.txt"}));
 	}
 
 	void theWizardPutsTheTickedPluginsInTheSEMPQ()

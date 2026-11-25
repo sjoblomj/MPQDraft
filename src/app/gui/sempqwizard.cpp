@@ -10,6 +10,7 @@
 
 #include "sempqwizard.h"
 #include "pluginpage.h"
+#include "helpers/writablefolder.h"
 #include "helpers/ansitext.h"
 #include "../../core/GameDetection.h"
 #include "../../core/GameData.h"
@@ -250,9 +251,15 @@ bool SEMPQSettingsPage::isComplete() const
 
 bool SEMPQSettingsPage::validatePage()
 {
-    // Check if the output file already exists and prompt for overwriting
     QString outputPath = outputPathEdit->text().trimmed();
     QFileInfo outputFileInfo(outputPath);
+
+    if (!canCreateFilesIn(outputFileInfo.absolutePath())) {
+        QMessageBox::warning(this, tr("Error"), tr("No write permission to directory"));
+        return false;
+    }
+
+    // Check if the output file already exists and prompt for overwriting
 
     if (outputFileInfo.exists()) {
         QMessageBox msgBox(this);
@@ -557,12 +564,8 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
         return false;
     }
 
-    // Check if we have write permission to the directory
-    QFileInfo dirInfo(parentDir.absolutePath());
-    if (!dirInfo.isWritable()) {
-        if (errorMessage) *errorMessage = tr("No write permission to directory");
-        return false;
-    }
+    // Whether files can be made in the directory is tried in validatePage, so
+    // that no file is made while the path is typed
 
     // File existence is just a warning, not an error
     return true;
