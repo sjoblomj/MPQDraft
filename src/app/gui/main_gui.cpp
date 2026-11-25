@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QMessageBox>
 #include <QIcon>
+#include <QTimer>
 #include "mainwindow.h"
 
 // Core Qt GUI initialization - used by both standalone and integrated builds
@@ -33,6 +34,15 @@ static int runQtGuiCore(int argc, char *argv[])
     // Create and show the main window
     MainWindow mainWindow;
     mainWindow.show();
+
+    // MPQs and plugins dropped on the exe go straight to the patch wizard.
+    // Other arguments are ignored, as in 2009.
+    const DroppedFiles dropped = findDroppedFiles(QApplication::arguments().mid(1));
+    if (!dropped.isEmpty()) {
+        QTimer::singleShot(0, &mainWindow, [&mainWindow, dropped]() {
+            mainWindow.openPatchWizard(dropped);
+        });
+    }
 
     return app.exec();
 }

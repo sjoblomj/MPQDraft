@@ -21,6 +21,9 @@
 #include <QTemporaryDir>
 #include "patchwizard.h"
 #include "sempqwizard.h"
+#include "pluginpage.h"
+#include "droppedfiles.h"
+#include <QWizard>
 #include "core/GameData.h"
 
 // The display name of the first supported game component with this shunt count
@@ -63,6 +66,38 @@ class GuiTests : public QObject
 
 private:
 	QTemporaryDir tempDir;
+
+	QString createFile(const QString& name)
+	{
+		const QString path = QDir::toNativeSeparators(tempDir.filePath(name));
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a test file");
+		file.write("x");
+		return path;
+	}
+
+	// A copy of the test plugin, under a name of its own
+	QString createPlugin(const QString& name)
+	{
+		const QString path = QDir::toNativeSeparators(tempDir.filePath(name));
+		QFile::remove(path);
+		if (!QFile::copy(QCoreApplication::applicationDirPath() + "/TestPlugin.dll", path))
+			qFatal("Could not copy the test plugin");
+		return path;
+	}
+
+	// The ticked entries of the MPQ list, which shows the paths
+	static QStringList checkedItems(QListWidget* list)
+	{
+		QStringList result;
+		for (int i = 0; i < list->count(); ++i)
+		{
+			if (list->item(i)->checkState() == Qt::Checked)
+				result << list->item(i)->text();
+		}
+		return result;
+	}
 
 private slots:
 	void initTestCase()
@@ -143,6 +178,127 @@ private slots:
 		SEMPQTargetPage page;
 		page.initializePage();
 		QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 3);
+	}
+
+	// --- Files dropped on MPQDraft -------------------------------------------
+
+	void droppedFilesAreSortedByExtension()
+	{
+		const QString mpq = createFile("mod.mpq");
+		const QString upperMpq = createFile("MOD2.MPQ");
+		const QString plugin = createFile("plugin.qdp");
+		const QString text = createFile("readme.txt");
+
+		const DroppedFiles files = findDroppedFiles({mpq, text, plugin, upperMpq, "-window"});
+		QCOMPARE(files.mpqs, QStringList({mpq, upperMpq}));
+		QCOMPARE(files.plugins, QStringList({plugin}));
+		QVERIFY(!files.isEmpty());
+	}
+
+	void droppedFilesMustExist()
+	{
+		const DroppedFiles files = findDroppedFiles({tempDir.filePath("missing.mpq"), tempDir.filePath("missing.qdp")});
+		QVERIFY(files.isEmpty());
+	}
+
+	void droppedFilesGetFullNativePaths()
+	{
+		const QString mpq = createFile("relative.mpq");
+		const QString oldDir = QDir::currentPath();
+		QDir::setCurrent(tempDir.path());
+		const DroppedFiles files = findDroppedFiles({"relative.mpq"});
+		QDir::setCurrent(oldDir);
+		QCOMPARE(files.mpqs, QStringList({mpq}));
+	}
+
+	void droppedFilesWithNonAsciiNamesAreKept()
+	{
+		const QString mpq = createFile(QString::fromWCharArray(L"\u00e5\u65e5.mpq"));
+		QCOMPARE(findDroppedFiles({mpq}).mpqs, QStringList({mpq}));
+	}
+
+	void droppedMPQsAreAddedTicked()
+	{
+		const QString remembered = createFile("remembered.mpq");
+		const QString dropped = createFile("dropped.mpq");
+		const QString droppedAgain = createFile("listed.mpq");
+
+		QSettings settings;
+		settings.setValue("PatchWizard/MPQ/mpqs/0/path", remembered);
+		settings.setValue("PatchWizard/MPQ/mpqs/0/checked", true);
+		settings.setValue("PatchWizard/MPQ/mpqs/1/path", droppedAgain);
+		settings.setValue("PatchWizard/MPQ/mpqs/1/checked", false);
+		settings.sync();
+
+		QWizard wizard;
+		wizard.setWindowTitle("MPQDraft Patch Wizard");
+		MPQSelectionPage* page = new MPQSelectionPage;
+		wizard.addPage(page);
+		page->setFilesToAdd({dropped, droppedAgain});
+		wizard.restart();
+
+		QListWidget* list = child<QListWidget>(*page, "mpqListWidget");
+		QCOMPARE(list->count(), 3);
+		QCOMPARE(list->item(2)->text(), dropped);
+		QCOMPARE(checkedItems(list), QStringList({remembered, droppedAgain, dropped}));
+
+		// Remembered for next time, as with the Add button
+		QCOMPARE(QSettings().value("PatchWizard/MPQ/mpqs/2/path").toString(), dropped);
+	}
+
+	void droppedPluginsAreAddedTicked()
+	{
+		const QString plugin = createPlugin("dropped.qdp");
+
+		QWizard wizard;
+		wizard.setWindowTitle("MPQDraft Patch Wizard");
+		PluginPage* page = new PluginPage;
+		wizard.addPage(page);
+		page->setFilesToAdd({plugin});
+		wizard.restart();
+
+		QListWidget* list = child<QListWidget>(*page, "pluginListWidget");
+		QCOMPARE(list->count(), 1);
+		QCOMPARE(list->item(0)->data(Qt::UserRole).toString(), plugin);
+		QCOMPARE(list->item(0)->checkState(), Qt::Checked);
+		QCOMPARE(page->getSelectedPluginPaths().size(), (size_t)1);
+	}
+
+	void patchWizardPassesDroppedFilesToItsPages()
+	{
+		DroppedFiles files;
+		files.mpqs << createFile("wizard.mpq");
+		files.plugins << createPlugin("wizard.qdp");
+
+		PatchWizard wizard;
+		wizard.addDroppedFiles(files);
+
+		MPQSelectionPage* mpqPage = wizard.findChild<MPQSelectionPage*>();
+		PluginPage* pluginPage = wizard.findChild<PluginPage*>();
+		QVERIFY(mpqPage && pluginPage);
+		mpqPage->initializePage();
+		pluginPage->initializePage();
+
+		QCOMPARE(mpqPage->getSelectedMPQs(), files.mpqs);
+		QCOMPARE(pluginPage->getSelectedPluginPaths(), std::vector<std::string>({files.plugins[0].toStdString()}));
+	}
+
+	void droppedFilesAreOnlyAddedOnce()
+	{
+		const QString dropped = createFile("once.mpq");
+
+		QWizard wizard;
+		wizard.setWindowTitle("MPQDraft Patch Wizard");
+		MPQSelectionPage* page = new MPQSelectionPage;
+		wizard.addPage(page);
+		page->setFilesToAdd({dropped});
+		wizard.restart();
+
+		// Coming back to the page, after the user unticked it
+		QListWidget* list = child<QListWidget>(*page, "mpqListWidget");
+		list->item(0)->setCheckState(Qt::Unchecked);
+		wizard.restart();
+		QCOMPARE(list->item(0)->checkState(), Qt::Unchecked);
 	}
 };
 

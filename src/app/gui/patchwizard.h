@@ -12,6 +12,7 @@
 #define PATCHWIZARD_H
 
 #include <QWizard>
+#include "helpers/droppedfiles.h"
 #include <QWizardPage>
 #include <QListWidget>
 #include <QLineEdit>
@@ -95,6 +96,9 @@ public:
     explicit MPQSelectionPage(QWidget *parent = nullptr);
 
     QStringList getSelectedMPQs() const;
+
+    // MPQs to add, ticked, the next time the page is shown
+    void setFilesToAdd(const QStringList &paths);
     bool isComplete() const override;
     bool validatePage() override;
     void initializePage() override;
@@ -116,6 +120,7 @@ private:
     void loadSettings();
 
     QString lastMPQDirectory;
+    QStringList filesToAdd;
 
     QListWidget *mpqListWidget;
     QPushButton *addButton;
@@ -135,6 +140,9 @@ class PatchWizard : public QWizard
 
 public:
     explicit PatchWizard(QWidget *parent = nullptr);
+
+    // Adds files dropped on MPQDraft to the MPQ and plugin pages, ticked
+    void addDroppedFiles(const DroppedFiles &files);
 
     void accept() override;
 

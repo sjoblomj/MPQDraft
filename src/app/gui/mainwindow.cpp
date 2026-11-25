@@ -370,8 +370,14 @@ void MainWindow::onLanguageClicked()
 
 void MainWindow::onPatchClicked()
 {
+    openPatchWizard(DroppedFiles());
+}
+
+void MainWindow::openPatchWizard(const DroppedFiles &files)
+{
     // Create wizard without parent so it gets its own taskbar entry on Windows
     PatchWizard wizard(nullptr);
+    wizard.addDroppedFiles(files);
 
     // Position wizard at main window location and hide main window
     wizard.move(this->pos());

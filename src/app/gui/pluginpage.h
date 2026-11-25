@@ -27,6 +27,9 @@ public:
     ~PluginPage();
 
     std::vector<std::string> getSelectedPluginPaths() const;
+
+    // Plugins to add, ticked, the next time the page is shown
+    void setFilesToAdd(const QStringList &paths);
     std::vector<MPQDRAFTPLUGINMODULE> getSelectedPluginModules() const;
     bool isComplete() const override;
     void initializePage() override;
@@ -46,6 +49,7 @@ private:
     void loadSettings();
 
     QString lastPluginDirectory;
+    QStringList filesToAdd;
 
     QListWidget *pluginListWidget;
     QPushButton *browseButton;

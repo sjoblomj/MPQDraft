@@ -93,6 +93,7 @@ add_mpqdraft_test(GuiTests
     ../app/gui/sempqwizard.cpp
     ../app/gui/pluginpage.cpp
     ../app/gui/helpers/sempqparamsbuilder.cpp
+    ../app/gui/helpers/droppedfiles.cpp
     ../app/gui/resources/mpqdraft.qrc
     ../core/GameData.cpp
     ../core/GameDetection.cpp
@@ -107,6 +108,7 @@ add_mpqdraft_test(GuiTests
 set_target_properties(GuiTests PROPERTIES AUTORCC ON)
 target_include_directories(GuiTests PRIVATE ../app ../app/gui ../app/gui/helpers)
 target_link_libraries(GuiTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Svg psapi)
+add_dependencies(GuiTests TestPlugin)  # Copied next to the tests by MPQDraftTestFiles
 
 add_mpqdraft_test(PluginTests
     tst_plugins.cpp

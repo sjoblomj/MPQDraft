@@ -46,6 +46,7 @@ PluginPage::PluginPage(QWidget *parent)
 
     // Plugin list with checkboxes
     pluginListWidget = new QListWidget(this);
+    pluginListWidget->setObjectName("pluginListWidget");
     pluginListWidget->setSelectionMode(QAbstractItemView::ExtendedSelection);
     connect(pluginListWidget, &QListWidget::itemChanged, this, &PluginPage::onItemChanged);
     connect(pluginListWidget, &QListWidget::itemSelectionChanged, this, &PluginPage::onItemSelectionChanged);
@@ -147,10 +148,31 @@ bool PluginPage::isComplete() const
     return true;
 }
 
+void PluginPage::setFilesToAdd(const QStringList &paths)
+{
+    filesToAdd = paths;
+}
+
 void PluginPage::initializePage()
 {
     // Load settings first
     loadSettings();
+
+    // Add the dropped plugins, ticked, as the Browse button does
+    if (!filesToAdd.isEmpty()) {
+        for (const QString &path : filesToAdd) {
+            if (addPlugin(path, true)) {
+                for (int i = 0; i < pluginListWidget->count(); ++i) {
+                    QListWidgetItem *item = pluginListWidget->item(i);
+                    if (item->data(Qt::UserRole).toString() == path) {
+                        item->setCheckState(Qt::Checked);
+                    }
+                }
+            }
+        }
+        filesToAdd.clear();
+        saveSettings();
+    }
 
     // Set the button text based on which wizard is using this page
     QString windowTitle = wizard()->windowTitle();

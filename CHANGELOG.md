@@ -5,6 +5,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 ## Unreleased
 
 ### Added
+- MPQs and plugins (.qdp) dropped on MPQDraft, or opened with it, are added to the patch wizard, which opens straight away.
 - Automated tests, which run with every build on GitHub. These include running a stand-in game through the patcher.
 
 ### Changed

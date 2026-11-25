@@ -10,6 +10,7 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include "helpers/droppedfiles.h"
 #include <QPushButton>
 #include <QIcon>
 #include <QString>
@@ -22,6 +23,9 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+
+    // Opens the patch wizard with files dropped on MPQDraft already added
+    void openPatchWizard(const DroppedFiles &files);
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;

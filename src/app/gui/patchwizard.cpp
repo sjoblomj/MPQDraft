@@ -1116,6 +1116,7 @@ MPQSelectionPage::MPQSelectionPage(QWidget *parent)
 
     // MPQ list
     mpqListWidget = new QListWidget(this);
+    mpqListWidget->setObjectName("mpqListWidget");
     mpqListWidget->setSelectionMode(QAbstractItemView::ExtendedSelection);
     mpqListWidget->setDragDropMode(QAbstractItemView::InternalMove);
     mpqListWidget->setDefaultDropAction(Qt::MoveAction);
@@ -1191,9 +1192,30 @@ bool MPQSelectionPage::validatePage()
     return true;
 }
 
+void MPQSelectionPage::setFilesToAdd(const QStringList &paths)
+{
+    filesToAdd = paths;
+}
+
 void MPQSelectionPage::initializePage()
 {
     loadSettings();
+
+    // Add the dropped files after the remembered ones, ticked, as the Add button does
+    if (!filesToAdd.isEmpty()) {
+        for (const QString &path : filesToAdd) {
+            addMPQFile(path, true);
+            for (int i = 0; i < mpqListWidget->count(); ++i) {
+                if (mpqListWidget->item(i)->text() == path) {
+                    mpqListWidget->item(i)->setCheckState(Qt::Checked);
+                }
+            }
+        }
+        filesToAdd.clear();
+        validateMPQList();
+        saveSettings();
+    }
+
     QWizardPage::initializePage();
 }
 
@@ -1460,6 +1482,12 @@ void MPQSelectionPage::onSelectionChanged()
 //=============================================================================
 // Main Wizard
 //=============================================================================
+void PatchWizard::addDroppedFiles(const DroppedFiles &files)
+{
+    mpqPage->setFilesToAdd(files.mpqs);
+    pluginPage->setFilesToAdd(files.plugins);
+}
+
 PatchWizard::PatchWizard(QWidget *parent)
     : QWizard(parent)
 {
