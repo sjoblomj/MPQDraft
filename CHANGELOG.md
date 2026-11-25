@@ -33,6 +33,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Dropping a file on MPQDraft, or starting it from a shortcut with extra arguments, opens the window again, instead of quietly doing nothing.
 - A game with unusual or protected program files no longer crashes while MPQDraft patches it, as in 2009.
 - Long SEMPQ names in Chinese, Japanese or Korean are no longer cut off in the middle of a character.
+- Adding an MPQ or plugin that's already in the list ticks it, as in 2009, instead of doing nothing.
 
 
 

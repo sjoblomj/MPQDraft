@@ -338,6 +338,73 @@ private slots:
 		wizard.restart();
 		QCOMPARE(list->item(0)->checkState(), Qt::Unchecked);
 	}
+
+	// --- Adding a file that's already listed ----------------------------------
+
+	void mpqAddedAgainIsTicked_data()
+	{
+		QTest::addColumn<bool>("forwardSlashes");
+		QTest::newRow("same path") << false;
+		QTest::newRow("from a file dialog") << true;
+	}
+
+	void mpqAddedAgainIsTicked()
+	{
+		QFETCH(bool, forwardSlashes);
+		const QString listed = createFile("again.mpq");
+
+		QSettings settings;
+		settings.setValue("PatchWizard/MPQ/mpqs/0/path", listed);
+		settings.setValue("PatchWizard/MPQ/mpqs/0/checked", false);
+		settings.sync();
+
+		QWizard wizard;
+		wizard.setWindowTitle("MPQDraft Patch Wizard");
+		MPQSelectionPage* page = new MPQSelectionPage;
+		wizard.addPage(page);
+		wizard.restart();
+
+		QListWidget* list = child<QListWidget>(*page, "mpqListWidget");
+		QCOMPARE(checkedItems(list), QStringList());
+
+		page->addMPQs({forwardSlashes ? QDir::fromNativeSeparators(listed) : listed});
+		QCOMPARE(list->count(), 1);
+		QCOMPARE(checkedItems(list), QStringList({listed}));
+		QVERIFY(QSettings().value("PatchWizard/MPQ/mpqs/0/checked").toBool());
+	}
+
+	void pluginAddedAgainIsTicked_data()
+	{
+		QTest::addColumn<bool>("forwardSlashes");
+		QTest::newRow("same path") << false;
+		QTest::newRow("from a file dialog") << true;
+	}
+
+	void pluginAddedAgainIsTicked()
+	{
+		QFETCH(bool, forwardSlashes);
+		const QString plugin = createPlugin("again.qdp");
+
+		QSettings settings;
+		settings.setValue("PatchWizard/Plugin/plugins/0/path", plugin);
+		settings.setValue("PatchWizard/Plugin/plugins/0/checked", false);
+		settings.sync();
+
+		QWizard wizard;
+		wizard.setWindowTitle("MPQDraft Patch Wizard");
+		PluginPage* page = new PluginPage;
+		wizard.addPage(page);
+		wizard.restart();
+
+		QListWidget* list = child<QListWidget>(*page, "pluginListWidget");
+		QCOMPARE(list->count(), 1);
+		QCOMPARE(list->item(0)->checkState(), Qt::Unchecked);
+
+		page->addPlugins({forwardSlashes ? QDir::fromNativeSeparators(plugin) : plugin});
+		QCOMPARE(list->count(), 1);
+		QCOMPARE(list->item(0)->checkState(), Qt::Checked);
+		QVERIFY(QSettings().value("PatchWizard/Plugin/plugins/0/checked").toBool());
+	}
 };
 
 QTEST_MAIN(GuiTests)

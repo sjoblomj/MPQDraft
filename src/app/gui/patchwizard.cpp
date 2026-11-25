@@ -18,6 +18,7 @@
 #include "helpers/gamedata_qt.h"
 #include "helpers/ansitext.h"
 #include "helpers/mpqfiles.h"
+#include "helpers/samepath.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -1204,17 +1205,8 @@ void MPQSelectionPage::initializePage()
 
     // Add the dropped files after the remembered ones, ticked, as the Add button does
     if (!filesToAdd.isEmpty()) {
-        for (const QString &path : filesToAdd) {
-            addMPQFile(path, true);
-            for (int i = 0; i < mpqListWidget->count(); ++i) {
-                if (mpqListWidget->item(i)->text() == path) {
-                    mpqListWidget->item(i)->setCheckState(Qt::Checked);
-                }
-            }
-        }
+        addMPQs(filesToAdd);
         filesToAdd.clear();
-        validateMPQList();
-        saveSettings();
     }
 
     QWizardPage::initializePage();
@@ -1341,12 +1333,16 @@ void MPQSelectionPage::onItemChanged()
     saveSettings();  // Save whenever items change (check state, order, etc.)
 }
 
-void MPQSelectionPage::addMPQFile(const QString &fileName, bool checked)
+QListWidgetItem *MPQSelectionPage::addMPQFile(const QString &fileName, bool checked)
 {
-    // Don't add duplicates - silently filter them out
+    // An MPQ that's already listed isn't added again. Adding it ticked ticks it.
     for (int i = 0; i < mpqListWidget->count(); ++i) {
-        if (mpqListWidget->item(i)->text() == fileName) {
-            return;  // Already in the list
+        QListWidgetItem *listed = mpqListWidget->item(i);
+        if (isSamePath(listed->text(), fileName)) {
+            if (checked) {
+                listed->setCheckState(Qt::Checked);
+            }
+            return listed;
         }
     }
 
@@ -1359,6 +1355,19 @@ void MPQSelectionPage::addMPQFile(const QString &fileName, bool checked)
     item->setIcon(mpqIcon);
 
     mpqListWidget->addItem(item);
+    return item;
+}
+
+void MPQSelectionPage::addMPQs(const QStringList &paths)
+{
+    // Select the added MPQs, so it's clear where they went
+    mpqListWidget->clearSelection();
+    for (const QString &path : paths) {
+        addMPQFile(path, true)->setSelected(true);
+    }
+
+    validateMPQList();
+    saveSettings();
 }
 
 void MPQSelectionPage::onAddClicked()
@@ -1378,21 +1387,9 @@ void MPQSelectionPage::onAddClicked()
         lastMPQDirectory = QFileInfo(fileNames.first()).absolutePath();
     }
 
-    // Clear selection before adding new items
-    mpqListWidget->clearSelection();
-
-    for (const QString &fileName : fileNames) {
-        int oldCount = mpqListWidget->count();
-        addMPQFile(fileName, true);  // Add as checked
-
-        // Select the newly added item (if it was actually added)
-        if (mpqListWidget->count() > oldCount) {
-            mpqListWidget->item(mpqListWidget->count() - 1)->setSelected(true);
-        }
+    if (!fileNames.isEmpty()) {
+        addMPQs(fileNames);
     }
-
-    validateMPQList();
-    saveSettings();  // Save after adding MPQs
 }
 
 void MPQSelectionPage::onAddFolderClicked()

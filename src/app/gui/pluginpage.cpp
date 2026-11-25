@@ -10,6 +10,7 @@
 
 #include "pluginpage.h"
 #include "helpers/ansitext.h"
+#include "helpers/samepath.h"
 #include "sempqwizard.h"
 #include "../../dll/PatcherLimits.h"
 #include <QVBoxLayout>
@@ -160,18 +161,8 @@ void PluginPage::initializePage()
 
     // Add the dropped plugins, ticked, as the Browse button does
     if (!filesToAdd.isEmpty()) {
-        for (const QString &path : filesToAdd) {
-            if (addPlugin(path, true)) {
-                for (int i = 0; i < pluginListWidget->count(); ++i) {
-                    QListWidgetItem *item = pluginListWidget->item(i);
-                    if (item->data(Qt::UserRole).toString() == path) {
-                        item->setCheckState(Qt::Checked);
-                    }
-                }
-            }
-        }
+        addPlugins(filesToAdd);
         filesToAdd.clear();
-        saveSettings();
     }
 
     // Set the button text based on which wizard is using this page
@@ -333,11 +324,15 @@ void PluginPage::onItemChanged(QListWidgetItem *item)
 
 bool PluginPage::addPlugin(const QString &path, bool showMessages)
 {
-    // Check if already in list widget (avoid duplicates in UI)
+    // A plugin that's already listed isn't added again. When the user adds it, it's ticked.
     for (int i = 0; i < pluginListWidget->count(); ++i) {
         QListWidgetItem *item = pluginListWidget->item(i);
-        if (item->data(Qt::UserRole).toString() == path) {
-            return true;  // Already in list
+        if (isSamePath(item->data(Qt::UserRole).toString(), path)) {
+            if (showMessages && (item->flags() & Qt::ItemIsUserCheckable)) {
+                item->setCheckState(Qt::Checked);
+                pluginListWidget->setCurrentItem(item);
+            }
+            return true;
         }
     }
 
@@ -429,11 +424,18 @@ void PluginPage::onBrowseClicked()
         lastPluginDirectory = QFileInfo(fileNames.first()).absolutePath();
     }
 
-    for (const QString &fileName : fileNames) {
-        addPlugin(fileName, true);  // Show messages and auto-check when user adds plugin
+    if (!fileNames.isEmpty()) {
+        addPlugins(fileNames);
+    }
+}
+
+void PluginPage::addPlugins(const QStringList &paths)
+{
+    for (const QString &path : paths) {
+        addPlugin(path, true);  // Show messages and tick it
     }
 
-    saveSettings();  // Save after adding plugins
+    saveSettings();
 }
 
 void PluginPage::onRemoveClicked()

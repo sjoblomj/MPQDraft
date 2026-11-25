@@ -30,6 +30,8 @@ public:
 
     // Plugins to add, ticked, the next time the page is shown
     void setFilesToAdd(const QStringList &paths);
+    // Adds plugins the user picked, ticked. One that's already listed is ticked.
+    void addPlugins(const QStringList &paths);
     std::vector<MPQDRAFTPLUGINMODULE> getSelectedPluginModules() const;
     bool isComplete() const override;
     void initializePage() override;

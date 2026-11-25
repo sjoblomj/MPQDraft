@@ -99,6 +99,8 @@ public:
 
     // MPQs to add, ticked, the next time the page is shown
     void setFilesToAdd(const QStringList &paths);
+    // Adds MPQs the user picked, ticked. One that's already listed is ticked.
+    void addMPQs(const QStringList &paths);
     bool isComplete() const override;
     bool validatePage() override;
     void initializePage() override;
@@ -115,7 +117,7 @@ private slots:
 
 private:
     void validateMPQList();
-    void addMPQFile(const QString &fileName, bool checked);
+    QListWidgetItem *addMPQFile(const QString &fileName, bool checked);
     void saveSettings();
     void loadSettings();
 
