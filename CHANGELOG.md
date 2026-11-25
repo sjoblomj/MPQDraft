@@ -69,6 +69,9 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Support for adding custom icons to SEMPQs.
 - Cross-compilation is now possible. Using MinGW-w64, one can now compile the code from a Linux machine (Mac too presumably). MPQDraft itself is still very much a Windows 32-bit only program though, but at least you no longer need a Windows machine to build it.
 
+### Changed
+- Supported games always start with their own default parameters and extended redirection setting. To change them, use the patch wizard's Custom Executable tab, where they can be remembered under the game's name, or the SEMPQ wizard's Custom Registry tab.
+
 ### Removed
 - MFC dependency from the 1990s. The GUI is now based on Qt, and the application is now cross-compilable
 
