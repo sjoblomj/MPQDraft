@@ -1214,19 +1214,27 @@ private slots:
 		QVERIFY(!run.report.contains("open"));
 	}
 
-	// The texts in the window with this title, of any process
-	static QString textsOfWindow(const char* lpszTitle)
+	// The texts in the window with this title that one of this test program's
+	// own games shows. Another run of the tests at the same time, such as of
+	// another build, has games showing windows with the same title.
+	static QString textsOfGameWindow(const char* lpszTitle)
 	{
+		const std::vector<DWORD> games = findDummyGames();
 		QStringList texts;
-		HWND hWindow = FindWindowA(NULL, lpszTitle);
-		if (hWindow)
+		for (HWND hWindow = FindWindowExA(NULL, NULL, NULL, lpszTitle); hWindow; hWindow = FindWindowExA(NULL, hWindow, NULL, lpszTitle))
 		{
+			DWORD dwProcessID = 0;
+			GetWindowThreadProcessId(hWindow, &dwProcessID);
+			if (std::find(games.begin(), games.end(), dwProcessID) == games.end())
+				continue;
+
 			for (HWND hChild = GetWindow(hWindow, GW_CHILD); hChild; hChild = GetWindow(hChild, GW_HWNDNEXT))
 			{
 				char szText[1024] = "";
 				GetWindowTextA(hChild, szText, sizeof(szText));
 				texts.append(QString::fromLocal8Bit(szText));
 			}
+			break;
 		}
 		return texts.join('|');
 	}
@@ -1238,7 +1246,7 @@ private slots:
 			for (int i = 0; i < 60 && shown.isEmpty(); i++)
 			{
 				Sleep(100);
-				shown = textsOfWindow("MPQDraft Error");
+				shown = textsOfGameWindow("MPQDraft Error");
 			}
 		};
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
