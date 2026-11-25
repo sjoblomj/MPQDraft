@@ -115,7 +115,8 @@ struct MPQNOTICE
 	OPENMPQ mpq;
 	DWORD dwPatchIndex;
 };
-static std::vector<MPQNOTICE> pendingNotices; // Protected by g_csDataLock
+// Never freed, like hostMPQs, as the hooks can still be called after this DLL is unloaded
+static std::vector<MPQNOTICE> &pendingNotices = *new std::vector<MPQNOTICE>; // Protected by g_csDataLock
 // Set once the plugins have loaded, and cleared as the game exits, so plugins are only told of changes in between
 static BOOL bTellMPQChanges = FALSE; // Protected by g_csDataLock
 
@@ -134,7 +135,8 @@ static void NoteMPQChange(IN DWORD dwChange, IN const OPENMPQ &mpq, IN DWORD dwP
 }
 
 // The MPQs the host process has opened through our hooks. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again. Handles are kept rather than counted, so that closing an MPQ we didn't see opened, such as through a function we don't hook, or a close that fails, can't unload ours early.
-static std::vector<OPENMPQ> hostMPQs; // Protected by g_csDataLock
+// Never freed: when the game exits, its own DLLs are unloaded after this one, and the hooks in their imports can still be called from them
+static std::vector<OPENMPQ> &hostMPQs = *new std::vector<OPENMPQ>; // Protected by g_csDataLock
 // Set while the plugins are loading. MPQs opened then are the plugins' own, as none of the host's code has run yet, so they aren't counted: a plugin that opens and closes one of its own would otherwise unload ours before the game starts.
 static BOOL bLoadingPlugins = FALSE; // Protected by g_csDataLock
 
@@ -465,8 +467,12 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 
 			QDebugCloseLogFile();
 
-			DeleteCriticalSection(&g_csDataLock);
-			DeleteCriticalSection(&g_csHookLock);
+			// When the process exits, the DLLs loaded before this one, such as the game's own, are unloaded after it, and can still call the hooks in their imports. So the locks stay, as Windows frees everything anyway.
+			if (!lpvReserved)
+			{
+				DeleteCriticalSection(&g_csDataLock);
+				DeleteCriticalSection(&g_csHookLock);
+			}
 
 			break;
 
@@ -2508,7 +2514,13 @@ BOOL MPQDraftTerminate()
 	QDebugWriteEntry("MPQDraftTerminate()");
 
 	// If PatchExitProcess hasn't been called, clean up the MPQs here. We can't clean up the plugins here due to various evilness involving DLL unload order.
+	EnterCriticalSection(&g_csDataLock);
 	UnloadPatchMPQs();
+	// The patch context closes below, so the hooks can't load the patch MPQs again from it. From now on they only pass the game's calls on to Storm.
+	bLoadMPQs = FALSE;
+	bTellMPQChanges = FALSE;
+	pendingNotices.clear();
+	LeaveCriticalSection(&g_csDataLock);
 
 	// Close the patch context
 	if (hPatchContext && lpPatchContext && hPatchMutex)

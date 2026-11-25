@@ -325,7 +325,8 @@ private:
 		{
 			QDir().mkpath(inTemp("game"));
 			if (!QFile::copy(besideTests("kernel/" + stormVariant + "/DummyGame.exe"), inTemp("game/" + gameName))
-				|| !QFile::copy(besideTests("kernel/" + stormVariant + "/Storm.dll"), inTemp("game/Storm.dll")))
+				|| !QFile::copy(besideTests("kernel/" + stormVariant + "/Storm.dll"), inTemp("game/Storm.dll"))
+				|| !QFile::copy(besideTests("kernel/" + stormVariant + "/ExitCloser.dll"), inTemp("game/ExitCloser.dll")))
 				qFatal("Could not copy the dummy game");
 			target = inTemp("game/" + gameName).toStdString();
 		}
@@ -786,6 +787,19 @@ private slots:
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 		QVERIFY(!run.report.contains("plugin.identified"));
 		QVERIFY(!run.report.contains("plugin.named"));
+	}
+
+	// A DLL of the game's own is unloaded after MPQDraft's when the game exits.
+	// MPQDraft's hooks are still in its imports, and have to let the calls
+	// through to Storm, rather than use what MPQDraft has already put away.
+	void aGameDLLCanUseStormWhileItIsUnloadedAtExit()
+	{
+		const QString other = writeArchive("other.mpq", {{"other.txt", "other"}});
+		const QString patch = writeArchive("patch.mpq", {{"patch.txt", "from-patch"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "closeatexit:" + other}, {patch});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("exitclose"), QString("1"));
+		QCOMPARE(run.value("exitopen"), QString("1"));
 	}
 
 	// A plugin without PrepareGame is still loaded to find that out, and unloaded again
@@ -1752,6 +1766,7 @@ private slots:
 		QVERIFY(QFile::copy(besideTests("kernel/full/DummyGame.exe"), inTemp("d2/Launcher.exe")));
 		QVERIFY(QFile::copy(besideTests("kernel/full/DummyGame.exe"), inTemp("d2/Game.exe")));
 		QVERIFY(QFile::copy(besideTests("kernel/full/Storm.dll"), inTemp("d2/Storm.dll")));
+		QVERIFY(QFile::copy(besideTests("kernel/full/ExitCloser.dll"), inTemp("d2/ExitCloser.dll")));
 		adjustSEMPQ = [&](SEMPQCreationParams& params) {
 			params.targetPath = inTemp("d2/Launcher.exe").toStdString();
 			params.targetFileName = "Game.exe";

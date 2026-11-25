@@ -280,14 +280,18 @@ add_fake_storm(FakeStormMinimal Storm ${FAKE_STORM_REQUIRED})
 add_fake_storm(FakeStormAE StormAE ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
 
 # It has version information, as a game's program would
+# A DLL the dummy game imports, which is unloaded after MPQDraft's when the game exits
+add_library(ExitCloser SHARED kernel/exitcloser.c)
+set_target_properties(ExitCloser PROPERTIES PREFIX "")
+
 add_executable(DummyGame kernel/dummygame.cpp kernel/dummygame.rc)
 target_compile_definitions(DummyGame PRIVATE ${COMMON_DEFINITIONS})
-target_link_libraries(DummyGame PRIVATE FakeStormFull)
+target_link_libraries(DummyGame PRIVATE FakeStormFull ExitCloser)
 
 # The same game with Storm by the name some builds of the games give it
 add_executable(DummyGameAE kernel/dummygame.cpp kernel/dummygame.rc)
 target_compile_definitions(DummyGameAE PRIVATE ${COMMON_DEFINITIONS})
-target_link_libraries(DummyGameAE PRIVATE FakeStormAE)
+target_link_libraries(DummyGameAE PRIVATE FakeStormAE ExitCloser)
 set_target_properties(DummyGameAE PROPERTIES OUTPUT_NAME DummyGame
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/DummyGameAE)
 
@@ -405,15 +409,15 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/stormae
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE_DIR:KernelTests>/kernel/full
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelTests>/kernel/full
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE_DIR:KernelTests>/kernel/stormae
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelTests>/kernel/stormae
     # Under a name without the version, so the tests can run its command line
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraft> $<TARGET_FILE_DIR:KernelTests>/MPQDraft.exe
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelTests>
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/helped
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelTests>/helped
-    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader NoStormGame FakeStormFull FakeStormMinimal FakeStormAE KernelTests
+    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)
