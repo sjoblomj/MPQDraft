@@ -103,6 +103,10 @@ public:
 };
 
 // Helper for case-insensitive string comparison
+// With a shunt count, the game is only patched once it has restarted itself, and with --no-spawning the game it restarts as isn't reached
+static const std::string noSpawningWithShuntCountError =
+	"Error: --no-spawning can't be used with a shunt count (--shunt-count). With a shunt count, the game is only patched once it has restarted itself, and the game it restarts as wouldn't be patched.\n\n";
+
 static std::string toLower(const std::string& str) {
 	std::string result = str;
 	std::transform(result.begin(), result.end(), result.begin(), ::tolower);
@@ -425,6 +429,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			m_message = "Error: Too many plugins (--plugin). The maximum is " + std::to_string(MAX_MPQDRAFT_PLUGINS) + ".\n\n" + patch->help();
 			return false;
 		}
+		if (m_patchCommand.noSpawning && m_patchCommand.shuntCount > 0) {
+			m_message = noSpawningWithShuntCountError + patch->help();
+			return false;
+		}
 		return true;
 	}
 
@@ -474,6 +482,13 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			// The game's own setting, unless the command line gives one
 			if (sempqExtendedRedir->count() == 0)
 				m_sempqCommand.extendedRedir = component->extendedRedir;
+
+			// The game's own shunt count is the one used
+			if (m_sempqCommand.noSpawning && component->shuntCount > 0) {
+				m_message = "Error: --no-spawning can't be used with " + component->componentName + ", which is only patched once it has restarted itself (a shunt count of "
+					+ std::to_string(component->shuntCount) + "), and the game it restarts as wouldn't be patched.\n\n" + sempq->help();
+				return false;
+			}
 		} else if (hasRegistry) {
 			m_sempqCommand.mode = SEMPQTargetMode::CustomRegistry;
 
@@ -499,6 +514,11 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			}
 		} else if (hasTarget) {
 			m_sempqCommand.mode = SEMPQTargetMode::CustomTarget;
+		}
+
+		if (!hasGame && m_sempqCommand.noSpawning && m_sempqCommand.shuntCount > 0) {
+			m_message = noSpawningWithShuntCountError + sempq->help();
+			return false;
 		}
 
 		return true;

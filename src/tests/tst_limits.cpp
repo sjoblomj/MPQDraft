@@ -20,6 +20,7 @@
 #include "testhelpers.h"
 #include "core/PatchLimits.h"
 #include "core/PatcherApi.h"
+#include "core/PatcherFlags.h"
 #include "dll/PatcherLimits.h"
 #include "sempq/SEMPQCreator.h"
 
@@ -59,7 +60,7 @@ private:
 
 	// Calls the real patcher with a target that doesn't exist, so that no process
 	// can start, whatever the patcher decides.
-	BOOL callPatcher(std::vector<std::string> mpqs, const std::vector<MPQDRAFTPLUGINMODULE>& modules) const
+	BOOL callPatcher(std::vector<std::string> mpqs, const std::vector<MPQDRAFTPLUGINMODULE>& modules, DWORD dwFlags = 0, DWORD nShuntCount = 0) const
 	{
 		MPQDraftPatcherPtr patcher = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcher");
 		if (!patcher)
@@ -77,8 +78,8 @@ private:
 		GetStartupInfoA(&si);
 
 		SetLastError(0);
-		return patcher(target.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(), &si, 0,
-			directory.c_str(), target.c_str(), 0, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
+		return patcher(target.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(), &si, dwFlags,
+			directory.c_str(), target.c_str(), nShuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
 			mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
 	}
 
@@ -141,7 +142,70 @@ private slots:
 		QVERIFY(QString::fromStdString(parser.GetMessage()).contains("Too many plugins"));
 	}
 
+	// With a shunt count, the game is only patched once it has restarted itself, which without spawning isn't followed
+	void patchRejectsNoSpawningWithAShuntCount()
+	{
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile("mod.mpq"),
+			"--no-spawning", "--shunt-count", "1"}));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--no-spawning"), parser.GetMessage().c_str());
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("shunt count"), parser.GetMessage().c_str());
+	}
+
+	void patchAcceptsNoSpawningWithoutAShuntCount()
+	{
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile("mod.mpq"), "--no-spawning"}));
+	}
+
+	void patchAcceptsAShuntCountWithSpawning()
+	{
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", createFile("Game.exe"), "--mpq", createFile("mod.mpq"), "--shunt-count", "1"}));
+	}
+
+	void sempqRejectsNoSpawningWithAShuntCount()
+	{
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--target", "Game.exe", "--mpq", createFile("mod.mpq"),
+			"--no-spawning", "--shunt-count", "2"}));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--no-spawning"), parser.GetMessage().c_str());
+	}
+
+	// Diablo has a shunt count of its own
+	void sempqRejectsNoSpawningForAGameWithAShuntCount()
+	{
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--game", "diablo", "--mpq", createFile("mod.mpq"),
+			"--no-spawning"}));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--no-spawning"), parser.GetMessage().c_str());
+	}
+
+	void sempqAcceptsNoSpawningForAGameWithoutAShuntCount()
+	{
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--game", "starcraft", "--mpq", createFile("mod.mpq"),
+			"--no-spawning"}));
+	}
+
 	// --- The check itself ---------------------------------------------------
+
+	void noSpawningWithAShuntCountIsRefused()
+	{
+		const char* error = checkPatchFlags(MPQD_NO_SPAWNING, 1);
+		QVERIFY(error != NULL);
+		QVERIFY2(QString(error).contains("shunt count"), error);
+	}
+
+	void noSpawningWithoutAShuntCountIsAllowed()
+	{
+		QCOMPARE(checkPatchFlags(MPQD_NO_SPAWNING, 0), (const char*)NULL);
+	}
+
+	void aShuntCountWithSpawningIsAllowed()
+	{
+		QCOMPARE(checkPatchFlags(MPQD_EXTENDED_REDIR, 1), (const char*)NULL);
+	}
 
 	void limitsAllowTheMaximum()
 	{
@@ -295,7 +359,20 @@ private slots:
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
 	}
 
-	// Shows that the two tests above fail because of the limits, not the missing target
+	void patcherRejectsNoSpawningWithAShuntCount()
+	{
+		QVERIFY(!callPatcher({"C:\\mod.mpq"}, {}, MPQD_NO_SPAWNING, 1));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+	}
+
+	// Shows that the test above fails because of the two together, not the missing target
+	void patcherPassesNoSpawningAloneOnToStartTheProcess()
+	{
+		QVERIFY(!callPatcher({"C:\\mod.mpq"}, {}, MPQD_NO_SPAWNING, 0));
+		QVERIFY(GetLastError() != ERROR_INVALID_PARAMETER);
+	}
+
+	// Shows that the first two tests fail because of the limits, not the missing target
 	void patcherPassesTheMaximumOnToStartTheProcess()
 	{
 		const std::vector<std::string> mpqs(MAX_PATCH_MPQS, "C:\\mod.mpq");
@@ -321,6 +398,24 @@ private slots:
 		std::string errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
 		QVERIFY2(QString::fromStdString(errorMessage).contains("Too many plugins"), errorMessage.c_str());
+		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
+	}
+
+	void sempqCreatorRejectsNoSpawningWithAShuntCount()
+	{
+		SEMPQCreationParams params;
+		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod.exe").toStdString();
+		params.sempqName = "Mod";
+		params.useRegistry = false;
+		params.targetPath = "C:\\Game.exe";
+		params.shuntCount = 1;
+		params.flags = MPQD_NO_SPAWNING;
+		params.pluginModules.assign(1, makeModule(TRUE));
+
+		SEMPQCreator creator;
+		std::string errorMessage;
+		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("shunt count"), errorMessage.c_str());
 		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
 	}
 };

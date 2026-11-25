@@ -2599,6 +2599,9 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	const char* lpszLimitError = checkPatchLimits(nPatchMPQs, nAuxModules, lpAuxModules);
 	if (!lpszLimitError)
 		lpszLimitError = checkPatchPaths(lpszTargetPath, nPatchMPQs, lplpszMPQNames);
+	// Nor one that would patch nothing, without saying so
+	if (!lpszLimitError)
+		lpszLimitError = checkPatchFlags(dwFlags, nShuntCount);
 	// Why it couldn't be started is reported for whoever asked to show, as an error of our own; see "Telling why the patch failed"
 	LPCSTR lpszReportFile = GetLaunchReportFile();
 	if (lpszLimitError)

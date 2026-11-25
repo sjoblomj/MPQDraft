@@ -196,6 +196,8 @@ bool SEMPQCreator::createSEMPQ(
 	bool hasMPQ = !params.mpqPath.empty();
 
 	const char* limitError = checkPatchLimits(hasMPQ ? 1 : 0, (DWORD)params.pluginModules.size(), params.pluginModules.data());
+	if (!limitError)
+		limitError = checkPatchFlags(params.flags, params.shuntCount);
 	if (limitError)
 	{
 		errorMessage = limitError;

@@ -27,6 +27,13 @@ const char* checkPatchLimits(DWORD nPatchMPQs, DWORD nModules, const MPQDRAFTPLU
 // name a different file.
 const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames);
 
+// Returns NULL if the flags and the shunt count can be used together, and
+// otherwise a description of the problem. With a shunt count, the game is only
+// patched once it has restarted itself, as a process of its own, and with
+// MPQD_NO_SPAWNING the patcher doesn't follow the game into the processes it
+// starts, so the two together would patch nothing.
+const char* checkPatchFlags(DWORD dwFlags, DWORD nShuntCount);
+
 // What the user is told when the patch fails. Each is the reason alone, as it's
 // shown once the game has ended by whoever started it. Paths are given and
 // returned as they are, and the texts are otherwise plain English.

@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include "PatchLimits.h"
 #include "../dll/PatcherLimits.h"
+#include "PatcherFlags.h"
 
 const char* checkPatchLimits(DWORD nPatchMPQs, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules)
 {
@@ -42,6 +43,14 @@ const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCST
 		if (strlen(lplpszMPQNames[iMPQ]) >= MAX_PATH)
 			return "The path of an MPQ is too long.";
 	}
+
+	return NULL;
+}
+
+const char* checkPatchFlags(DWORD dwFlags, DWORD nShuntCount)
+{
+	if ((dwFlags & MPQD_NO_SPAWNING) && nShuntCount)
+		return "\"Do not inject into child processes\" (no spawning) can't be used with a shunt count. With a shunt count, the game is only patched once it has restarted itself, which it does as a child process.";
 
 	return NULL;
 }
