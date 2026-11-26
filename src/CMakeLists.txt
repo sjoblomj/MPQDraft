@@ -86,7 +86,6 @@ if(WIN32 OR MINGW)
         common/QDebug.cpp
         common/QHookAPI.cpp
         common/QInjectDLL.cpp
-        core/GameDetection.cpp
         core/GameData.cpp
         core/GameReports.cpp
         dll/MPQDraftDLL.rc
@@ -114,10 +113,7 @@ if(WIN32 OR MINGW)
         sempq/stub/Stub.rc
         core/ModuleNames.cpp
         common/QDebug.cpp
-        common/QInjectDLL.cpp
         common/QResource.cpp
-        core/GameDetection.cpp
-        core/GameData.cpp
         core/LaunchPaths.cpp
         core/GameReports.cpp
     )
@@ -198,15 +194,14 @@ if(BUILD_GUI)
             sempq/IconFile.cpp
             common/QDebug.cpp
             common/QResource.cpp
-            common/QInjectDLL.cpp
             MPQDraft.rc
         )
-    mpqdraft_warnings(MPQDraft)
     else()
         set(MAIN_SOURCES ${GUI_SOURCES} ${CORE_SOURCES})
     endif()
 
     add_executable(MPQDraft WIN32 ${MAIN_SOURCES} app/gui/resources/mpqdraft.qrc)
+    mpqdraft_warnings(MPQDraft)
 
     # Translation files (automatically detect all .ts files)
     file(GLOB TS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/app/gui/translations/*.ts")
