@@ -12,10 +12,12 @@
 #include <QIcon>
 #include <QTimer>
 #include "mainwindow.h"
+#include "helpers/highdpi.h"
 
 // Core Qt GUI initialization - used by both standalone and integrated builds
 static int runQtGuiCore(int argc, char *argv[])
 {
+    enableHighDpiScaling();
     QApplication app(argc, argv);
 
     // Set application metadata

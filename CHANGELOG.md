@@ -15,6 +15,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Releases are no longer packed with Enigma Virtual Box, which made many antivirus programs flag MPQDraft.
 
 ### Fixed
+- Pictures and icons are no longer tiny next to the text on high-resolution screens.
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
 - Games, mods and plugins in folders with non-English letters now work. If a name can't be used with the system's language settings, MPQDraft now says so.
 - Games picked with a Browse button now start in the right folder, and SEMPQs made this way now find their game.

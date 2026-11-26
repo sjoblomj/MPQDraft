@@ -28,6 +28,7 @@
 #include "droppedfiles.h"
 #include "mpqfiles.h"
 #include "ansilengthvalidator.h"
+#include "highdpi.h"
 #include <QWizard>
 #include "core/GameData.h"
 
@@ -68,6 +69,10 @@ static void select(QListWidget* list, const QString& text)
 class GuiTests : public QObject
 {
 	Q_OBJECT
+
+public:
+	// Run the wizards as MPQDraft does, scaled to the screen
+	static void initMain() { enableHighDpiScaling(); }
 
 private:
 	QTemporaryDir tempDir;
@@ -750,6 +755,19 @@ private slots:
 		QCOMPARE(list->topLevelItem(0)->text(0), folder);
 		QCOMPARE(namesIn(list->topLevelItem(0)), QStringList({"a.mpq"}));
 		QCOMPARE(list->topLevelItem(1)->text(0), other);
+	}
+
+	// Images and icons are sized in pixels, so on a high-DPI screen they have to be
+	// scaled up along with the text. Odd factors such as 250% are kept as they are.
+	void scalesWithTheScreen()
+	{
+		enableHighDpiScaling();
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+		QVERIFY(QCoreApplication::testAttribute(Qt::AA_EnableHighDpiScaling));
+		QVERIFY(QCoreApplication::testAttribute(Qt::AA_UseHighDpiPixmaps));
+#endif
+		QCOMPARE(QGuiApplication::highDpiScaleFactorRoundingPolicy(),
+		         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 	}
 
 	// After a drop that ends as a move, the view deletes what's selected
