@@ -131,6 +131,23 @@ PatchIntroPage::PatchIntroPage(QWidget *parent)
 //=============================================================================
 // Page 1: Target Selection
 //=============================================================================
+// Remembered applications are kept under their names, which QSettings would
+// split into groups at a slash or backslash. Those, and the % that escapes
+// them, are stored escaped.
+static QString applicationGroup(const QString &appName)
+{
+    QString group = appName;
+    group.replace("%", "%25").replace("/", "%2F").replace("\\", "%5C");
+    return group;
+}
+
+static QString applicationName(const QString &group)
+{
+    QString name = group;
+    name.replace("%2F", "/", Qt::CaseInsensitive).replace("%5C", "\\", Qt::CaseInsensitive).replace("%25", "%");
+    return name;
+}
+
 TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     : QWizardPage(parent)
 {
@@ -164,6 +181,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     detectedLayout->addSpacing(10);
 
     gameList = new QListWidget(detectedGamesTab);
+    gameList->setObjectName("gameList");
     gameList->setIconSize(QSize(32, 32));
     gameList->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(gameList, &QListWidget::currentItemChanged, this, &TargetSelectionPage::onGameSelectionChanged);
@@ -664,7 +682,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
         // Save to QSettings
         QSettings settings;
         settings.beginGroup("CustomApplications");
-        settings.beginGroup(appName);
+        settings.beginGroup(applicationGroup(appName));
         settings.setValue("executablePath", executablePath);
         settings.setValue("parameters", parameters);
         settings.setValue("shuntCount", shuntCount);
@@ -943,9 +961,10 @@ void TargetSelectionPage::populateInstalledGames()
     std::vector<ApplicationData> overrides;
     QSettings settings;
     settings.beginGroup("CustomApplications");
-    QStringList customAppNames = settings.childGroups();
-    for (const QString& appName : customAppNames) {
-        settings.beginGroup(appName);
+    const QStringList customAppGroups = settings.childGroups();
+    for (const QString& group : customAppGroups) {
+        const QString appName = applicationName(group);
+        settings.beginGroup(group);
         ApplicationData app;
         app.displayText = appName.toStdString();
         app.executablePath = settings.value("executablePath").toString().toStdString();
@@ -1069,7 +1088,7 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
         // Remove from QSettings
         QSettings settings;
         settings.beginGroup("CustomApplications");
-        settings.remove(appName);
+        settings.remove(applicationGroup(appName));
         settings.endGroup();
 
         // Refresh the game list

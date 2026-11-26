@@ -95,6 +95,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - A game whose own files use its MPQs while the game is closing no longer crashes then.
 - Debug builds no longer write a garbled line to their log when MPQDraft is in a folder with a very long path.
 - Debug builds now close and delete their log properly, and no longer crash on a very long log line or name.
+- Applications remembered in the patch wizard under a name with a slash, such as "AC/DC", now come back under that name.
 
 ## 2026-09-13
 

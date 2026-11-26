@@ -22,6 +22,7 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTimer>
 #include "patchwizard.h"
 #include "sempqwizard.h"
 #include "pluginpage.h"
@@ -219,6 +220,41 @@ private slots:
 		name->setCurrentText("My Game");
 		path->setText("");
 		QVERIFY(!save->isEnabled());
+	}
+
+	// A slash or backslash in the name used to store the application under groups of its own
+	void rememberedApplicationsKeepSlashesInTheirNames()
+	{
+		const QString exe = tempDir.filePath("Slashed.exe");
+		QFile file(exe);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
+
+		for (const QString& appName : {QString("AC/DC Game"), QString("Back\\slash Game"), QString("100% Game")})
+		{
+			TargetSelectionPage page;
+			child<QComboBox>(page, "appNameCombo")->setCurrentText(appName);
+			child<QLineEdit>(page, "customTargetPathEdit")->setText(exe);
+			QPushButton* save = child<QPushButton>(page, "saveAppButton");
+			QVERIFY(save->isEnabled());
+
+			// It says it's been saved
+			QTimer::singleShot(0, []() {
+				if (QWidget* box = QApplication::activeModalWidget())
+					box->close();
+			});
+			save->click();
+		}
+
+		TargetSelectionPage page;
+		QListWidget* games = child<QListWidget>(page, "gameList");
+		QStringList names;
+		for (int i = 0; i < games->count(); ++i)
+			names << games->item(i)->text();
+		QVERIFY2(names.contains("AC/DC Game"), qPrintable(names.join(", ")));
+		QVERIFY2(names.contains("Back\\slash Game"), qPrintable(names.join(", ")));
+		QVERIFY2(names.contains("100% Game"), qPrintable(names.join(", ")));
+		QVERIFY2(!names.contains("AC"), qPrintable(names.join(", ")));
 	}
 
 	// --- SEMPQ wizard: custom registry shunt count ---------------------------
