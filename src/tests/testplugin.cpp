@@ -16,7 +16,8 @@
 //
 // MPQDRAFT_TEST_MODULES says how many modules GetModules reports when asked for
 // the count, and how many it then returns, as "count,returned". Without it, the
-// plugin has no modules. MPQDRAFT_TEST_UNTERMINATED makes it fill the file names
+// plugin has no modules. MPQDRAFT_TEST_COUNT_FAILS makes the old-style plugin's
+// GetModules fail when asked for the count. MPQDRAFT_TEST_UNTERMINATED makes it fill the file names
 // without ending them. MPQDRAFT_TEST_ABORT makes InitializePlugin fail, and
 // MPQDRAFT_TEST_STRUCT_SIZE sets the new-style plugin's cbSize, and
 // MPQDRAFT_TEST_NO_INIT leaves out its InitializePlugin, which isn't optional.
@@ -304,6 +305,8 @@ static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumMod
 
 	if (!lpModules)
 	{
+		if (isSet("MPQDRAFT_TEST_COUNT_FAILS"))
+			return FALSE;
 		*lpnNumModules = count;
 		return TRUE;
 	}

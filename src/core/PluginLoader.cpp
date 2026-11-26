@@ -79,9 +79,12 @@ public:
 
 	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules)
 	{
+		// A plugin that can't say how many it has would be missing its files in the game
 		DWORD nPromised = 0;
-		if (!m_pPlugin->GetModules(NULL, &nPromised) || nPromised == 0)
-			return true;  // No modules is not an error
+		if (!m_pPlugin->GetModules(NULL, &nPromised))
+			return false;
+		if (nPromised == 0)
+			return true;
 
 		if (nPromised > MAX_AUXILIARY_MODULES)
 			return false;

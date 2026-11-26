@@ -30,6 +30,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- An old plugin that can't say how many files it needs in the game is now refused, as in 2009, instead of being used without its files.
 - Pictures and icons are no longer tiny next to the text on high-resolution screens.
 - A plugin that gives two of its files the same number, or gives one the number of the plugin itself, is now refused with the reason. In the game, and above all in a SEMPQ, the plugin got the wrong file's contents, with no error.
 - A SEMPQ can no longer be saved under a name that doesn't end in `.exe`, which Windows wouldn't run. The wizard marks the name, and the command line says so.

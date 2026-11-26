@@ -121,6 +121,7 @@ private slots:
 	{
 		qunsetenv("MPQDRAFT_TEST_MODULES");
 		qunsetenv("MPQDRAFT_TEST_UNTERMINATED");
+		qunsetenv("MPQDRAFT_TEST_COUNT_FAILS");
 		qunsetenv("MPQDRAFT_TEST_STRUCT_SIZE");
 		qunsetenv("MPQDRAFT_TEST_NO_INIT");
 		qunsetenv("MPQDRAFT_TEST_REPORT");
@@ -782,6 +783,18 @@ private slots:
 		QVERIFY2(QString::fromStdString(error).contains("files"), error.c_str());
 		// TestPlugin2's own message
 		QVERIFY2(QString::fromStdString(error).contains("No file chosen"), error.c_str());
+	}
+
+	// In 2009 this stopped the patch, as the plugin would be missing its files
+	void anOldStylePluginFailingToCountItsModulesIsAnError()
+	{
+		qputenv("MPQDRAFT_TEST_COUNT_FAILS", "1");
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(pluginPath(), modules, error));
+		QVERIFY(modules.empty());
+		QVERIFY2(QString::fromStdString(error).contains("files"), error.c_str());
 	}
 
 	void unusableModulesAreAnError()
