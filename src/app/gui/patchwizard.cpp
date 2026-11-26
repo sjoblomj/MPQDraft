@@ -1344,6 +1344,11 @@ void MPQSelectionPage::setFilesToAdd(const QStringList &paths)
     filesToAdd = paths;
 }
 
+void MPQSelectionPage::setFoldersToAdd(const QStringList &folders)
+{
+    foldersToAdd = folders;
+}
+
 void MPQSelectionPage::initializePage()
 {
     loadSettings();
@@ -1353,6 +1358,12 @@ void MPQSelectionPage::initializePage()
         addMPQs(filesToAdd);
         filesToAdd.clear();
     }
+
+    // Then dropped folders, as the Add Folder button does
+    for (const QString &folder : foldersToAdd) {
+        addFolder(folder);
+    }
+    foldersToAdd.clear();
 
     QWizardPage::initializePage();
 }
@@ -1834,6 +1845,7 @@ void MPQSelectionPage::onSelectionChanged()
 void PatchWizard::addDroppedFiles(const DroppedFiles &files)
 {
     mpqPage->setFilesToAdd(files.mpqs);
+    mpqPage->setFoldersToAdd(files.folders);
     pluginPage->setFilesToAdd(files.plugins);
 }
 

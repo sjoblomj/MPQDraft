@@ -358,6 +358,14 @@ private slots:
 		QCOMPARE(files.mpqs, QStringList({mpq}));
 	}
 
+	void droppedFoldersAreFound()
+	{
+		const QString folder = createFolder("dropped folder");
+		const DroppedFiles files = findDroppedFiles({QDir::fromNativeSeparators(folder) + "/"});
+		QCOMPARE(files.folders, QStringList({folder}));
+		QVERIFY(!files.isEmpty());
+	}
+
 	void droppedFilesWithNonAsciiNamesAreKept()
 	{
 		const QString mpq = createFile(QString::fromWCharArray(L"\u00e5\u65e5.mpq"));
@@ -416,6 +424,9 @@ private slots:
 		DroppedFiles files;
 		files.mpqs << createFile("wizard.mpq");
 		files.plugins << createPlugin("wizard.qdp");
+		const QString folder = createFolder("wizard");
+		const QString inFolder = createFileIn(folder, "a.mpq");
+		files.folders << folder;
 
 		PatchWizard wizard;
 		wizard.addDroppedFiles(files);
@@ -427,6 +438,10 @@ private slots:
 		pluginPage->initializePage();
 
 		QCOMPARE(mpqPage->getSelectedMPQs(), files.mpqs);
+		QTreeWidget* list = mpqList(mpqPage);
+		QCOMPARE(list->topLevelItemCount(), 2);
+		QCOMPARE(list->topLevelItem(1)->text(0), folder);
+		QCOMPARE(list->topLevelItem(1)->child(0)->data(0, Qt::UserRole).toString(), inFolder);
 		QCOMPARE(pluginPage->getSelectedPluginPaths(), std::vector<std::string>({files.plugins[0].toStdString()}));
 	}
 

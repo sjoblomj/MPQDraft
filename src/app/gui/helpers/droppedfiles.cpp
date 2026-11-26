@@ -16,7 +16,14 @@ DroppedFiles findDroppedFiles(const QStringList &arguments)
     DroppedFiles files;
     for (const QString &argument : arguments) {
         const QFileInfo info(argument);
-        if (argument.isEmpty() || !info.isFile()) {
+        if (argument.isEmpty()) {
+            continue;
+        }
+        if (info.isDir()) {
+            files.folders << QDir::toNativeSeparators(QDir::cleanPath(info.absoluteFilePath()));
+            continue;
+        }
+        if (!info.isFile()) {
             continue;
         }
 

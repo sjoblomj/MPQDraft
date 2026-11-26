@@ -107,6 +107,8 @@ public:
 
     // MPQs to add, ticked, the next time the page is shown
     void setFilesToAdd(const QStringList &paths);
+    // Folders to add the next time the page is shown
+    void setFoldersToAdd(const QStringList &folders);
     // Adds MPQs the user picked, ticked. One that's already listed is ticked.
     void addMPQs(const QStringList &paths);
     // Adds a folder with its MPQs unticked, unless it's already listed
@@ -139,6 +141,7 @@ private:
 
     QString lastMPQDirectory;
     QStringList filesToAdd;
+    QStringList foldersToAdd;
     bool settingChecks = false;
 
     MPQTreeWidget *mpqListWidget;

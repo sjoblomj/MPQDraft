@@ -36,7 +36,7 @@ static int runQtGuiCore(int argc, char *argv[])
     MainWindow mainWindow;
     mainWindow.show();
 
-    // MPQs and plugins dropped on the exe go straight to the patch wizard.
+    // MPQs, plugins and folders dropped on the exe go straight to the patch wizard.
     // Other arguments are ignored, as in 2009.
     const DroppedFiles dropped = findDroppedFiles(QApplication::arguments().mid(1));
     if (!dropped.isEmpty()) {

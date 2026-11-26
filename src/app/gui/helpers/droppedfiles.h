@@ -16,12 +16,13 @@
 struct DroppedFiles {
     QStringList mpqs;     // Full native paths of the MPQs (.mpq and .d2m files)
     QStringList plugins;  // Full native paths of the .qdp files
+    QStringList folders;  // Full native paths of folders, for the MPQs in them
 
-    bool isEmpty() const { return mpqs.isEmpty() && plugins.isEmpty(); }
+    bool isEmpty() const { return mpqs.isEmpty() && plugins.isEmpty() && folders.isEmpty(); }
 };
 
-// Picks the existing MPQs and .qdp files out of the arguments, which don't
-// include the program's name. Everything else is ignored.
+// Picks the existing MPQs, .qdp files and folders out of the arguments, which
+// don't include the program's name. Everything else is ignored.
 DroppedFiles findDroppedFiles(const QStringList &arguments);
 
 #endif // DROPPEDFILES_H
