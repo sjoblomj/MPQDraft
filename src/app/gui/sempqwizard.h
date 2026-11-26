@@ -23,13 +23,14 @@
 #include <QProgressBar>
 #include <QTextEdit>
 #include <QThread>
+#include <atomic>
 #include <cstdint>
 
 #include "helpers/sempqparamsbuilder.h"
+#include "../../sempq/SEMPQCreator.h"
 
 // Forward declarations
 class PluginPage;
-class SEMPQCreator;
 class SEMPQCreationWorker;
 
 //=============================================================================
@@ -203,6 +204,7 @@ signals:
 private slots:
     void onProgressUpdate(int progress, const QString& statusText);
     void onCreationComplete(bool success, const QString& message);
+    void onCancelClicked();
 
 private:
     QLabel *statusLabel;
@@ -226,16 +228,18 @@ private:
     void rebuildProgressLog(int progress);
 };
 
-// Worker thread for SEMPQ creation
+// Worker thread for SEMPQ creation. It's given everything the SEMPQ is made
+// from when it's created, on the wizard's thread, and touches neither the
+// wizard's pages nor the plugins, which belong to that thread.
 class SEMPQCreationWorker : public QThread
 {
     Q_OBJECT
 
 public:
-    explicit SEMPQCreationWorker(QObject *parent = nullptr);
-    ~SEMPQCreationWorker();
+    // The text in params is in the system code page, as the SEMPQ creator takes it
+    explicit SEMPQCreationWorker(const SEMPQCreationParams &params, QObject *parent = nullptr);
 
-    void setWizard(QWizard *wizard);
+    // Can be called from any thread
     void requestCancellation();
 
 signals:
@@ -246,11 +250,9 @@ protected:
     void run() override;
 
 private:
-    void executeCreation(const SEMPQCreationParams &params);
-
-    QWizard *wizard;
-    SEMPQCreator *creator;
-    bool cancelRequested;
+    const SEMPQCreationParams params;
+    SEMPQCreator creator;
+    std::atomic<bool> cancelRequested;
 };
 
 //=============================================================================
@@ -265,6 +267,12 @@ public:
 
     void accept() override;
     void reject() override;
+
+    // What the SEMPQ is to be made from, as entered on the pages, with its text
+    // in the system code page. Asks the ticked plugins for their files, so it's
+    // for the wizard's own thread. Returns false, with the reason, if something
+    // entered can't be used.
+    bool buildCreationParams(SEMPQCreationParams &params, QString &errorMessage);
 
 private:
     SEMPQIntroPage *introPage;

@@ -38,6 +38,22 @@ struct ApplicationEntry {
 // Returns the full path to the component if found, empty string otherwise
 std::string locateComponent(const std::string& registryKey, const std::string& registryValue, const std::string& fileName);
 
+// The program to patch when the given one is started, both by their paths in
+// the system code page. Diablo II and Warcraft III are started through a
+// launcher, which starts the game itself: for a launcher by its file name, as
+// "Diablo II.exe", with its game beside it, as "Game.exe", that's the game.
+// Any other program is patched itself.
+std::string patchTargetForProgram(const std::string& programPath);
+
+// The file name of the game that a launcher starts, as patchTargetForProgram
+// finds it beside the launcher, or an empty string for a program that's
+// patched itself.
+std::string launchedGameFileName(const std::string& programPath);
+
+// The program of a supported game's component as installed on this computer, in
+// UTF-8, found through its game's registry entry, or an empty string if it isn't
+std::string locateInstalledProgram(const GameComponent& component);
+
 // Get list of installed games (only games that are actually detected on the system)
 std::vector<const SupportedGame*> getInstalledGames();
 

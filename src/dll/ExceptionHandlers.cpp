@@ -306,6 +306,10 @@ int HandleException(DWORD dwExceptionCode, LPEXCEPTION_POINTERS lpExceptionPoint
 			lpdwFrame,
 			dwSection, dwOffset, szModule);
 
+		// EBP needn't be a frame at all: code built without frame pointers uses it for other things
+		if(((UINT_PTR)lpdwFrame & (sizeof(DWORD) - 1)) || IsBadReadPtr(lpdwFrame, sizeof(DWORD)*2))
+			break;
+
 		dwContext = lpdwFrame[1];
 		lpdwPrevFrame = lpdwFrame;
 		lpdwFrame = (LPDWORD)lpdwFrame[0];

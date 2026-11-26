@@ -11,7 +11,11 @@
 #include "sempqwizard.h"
 #include "pluginpage.h"
 #include "helpers/ansilengthvalidator.h"
+#include "helpers/writablefolder.h"
 #include "helpers/ansitext.h"
+#include "../../core/GameDetection.h"
+#include "../../core/GameData.h"
+#include "../../core/LaunchPaths.h"
 #include "helpers/gamedata_qt.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "helpers/sempqparamsbuilder.h"
@@ -250,9 +254,15 @@ bool SEMPQSettingsPage::isComplete() const
 
 bool SEMPQSettingsPage::validatePage()
 {
-    // Check if the output file already exists and prompt for overwriting
     QString outputPath = outputPathEdit->text().trimmed();
     QFileInfo outputFileInfo(outputPath);
+
+    if (!canCreateFilesIn(outputFileInfo.absolutePath())) {
+        QMessageBox::warning(this, tr("Error"), tr("No write permission to directory"));
+        return false;
+    }
+
+    // Check if the output file already exists and prompt for overwriting
 
     if (outputFileInfo.exists()) {
         QMessageBox msgBox(this);
@@ -542,6 +552,12 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
         return false;
     }
 
+    // A SEMPQ is a program, and Windows only runs it as one if its name says so
+    if (!hasExeExtension(outputPath.toStdString())) {
+        if (errorMessage) *errorMessage = tr("The file name has to end in .exe");
+        return false;
+    }
+
     // Check if the directory exists (not the file itself, just the parent directory)
     QFileInfo fileInfo(outputPath);
     QDir parentDir = fileInfo.absoluteDir();
@@ -551,12 +567,8 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
         return false;
     }
 
-    // Check if we have write permission to the directory
-    QFileInfo dirInfo(parentDir.absolutePath());
-    if (!dirInfo.isWritable()) {
-        if (errorMessage) *errorMessage = tr("No write permission to directory");
-        return false;
-    }
+    // Whether files can be made in the directory is tried in validatePage, so
+    // that no file is made while the path is typed
 
     // File existence is just a warning, not an error
     return true;
@@ -1980,27 +1992,39 @@ void SEMPQProgressPage::startCreation()
         worker = nullptr;
     }
 
+    // Everything is read from the pages, and asked of the plugins, here on the
+    // wizard's thread. The worker thread only writes the file.
+    SEMPQWizard *sempqWizard = qobject_cast<SEMPQWizard*>(wizard());
+    SEMPQCreationParams params;
+    QString errorMessage = "Internal error: invalid wizard type";
+    if (!sempqWizard || !sempqWizard->buildCreationParams(params, errorMessage)) {
+        onCreationComplete(false, errorMessage);
+        return;
+    }
+
     // Create and start the worker thread
-    worker = new SEMPQCreationWorker(this);
-    worker->setWizard(wizard());
+    worker = new SEMPQCreationWorker(params, this);
 
     // Connect signals
     connect(worker, &SEMPQCreationWorker::progressUpdate,   this, &SEMPQProgressPage::onProgressUpdate);
     connect(worker, &SEMPQCreationWorker::creationComplete, this, &SEMPQProgressPage::onCreationComplete);
 
-    // Connect the wizard's Cancel button to the worker
+    // Connect the wizard's Cancel button to the worker. Only once, however many times a SEMPQ is made.
     QPushButton *cancelButton = qobject_cast<QPushButton*>(wizard()->button(QWizard::CancelButton));
     if (cancelButton) {
-        connect(cancelButton, &QPushButton::clicked, this, [this]() {
-            if (worker) {
-                worker->requestCancellation();
-                cancelRequested = true;
-                statusLabel->setText(tr("Cancelling operation..."));
-            }
-        });
+        connect(cancelButton, &QPushButton::clicked, this, &SEMPQProgressPage::onCancelClicked, Qt::UniqueConnection);
     }
 
     worker->start();
+}
+
+void SEMPQProgressPage::onCancelClicked()
+{
+    if (worker) {
+        worker->requestCancellation();
+        cancelRequested = true;
+        statusLabel->setText(tr("Cancelling operation..."));
+    }
 }
 
 void SEMPQProgressPage::rebuildProgressLog(int progress)
@@ -2155,23 +2179,11 @@ void SEMPQProgressPage::onCreationComplete(bool success, const QString& message)
 //=============================================================================
 // SEMPQ Creation Worker Thread
 //=============================================================================
-SEMPQCreationWorker::SEMPQCreationWorker(QObject *parent)
+SEMPQCreationWorker::SEMPQCreationWorker(const SEMPQCreationParams &params, QObject *parent)
     : QThread(parent)
-    , wizard(nullptr)
-    , creator(nullptr)
+    , params(params)
     , cancelRequested(false)
 {
-    creator = new SEMPQCreator();
-}
-
-SEMPQCreationWorker::~SEMPQCreationWorker()
-{
-    delete creator;
-}
-
-void SEMPQCreationWorker::setWizard(QWizard *w)
-{
-    wizard = w;
 }
 
 void SEMPQCreationWorker::requestCancellation()
@@ -2199,46 +2211,16 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
         }
     }
 
+    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+    if (!params.useRegistry) {
+        params.targetFileName = launchedGameFileName(params.targetPath);
+    }
+
     return true;
 }
 
-void SEMPQCreationWorker::run()
+bool SEMPQWizard::buildCreationParams(SEMPQCreationParams &params, QString &errorMessage)
 {
-    if (!wizard) {
-        emit creationComplete(false, "Internal error: wizard not set");
-        return;
-    }
-
-    // Get wizard pages
-    SEMPQWizard *sempqWizard = qobject_cast<SEMPQWizard*>(wizard);
-    if (!sempqWizard) {
-        emit creationComplete(false, "Internal error: invalid wizard type");
-        return;
-    }
-
-    // Get the wizard pages - we need to access them through the wizard
-    SEMPQSettingsPage *settingsPage = nullptr;
-    SEMPQTargetPage *targetPage = nullptr;
-    PluginPage *pluginPage = nullptr;
-
-    // Find the pages by iterating through wizard pages
-    for (int i = 0; i < wizard->pageIds().count(); i++) {
-        int pageId = wizard->pageIds().at(i);
-        QWizardPage *page = wizard->page(pageId);
-
-        if (!settingsPage)
-            settingsPage = qobject_cast<SEMPQSettingsPage*>(page);
-        if (!targetPage)
-            targetPage = qobject_cast<SEMPQTargetPage*>(page);
-        if (!pluginPage)
-            pluginPage = qobject_cast<PluginPage*>(page);
-    }
-
-    if (!settingsPage || !targetPage || !pluginPage) {
-        emit creationComplete(false, "Internal error: could not find wizard pages");
-        return;
-    }
-
     // Extract basic settings from wizard pages
     SEMPQBasicSettings basicSettings;
     basicSettings.sempqName  = settingsPage->getSEMPQName() .toStdString();
@@ -2251,27 +2233,29 @@ void SEMPQCreationWorker::run()
     SEMPQTargetSettings targetSettings = targetPage->getTargetSettings();
 
     // Get plugin modules with full metadata (component IDs, module IDs, etc.)
-    std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginPage->getSelectedPluginModules();
+    std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
+    if (!pluginPage->getSelectedPluginModules(pluginModules, errorMessage)) {
+        return false;
+    }
 
     // Build SEMPQ creation parameters
-    std::string errorMessage;
-    SEMPQCreationParams params;
-    if (!SEMPQParamsBuilder::buildParams(basicSettings, targetSettings, pluginModules, params, errorMessage)) {
-        emit creationComplete(false, QString::fromStdString(errorMessage));
-        return;
+    std::string builderError;
+    if (!SEMPQParamsBuilder::buildParams(basicSettings, targetSettings, pluginModules, params, builderError)) {
+        errorMessage = QString::fromStdString(builderError);
+        return false;
     }
 
     // The wizard's text is UTF-8 up to here, and the SEMPQ creator and stub need it in ANSI
     QString unsupportedText;
     if (!convertParamsToAnsi(params, unsupportedText)) {
-        emit creationComplete(false, unsupportedTextMessage(unsupportedText));
-        return;
+        errorMessage = unsupportedTextMessage(unsupportedText);
+        return false;
     }
 
-    executeCreation(params);
+    return true;
 }
 
-void SEMPQCreationWorker::executeCreation(const SEMPQCreationParams &params)
+void SEMPQCreationWorker::run()
 {
     // Create the progress callback (converts std::string to QString)
     auto progressCallback = [this](int progress, const std::string& statusText) {
@@ -2280,13 +2264,13 @@ void SEMPQCreationWorker::executeCreation(const SEMPQCreationParams &params)
 
     // Create the cancellation check
     auto cancellationCheck = [this]() -> bool {
-        return cancelRequested;
+        return cancelRequested.load();
     };
 
     std::string errorMessage;
     bool success = false;
 #ifdef _WIN32
-    success = creator->createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
+    success = creator.createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
 #else
     errorMessage = "SEMPQ creation is not supported on this platform.";
 
@@ -2388,7 +2372,7 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     introPage    = new SEMPQIntroPage(this);
     settingsPage = new SEMPQSettingsPage(this);
     targetPage   = new SEMPQTargetPage(this);
-    pluginPage   = new PluginPage(this);
+    pluginPage   = new PluginPage(PluginPage::Mode::SEMPQ, this);
     progressPage = new SEMPQProgressPage(this);
 
     // Add pages
@@ -2397,6 +2381,38 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     addPage(targetPage);
     addPage(pluginPage);
     addPage(progressPage);
+
+    // A SEMPQ without an MPQ needs a plugin to do anything
+    pluginPage->setPluginRequired([this]() { return settingsPage->getMPQPath().trimmed().isEmpty(); });
+
+    // The plugins are told what they'll be used with before the SEMPQ is written.
+    // Its players' copies of the game may differ from the one installed here.
+    pluginPage->setReadinessInput([this]() {
+        PluginManager::ReadinessInput input;
+        input.forSEMPQ = true;
+        std::string mpq;
+        if (!settingsPage->getMPQPath().trimmed().isEmpty() && toAnsiPath(settingsPage->getMPQPath().trimmed(), mpq)) {
+            input.mpqs.push_back(mpq);
+        }
+
+        const SEMPQTargetSettings target = targetPage->getTargetSettings();
+        if (target.mode == SEMPQTargetMode::SUPPORTED_GAME && target.selectedComponent) {
+            if (!target.selectedComponent->aliases.empty()) {
+                input.game = target.selectedComponent->aliases[0];
+            }
+            toAnsiPath(QString::fromStdString(locateInstalledProgram(*target.selectedComponent)), input.targetPath);
+        } else if (target.mode == SEMPQTargetMode::CUSTOM_PATH) {
+            // The settings hold the path in UTF-8
+            if (toAnsiPath(QString::fromStdString(target.customTargetPath), input.targetPath)) {
+                // The game itself, when it's started through a launcher
+                input.targetPath = patchTargetForProgram(input.targetPath);
+            }
+            input.game = gameForProgram(input.targetPath.empty() ? target.customTargetPath : input.targetPath);
+        } else {
+            input.game = gameForProgram(target.customRegistryTargetFile);
+        }
+        return input;
+    });
 
     // Set the minimum size
     setMinimumSize(900, 600);

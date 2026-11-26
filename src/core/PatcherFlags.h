@@ -13,6 +13,8 @@
 // Component and module IDs for MPQDraft modules
 #define MPQDRAFT_COMPONENT 0x2f0b5f48
 #define MPQDRAFTDLL_MODULE 0xa0fcc4e7
+// The file names of plugins' modules in a SEMPQ; see ModuleNames.h
+#define MPQDRAFT_NAMES_MODULE 0x9e3a6c21
 
 // Patching flags
 // Redirect file open attempts that explicitly specify an archive to open the file in
@@ -21,5 +23,7 @@
 #define MPQD_NO_SPAWNING  0x20000
 #define MPQD_USE_D2_STORM 0x40000
 #define MPQD_DETECT_STORM 0x80000
+// For plugin authors: in each process the plugins are loaded in, wait for a debugger to attach before loading them, and then stop in it
+#define MPQD_WAIT_FOR_DEBUGGER 0x100000
 
 #endif

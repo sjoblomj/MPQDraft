@@ -13,11 +13,12 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
-// Stub types for non-Windows builds
-typedef int BOOL;
+// Stub types for non-Windows builds, the same size as Windows' own
+#include <stdint.h>
+typedef int32_t BOOL;
 typedef const char* LPCSTR;
 typedef char* LPSTR;
-typedef unsigned long DWORD;
+typedef uint32_t DWORD;
 #define TRUE 1
 #define FALSE 0
 #endif

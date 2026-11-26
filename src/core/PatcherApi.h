@@ -13,13 +13,14 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
-// Stub types for non-Windows builds
+// Stub types for non-Windows builds, the same size as Windows' own
+#include <stdint.h>
 typedef void* LPVOID;
 typedef void* LPSECURITY_ATTRIBUTES;
 typedef const char* LPCSTR;
 typedef char* LPSTR;
-typedef unsigned long DWORD;
-typedef int BOOL;
+typedef uint32_t DWORD;
+typedef int32_t BOOL;
 
 struct STARTUPINFO {
     DWORD cb;
@@ -101,6 +102,53 @@ typedef BOOL (WINAPI *MPQDraftPatcherPtr)(
 	// The list of auxiliary modules. Plugins will be loaded in order.
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules
 );
+
+// MPQDraftPatcherStart, exported by the patcher DLL, takes what MPQDraftPatcher
+// does, and has its type. It does everything MPQDraftPatcher does up to the
+// game running: it asks the plugins, starts the game and patches it, and then
+// returns, without waiting for the game to end. The plugins are called on the
+// thread that calls it. If it returns TRUE, MPQDraftPatcherWait must be called
+// before another game is started.
+
+// Function pointer type for MPQDraftPatcherWait, exported by the patcher DLL.
+// After MPQDraftPatcherStart has returned TRUE, waits until the game and every
+// process it started have ended, and returns what MPQDraftPatcher would have.
+// It calls no plugin, and can be called on another thread than the game was
+// started on. MPQDraftPatcher is the same as the two, one after the other.
+//
+// Why a patch fails: when MPQDraftPatcher, or either of the two, returns FALSE,
+// the reason has been added to the file given to MPQDraftSetReportFile, as an
+// error without a plugin's name, unless a plugin stopped the game, which then
+// has told the user why itself, or reported it, and GetLastError gives
+// ERROR_CANCELLED. With such a file, the game counts as patched if the process
+// the MPQs and plugins are for got them loaded, however soon it ended. Without
+// one, errors in the game are shown in a window there, and the game counts as
+// patched if it ran for two seconds, as it also does if the game was started
+// as the program to patch but left nothing at all in the file.
+typedef BOOL (WINAPI *MPQDraftPatcherWaitPtr)();
+
+// Function pointer type for MPQDraftSetLanguage, exported by the patcher DLL. Sets
+// the language new-style plugins are told in the games MPQDraftPatcher starts, as
+// a language tag such as "sv", or NULL for the Windows display language, as they
+// get if it's never called. Returns FALSE if the language isn't a tag.
+typedef BOOL (WINAPI *MPQDraftSetLanguagePtr)(IN LPCSTR lpszLanguage);
+
+// Function pointer type for MPQDraftSetReportFile, exported by the patcher DLL.
+// Names the file that collects what new-style plugins report with
+// MPQDRAFTSERVER2::Report in the games MPQDraftPatcher starts, by its path in
+// the system code page. See GameReports.h. NULL or an empty string, as if it's
+// never called, means the reports aren't collected. Returns FALSE, changing
+// nothing, if the path is too long.
+typedef BOOL (WINAPI *MPQDraftSetReportFilePtr)(IN LPCSTR lpszReportFile);
+
+// Function pointer type for MPQDraftSetHost, exported by the patcher DLL. Gives
+// the MPQDRAFTHOST2 that MPQDraftPatcher passes to new-style plugins it loads
+// in the calling process, for MPQDRAFTPLUGIN2::PrepareGame. A program that has
+// the plugins loaded already gives the host they got then, so they don't get a
+// second one. It must stay valid until this is called again. NULL, as if it's
+// never called, has the patcher DLL use a host of its own, with the language
+// given to MPQDraftSetLanguage.
+typedef void (WINAPI *MPQDraftSetHostPtr)(IN OPTIONAL const MPQDRAFTHOST2 *lpHost);
 
 // Function pointer type for GetMPQDraftPlugin
 typedef BOOL (WINAPI *GetMPQDraftPluginPtr)(OUT IMPQDraftPlugin **lppMPQDraftPlugin);

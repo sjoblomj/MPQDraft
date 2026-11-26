@@ -2,6 +2,13 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
 <context>
+    <name>AnsiText</name>
+    <message>
+        <source>&quot;%1&quot; contains characters that can&apos;t be used with this system&apos;s language settings. Rename it, or change the system locale in Windows.</source>
+        <translation>“%1”包含当前系统语言设置无法使用的字符。请重命名，或在 Windows 中更改系统区域设置。</translation>
+    </message>
+</context>
+<context>
     <name>MPQSelectionPage</name>
     <message>
         <source>Select MPQ Files</source>
@@ -48,6 +55,10 @@
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;警告：&lt;/b&gt;选择的 MPQ 文件过多（%1/%2）。请取消部分选择。&lt;/font&gt;</translation>
     </message>
     <message>
+        <source>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Warning:&lt;/b&gt; Some ticked MPQ files do not exist: %1. Untick or remove them to continue.&lt;/font&gt;</source>
+        <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;警告：&lt;/b&gt;部分已勾选的 MPQ 文件不存在：%1。请取消勾选或移除它们以继续。&lt;/font&gt;</translation>
+    </message>
+    <message>
         <source>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;Warning:&lt;/b&gt; Some MPQ files do not exist: %1&lt;/font&gt;</source>
         <translation>&lt;font color=&apos;#d32f2f&apos;&gt;&lt;b&gt;警告：&lt;/b&gt;部分 MPQ 文件不存在：%1&lt;/font&gt;</translation>
     </message>
@@ -85,6 +96,10 @@
     <message>
         <source>Select Language</source>
         <translation>选择语言</translation>
+    </message>
+    <message>
+        <source>Choose the application language</source>
+        <translation>选择应用程序语言</translation>
     </message>
 </context>
 <context>
@@ -125,18 +140,16 @@
         <translation>MPQDraftPatcher 获取函数失败</translation>
     </message>
     <message>
-        <source>Failed to load plugin: %1
-%2</source>
-        <translation>插件加载失败：%1
-%2</translation>
-    </message>
-    <message>
-        <source>Failed to get plugin info for: %1</source>
-        <translation>以下插件信息获取失败：%1</translation>
-    </message>
-    <message>
         <source>MPQDraftPatcher failed</source>
         <translation>MPQDraftPatcher 失败</translation>
+    </message>
+    <message>
+        <source>A plugin reported a problem in the game:
+
+%1</source>
+        <translation>插件在游戏中报告了问题：
+
+%1</translation>
     </message>
 </context>
 <context>
@@ -178,12 +191,73 @@
         <translation>创建 SEMPQ(&amp;S)</translation>
     </message>
     <message>
+        <source>A folder for temporary files couldn&apos;t be made.</source>
+        <translation>无法创建用于存放临时文件的文件夹。</translation>
+    </message>
+    <message>
+        <source>Plugin &apos;%1&apos;: %2</source>
+        <translation>插件“%1”：%2</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1：%2</translation>
+    </message>
+    <message>
+        <source>Settings: %1</source>
+        <translation>设置：%1</translation>
+    </message>
+    <message>
         <source>&amp;Next &gt;</source>
         <translation>下一步(&amp;N) &gt;</translation>
     </message>
     <message>
         <source>&amp;Finish</source>
         <translation>完成(&amp;F)</translation>
+    </message>
+    <message>
+        <source>error</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <source>warning</source>
+        <translation>警告</translation>
+    </message>
+    <message>
+        <source>Plugins Not Ready</source>
+        <translation>插件未就绪</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used as things are:</source>
+        <translation>以下插件在当前情况下无法使用：</translation>
+    </message>
+    <message>
+        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
+        <translation>请更改所选内容、配置插件或取消勾选它们。</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>插件警告</translation>
+    </message>
+    <message>
+        <source>These plugins warn about possible problems:</source>
+        <translation>以下插件提示可能存在问题：</translation>
+    </message>
+    <message>
+        <source>Do you want to continue?</source>
+        <translation>是否继续？</translation>
+    </message>
+    <message>
+        <source>can&apos;t be used with this program</source>
+        <translation>无法用于此程序</translation>
+    </message>
+    <message>
+        <source>only for %1</source>
+        <translation>仅适用于 %1</translation>
+    </message>
+    <message>
+        <source>%1 - %2</source>
+        <comment>A plugin, and why it can&apos;t be used</comment>
+        <translation>%1 - %2</translation>
     </message>
     <message>
         <source> (failed to load)</source>
@@ -202,6 +276,20 @@
 %1
 
 %2</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>A plugin&apos;s name and version</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>A plugin and its file name</comment>
+        <translation>%1（%2）</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>作者：%1</translation>
     </message>
     <message>
         <source>Plugin Loading Not Available</source>
@@ -224,6 +312,18 @@ File: %1</source>
         <translation>（未加载）</translation>
     </message>
     <message>
+        <source>%1 (not found)</source>
+        <translation>%1（未找到）</translation>
+    </message>
+    <message>
+        <source>No Settings</source>
+        <translation>无设置</translation>
+    </message>
+    <message>
+        <source>This plugin has no settings.</source>
+        <translation>此插件没有设置。</translation>
+    </message>
+    <message>
         <source>Configuration Failed</source>
         <translation>配置失败</translation>
     </message>
@@ -242,6 +342,49 @@ File: %1</source>
     <message>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
         <translation>未指定 MPQ。必须至少选择一个 MPQ 或插件。</translation>
+    </message>
+</context>
+<context>
+    <name>PluginSettingsDialog</name>
+    <message>
+        <source>Settings for %1</source>
+        <translation>%1 的设置</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1（必填）</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>浏览...</translation>
+    </message>
+    <message>
+        <source>All Files (*.*)</source>
+        <translation>所有文件 (*.*)</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Choose a File</source>
+        <translation>选择文件</translation>
+    </message>
+    <message>
+        <source>(None)</source>
+        <translation>（无）</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+    <message>
+        <source>Settings Not Valid</source>
+        <translation>设置无效</translation>
     </message>
 </context>
 <context>
@@ -421,6 +564,10 @@ File: %1</source>
     <message>
         <source>Directory does not exist</source>
         <translation>目录不存在</translation>
+    </message>
+    <message>
+        <source>The file name has to end in .exe</source>
+        <translation>文件名必须以 .exe 结尾</translation>
     </message>
     <message>
         <source>No write permission to directory</source>

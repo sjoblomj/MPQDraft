@@ -44,6 +44,12 @@ struct MPQDRAFTPATCHCONTEXT
 	DWORD dwModulesOffset;	// Plugin module array, constant
 
 	// Modules must have been already extracted to files on disk by the caller, so we need only to pass the paths to the modules to the patch target.
+
+	// The language plugins are told in the game, as given to MPQDraftSetLanguage, or empty for the Windows display language. Constant.
+	char szLanguage[16];
+
+	// The file that collects what plugins report in the game, as given to MPQDraftSetReportFile, or empty if nothing collects it. Constant.
+	char szReportFile[MPQDRAFT_MAX_PATH];
 };
 
 // Claims ownership of the shared patch context simply by entering the mutex
@@ -110,9 +116,17 @@ struct MPQDRAFTPATCHERDATA
 	HANDLE hContextMutex;
 
 	DWORD nShuntRemaining;
+
+	// How many patched processes there are between the one that began the patch and this one: 0 for the first process
+	DWORD nProcessDepth;
+	// How many of those were the patch target, so had the MPQs and plugins loaded
+	DWORD nEarlierTargets;
+	// The program of the patched process that started this one, or empty for the first process
+	char szParentPath[MPQDRAFT_MAX_PATH];
 };
 
 // The common function called to patch a process by either of the two paths. As the two methods only differ by how the patch context is created, creation of the patch context must be done before this function is called to actually do the patching, either through CreatePatchContext or the patch context for the current process.
+// A process of a 64-bit program that a patched game starts, such as a helper of its own, can't be patched, and is left to run as it is, which counts as success.
 BOOL CreateAndPatchProcess(
 	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
 	IN LPCSTR lpszApplicationName,
@@ -136,8 +150,24 @@ BOOL CreateAndPatchProcess(
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,
 
+	// Where the new process is among those of this patch, as MPQDRAFTPATCHERDATA has it
+	IN DWORD nProcessDepth,
+	IN DWORD nEarlierTargets,
+	IN LPCSTR lpszParentPath,
+
 	// The MPQDraftDLL patching function - don't make this CPP include the MPQDraftDLL header
-	IN LPPATCHERENTRYPOINT pfnEntryPoint
+	IN LPPATCHERENTRYPOINT pfnEntryPoint,
+
+	// If it fails, how far it got: one of PATCH_FAILED_*. The error is left for GetLastError.
+	OUT OPTIONAL DWORD *lpdwFailedAt = NULL
 );
+
+// Where CreateAndPatchProcess failed
+#define PATCH_FAILED_AT_START 1		// The program couldn't be started
+#define PATCH_FAILED_64_BIT 2		// It's a 64-bit program, started by MPQDraft itself, which can't be patched
+#define PATCH_FAILED_AT_INJECTION 3	// It was started, but the patcher couldn't be put in it
+
+// The file that collects what's reported for the game this process starts, as given to MPQDraftSetReportFile. Empty if nothing collects it.
+LPCSTR GetLaunchReportFile();
 
 #endif

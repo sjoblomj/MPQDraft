@@ -45,7 +45,9 @@ struct SEMPQCreationParams
 	std::string registryKey;
 	std::string registryValue;
 	bool valueIsFullPath;  // If true, registry value contains full path to .exe (not just directory)
-	std::string targetPath;
+	std::string targetPath;	// The program to start, by its path, when the registry isn't used
+	// The file names of the program to patch and the one to start, in the registry's folder.
+	// With targetPath, targetFileName is the program to patch beside it, or empty for the same.
 	std::string targetFileName;
 	std::string spawnFileName;
 	int shuntCount;
@@ -61,6 +63,10 @@ struct SEMPQCreationParams
 // The SEMPQ's name, in ANSI, cut to what the stub can hold (31 bytes) without
 // splitting a character in two. codePage 0 is the system's ANSI code page.
 std::string cutSEMPQName(const std::string& name, unsigned int codePage = 0);
+
+// Whether the file is a SEMPQ: a program with a SEMPQ's settings inside it.
+// False for any other file, and for one that's missing or can't be read.
+bool isSEMPQFile(const std::string& path);
 
 /////////////////////////////////////////////////////////////////////////////
 // SEMPQCreator - SEMPQ creation class
@@ -79,6 +85,9 @@ public:
 
 	// Main entry point: Create a complete SEMPQ file
 	// Returns true on success, false on failure
+	// The file is written under another name beside outputPath, and only replaces
+	// a file by that name once it's complete, so a failure leaves that file as it
+	// was. Refuses an outputPath that's one of the files the SEMPQ is made from.
 	// Calls progressCallback periodically with progress updates
 	// Calls cancellationCheck periodically to check if operation should be cancelled
 	bool createSEMPQ(
@@ -89,9 +98,13 @@ public:
 	);
 
 private:
+	// Each step writes to filePath, the name the SEMPQ is written under until
+	// it's complete. Errors name params.outputPath, which the user asked for.
+
 	// Step 1: Write executable code (0% - 5%)
 	bool writeStubToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage
@@ -100,6 +113,7 @@ private:
 	// Step 2: Write plugins (5% - 20%)
 	bool writePluginsToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage
@@ -108,6 +122,7 @@ private:
 	// Step 3: Write MPQ data (20% - 100%)
 	bool writeMPQToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage
@@ -116,6 +131,7 @@ private:
 	// Optional: Write custom icon to SEMPQ (called after writeStubToSEMPQ if iconPath is set)
 	bool writeIconToSEMPQ(
 		const SEMPQCreationParams& params,
+		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
 		std::string& errorMessage

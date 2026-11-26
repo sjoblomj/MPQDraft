@@ -26,6 +26,9 @@
 #include "testhelpers.h"
 #include "app/gui/helpers/ansitext.h"
 #include "core/GameDetection.h"
+#include "core/GameData.h"
+#include "core/TextEncoding.h"
+#include "core/PatcherFlags.h"
 
 // A folder name the system code page can represent, or an empty string if the
 // tests don't know this code page.
@@ -101,7 +104,93 @@ private:
 		return path;
 	}
 
+	// Whether a SEMPQ made with these target arguments would have extended redirection
+	bool sempqExtendedRedirection(const QStringList& targetArguments)
+	{
+		createFile("mod.mpq");
+		CommandParser parser;
+		if (!parseArguments(parser, QStringList({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", "mod.mpq"}) + targetArguments))
+			qFatal("The sempq command was refused: %s", parser.GetMessage().c_str());
+		return (sempqFlags(parser.GetSEMPQCommand()) & MPQD_EXTENDED_REDIR) != 0;
+	}
+
 private slots:
+	// --- Telling which game a program is ------------------------------------
+
+	void aGamesProgramIsKnownByItsFileName()
+	{
+		QCOMPARE(QString::fromStdString(gameForProgram("C:\\Games\\StarCraft\\StarCraft.exe")), QString("starcraft"));
+		QCOMPARE(QString::fromStdString(gameForProgram("C:\\Games\\StarCraft\\STAREDIT.EXE")), QString("staredit"));
+		QCOMPARE(QString::fromStdString(gameForProgram("Diablo.exe")), QString("diablo"));
+		QCOMPARE(QString::fromStdString(gameForProgram("C:/Games/Diablo II/Game.exe")), QString("diablo2"));
+	}
+
+	void otherProgramsAreNoGame()
+	{
+		QVERIFY(gameForProgram("C:\\Games\\Other\\Other.exe").empty());
+		QVERIFY(gameForProgram("").empty());
+		QVERIFY(gameForProgram("C:\\Games\\StarCraft").empty());
+	}
+
+	// Reign of Chaos and The Frozen Throne share their program
+	void aProgramOfSeveralGamesIsNoGame()
+	{
+		QVERIFY(gameForProgram("C:\\Games\\Warcraft III\\War3.exe").empty());
+	}
+
+	// --- Games that are started through a launcher ---------------------------
+
+	void aLaunchersGameIsThePatchTarget()
+	{
+		const QString launcher = createFile("d2/Diablo II.exe");
+		const QString game = createFile("d2/Game.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(launcher.toLocal8Bit().toStdString()).c_str()), game);
+	}
+
+	void bothWarcraftLaunchersHaveTheSameGame()
+	{
+		const QString game = createFile("war3/War3.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(createFile("war3/Warcraft III.exe").toLocal8Bit().toStdString()).c_str()), game);
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(createFile("war3/FROZEN THRONE.EXE").toLocal8Bit().toStdString()).c_str()), game);
+	}
+
+	void aLauncherIsKnownWithForwardSlashes()
+	{
+		createFile("d2/Diablo II.exe");
+		const QString game = createFile("d2/Game.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram((tempDir->path() + "/d2/Diablo II.exe").toLocal8Bit().toStdString()).c_str()),
+			tempDir->path() + "/d2/Game.exe");
+	}
+
+	// Such as a copy of the launcher on its own, or a version of the game without one
+	void aLauncherWithoutItsGameIsItsOwnPatchTarget()
+	{
+		const QString launcher = createFile("alone/Diablo II.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(launcher.toLocal8Bit().toStdString()).c_str()), launcher);
+	}
+
+	// As a SEMPQ keeps it: the game's file name, beside the launcher it starts
+	void aLaunchersGameIsGivenByItsFileName()
+	{
+		const QString launcher = createFile("d2/Diablo II.exe");
+		QCOMPARE(launchedGameFileName(launcher.toLocal8Bit().toStdString()), std::string());
+		const QString game = createFile("d2/Game.exe");
+		QCOMPARE(launchedGameFileName(launcher.toLocal8Bit().toStdString()), std::string("Game.exe"));
+		QCOMPARE(launchedGameFileName(game.toLocal8Bit().toStdString()), std::string());
+		QCOMPARE(launchedGameFileName("Other.exe"), std::string());
+	}
+
+	void otherProgramsAreTheirOwnPatchTarget()
+	{
+		createFile("sc/Game.exe");
+		const QString game = createFile("sc/StarCraft.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(game.toLocal8Bit().toStdString()).c_str()), game);
+		const QString d2 = createFile("d2/Game.exe");
+		QCOMPARE(QString::fromLocal8Bit(patchTargetForProgram(d2.toLocal8Bit().toStdString()).c_str()), d2);
+		QCOMPARE(patchTargetForProgram("Other.exe"), std::string("Other.exe"));
+		QCOMPARE(patchTargetForProgram(""), std::string());
+	}
+
 	void init()
 	{
 		tempDir.reset(new QTemporaryDir());
@@ -114,6 +203,34 @@ private slots:
 	{
 		QDir::setCurrent(originalDir);
 		tempDir.reset();
+	}
+
+	// --- Text for the terminal ------------------------------------------------
+	// What's printed is in the system code page, and has to be readable even
+	// when the text can't be kept exactly
+
+	void textForTheTerminalKeepsEnglishAsItIs()
+	{
+		QCOMPARE(bytes(utf8ToAnsiLossy("Plugin 'A': ready\n")), QByteArray("Plugin 'A': ready\n"));
+		QCOMPARE(bytes(utf8ToAnsiLossy("")), QByteArray(""));
+	}
+
+	void textForTheTerminalIsInTheSystemCodePage()
+	{
+		const QString text = QString::fromUtf8("Caf\xC3\xA9 \xD0\x96 \xE4\xB8\xAD");
+		QCOMPARE(bytes(utf8ToAnsiLossy(text.toUtf8().toStdString())), text.toLocal8Bit());
+	}
+
+	// Rather than nothing at all, as the exact conversion gives
+	void textForTheTerminalKeepsWhatItCanOfTextItCantHold()
+	{
+		const std::string text = utf8ToAnsiLossy("before \xE2\x98\x83\xF0\x9F\x98\x80 after");
+		QVERIFY2(text.compare(0, 7, "before ") == 0, text.c_str());
+		QVERIFY2(text.size() >= 13 && text.compare(text.size() - 6, 6, " after") == 0, text.c_str());
+
+		const std::string invalid = utf8ToAnsiLossy("before \xFF after");
+		QVERIFY2(invalid.compare(0, 7, "before ") == 0, invalid.c_str());
+		QVERIFY2(invalid.size() >= 13 && invalid.compare(invalid.size() - 6, 6, " after") == 0, invalid.c_str());
 	}
 
 	// --- Command line: patch ------------------------------------------------
@@ -134,6 +251,83 @@ private slots:
 		QCOMPARE(bytes(cmd.target), ansi(target));
 		QCOMPARE(bytes(cmd.mpqs.at(0)), ansi(mpq));
 		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
+	}
+
+	// The game runs from another folder, and the log is written once it has ended
+	void patchTakesALogFileForPluginsAndMakesItsPathAbsolute()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin, "--plugin-log", "logs/plugins.log"}));
+		QCOMPARE(bytes(parser.GetPatchCommand().pluginLog), ansi(inTemp("logs/plugins.log")));
+	}
+
+	void patchKeepsNoLogUnlessAsked()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin}));
+		QVERIFY(parser.GetPatchCommand().pluginLog.empty());
+	}
+
+	// For plugin authors
+	void patchCanWaitForADebugger()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin, "--wait-for-debugger"}));
+		QVERIFY(parser.GetPatchCommand().waitForDebugger);
+		QVERIFY(patchFlags(parser.GetPatchCommand()) & MPQD_WAIT_FOR_DEBUGGER);
+	}
+
+	void patchDoesNotWaitForADebuggerUnlessAsked()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin, "--no-spawning"}));
+		QVERIFY(!parser.GetPatchCommand().waitForDebugger);
+		QCOMPARE((unsigned long)patchFlags(parser.GetPatchCommand()), (unsigned long)(MPQD_EXTENDED_REDIR | MPQD_NO_SPAWNING));
+	}
+
+	// A SEMPQ is for players, who have no debugger
+	void aSEMPQCantBeMadeToWaitForADebugger()
+	{
+		createFile("mod.mpq");
+		QStringList arguments({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", "mod.mpq", "--target", "Game.exe"});
+
+		CommandParser accepted, refused;
+		QVERIFY(parseArguments(accepted, arguments));
+		arguments << "--wait-for-debugger";
+		QVERIFY(!parseArguments(refused, arguments));
+	}
+
+	// --- Command line: sempq's extended redirection --------------------------
+
+	// A game from the list keeps its own setting, as Diablo II has it off
+	void sempqForAGameUsesTheGamesExtendedRedirection()
+	{
+		QVERIFY(!sempqExtendedRedirection({"--game", "d2"}));
+		QVERIFY(sempqExtendedRedirection({"--game", "sc"}));
+	}
+
+	void sempqForAGameTakesExtendedRedirectionFromTheCommandLine()
+	{
+		QVERIFY(sempqExtendedRedirection({"--game", "d2", "--extended-redir"}));
+		QVERIFY(!sempqExtendedRedirection({"--game", "sc", "--no-extended-redir"}));
+	}
+
+	void sempqForAProgramHasExtendedRedirectionUnlessTurnedOff()
+	{
+		QVERIFY(sempqExtendedRedirection({"--target", "Game.exe"}));
+		QVERIFY(!sempqExtendedRedirection({"--target", "Game.exe", "--no-extended-redir"}));
 	}
 
 	void patchMakesRelativePathsAbsolute()
@@ -168,6 +362,21 @@ private slots:
 		QCOMPARE(bytes(cmd.target), ansi(target));
 		QCOMPARE(bytes(cmd.mpqs.at(0)), ansi(mpq));
 		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(plugin));
+	}
+
+	// Settings are UTF-8, and checked once the plugins are loaded
+	void pluginOptionsAreKeptAsGiven()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString plugin = createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"patch", "--target", target, "--plugin", plugin,
+			"--plugin-option", QString::fromUtf8("player=Caf\xC3\xA9"), "--plugin-option", "org.example.x:mod_file=mods/mod.mpq"}));
+		const PatchCommand& cmd = parser.GetPatchCommand();
+		QCOMPARE((int)cmd.pluginOptions.size(), 2);
+		QCOMPARE(bytes(cmd.pluginOptions[0]), QByteArray("player=Caf\xC3\xA9"));
+		QCOMPARE(bytes(cmd.pluginOptions[1]), QByteArray("org.example.x:mod_file=mods/mod.mpq"));
 	}
 
 	void patchConvertsParametersWithoutChangingSlashes()
@@ -242,6 +451,17 @@ private slots:
 		QCOMPARE(bytes(cmd.mpqPath), ansi(inTemp("mod.mpq")));
 		QCOMPARE(bytes(cmd.plugins.at(0)), ansi(inTemp("plugin.qdp")));
 		QCOMPARE(bytes(cmd.iconPath), ansi(inTemp("icon.ico")));
+	}
+
+	void sempqTakesPluginOptions()
+	{
+		createFile("plugin.qdp");
+
+		CommandParser parser;
+		QVERIFY(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--plugin", "plugin.qdp",
+			"--target", "Game.exe", "--plugin-option", "fast=yes"}));
+		QCOMPARE((int)parser.GetSEMPQCommand().pluginOptions.size(), 1);
+		QCOMPARE(bytes(parser.GetSEMPQCommand().pluginOptions[0]), QByteArray("fast=yes"));
 	}
 
 	void sempqTargetGetsBackslashesButStaysAsWritten()

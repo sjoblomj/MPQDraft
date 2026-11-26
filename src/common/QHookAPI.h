@@ -17,6 +17,12 @@
 // recursive patching operations.
 typedef std::set<HMODULE> ModuleSet;
 
+// Finds one of a module's data directory entries, such as its import table
+// (IMAGE_DIRECTORY_ENTRY_IMPORT). Returns ERROR_SUCCESS, ERROR_NOT_FOUND if the
+// module has no such entry, or ERROR_NOACCESS if its headers can't be read.
+DWORD FindDataDirectoryEntry(IN HMODULE hModule, IN DWORD iEntryIndex,
+	OUT PVOID *lplpDirEntry, OUT OPTIONAL LPDWORD lpnEntrySize);
+
 /*
 	* PatchImportEntry *
 

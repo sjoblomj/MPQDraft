@@ -13,12 +13,17 @@
 #include "Patcher.h"
 #include "../core/PatcherApi.h"
 #include "../common/QInjectDLL.h"
+#include "../core/PluginLoader.h"
 
 // The maximum length of a patch context name
-#define CONTEXT_NAME_LENGTH 32
+#define CONTEXT_NAME_LENGTH 48
 
 // The template used to create the name of the patch context based on MPQDraft's process ID
 const char szSectionName[] = "MPQDRAFT_%08x_SECTION";
+// The same with a number added, for when that name is taken
+const char szNumberedSectionName[] = "MPQDRAFT_%08x_SECTION_%u";
+// The name of the section CreatePatchContext made last, which WaitForContextClose waits for
+static char szOwnContextName[CONTEXT_NAME_LENGTH] = "";
 
 BOOL ClaimContext(IN HANDLE hContextMutex)
 {
@@ -34,6 +39,55 @@ BOOL ReleaseContext(IN HANDLE hContextMutex)
 	assert(hContextMutex);
 
 	return ReleaseMutex(hContextMutex);
+}
+
+// The language plugins are told in the game, as given to MPQDraftSetLanguage
+static char szLaunchLanguage[16] = "";
+
+// Exported. Sets the language plugins in the games MPQDraftPatcher starts are
+// told, as a language tag such as "sv". NULL or an empty string tells them the
+// Windows display language, as they're told if this is never called. Returns
+// FALSE, changing nothing, if it isn't a language tag.
+extern "C" BOOL WINAPI MPQDraftSetLanguage(IN LPCSTR lpszLanguage)
+{
+	if (!lpszLanguage || !*lpszLanguage)
+	{
+		szLaunchLanguage[0] = '\0';
+		return TRUE;
+	}
+	if (!IsLanguageTag(lpszLanguage))
+		return FALSE;
+	strcpy(szLaunchLanguage, lpszLanguage);
+	return TRUE;
+}
+
+// Exported. Gives the host that new-style plugins get when MPQDraftPatcher
+// loads them in this process, to prepare the game; see MPQDraftSetHostPtr.
+extern "C" void WINAPI MPQDraftSetHost(IN OPTIONAL const MPQDRAFTHOST2 *lpHost)
+{
+	SetSetupHost(lpHost);
+}
+
+// The file that collects what plugins report in the game, as given to MPQDraftSetReportFile
+static char szLaunchReportFile[MPQDRAFT_MAX_PATH] = "";
+
+// Exported. Names the file that collects what new-style plugins report in the
+// games MPQDraftPatcher starts; see GameReports.h. NULL or an empty string, as
+// if this is never called, means the reports aren't collected. Returns FALSE,
+// changing nothing, if the path is too long.
+extern "C" BOOL WINAPI MPQDraftSetReportFile(IN LPCSTR lpszReportFile)
+{
+	if (!lpszReportFile)
+		lpszReportFile = "";
+	if (strlen(lpszReportFile) >= sizeof(szLaunchReportFile))
+		return FALSE;
+	strcpy(szLaunchReportFile, lpszReportFile);
+	return TRUE;
+}
+
+LPCSTR GetLaunchReportFile()
+{
+	return szLaunchReportFile;
 }
 
 BOOL CreatePatchContext(
@@ -104,11 +158,22 @@ BOOL CreatePatchContext(
 	char szContextName[CONTEXT_NAME_LENGTH] = "";
 	sprintf(szContextName, szSectionName, GetCurrentProcessId());
 
-	// Create the context itself
+	// Create the context itself. A game keeps its section for as long as it runs, and one from an earlier run, started by a process that had the ID this one has now, still has a section by our name. CreateFileMapping then opens that one. It isn't ours to write to, as the game is still using it, and it may be smaller than what we need, so another name is used.
 	rhContext = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, 
 		PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
+	for (DWORD nNumber = 2; rhContext && GetLastError() == ERROR_ALREADY_EXISTS; nNumber++)
+	{
+		CloseHandle(rhContext);
+
+		sprintf(szContextName, szNumberedSectionName, GetCurrentProcessId(), nNumber);
+		rhContext = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, 
+			PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
+	}
+
 	if (rhContext)
 	{
+		strcpy(szOwnContextName, szContextName);
+
 		// Map the context so that we can fill it in
 		MPQDRAFTPATCHCONTEXT *pContext = (MPQDRAFTPATCHCONTEXT *)MapViewOfFile(rhContext, FILE_MAP_WRITE, 0, 0, 0);
 
@@ -132,6 +197,8 @@ BOOL CreatePatchContext(
 			strncpy(pContext->szTargetPath, lpszTargetPath, MPQDRAFT_MAX_PATH);
 			pContext->szTargetPath[MPQDRAFT_MAX_PATH - 1] = '\0';
 			pContext->nShuntCount = /*pContext->nShuntRemaining =*/ nShuntCount;
+			strcpy(pContext->szLanguage, szLaunchLanguage);
+			strcpy(pContext->szReportFile, szLaunchReportFile);
 
 			// Compute offsets for the MPQs and modules from array sizes
 			pContext->dwMPQNamesOffset = sizeof(MPQDRAFTPATCHCONTEXT);
@@ -194,8 +261,12 @@ BOOL DuplicatePatchContextInChild(
 		&rhChildContextMutex, 0, FALSE, DUPLICATE_SAME_ACCESS))
 		return TRUE;	// Success
 
-	// Failed to inject the mutex. Clean up.
-	CloseHandle(rhChildContext);
+	// Failed to inject the mutex. Clean up. The handle is the child's, so it's closed there: as one of ours, that number is some other handle, or none. It's taken back as a handle of ours, and that one closed, as Wine can't close a handle in another process without a process to move it to.
+	const DWORD dwError = GetLastError();
+	HANDLE hTakenBack = NULL;
+	if (DuplicateHandle(hChildProcess, rhChildContext, hCurProcess, &hTakenBack, 0, FALSE, DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE))
+		CloseHandle(hTakenBack);
+	SetLastError(dwError);
 
 	return FALSE;
 }
@@ -225,7 +296,7 @@ void WaitForContextClose()
 	// This is an evil but effective hack to wait for patching completion. Note that we inject a HANDLE to the section and mutex into every single process, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the context reference count reaches 0, at which point we won't be able to open it anymore. This implies that this will be called from the MPQDraft (master patching) process, and that the context must be closed in this process before calling this function.
 	// The name of the context we created earlier
 	char szContextName[CONTEXT_NAME_LENGTH] = "";
-	sprintf(szContextName, szSectionName, GetCurrentProcessId());
+	strcpy(szContextName, szOwnContextName);
 
 	HANDLE hContext = OpenFileMapping(FILE_MAP_READ, FALSE, szContextName);
 	while (hContext)
@@ -239,6 +310,16 @@ void WaitForContextClose()
 	}
 
 	// It's not there. The patching process is finished.
+}
+
+// Whether the process runs a 64-bit program. On 64-bit Windows, every 32-bit process, as this one, runs under WOW64, and no 64-bit one does.
+static BOOL Is64BitProcess(IN HANDLE hProcess)
+{
+	BOOL bSelfUnderWow64 = FALSE, bUnderWow64 = FALSE;
+	if (!IsWow64Process(GetCurrentProcess(), &bSelfUnderWow64) || !bSelfUnderWow64)
+		return FALSE;	// A 32-bit Windows has no 64-bit programs
+
+	return IsWow64Process(hProcess, &bUnderWow64) && !bUnderWow64;
 }
 
 BOOL CreateAndPatchProcess(
@@ -264,8 +345,15 @@ BOOL CreateAndPatchProcess(
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,
 
+	// Where the new process is among those of this patch, as MPQDRAFTPATCHERDATA has it
+	IN DWORD nProcessDepth,
+	IN DWORD nEarlierTargets,
+	IN LPCSTR lpszParentPath,
+
 	// The MPQDraftDLL patching function - don't make this CPP include the MPQDraftDLL header
-	IN LPPATCHERENTRYPOINT pfnEntryPoint
+	IN LPPATCHERENTRYPOINT pfnEntryPoint,
+
+	OUT OPTIONAL DWORD *lpdwFailedAt
 )
 {
 	assert(hPatchContext);
@@ -273,16 +361,38 @@ BOOL CreateAndPatchProcess(
 	assert(pfnEntryPoint);
 
 	memset(lpProcessInformation, 0, sizeof(*lpProcessInformation));
+	DWORD dwFailedAt = PATCH_FAILED_AT_START;
 
 	// First, create the target process. Use the supplied parameters, but create it suspended so that we can inject into it. If the caller doesn't want it suspended, we'll resume it later.
 	if (!CreateProcess(lpszApplicationName, 
 		lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, lpProcessInformation))
+	{
+		if (lpdwFailedAt)
+			*lpdwFailedAt = dwFailedAt;
 		return FALSE;
+	}
+
+	// Our loader is 32-bit code, so a 64-bit process can't be patched
+	DWORD dwError = ERROR_SUCCESS;
+	if (Is64BitProcess(lpProcessInformation->hProcess))
+	{
+		if (nProcessDepth > 0)
+		{
+			// A patched game started it, such as a helper program of its own. It runs as it is, as it would without MPQDraft.
+			if (!(dwCreationFlags & CREATE_SUSPENDED))
+				ResumeThread(lpProcessInformation->hThread);
+			return TRUE;
+		}
+
+		// It's the program we were asked to start, where there's then nothing we can do
+		dwFailedAt = PATCH_FAILED_64_BIT;
+		dwError = ERROR_BAD_EXE_FORMAT;
+	}
 
 	// Next, inject the context into the process
 	HANDLE hChildContext, hChildMutex;
 
-	if (DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hPatchMutex, hChildContext, hChildMutex))
+	if (dwFailedAt != PATCH_FAILED_64_BIT && DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hPatchMutex, hChildContext, hChildMutex))
 	{
 		// Set up the data to pass to the patcher
 		MPQDRAFTPATCHERDATA patcherData;
@@ -290,6 +400,10 @@ BOOL CreateAndPatchProcess(
 		patcherData.hPatchContext = hChildContext;
 		patcherData.hContextMutex = hChildMutex;
 		patcherData.nShuntRemaining = nShuntRemaining;
+		patcherData.nProcessDepth = nProcessDepth;
+		patcherData.nEarlierTargets = nEarlierTargets;
+		strncpy(patcherData.szParentPath, lpszParentPath ? lpszParentPath : "", sizeof(patcherData.szParentPath));
+		patcherData.szParentPath[sizeof(patcherData.szParentPath) - 1] = '\0';
 
 		// Then inject the DLL
 		if (InjectDLLIntoProcessV3(lpProcessInformation->hProcess, lpProcessInformation->hThread, NULL, pfnEntryPoint, &patcherData, sizeof(patcherData)))
@@ -302,11 +416,21 @@ BOOL CreateAndPatchProcess(
 		}
 	}
 
-	// Failure. Clean up the process.
+	// Failure. Clean up the process, and leave the caller with the error that stopped us, and no handles to close a second time.
+	if (dwFailedAt != PATCH_FAILED_64_BIT)
+	{
+		dwFailedAt = PATCH_FAILED_AT_INJECTION;
+		dwError = GetLastError();
+	}
+
 	TerminateProcess(lpProcessInformation->hProcess, 0);
 
 	CloseHandle(lpProcessInformation->hProcess);
 	CloseHandle(lpProcessInformation->hThread);
+	memset(lpProcessInformation, 0, sizeof(*lpProcessInformation));
 
+	if (lpdwFailedAt)
+		*lpdwFailedAt = dwFailedAt;
+	SetLastError(dwError);
 	return FALSE;
 }

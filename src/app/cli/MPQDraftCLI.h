@@ -16,6 +16,7 @@
 
 #include <windows.h>
 #include <vector>
+#include "../../core/PluginManager.h"
 #include <string>
 #include "../../core/PatcherApi.h"
 #include "CommandParser.h"
@@ -41,9 +42,18 @@ public:
 	);
 
 private:
-	// Load plugin modules from file paths
+	// Load plugin modules from file paths, after checking that the plugins are
+	// ready for what's described in readiness, which this fills in the plugins
+	// and settings of. The settings are given as on the command line. Files
+	// carrying them into the game are written to tempDir.
+	// The plugins are loaded into pluginManager, which must keep them loaded
+	// until the game has ended, or the SEMPQ is made, as plugins are promised.
 	BOOL LoadPluginModules(
+		IN PluginManager& pluginManager,
 		IN const std::vector<std::string>& qdpPaths,
+		IN const std::vector<std::string>& pluginOptions,
+		IN PluginManager::ReadinessInput readiness,
+		IN const std::string& tempDir,
 		OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 	);
 
@@ -51,11 +61,13 @@ private:
 	BOOL ExecutePatcher(
 		IN LPCSTR lpszPatcherDLLPath,
 		IN LPCSTR lpszProgramPath,
+		IN LPCSTR lpszTargetPath,
 		IN LPCSTR lpszParameters,
 		IN DWORD dwFlags,
 		IN int shuntCount,
 		IN const std::vector<const char*>& mpqs,
-		IN const std::vector<MPQDRAFTPLUGINMODULE>& modules
+		IN const std::vector<MPQDRAFTPLUGINMODULE>& modules,
+		IN const std::string& pluginLog
 	);
 };
 

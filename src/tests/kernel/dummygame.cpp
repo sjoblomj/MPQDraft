@@ -14,9 +14,21 @@
 // crash leaves a record of how far it got:
 //
 //   open:<path>      Opens an archive, keeping the handle for readfrom and close
+//   openat:<priority>:<path>  Opens an archive with that priority
+//   openinmpq:<path> Opens an archive with SFileOpenFileAsArchive, which the fake
+//                    Storm takes as a path
+//   openpath:<path>  Opens an archive with SFileOpenPathAsArchive
+//   openinmpqfrom:<name>  As openinmpq, asking for the archive by that name
+//                    inside the last archive opened
+//   openpathfrom:<name>  As openpath, asking for the last archive opened
+//   openpathlate:<name>  As openpathfrom, by having LateReader.dll, which
+//                    imports SFileOpenPathAsArchive, make the call
 //   close            Closes the last archive opened
 //   read:<name>      Reads a file from whichever archive Storm chooses
 //   readfrom:<name>  Reads a file, asking for the last archive opened
+//   readvia:<name>   Reads a file, opening it with a pointer from GetProcAddress
+//   readlate:<name>  Loads LateReader.dll, which imports Storm, with
+//                    LoadLibraryA, and has it read a file
 //   sleep:<ms>       Waits, to outlast the patcher's check for an early exit
 //   proc:<module>:<function>  Looks up a function with GetProcAddress, by name or
 //                    as #<ordinal>. The module is storm or kernel32. Reports
@@ -24,8 +36,35 @@
 //   kernelordinal:<name>  Looks up a Kernel32 function by its real ordinal, and
 //                    reports whether that gives the same as looking up its name
 //   openvia:<path>   Opens an archive using a pointer from GetProcAddress
+//   openunhooked:<path>  Opens an archive with SFileOpenPathAsArchive, found in
+//                    Storm's export table rather than through GetProcAddress, so
+//                    that MPQDraft doesn't see it, as when the game imports a
+//                    function MPQDraft doesn't hook
 //   writableexec     Counts the memory blocks the process allocated itself that
 //                    are both writable and executable
+//   spawn            Starts this program again with the commands after this
+//                    one, as a game that restarts itself does, waits for it,
+//                    and runs no more commands itself
+//   spawnexe:<path>  As spawn, but starts another program, as a launcher does
+//   closeatexit:<path>  Has ExitCloser.dll, which the game imports, close the
+//                    last archive opened and open this one while it's
+//                    unloaded, after MPQDraft's DLL, when the game exits
+//   exit             Reports "exiting=1", then ends the game with ExitProcess,
+//                    without running any later commands
+//   window:<title>   Creates a hidden top-level window with that title, keeping
+//                    it for show, showvia, showunseen and windowchild
+//   windowvisible:<title>  Creates a top-level window that's visible from the
+//                    start
+//   windowwide:<title>  As windowvisible, with CreateWindowExW
+//   windowvia:<title>  As windowvisible, using a pointer from GetProcAddress
+//   windowchild:<title>  Creates a visible child of the last window
+//   windowmessage:<title>  Creates a message-only window with the visible style
+//   windowbad        Tries to create a window of a class that doesn't exist, and
+//                    reports the error code
+//   show             Shows the last window with ShowWindow
+//   showvia          Shows the last window, using a pointer from GetProcAddress
+//   showunseen       Shows the last window with SetWindowPos, which MPQDraft
+//                    doesn't hook
 //
 // The last line is "finished=1", if it gets that far.
 
@@ -42,6 +81,9 @@ BOOL WINAPI SFileOpenFileEx(HANDLE hMPQ, LPCSTR lpFileName, DWORD dwSearchScope,
 BOOL WINAPI SFileReadFile(HANDLE hFile, LPVOID lpBuffer, DWORD nBytes, LPDWORD lpnBytesRead, LPVOID lpOverlapped);
 BOOL WINAPI SFileCloseFile(HANDLE hFile);
 }
+
+extern "C" __declspec(dllimport) void ArmExitCloser(BOOL (WINAPI *pfnClose)(HANDLE), BOOL (WINAPI *pfnOpen)(LPCSTR, DWORD, DWORD, HANDLE*),
+	HANDLE hMPQ, const char* lpszOpenPath);
 
 static void report(const std::string& key, const std::string& value)
 {
@@ -80,7 +122,34 @@ static FARPROC lookUp(HMODULE hModule, const std::string& function)
 
 static HMODULE moduleNamed(const std::string& name)
 {
-	return GetModuleHandleA(name == "storm" ? "Storm.dll" : "kernel32.dll");
+	return GetModuleHandleA(name == "storm" ? "Storm.dll" : name == "user32" ? "user32.dll" : "kernel32.dll");
+}
+
+static const char* const WINDOW_CLASS = "MPQDraftDummyGame";
+// The tests run on the developer's desktop, so the windows are tiny, and don't
+// take the focus or a place on the taskbar
+static const DWORD WINDOW_EX_STYLE = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+
+typedef HWND (WINAPI *CreateWindowExAPtr)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
+
+static void registerWindowClass()
+{
+	static bool bRegistered = false;
+	if (bRegistered)
+		return;
+
+	WNDCLASSA windowClass = {};
+	windowClass.lpfnWndProc = DefWindowProcA;
+	windowClass.hInstance = GetModuleHandleA(NULL);
+	windowClass.lpszClassName = WINDOW_CLASS;
+	RegisterClassA(&windowClass);
+	bRegistered = true;
+}
+
+static HWND createWindow(CreateWindowExAPtr pfnCreate, const std::string& title, DWORD dwStyle, HWND hParent)
+{
+	registerWindowClass();
+	return pfnCreate(dwStyle & WS_CHILD ? 0 : WINDOW_EX_STYLE, WINDOW_CLASS, title.c_str(), dwStyle, 0, 0, 1, 1, hParent, NULL, GetModuleHandleA(NULL), NULL);
 }
 
 // Finds a function's ordinal in the module's export table
@@ -100,6 +169,22 @@ static DWORD findExportOrdinal(HMODULE hModule, const char* lpszName)
 	}
 
 	return 0;
+}
+
+// Finds a function by its ordinal in the module's export table, without
+// GetProcAddress, which MPQDraft hooks
+static FARPROC findExportByOrdinal(HMODULE hModule, DWORD dwOrdinal)
+{
+	const BYTE* pBase = (const BYTE*)hModule;
+	const IMAGE_NT_HEADERS* pHeaders = (const IMAGE_NT_HEADERS*)(pBase + ((const IMAGE_DOS_HEADER*)pBase)->e_lfanew);
+	const IMAGE_EXPORT_DIRECTORY* pExports = (const IMAGE_EXPORT_DIRECTORY*)(pBase
+		+ pHeaders->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+
+	if (dwOrdinal < pExports->Base || dwOrdinal - pExports->Base >= pExports->NumberOfFunctions)
+		return NULL;
+	const DWORD* pFunctions = (const DWORD*)(pBase + pExports->AddressOfFunctions);
+	const DWORD dwAddress = pFunctions[dwOrdinal - pExports->Base];
+	return dwAddress ? (FARPROC)(pBase + dwAddress) : NULL;
 }
 
 static std::string compareKernelOrdinal(const std::string& name)
@@ -132,6 +217,7 @@ static int countWritableExecutableMemory()
 int main(int argc, char** argv)
 {
 	HANDLE hLastMPQ = NULL;
+	HWND hLastWindow = NULL;
 
 	for (int i = 1; i < argc; i++)
 	{
@@ -142,12 +228,58 @@ int main(int argc, char** argv)
 
 		if (name == "open")
 			report("open", SFileOpenArchive(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		else if (name == "openat")
+		{
+			const size_t separator = argument.find(':');
+			const DWORD dwPriority = (DWORD)strtoul(argument.substr(0, separator).c_str(), NULL, 10);
+			report("openat", SFileOpenArchive(argument.substr(separator + 1).c_str(), dwPriority, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "openinmpq" || name == "openpath" || name == "openinmpqfrom" || name == "openpathfrom")
+		{
+			// Not every Storm has these, so they aren't imported. MPQDraft's
+			// GetProcAddress hook gives its own versions.
+			typedef BOOL (WINAPI *OpenAsArchivePtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
+			const bool bFromLast = name == "openinmpqfrom" || name == "openpathfrom";
+			OpenAsArchivePtr pfnOpen = (OpenAsArchivePtr)lookUp(moduleNamed("storm"), name.compare(0, 9, "openinmpq") == 0 ? "#293" : "#300");
+			report(name, pfnOpen && pfnOpen(bFromLast ? hLastMPQ : NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "openpathlate")
+		{
+			typedef BOOL (*OpenPathLatePtr)(HANDLE, const char*, HANDLE*);
+			HMODULE hReader = LoadLibraryA("LateReader.dll");
+			OpenPathLatePtr pfnOpen = hReader ? (OpenPathLatePtr)GetProcAddress(hReader, "OpenPathLate") : NULL;
+			report(name, !pfnOpen ? "(no reader)" : pfnOpen(hLastMPQ, argument.c_str(), &hLastMPQ) ? "1" : "0");
+		}
 		else if (name == "close")
 			report("close", SFileCloseArchive(hLastMPQ) ? "1" : "0");
 		else if (name == "read")
 			report("read." + argument, readFile(NULL, argument.c_str()));
 		else if (name == "readfrom")
 			report("readfrom." + argument, readFile(hLastMPQ, argument.c_str()));
+		else if (name == "readvia")
+		{
+			typedef BOOL (WINAPI *OpenFileExPtr)(HANDLE, LPCSTR, DWORD, HANDLE*);
+			OpenFileExPtr pfnOpen = (OpenFileExPtr)lookUp(moduleNamed("storm"), "#268");
+			HANDLE hFile = NULL;
+			std::string contents = "(none)";
+			if (pfnOpen && pfnOpen(NULL, argument.c_str(), 0, &hFile))
+			{
+				char szContents[256];
+				DWORD nRead = 0;
+				SFileReadFile(hFile, szContents, sizeof(szContents) - 1, &nRead, NULL);
+				SFileCloseFile(hFile);
+				contents.assign(szContents, nRead);
+			}
+			report("readvia." + argument, contents);
+		}
+		else if (name == "readlate")
+		{
+			typedef BOOL (*ReadLatePtr)(const char*, char*, DWORD);
+			HMODULE hReader = LoadLibraryA("LateReader.dll");
+			ReadLatePtr pfnRead = hReader ? (ReadLatePtr)GetProcAddress(hReader, "ReadLate") : NULL;
+			char szContents[256] = "";
+			report("readlate." + argument, !pfnRead ? "(no reader)" : pfnRead(argument.c_str(), szContents, sizeof(szContents)) ? szContents : "(none)");
+		}
 		else if (name == "proc")
 		{
 			const size_t separator = argument.find(':');
@@ -163,10 +295,99 @@ int main(int argc, char** argv)
 			OpenArchivePtr pfnOpen = (OpenArchivePtr)lookUp(moduleNamed("storm"), "#266");
 			report("openvia", pfnOpen && pfnOpen(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
 		}
+		else if (name == "openunhooked")
+		{
+			typedef BOOL (WINAPI *OpenPathPtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
+			OpenPathPtr pfnOpen = (OpenPathPtr)findExportByOrdinal(moduleNamed("storm"), 300);
+			report("openunhooked", pfnOpen && pfnOpen(NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		}
+		else if (name == "window" || name == "windowvisible" || name == "windowchild" || name == "windowmessage")
+		{
+			const DWORD dwStyle = name == "window" ? WS_POPUP : name == "windowchild" ? WS_CHILD | WS_VISIBLE : WS_POPUP | WS_VISIBLE;
+			const HWND hWnd = createWindow(CreateWindowExA, argument, dwStyle,
+				name == "windowchild" ? hLastWindow : name == "windowmessage" ? HWND_MESSAGE : NULL);
+			if (name == "window")
+				hLastWindow = hWnd;
+			report(name, hWnd ? "1" : "0");
+		}
+		else if (name == "windowwide")
+		{
+			// A class registered with RegisterClassA can be used by either
+			registerWindowClass();
+			const std::wstring className(WINDOW_CLASS, WINDOW_CLASS + strlen(WINDOW_CLASS));
+			const std::wstring title(argument.begin(), argument.end());
+			report(name, CreateWindowExW(WINDOW_EX_STYLE, className.c_str(), title.c_str(), WS_POPUP | WS_VISIBLE, 0, 0, 1, 1,
+				NULL, NULL, GetModuleHandleW(NULL), NULL) ? "1" : "0");
+		}
+		else if (name == "windowvia")
+		{
+			CreateWindowExAPtr pfnCreate = (CreateWindowExAPtr)lookUp(moduleNamed("user32"), "CreateWindowExA");
+			report(name, pfnCreate && createWindow(pfnCreate, argument, WS_POPUP | WS_VISIBLE, NULL) ? "1" : "0");
+		}
+		else if (name == "windowbad")
+		{
+			SetLastError(0);
+			const HWND hWnd = CreateWindowExA(0, "MPQDraftNoSuchClass", "", WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, NULL, NULL, GetModuleHandleA(NULL), NULL);
+			report(name, hWnd ? "created" : std::to_string(GetLastError()));
+		}
+		else if (name == "show")
+		{
+			ShowWindow(hLastWindow, SW_SHOWNOACTIVATE);
+			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
+		}
+		else if (name == "showvia")
+		{
+			typedef BOOL (WINAPI *ShowWindowPtr)(HWND, int);
+			ShowWindowPtr pfnShow = (ShowWindowPtr)lookUp(moduleNamed("user32"), "ShowWindow");
+			if (pfnShow)
+				pfnShow(hLastWindow, SW_SHOWNOACTIVATE);
+			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
+		}
+		else if (name == "showunseen")
+		{
+			SetWindowPos(hLastWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
+		}
+		else if (name == "spawn" || name == "spawnexe")
+		{
+			char szSelf[MAX_PATH] = "";
+			GetModuleFileNameA(NULL, szSelf, sizeof(szSelf));
+			const std::string program = name == "spawn" ? szSelf : argument;
+			std::string commandLine = "\"" + program + "\"";
+			for (int j = i + 1; j < argc; j++)
+				commandLine += " \"" + std::string(argv[j]) + "\"";
+
+			STARTUPINFOA si;
+			PROCESS_INFORMATION pi;
+			memset(&si, 0, sizeof(si));
+			si.cb = sizeof(si);
+			const BOOL bStarted = CreateProcessA(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+			report(name, bStarted ? "1" : "0");
+			if (bStarted)
+			{
+				WaitForSingleObject(pi.hProcess, INFINITE);
+				CloseHandle(pi.hThread);
+				CloseHandle(pi.hProcess);
+			}
+			break;
+		}
+		else if (name == "closeatexit")
+			ArmExitCloser(SFileCloseArchive, SFileOpenArchive, hLastMPQ, argument.c_str());
+		else if (name == "exit")
+		{
+			report("exiting", "1");
+			ExitProcess(0);
+		}
 		else if (name == "writableexec")
 			report("writableexec", std::to_string(countWritableExecutableMemory()));
 		else if (name == "sleep")
 			Sleep(atoi(argument.c_str()));
+		else if (name == "cwd")
+		{
+			char szDirectory[MAX_PATH] = "";
+			GetCurrentDirectoryA(sizeof(szDirectory), szDirectory);
+			report("cwd", szDirectory);
+		}
 		else
 			report("unknown", command);
 	}

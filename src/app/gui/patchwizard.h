@@ -25,6 +25,8 @@
 #include <QTabWidget>
 #include <QGroupBox>
 
+#include "mpqpage.h"
+
 // Forward declarations
 class PluginPage;
 
@@ -88,83 +90,6 @@ private:
 };
 
 //=============================================================================
-// Page 2: Select MPQ Files
-//=============================================================================
-// The MPQ list, which lets entries be dragged. The page decides where they go,
-// as an MPQ in a folder can only be copied out of it, and a folder can't go in
-// another.
-class MPQTreeWidget : public QTreeWidget
-{
-public:
-    using QTreeWidget::QTreeWidget;
-    std::function<void(QTreeWidgetItem *parent, int row)> dropped;
-
-    void dropEvent(QDropEvent *event) override;
-};
-
-// The list holds MPQs and folders. A folder's MPQs are listed under it, not
-// those in its subfolders, and are looked up again whenever the page is shown.
-// An MPQ in a folder can also be listed outside it, as a copy that's ticked
-// together with it. It's then loaded where the copy is.
-class MPQSelectionPage : public QWizardPage
-{
-    Q_OBJECT
-
-public:
-    explicit MPQSelectionPage(QWidget *parent = nullptr);
-
-    // The ticked MPQs, each once, in the order they're loaded
-    QStringList getSelectedMPQs() const;
-
-    // MPQs to add, ticked, the next time the page is shown
-    void setFilesToAdd(const QStringList &paths);
-    // Folders to add the next time the page is shown
-    void setFoldersToAdd(const QStringList &folders);
-    // Adds MPQs the user picked, ticked. One that's already listed is ticked.
-    void addMPQs(const QStringList &paths);
-    // Adds a folder with its MPQs unticked, unless it's already listed
-    void addFolder(const QString &folder);
-    bool isComplete() const override;
-    bool validatePage() override;
-    void initializePage() override;
-    void cleanupPage() override;
-
-private slots:
-    void onAddClicked();
-    void onAddFolderClicked();
-    void onRemoveClicked();
-    void onMoveUpClicked();
-    void onMoveDownClicked();
-    void onItemChanged(QTreeWidgetItem *item, int column);
-    void onSelectionChanged();
-
-private:
-    void validateMPQList();
-    QTreeWidgetItem *addMPQFile(const QString &fileName, bool checked);
-    QTreeWidgetItem *listedFolder(const QString &folder) const;
-    QTreeWidgetItem *listedOutsideFolders(const QString &path) const;
-    void setChecked(const QString &path, Qt::CheckState state);
-    QTreeWidgetItem *place(QTreeWidgetItem *item, QTreeWidgetItem *parent, int row);
-    void onDropped(QTreeWidgetItem *parent, int row);
-    void selectOnly(QTreeWidgetItem *item);
-    void saveSettings();
-    void loadSettings();
-
-    QString lastMPQDirectory;
-    QStringList filesToAdd;
-    QStringList foldersToAdd;
-    bool settingChecks = false;
-
-    MPQTreeWidget *mpqListWidget;
-    QPushButton *addButton;
-    QPushButton *addFolderButton;
-    QPushButton *removeButton;
-    QPushButton *moveUpButton;
-    QPushButton *moveDownButton;
-    QLabel *warningLabel;
-};
-
-//=============================================================================
 // Main Patch Wizard
 //=============================================================================
 class PatchWizard : public QWizard
@@ -173,11 +98,21 @@ class PatchWizard : public QWizard
 
 public:
     explicit PatchWizard(QWidget *parent = nullptr);
+    ~PatchWizard();
 
     // Adds files dropped on MPQDraft to the MPQ and plugin pages, ticked
     void addDroppedFiles(const DroppedFiles &files);
 
+    // Starts the game. If it can't be started, the user is told why, and the
+    // wizard stays open with everything as it was entered. Otherwise the wizard
+    // closes with the game running, and waitForGame is to be called.
     void accept() override;
+
+    // If the wizard has started a game, waits until it has ended, with
+    // MPQDraft's windows free to respond meanwhile. Returns what the user
+    // should be told went wrong in the game, or nothing. Returns at once, with
+    // nothing, if no game is running.
+    QString waitForGame();
 
 private:
     PatchIntroPage *introPage;
@@ -185,7 +120,14 @@ private:
     MPQSelectionPage *mpqPage;
     PluginPage *pluginPage;
 
-    void performPatch();
+    // The game that was started, until waitForGame has seen it end
+    struct RunningGame;
+    RunningGame *runningGame;
+
+    // Starts the game, on the wizard's own thread, as the plugins are asked
+    // about it first. Returns false, having told the user why, if it couldn't
+    // be started.
+    bool startPatch();
 };
 
 #endif // PATCHWIZARD_H

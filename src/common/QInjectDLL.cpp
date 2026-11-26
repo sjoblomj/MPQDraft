@@ -244,9 +244,10 @@ BOOL WINAPI InjectDLLIntoProcessV3(IN HANDLE hTargetProcess, IN HANDLE hTargetTh
 	ZeroMemory(&LoaderStack,  sizeof(LoaderStack));
 	ZeroMemory(&LoaderParams, sizeof(LoaderParams));
 
-	// Retrieve the CPU registers of the target thread
+	// Retrieve the CPU registers of the target thread. Without them, there's nowhere for the loader to return to, and no stack for it.
 	ctxTarget.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
-	GetThreadContext(hTargetThread, &ctxTarget);
+	if (!GetThreadContext(hTargetThread, &ctxTarget))
+		return FALSE;
 
 	// Set up the return address
 	LoaderStack.lpReturnAddress = (LPCVOID)ctxTarget.Eip;

@@ -10,6 +10,7 @@
 #include "patchwizard.h"
 #include "sempqwizard.h"
 #include "helpers/qttranslations.h"
+#include "../../core/PluginManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -163,6 +164,9 @@ bool MainWindow::loadLanguage(const QString &code)
     }
 
     currentLanguageCode = code;
+
+    // Plugins are told the language too, for their own messages
+    PluginManager::setLanguage(code.toStdString());
 
     QSettings settings;
     settings.setValue(QStringLiteral("language"), code);
@@ -385,8 +389,15 @@ void MainWindow::openPatchWizard(const DroppedFiles &files)
 
     wizard.exec();
 
+    // If the wizard started a game, MPQDraft stays out of the way, with nothing on screen, until it has ended
+    const QString problem = wizard.waitForGame();
+
     // Show main window again after wizard closes
     this->show();
+
+    if (!problem.isEmpty()) {
+        QMessageBox::critical(this, PatchWizard::tr("Error"), problem);
+    }
 }
 
 void MainWindow::onSEMPQClicked()

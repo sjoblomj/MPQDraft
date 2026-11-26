@@ -31,10 +31,16 @@ struct PatchCommand {
 	std::string parameters;             // Command-line parameters for target
 	std::vector<std::string> mpqs;      // MPQ files to load
 	std::vector<std::string> plugins;   // Plugin files to load
+	std::vector<std::string> pluginOptions;  // Plugins' settings, as "name=value" or "id:name=value", in UTF-8
 	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
 	bool noSpawning = false;            // MPQD_NO_SPAWNING flag
+	bool waitForDebugger = false;       // MPQD_WAIT_FOR_DEBUGGER flag
+	std::string pluginLog;              // The file to keep what the plugins report in, or empty for none
 	int shuntCount = 0;                 // Shunt count
 };
+
+// The patching flags a patch command asks for, as the patcher takes them; see PatcherFlags.h
+unsigned long patchFlags(const PatchCommand& cmd);
 
 // Parsed command line data for SEMPQ command
 struct SEMPQCommand {
@@ -42,6 +48,7 @@ struct SEMPQCommand {
 
 	// Output
 	std::string outputPath;             // Output SEMPQ file path
+	bool overwrite = false;             // Replace the output file even if it isn't a SEMPQ
 	std::string sempqName;              // Display name for the SEMPQ
 
 	// Supported game mode
@@ -60,12 +67,16 @@ struct SEMPQCommand {
 	// Common options
 	std::string mpqPath;                // MPQ file to embed
 	std::vector<std::string> plugins;   // Plugin files to embed
+	std::vector<std::string> pluginOptions;  // Plugins' settings, as "name=value" or "id:name=value", in UTF-8
 	std::string parameters;             // Command-line parameters
 	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
 	bool noSpawning = false;            // MPQD_NO_SPAWNING flag
 	int shuntCount = 0;                 // Shunt count
 	std::string iconPath;               // Custom icon path
 };
+
+// The patching flags a SEMPQ command asks for, as the patcher takes them; see PatcherFlags.h
+unsigned long sempqFlags(const SEMPQCommand& cmd);
 
 class CommandParser
 {

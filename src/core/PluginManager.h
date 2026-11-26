@@ -25,6 +25,9 @@ typedef void* HMODULE;
 #include <set>
 #include <cstdint>
 #include "PatcherApi.h"
+#include "PluginDescription.h"
+
+class CPlugin;  // See PluginLoader.h
 
 /////////////////////////////////////////////////////////////////////////////
 /*	PluginInfo
@@ -37,22 +40,33 @@ struct PluginInfo
     // The path of the plugin
     std::string strFileName;
 
-    // The plugin's ID from IMPQDraftPlugin
+    // The plugin's component number, which its modules are given. Old-style
+    // plugins choose it with Identify, and new-style plugins get it from
+    // PluginManager.
     uint32_t dwPluginID;
 
-    // The plugin's name from IMPQDraftPlugin
+    // The plugin's name, in UTF-8 whichever style the plugin is
     std::string strPluginName;
+    // What a new-style plugin says about itself. Empty for old-style plugins.
+    PluginDescription description;
 
-    // The plugin's DLL handle (caller is responsible for freeing)
+    // The plugin's DLL handle (caller is responsible for freeing). A new-style
+    // plugin's DLL is only loaded once it's needed, so this is null until then.
     HMODULE hDLLModule;
 
-    // The plugin's interface (caller is responsible for cleanup)
-    IMPQDraftPlugin *pPlugin;
+    // The plugin, of either style (caller is responsible for cleanup). Null
+    // until the plugin is loaded, and always on other platforms than Windows.
+    CPlugin *pPlugin;
+
+    // Whether loading the plugin's code failed, once it was needed, and why
+    bool bLoadFailed;
+    std::string strLoadError;
 
     PluginInfo()
             : dwPluginID(0)
             , hDLLModule(nullptr)
             , pPlugin(nullptr)
+            , bLoadFailed(false)
     {
     }
 };
@@ -92,10 +106,27 @@ public:
 
         Notes:
             - If the plugin is already loaded or failed, returns true (no-op)
-            - On Windows, actually loads the DLL and validates it
+            - On Windows, reads a new-style plugin's description, and only
+              loads its DLL once one of its functions is needed: when it's
+              selected (validateSelection), asked whether it's ready, or for its
+              modules. A plugin that fails then says why in those. An old-style
+              plugin's DLL is loaded and validated now.
             - On other platforms, it creates a dummy entry for UI testing
             - Failed plugins are tracked in failedPlugins set */
     bool addPlugin(const std::string &path, std::string &errorMessage);
+
+    /*	setLanguage
+        Sets the language new-style plugins are told MPQDraft is shown in, as a
+        BCP 47 language tag such as "sv" or "zh-CN", for every plugin, loaded or
+        not. An empty string goes back to the Windows display language, which
+        they're told until this is called. Returns false, and changes nothing,
+        if the language isn't a tag of at most 15 letters, digits and '-'. */
+    static bool setLanguage(const std::string &language);
+
+    /*	getLanguage
+        The language last given to setLanguage, or an empty string if none has
+        been. Used to tell plugins in the game the same language. */
+    static std::string getLanguage();
 
     /*	removePlugin
         Unloads a plugin and removes it from tracking.
@@ -196,9 +227,24 @@ public:
         Notes:
             - Checks against MAX_MPQDRAFT_PLUGINS limit
             - Checks against MAX_AUXILIARY_MODULES limit
+            - Checks that no two plugins have the same component number, as
+              they would get each other's modules in the game
+            - Checks that no two new-style plugins have the same ID, such as
+              two versions of the same plugin
+            - Checks that every plugin has the plugins it needs, and none it
+              conflicts with, as orderSelection does
             - On Windows, calls GetModules() to count auxiliary modules
             - On other platforms, we can only count plugins (not auxiliary modules) */
     ValidationResult validateSelection(const std::vector<std::string> &selectedPaths) const;
+
+    /*	orderSelection
+        Puts the selected plugins in the order they're to be loaded in, which
+        is the order given, except that a new-style plugin comes after those
+        its description says it's loaded after or needs. See OrderPlugins.
+        Returns false, with why in error, in English, if they can't be used
+        together as selected; ordered is then the order given. Doesn't load
+        any plugin. Paths of plugins that haven't been added are left out. */
+    bool orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered, std::string &error) const;
 
     /////////////////////////////////////////////////////////////////////////////
     // Plugin Operations (Windows-only)
@@ -218,6 +264,94 @@ public:
             - Returns false on non-Windows systems
             - Plugin must be successfully loaded */
     bool configurePlugin(const std::string &path, void *hwnd);
+
+    // The values of a plugin's settings, by name, in UTF-8. File settings are
+    // full paths.
+    typedef std::map<std::string, std::string> SettingValues;
+
+    /*	ReadinessInput
+        What's about to be patched, for checkReadiness. Paths are in the
+        system code page. */
+    struct ReadinessInput {
+        bool forSEMPQ = false;            // Making a SEMPQ, rather than starting the game
+        bool noUI = false;                // From the command line
+        std::string game;                 // As the command line names it, or empty
+        std::string targetPath;           // The game's program, or empty
+        std::vector<std::string> mpqs;    // Lowest priority first
+        std::vector<std::string> plugins; // The selected plugins, in load order
+        std::map<std::string, SettingValues> settings;  // By plugin path. Settings not given get their defaults.
+    };
+
+    /*	ReadinessMessage
+        A problem a plugin reported, or one MPQDraft found with it. */
+    struct ReadinessMessage {
+        std::string pluginName;  // UTF-8
+        bool error;              // Otherwise a warning
+        std::string text;        // UTF-8
+    };
+
+    /*	checkReadiness
+        Asks each selected plugin whether it's ready to be used with what's
+        selected, loading it first if needed. Returns true if none reported an
+        error. messages receives every error and warning, in plugin order.
+        An old-style plugin that isn't ready gets a general error, and a
+        plugin that can't be loaded an error saying why. */
+    bool checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const;
+
+    /*	Compatibility
+        Whether a plugin can be used with a game, from checkCompatibility. */
+    struct Compatibility {
+        bool compatible = true;
+        // The games the plugin is for instead, as shown to the user, if that's why
+        std::vector<std::string> otherGames;
+        // Whether the plugin's CanPatchExecutable refused the program
+        bool refusesProgram = false;
+    };
+
+    /*	checkCompatibility
+        Whether a plugin can be used with a game, which is named as the
+        command line names it, as in ReadinessInput, and its program, in the
+        system code page. A plugin whose description lists games is only for
+        those, unless the game is empty, as it isn't one MPQDraft knows. If
+        program isn't empty, the plugin's CanPatchExecutable is also asked,
+        but only if the plugin is loaded already, or loadIfNeeded is set, so
+        that checking doesn't run new-style plugins that aren't used. */
+    Compatibility checkCompatibility(const std::string &path, const std::string &game,
+                                     const std::string &program, bool loadIfNeeded) const;
+
+    /*	getSettingModules
+        The modules that carry a new-style plugin's settings into the game,
+        as PluginSettings.h describes: one with the values, written to a new
+        file in tempDir, and one for each file setting that has a file. The
+        caller deletes tempDir once the game has ended, or the SEMPQ has been
+        made. Appends to modules and returns true, or returns false with the
+        reasons in error, in English, if the settings aren't valid or the file
+        can't be written. Old-style plugins have none. tempDir is in the
+        system code page. */
+    bool getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
+                           std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const;
+
+    /*	assignSettingOptions
+        Assigns settings given as text, as on the command line, to the
+        selected plugins. Each option is "name=value", for the one selected
+        plugin that has a setting by that name, or "id:name=value", for the
+        plugin with that ID. A file setting's value is made a full path,
+        relative to the current folder. Options are UTF-8. Adds to settings,
+        by plugin path, and returns true, or returns false with why in error,
+        in English. The values themselves are checked by resolveSettings. */
+    bool assignSettingOptions(const std::vector<std::string> &plugins, const std::vector<std::string> &options,
+                              std::map<std::string, SettingValues> &settings, std::string &error) const;
+
+    /*	resolveSettings
+        The values a plugin's settings will have, in the order the plugin
+        declares them: those given, with yes and no as "1" and "0", and the
+        defaults of the rest, as MPQDRAFTSETTING2 describes. Adds an error to
+        messages for each problem: a value that isn't valid, a required
+        setting without one, or a setting the plugin doesn't have. Returns
+        true if there were none. Old-style plugins have no settings. */
+    bool resolveSettings(const std::string &path, const SettingValues &given,
+                         std::vector<std::pair<std::string, std::string>> &values,
+                         std::vector<ReadinessMessage> &messages) const;
 
     /*	getPluginModuleCount
         Gets the number of auxiliary modules for a plugin.
@@ -251,6 +385,15 @@ public:
             - On other platforms, only returns the plugin DLL entry */
     std::vector<MPQDRAFTPLUGINMODULE> getPluginModules(const std::string &path) const;
 
+    /*	getPluginModules
+        Appends a plugin's modules, as above, and returns true. If the plugin
+        can't be loaded, or its GetModules fails or gives modules that can't
+        be used, appends nothing and returns false, with why in error, in
+        English, including the plugin's own message if it gives one. The
+        plugin would be missing its files in the game, so the patch should
+        stop. */
+    bool getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const;
+
 private:
     // Map of plugin paths to their loaded info
     std::map<std::string, PluginInfo*> loadedPlugins;
@@ -258,8 +401,13 @@ private:
     // Set of plugin paths that failed to load
     std::set<std::string> failedPlugins;
 
-    // Helper function to load a plugin DLL and retrieve its information
-    static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo);
+    // The component number the next new-style plugin gets. Unlikely to match
+    // an old-style plugin's ID, and validateSelection refuses it if it does.
+    uint32_t nextComponentNumber = 0x51440001;  // "QD", then a count
+
+    // Helper function to load a plugin DLL and retrieve its information. error
+    // receives why it failed, or is left empty if there's nothing to add.
+    static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error);
 
     // Non-copyable
     PluginManager(const PluginManager&) = delete;

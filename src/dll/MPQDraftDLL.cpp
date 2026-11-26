@@ -7,17 +7,31 @@
 */
 
 #include <windows.h>
+#include <tlhelp32.h>
 #include <assert.h>
 #include <crtdbg.h>
+#include <algorithm>
+#include <map>
+#include <vector>
 #include "../common/QDebug.h"
 #include "MPQDraftDLL.h"
 #include "PatchLimits.h"
+#include "PluginLoader.h"
+#include "TextEncoding.h"
+#include "GameData.h"
+#include "PluginDescription.h"
+#include "PluginSettings.h"
+#include "ProgramVersion.h"
+#include "GameReports.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
 typedef BOOL (WINAPI *SFileCloseArchivePtr)(IN HANDLE hMPQ);
 
 typedef BOOL (WINAPI *SFileOpenFileExPtr)(IN HANDLE hMPQ, IN LPCSTR lpFileName, IN DWORD dwSearchScope, OUT HANDLE *lphFile);
+typedef DWORD (WINAPI *SFileGetFileSizePtr)(IN HANDLE hFile, OUT OPTIONAL LPDWORD lpFileSizeHigh);
+typedef BOOL (WINAPI *SFileReadFilePtr)(IN HANDLE hFile, OUT LPVOID lpBuffer, IN DWORD nBytes, OUT LPDWORD lpnBytesRead, IN OPTIONAL LPVOID lpOverlapped);
+typedef BOOL (WINAPI *SFileCloseFilePtr)(IN HANDLE hFile);
 
 typedef BOOL (WINAPI *SFileLoadFileExPtr)(IN HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, IN DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7);
 typedef BOOL (WINAPI *SFileLoadFileEx2Ptr)(IN HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, IN DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7, DWORD dwParam8);
@@ -32,6 +46,7 @@ int HandleException(IN DWORD dwExceptionCode, IN LPEXCEPTION_POINTERS lpExceptio
 HMODULE hMPQDraftDLL = NULL; // The MPQDraft DLL itself, constant
 
 CRITICAL_SECTION g_csDataLock;	// Protects writable global data
+CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See the hooks plugins make, below.
 
 // Global MPQDraft variables
 // The patch context and mutex, constant
@@ -40,28 +55,294 @@ MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
 HANDLE hPatchMutex = NULL;
 
 DWORD nShuntRemaining;	// *Constant
+// Where this process is among those of the patch, as MPQDRAFTPATCHERDATA has it, and whether it's the patch target itself. Set up as the process starts, then constant.
+static DWORD nProcessDepth = 0;
+static DWORD nEarlierTargets = 0;
+static char szParentPath[MPQDRAFT_MAX_PATH] = "";
+static BOOL bIsThisPatchTarget = FALSE;
 
 // What operations should be done in this process
 BOOL bLoadMPQs = FALSE; // *Constant
 BOOL bLoadPlugins = FALSE; // *Constant
+// Whether Storm's archive functions are hooked: always when loading MPQs, and when loading plugins if the host has Storm, so that new-style plugins can be told which MPQs are open
+BOOL bWatchStorm = FALSE; // *Constant
+// Whether reads that name an archive are sent through the priority chain instead. Only when loading MPQs, as it's there so that ours win.
+BOOL bRedirectReads = FALSE; // *Constant
 
 BOOL bHideFailureMessage = FALSE; // *Constant
 
+// The file that collects what the plugins and we ourselves report, copied from the patch context as the process starts, then constant. Empty if nothing collects the reports.
+static char szReportFile[MPQDRAFT_MAX_PATH] = "";
+
+// The file name without its folder
+static LPCSTR BaseName(IN LPCSTR lpszPath)
+{
+	LPCSTR lpszSlash = strrchr(lpszPath, '\\');
+	return lpszSlash ? lpszSlash + 1 : lpszPath;
+}
+
+// Errors of our own: see "Telling why the patch failed" below
+static void ReportOwnError(IN LPCSTR lpszFile, IN const std::string &message);
+static void FatalGameError(IN const std::string &message);
+static void WriteGameNote(IN const char *lpszNote);
+static std::string SystemMessage(IN DWORD dwError);
+// Why LoadPlugins failed, if it wasn't a plugin that stopped the game
+static std::string pluginLoadError;
+
 // MPQ-loading variables
 
-// The number of MPQs the host process has opened. This is used to determine when we should active and load our MPQs, and later unload them. Our MPQs are not actually loaded until the host tries to open the first MPQ, for historical reasons relating to Windows 9x. The MPQs are then unloaded when the host unloads its last MPQ.
-DWORD nOpenHostMPQs = 0; // Protected by g_csDataLock
 // Whether we've loaded our patch MPQs yet
 BOOL bMPQsLoaded = FALSE; // *Protected by g_csDataLock
+
+// An MPQ open in the game, as new-style plugins are told of it
+struct OPENMPQ
+{
+	HANDLE hMPQ;
+	DWORD dwMPQID;		// Given when it's opened, and never given again, so later ones have higher IDs
+	DWORD dwKind;		// MPQDRAFT_MPQ_*
+	DWORD dwPriority;
+	std::string fileName;	// UTF-8
+};
+
+// The ID the next MPQ opened gets. IDs start from 1, as 0 is never an MPQ's.
+static DWORD dwNextMPQID = 1; // Protected by g_csDataLock
+
+// An MPQ opening or closing, for new-style plugins' OnMPQChange. Noted while g_csDataLock is held, and told once it's released, on the thread that opened or closed the MPQ, so plugins can use the server then.
+struct MPQNOTICE
+{
+	DWORD dwThreadID;
+	DWORD dwChange;		// MPQDRAFT_MPQ_OPENED or MPQDRAFT_MPQ_CLOSED
+	OPENMPQ mpq;
+	DWORD dwPatchIndex;
+};
+// Never freed, like hostMPQs, as the hooks can still be called after this DLL is unloaded
+static std::vector<MPQNOTICE> &pendingNotices = *new std::vector<MPQNOTICE>; // Protected by g_csDataLock
+// Set once the plugins have loaded, and cleared as the game exits, so plugins are only told of changes in between
+static BOOL bTellMPQChanges = FALSE; // Protected by g_csDataLock
+
+// Notes that an MPQ opened or closed, to tell the plugins. Call with g_csDataLock held.
+static void NoteMPQChange(IN DWORD dwChange, IN const OPENMPQ &mpq, IN DWORD dwPatchIndex)
+{
+	if (!bTellMPQChanges)
+		return;
+
+	MPQNOTICE notice;
+	notice.dwThreadID = GetCurrentThreadId();
+	notice.dwChange = dwChange;
+	notice.mpq = mpq;
+	notice.dwPatchIndex = dwPatchIndex;
+	pendingNotices.push_back(notice);
+}
+
+// The MPQs the host process has opened through our hooks. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again. Handles are kept rather than counted, so that closing an MPQ we didn't see opened, such as through a function we don't hook, or a close that fails, can't unload ours early.
+// Never freed: when the game exits, its own DLLs are unloaded after this one, and the hooks in their imports can still be called from them
+static std::vector<OPENMPQ> &hostMPQs = *new std::vector<OPENMPQ>; // Protected by g_csDataLock
+// Set while the plugins are loading. MPQs opened then are the plugins' own, as none of the host's code has run yet, so they aren't counted: a plugin that opens and closes one of its own would otherwise unload ours before the game starts.
+static BOOL bLoadingPlugins = FALSE; // Protected by g_csDataLock
+
+// Notes an MPQ the host opened, by the name it was opened by, in the system code page. Call with g_csDataLock held.
+static void AddHostMPQ(IN HANDLE hMPQ, IN DWORD dwKind, IN DWORD dwPriority, IN LPCSTR lpszFileName)
+{
+	if (bLoadingPlugins)
+		return;
+
+	OPENMPQ mpq;
+	mpq.hMPQ = hMPQ;
+	mpq.dwMPQID = dwNextMPQID++;
+	mpq.dwKind = dwKind;
+	mpq.dwPriority = dwPriority;
+	mpq.fileName = lpszFileName ? ansiToUtf8(lpszFileName) : std::string();
+	hostMPQs.push_back(mpq);
+	NoteMPQChange(MPQDRAFT_MPQ_OPENED, mpq, MPQDRAFT_NOT_A_PATCH_MPQ);
+}
+
+// Notes that the host closed an MPQ, and unloads ours if it was the host's last. Call with g_csDataLock held.
+static void RemoveHostMPQ(IN HANDLE hMPQ)
+{
+	std::vector<OPENMPQ>::iterator it = hostMPQs.begin();
+	while (it != hostMPQs.end() && it->hMPQ != hMPQ)
+		++it;
+	if (it == hostMPQs.end())
+		return;
+
+	NoteMPQChange(MPQDRAFT_MPQ_CLOSED, *it, MPQDRAFT_NOT_A_PATCH_MPQ);
+	hostMPQs.erase(it);
+	if (hostMPQs.empty() && bMPQsLoaded)
+		UnloadPatchMPQs();
+}
 DWORD nOpenPatchMPQs = 0; // Protected by g_csDataLock
 HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
+static DWORD dwPatchMPQIDs[MAX_PATCH_MPQS]; // Protected by g_csDataLock
+
+// The priority the patch MPQ dwIndex is opened with
+static DWORD PatchMPQPriority(IN DWORD dwIndex)
+{
+	return 10000 + dwIndex;
+}
+
+// The open patch MPQ dwIndex, as plugins are told of it. Call with g_csDataLock held.
+static OPENMPQ DescribePatchMPQ(IN DWORD dwIndex)
+{
+	OPENMPQ mpq;
+	mpq.hMPQ = hOpenPatchMPQs[dwIndex];
+	mpq.dwMPQID = dwPatchMPQIDs[dwIndex];
+	mpq.dwKind = MPQDRAFT_MPQ_PATCH;
+	mpq.dwPriority = PatchMPQPriority(dwIndex);
+	// The patch MPQs are opened in the order of their names in the context, which never changes
+	mpq.fileName = ansiToUtf8((LPCSTR)lpPatchContext + lpPatchContext->dwMPQNamesOffset + dwIndex * MPQDRAFT_MAX_PATH);
+	return mpq;
+}
 
 // Plugin-related variables
 CPluginServer PluginServer; // Constant
 
-// The number of plugins, their IMPQDraftPlugin interfaces, and their DLL handles
+// What each new-style plugin gets in place of PluginServer: its own server, which
+// knows the plugin's component number. The server is the first member, so the
+// rest can be found from the pointer the plugin passes back.
+struct PLUGINSERVER2ENTRY
+{
+	MPQDRAFTSERVER2 server;
+	DWORD dwComponentID;
+};
+static PLUGINSERVER2ENTRY PluginServers2[MAX_MPQDRAFT_PLUGINS]; // Set up by LoadPlugins, then constant
+
+// Only servers MPQDraft gave out are accepted. Returns NULL for any other.
+static const PLUGINSERVER2ENTRY *FindServer2(IN const MPQDRAFTSERVER2 *lpServer)
+{
+	for (DWORD i = 0; i < MAX_MPQDRAFT_PLUGINS; i++)
+	{
+		if (lpServer == &PluginServers2[i].server)
+			return &PluginServers2[i];
+	}
+	return NULL;
+}
+
+static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+{
+	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
+
+	char szFileName[MPQDRAFT_MAX_PATH] = "";
+	if (!lpEntry || !lpszFileName || !PluginServer.GetPluginModule(lpEntry->dwComponentID, dwModuleID, szFileName))
+		return FALSE;
+
+	// New-style plugins use UTF-8
+	const std::string fileName = ansiToUtf8(szFileName);
+	if (fileName.length() >= nBufferSize)
+		return FALSE;
+
+	memcpy(lpszFileName, fileName.c_str(), fileName.length() + 1);
+	return TRUE;
+}
+
+// The number of plugins, the plugins, and their DLL handles
 DWORD nNumPlugins = 0; // Constant
-IMPQDraftPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
+CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
+
+static void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName);
+
+// The hooks plugins make through their servers, which are further down. How many functions are hooked, the hook that the module that called GetProcAddress from lpCaller should get for a function, or NULL if it isn't hooked, and putting the hooks into the import tables of every module.
+static volatile LONG nHookedFunctions = 0;
+static FARPROC FindPluginHook(IN HMODULE hExporter, IN FARPROC pfnReal, IN void *lpCaller);
+static void ApplyPluginHooks();
+
+/*
+	Crashes in plugins. A crash inside a plugin used to end the game with nothing to say whose fault it was. So each call into a plugin is made with a CPluginCall on the stack, which puts an exception handler of ours around the call. If an exception leaves the call, that is, nothing inside the plugin handled it, the handler reports which plugin and which call it was, as an error in the report file, and ends the game. It doesn't let the exception go on to the game's own handlers, as the plugin was stopped half-way and the game can't be expected to work afterwards.
+
+	Only calls we make are covered. A crash in one of a plugin's own hooks or threads has no call of ours around it.
+
+	The compiler has no __try, so the handler is put in the thread's list of handlers by hand, which is how __try works on 32-bit x86. The frame has to be on the stack, so a CPluginCall must be a local variable. Exceptions handled inside the call never reach the handler: Windows asks the innermost handlers first.
+*/
+struct PLUGINCALLFRAME
+{
+	EXCEPTION_REGISTRATION_RECORD record;	// Must come first: Windows gives the handler this record's address
+	DWORD iPlugin;
+	LPCSTR lpszCall;
+};
+
+static void ReportPluginCrash(IN DWORD iPlugin, IN LPCSTR lpszCall, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext);
+
+#if defined(__GNUC__) && defined(__i386__)
+static EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, IN void *lpFrame, IN CONTEXT *lpContext, IN void *lpDispatcherContext)
+{
+	// Called again when the stack is unwound past the call, which isn't a crash
+	if (lpRecord->ExceptionFlags & (EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND))
+		return ExceptionContinueSearch;
+
+	// Only the first crash is reported: if reporting it crashes too, we get here again, and the game just ends
+	static LONG nReporting = 0;
+	if (!InterlockedExchange(&nReporting, 1))
+	{
+		const PLUGINCALLFRAME *lpCall = (const PLUGINCALLFRAME *)lpFrame;
+		ReportPluginCrash(lpCall->iPlugin, lpCall->lpszCall, lpRecord, lpContext);
+	}
+
+	// With the exception as the exit code, as Windows does for a crash
+	TerminateProcess(GetCurrentProcess(), lpRecord->ExceptionCode);
+	return ExceptionContinueSearch;
+}
+#endif
+
+class CPluginCall
+{
+public:
+	// iPlugin is the plugin's place in pPlugins, and lpszCall the name of the function called, which must stay valid
+	CPluginCall(IN DWORD iPlugin, IN LPCSTR lpszCall)
+	{
+		m_frame.iPlugin = iPlugin;
+		m_frame.lpszCall = lpszCall;
+#if defined(__GNUC__) && defined(__i386__)
+		NT_TIB *lpTib = (NT_TIB *)NtCurrentTeb();
+		m_frame.record.Next = lpTib->ExceptionList;
+		m_frame.record.Handler = (PEXCEPTION_ROUTINE)PluginCallHandler;
+		lpTib->ExceptionList = &m_frame.record;
+#endif
+	}
+
+	~CPluginCall()
+	{
+#if defined(__GNUC__) && defined(__i386__)
+		((NT_TIB *)NtCurrentTeb())->ExceptionList = m_frame.record.Next;
+#endif
+	}
+
+private:
+	CPluginCall(const CPluginCall &);
+	CPluginCall &operator=(const CPluginCall &);
+
+	PLUGINCALLFRAME m_frame;
+};
+
+// Tells the plugins of the MPQs this thread has opened or closed. Call without g_csDataLock held.
+static void TellMPQChanges()
+{
+	std::vector<MPQNOTICE> notices;
+	const DWORD dwThreadID = GetCurrentThreadId();
+
+	EnterCriticalSection(&g_csDataLock);
+	for (std::vector<MPQNOTICE>::iterator it = pendingNotices.begin(); it != pendingNotices.end();)
+	{
+		if (it->dwThreadID == dwThreadID)
+		{
+			notices.push_back(*it);
+			it = pendingNotices.erase(it);
+		}
+		else
+			++it;
+	}
+	LeaveCriticalSection(&g_csDataLock);
+
+	for (size_t i = 0; i < notices.size(); i++)
+	{
+		const OPENMPQ &mpq = notices[i].mpq;
+		MPQDRAFTMPQINFO2 info;
+		WriteMPQInfo((BYTE *)&info, sizeof(info), mpq.dwMPQID, mpq.dwKind, mpq.dwPriority, notices[i].dwPatchIndex, mpq.fileName);
+		for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
+		{
+			CPluginCall call(iCurPlugin, "OnMPQChange");
+			pPlugins[iCurPlugin]->OnMPQChange(notices[i].dwChange, &info);
+		}
+	}
+}
 HMODULE hPluginModules[MAX_MPQDRAFT_PLUGINS]; // Constant
 
 // Function pointers and other Storm stuff - constant
@@ -84,7 +365,29 @@ SFileCloseArchivePtr SFileCloseArchive = NULL; // Constant
 
 SFileOpenFileExPtr SFileOpenFileEx = NULL; // Constant
 
+// Used only to read the patch MPQs for plugins, so they aren't required, though every Storm seen so far has them
+const DWORD nGetFileSizeOrd = 0x109;
+const DWORD nReadFileOrd = 0x10D;
+const DWORD nCloseFileOrd = 0xFD;
+
+SFileGetFileSizePtr SFileGetFileSize = NULL; // Constant
+SFileReadFilePtr SFileReadFile = NULL; // Constant
+SFileCloseFilePtr SFileCloseFile = NULL; // Constant
+
 HMODULE hKernel32 = NULL;	// Constant
+
+// The User32 functions that show windows, which are hooked to tell new-style plugins of the game's first window
+typedef HWND (WINAPI *CreateWindowExAPtr)(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam);
+typedef HWND (WINAPI *CreateWindowExWPtr)(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam);
+typedef BOOL (WINAPI *ShowWindowPtr)(HWND hWnd, int nCmdShow);
+
+// Whether they're hooked: only if a plugin asks to be told of the window, so nothing changes for games run without such a plugin. Set once every plugin has loaded, so before any of the game's code runs, then constant.
+BOOL bWatchWindows = FALSE;
+HMODULE hUser32 = NULL;	// Constant
+// The functions' true addresses, as they are in import tables
+static FARPROC fnCreateWindowExA = NULL, fnCreateWindowExW = NULL, fnShowWindow = NULL;	// Constant
+// Set once the plugins have been told of the game's first window, or it's too late to: the game is exiting
+static LONG nGameWindowTold = 0;
 
 // Non-required functions - if we can't get pointers, don't patch them!
 // These functions are ones which are not present in every version of Storm. Thus we patch them if they're there, and ignore them if they're not.
@@ -136,6 +439,7 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 
 			// Since Windows Vista this can't raise an exception, and before that only when out of memory
 			InitializeCriticalSection(&g_csDataLock);
+			InitializeCriticalSection(&g_csHookLock);
 
 			break;
 		}
@@ -147,7 +451,12 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 
 			QDebugCloseLogFile();
 
-			DeleteCriticalSection(&g_csDataLock);
+			// When the process exits, the DLLs loaded before this one, such as the game's own, are unloaded after it, and can still call the hooks in their imports. So the locks stay, as Windows frees everything anyway.
+			if (!lpvReserved)
+			{
+				DeleteCriticalSection(&g_csDataLock);
+				DeleteCriticalSection(&g_csHookLock);
+			}
 
 			break;
 
@@ -162,7 +471,7 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 	return TRUE;
 }
 
-// SFileOpenArchive: the first of the Storm MPQ functions we need to patch. Really, we're not interested in changing the way this function operates, as opening MPQs (or closing them, for that matter), doesn't affect how MPQDraft works. We hook it, however, because we need to know when the first MPQ is opened, so that we can open our MPQs. The reason for this is historical. Using the injection method MPQDraft does, on Windows 9x, it's possible that the patching function will get called before any of the DllMains get called. If Storm's DllMain hasn't been called and we call SFileOpenArchive, that would be bad. That one was a major pain to debug (in fact, as I couldn't get it to reproduce on any computer I had access to, I had to have the one person who had this problem debug it themselves), and it wasn't until years later that I learned the exact mechanism of this occurring (or rather, of DllMain not occurring); I think I posted this information on my blog at one point.
+// SFileOpenArchive: the first of the Storm MPQ functions we need to patch. Really, we're not interested in changing the way this function operates, as opening MPQs (or closing them, for that matter), doesn't affect how MPQDraft works. We hook it to reload our MPQs if the host closed all of its MPQs, which unloaded ours, and then opens one again. Our MPQs are first loaded in MPQDraftInitialize. They used to wait for the host's first SFileOpenArchive, because on Windows 9x, MPQDraftInitialize could run before Storm's DllMain had been called, and MPQDraft no longer supports Windows 9x.
 BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ)
 {
 	QDebugWriteEntry("PatchOpenArchive(\"%s\", %d, 0x%X, x)", lpFileName, dwMPQPriority, dwFlags);
@@ -173,14 +482,14 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	EnterCriticalSection(&g_csDataLock);
 
 	// If this is the first MPQ and we need to load MPQs, do so now
-	if (!nOpenHostMPQs && !bMPQsLoaded)
+	if (bLoadMPQs && hostMPQs.empty() && !bMPQsLoaded)
 	{
 		bRetVal = LoadPatchMPQs();
 		QDebugWriteEntry("PatchOpenArchive : LoadPatchMPQs returned %d", bRetVal);
 
 		if (!bRetVal)
 		{
-			MessageBox(NULL, "MPQDraft has encountered a fatal error: the patch MPQs could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			ShowPatchMPQError();
 
 			MPQDraftAbort();
 		}
@@ -189,10 +498,11 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	bRetVal = SFileOpenArchive(lpFileName, dwMPQPriority, dwFlags, lphMPQ);
 
 	if (bRetVal)
-		nOpenHostMPQs++;
-	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, nOpenHostMPQs);
+		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_FILE, dwMPQPriority, lpFileName);
+	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
@@ -202,18 +512,17 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 {
 	QDebugWriteEntry("PatchCloseArchive(0x%X)", hMPQ);
 
-	BOOL bRetVal = SFileCloseArchive(hMPQ);
-
+	// Closed under the lock, so a plugin can't be reading from it through the server meanwhile
 	EnterCriticalSection(&g_csDataLock);
 
-	if (bRetVal)
-		nOpenHostMPQs--;
-	QDebugWriteEntry("PatchCloseArchive : SFileCloseArchive returned %d; %d open MPQs", bRetVal, nOpenHostMPQs);
+	BOOL bRetVal = SFileCloseArchive(hMPQ);
 
-	if (!nOpenHostMPQs && bMPQsLoaded)
-		UnloadPatchMPQs();
+	if (bRetVal)
+		RemoveHostMPQ(hMPQ);
+	QDebugWriteEntry("PatchCloseArchive : SFileCloseArchive returned %d; %d open MPQs", bRetVal, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
@@ -269,46 +578,50 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 
 	EnterCriticalSection(&g_csDataLock);
 
-	if (!nOpenHostMPQs && !bMPQsLoaded)
+	if (bLoadMPQs && hostMPQs.empty() && !bMPQsLoaded)
 	{
 		bRetVal = LoadPatchMPQs();
-		QDebugWriteEntry("PatchOpenArchive : LoadPatchMPQs returned %d", bRetVal);
+		QDebugWriteEntry("PatchOpenFileAsArchive : LoadPatchMPQs returned %d", bRetVal);
 
 		if (!bRetVal)
 		{
-			MessageBox(NULL, "MPQDraft has encountered a fatal error: the patch MPQs could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			ShowPatchMPQError();
 
 			MPQDraftAbort();
 		}
 	}
 
-	if (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR)
+	if (bRedirectReads)
 		hMPQ = NULL;	// Search open MPQs
 	bRetVal = SFileOpenFileAsArchive(hMPQ, lpszFileName, dwPriority, dwFlags, lphMPQ);
 
 	if (bRetVal)
-		nOpenHostMPQs++;
-	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, nOpenHostMPQs);
+		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_IN_MPQ, dwPriority, lpszFileName);
+	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
 
-// SFileOpenPathAsArchive hook. While we need to redirect it to use the priority chain, we don't need to deal with loading our MPQs, because this can't be the first archive open in a process - an archive has to be opened with one of the other two functions first.
+// SFileOpenPathAsArchive hook. Like PatchOpenFileAsArchive, it's always hooked, to see the archive open, and only uses the priority chain in MPQD_EXTENDED_REDIR mode. We don't need to deal with loading our MPQs, because this can't be the first archive open in a process - an archive has to be opened with one of the other two functions first.
 BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN DWORD nArchivePriority, DWORD dwUnused, OUT HANDLE *lphChildArchive)
 {
 	QDebugWriteEntry("PatchOpenPathAsArchive(0x%X, \"%s\", %d, 0x%X, x)", hParentMPQ, lpszPath, nArchivePriority, dwUnused);
 
-	BOOL bRetVal = SFileOpenPathAsArchive(NULL, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
+	if (bRedirectReads)
+		hParentMPQ = NULL;	// Search open MPQs
+	BOOL bRetVal = SFileOpenPathAsArchive(hParentMPQ, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
 
 	EnterCriticalSection(&g_csDataLock);
 
 	if (bRetVal)
-		nOpenHostMPQs++;
-	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphChildArchive, nOpenHostMPQs);
+		AddHostMPQ(*lphChildArchive, MPQDRAFT_MPQ_PATH, nArchivePriority, lpszPath);
+	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphChildArchive, (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
 
 	return bRetVal;
 }
@@ -333,7 +646,12 @@ BOOL WINAPI PatchCreateProcessA(
 		bInheritHandles, dwCreationFlags,
 		(lpCurrentDirectory ? lpCurrentDirectory : "NULL"));
 
-	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hPatchMutex, (nShuntRemaining > 0 ? nShuntRemaining - 1 : 0), (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	// The child is told which program started it
+	char szOwnPath[MPQDRAFT_MAX_PATH] = "";
+	GetModuleFileNameA(NULL, szOwnPath, sizeof(szOwnPath));
+	szOwnPath[sizeof(szOwnPath) - 1] = '\0';
+
+	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hPatchMutex, (nShuntRemaining > 0 ? nShuntRemaining - 1 : 0), nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
 	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %d, thread ID %d", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
 
@@ -346,22 +664,160 @@ BOOL WINAPI PatchCreateProcessA(
 	return bRetVal;
 }
 
-// We need to patch ExitProcess to correct a bug where the real ExitProcess would unload the DLLs in a different order than they were loaded, and when MPQDraft tried to unload its plugins, it would crash. So we'll intercept the ExitProcess call and unload the plugins before the real ExitProcess ever gets called.
+// Tells new-style plugins of the game's first window: the first top-level window of this process that's visible after one of the functions we hook has created or shown it. Once, even if several threads show windows. Call without g_csDataLock held, so plugins can use the server.
+static void NoteWindowShown(IN HWND hWnd)
+{
+	// Our hooks can be in place without any plugin wanting to be told, if a plugin hooks the same functions, and then already while the plugins load
+	if (!bWatchWindows || nGameWindowTold || !hWnd)
+		return;
+
+	// Child windows are inside another window, and message-only windows aren't shown at all
+	if (!IsWindowVisible(hWnd) || GetAncestor(hWnd, GA_PARENT) != GetDesktopWindow())
+		return;
+
+	// A game can show another program's window
+	DWORD dwProcessID = 0;
+	GetWindowThreadProcessId(hWnd, &dwProcessID);
+	if (dwProcessID != GetCurrentProcessId())
+		return;
+
+	if (InterlockedExchange(&nGameWindowTold, 1))
+		return;
+
+	QDebugWriteEntry("NoteWindowShown : The game's first window is 0x%X", hWnd);
+	for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
+	{
+		CPluginCall call(iCurPlugin, "OnGameWindow");
+		pPlugins[iCurPlugin]->OnGameWindow(hWnd);
+	}
+}
+
+// The hooks of the functions that show windows. They change nothing for the game: the window has been created or shown by the time we look at it, and the error code is left as the real function set it, as what we call afterwards may change it.
+HWND WINAPI PatchCreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam)
+{
+	HWND hWnd = CreateWindowExA(dwExStyle, lpClassName, lpWindowName, dwStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
+	const DWORD dwError = GetLastError();
+
+	NoteWindowShown(hWnd);
+
+	SetLastError(dwError);
+	return hWnd;
+}
+
+HWND WINAPI PatchCreateWindowExW(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam)
+{
+	HWND hWnd = CreateWindowExW(dwExStyle, lpClassName, lpWindowName, dwStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
+	const DWORD dwError = GetLastError();
+
+	NoteWindowShown(hWnd);
+
+	SetLastError(dwError);
+	return hWnd;
+}
+
+BOOL WINAPI PatchShowWindow(HWND hWnd, int nCmdShow)
+{
+	BOOL bRetVal = ShowWindow(hWnd, nCmdShow);
+	const DWORD dwError = GetLastError();
+
+	NoteWindowShown(hWnd);
+
+	SetLastError(dwError);
+	return bRetVal;
+}
+
+// Hooks the functions that show windows, in a module and the modules it imports
+static void PatchWindowFunctions(IN HMODULE hModule)
+{
+	DWORD dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExA, (FARPROC)PatchCreateWindowExA, TRUE);
+	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExW, (FARPROC)PatchCreateWindowExW, TRUE);
+	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnShowWindow, (FARPROC)PatchShowWindow, TRUE);
+	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+}
+
+// Starts watching for the game's first window, if a plugin asks to be told of it. Called once every plugin has loaded, so that a window a plugin shows while it starts isn't taken for the game's. The plugins' own DLLs aren't hooked, only the game's and those loaded from now on, as it's the game's window we're after.
+// Finds the functions that show windows. Returns FALSE if the game doesn't have User32 loaded.
+static BOOL FindWindowFunctions()
+{
+	if (fnCreateWindowExA && fnCreateWindowExW && fnShowWindow)
+		return TRUE;
+
+	HMODULE hFound = GetModuleHandle("User32.dll");
+	if (!hFound)
+		return FALSE;
+
+	FARPROC fnA = GetProcAddress(hFound, "CreateWindowExA"), fnW = GetProcAddress(hFound, "CreateWindowExW"), fnShow = GetProcAddress(hFound, "ShowWindow");
+	QDebugWriteEntry("FindWindowFunctions : User32 at 0x%X, functions at 0x%X, 0x%X, 0x%X", hFound, fnA, fnW, fnShow);
+	if (!fnA || !fnW || !fnShow)
+		return FALSE;
+
+	fnCreateWindowExA = fnA;
+	fnCreateWindowExW = fnW;
+	fnShowWindow = fnShow;
+	hUser32 = hFound;
+	return TRUE;
+}
+
+static void WatchForGameWindow()
+{
+	BOOL bWanted = FALSE;
+	for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
+		bWanted = bWanted || pPlugins[iCurPlugin]->WantsGameWindow();
+	if (!bWanted)
+		return;
+
+	if (!FindWindowFunctions())
+		return;
+
+	bWatchWindows = TRUE;
+	PatchWindowFunctions(GetModuleHandle(NULL));
+	// Where a plugin has hooked them, our hooks are below the plugin's already
+}
+
+// Tells new-style plugins that the game is exiting, once, even if several threads call ExitProcess. Old-style plugins are never told, as TerminatePlugin was meant to unload a plugin, which isn't safe (see below), and some plugins, such as ThunderGraft, don't survive it.
+static void NotifyPluginsOfGameExit()
+{
+	static LONG nNotified = 0;
+	if (InterlockedExchange(&nNotified, 1))
+		return;
+
+	// A window shown from now on isn't told of
+	InterlockedExchange(&nGameWindowTold, 1);
+
+	// In the opposite order they were loaded, as plugins loaded later may depend on earlier ones
+	for (long iCurPlugin = (long)nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
+	{
+		QDebugWriteEntry("NotifyPluginsOfGameExit : Plugin slot %d", iCurPlugin);
+		CPluginCall call((DWORD)iCurPlugin, "OnGameExit");
+		pPlugins[iCurPlugin]->OnGameExit();
+	}
+}
+
+/*
+	We hook ExitProcess so that MPQDraft can clean up, and tell plugins, while the process is still intact. Once the real ExitProcess starts, Windows ends every other thread wherever it is, possibly holding locks, and then sends DLL_PROCESS_DETACH to each DLL, in no particular order and under the loader lock.
+
+	Plugins are never unloaded, and the old-style TerminatePlugin, which was meant to undo a plugin's patches, is never called. The original plan was to call TerminatePlugin and unload plugins on DLL_PROCESS_DETACH, which fails for several reasons:
+	- There's no telling whether MPQDraft's DLL_PROCESS_DETACH comes before or after a plugin's, so a plugin might already be torn down.
+	- Little is safe in DllMain, due to the loader lock.
+	- Plugins hook functions in other modules. Another thread can read a hook's address, be preempted, and call it after the hook has been removed, so a plugin can never be sure no more calls arrive. Unloading the plugin's DLL would make such a call crash.
+
+	OnGameExit avoids these by only being a notification: it's called here, before the real ExitProcess, the plugin keeps its hooks working, and its DLL stays loaded. It's not called on a crash or TerminateProcess, as nothing here runs then.
+*/
 void WINAPI PatchExitProcess(IN DWORD nExitCode)
 {
 	QDebugWriteEntry("PatchExitProcess(%d)", nExitCode);
 
+	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
+	NotifyPluginsOfGameExit();
+
 	// Now there may be other threads still running, so we have to execute the shutdown atomically
 	EnterCriticalSection(&g_csDataLock);
 
-	/* Unloading plugins turned out to be a huge can of poorly-thought-out worms, and there still isn't really a good solution to the problem. There are several problems contributing to a huge mess, here. The way MPQDraft plugins were originally intended to work was that MPQDraft would call TerminatePlugin and unload the plugins when it received DLL_PROCESS_DETACH. This turned out to be a very poor idea for a couple reasons. First, there's no way we can ensure that DLL_PROCESS_DETACH will be sent to the MPQDraft DLL before it reaches plugin DLLs, meaning we might try to unload some plugin DLLs twice; that's bad. Second, it's always a bad idea to do too much in DllMain, due to the loader lock.
-	However, that's just the start of the problem, which turned out to be much larger. The problem is that we're patching things in other modules: hooking functions, etc. That means that there's always the possibility that functions in plugins could get called after the plugins have terminated.
-	While in theory we could avoid this problem by having TerminatePlugin unpatch the modules (as I initially envisioned), this idea is also flawed due to the possibility of multithreading: it's always possible that another thread could read our hook's address, get preempted, then get later call the hooked function, after the plugin has "removed" the hook.
-	This can be mitigated by some careful behavior: once TerminatePlugin is called, all hook functions must behave as if they were the original functions that are hooked. They will also need to be able to handle calls arriving AFTER the DLL has been "unloaded" by DLL_PROCESS_DETACH, as that will eventually get called in an indeterminate order. The plugin DLLs themselves, however, can never be unloaded, as an instant crash would result if a hooked function that is no longer in memory gets called.
-	As ANY code in a DLL executing after DLL_PROCESS_DETACH has been called is a bad thing, this is clearly not an ideal solution. It's merely the best of the available options. The problem with it is that it requires very delicate behavior by both the MPQDraft DLL and the plugins themselves, and I have no idea how many plugins would survive such a process (ThunderGraft sure doesn't ATM). Consequently, we currently take the ostrich approach and ignore the problem and hope nothing bad happens.
-	// Unload the plugins and modules in reverse order
-	UnloadPlugins(); */
-
+	// The plugins have been told the game is exiting, so they aren't told of MPQs closing now
+	bTellMPQChanges = FALSE;
+	pendingNotices.clear();
 	UnloadPatchMPQs();
 
 	LeaveCriticalSection(&g_csDataLock);
@@ -397,8 +853,22 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	UINT_PTR dwOrdinal = (UINT_PTR)lpProcName;
 	const BOOL bIsOrdinal = dwOrdinal < 0x10000;
 
-	// If we're not supposed to load MPQs, we don't really care if they use our MPQ functions or not
-	if (bLoadMPQs)
+	// A function a plugin has hooked: its hook is above ours, if we have one
+	if (nHookedFunctions)
+	{
+		FARPROC pfnReal = GetProcAddress(hModule, lpProcName);
+#ifdef __GNUC__
+		void *lpCaller = __builtin_return_address(0);
+#else
+		void *lpCaller = NULL;
+#endif
+		FARPROC pfnHook = pfnReal ? FindPluginHook(hModule, pfnReal, lpCaller) : NULL;
+		if (pfnHook)
+			return pfnHook;
+	}
+
+	// If we're not watching Storm, we don't really care if they use our MPQ functions or not
+	if (bWatchStorm)
 	{
 		// Ensure it's a Storm ordinal
 		if ((hModule == hStormDLL) && bIsOrdinal)
@@ -415,7 +885,7 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 				return (FARPROC)PatchOpenPathAsArchive;
 
 			// Catch the extended ones if necessary
-			if (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR)
+			if (bRedirectReads)
 			{
 				if (dwOrdinal == nOpenFileExOrd)
 					return (FARPROC)PatchOpenFileEx;
@@ -439,6 +909,17 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 			return (FARPROC)PatchLoadLibraryA;
 		if (!_stricmp(lpProcName, "GetProcAddress"))
 			return (FARPROC)PatchGetProcAddress;
+	}
+
+	// And the functions that show windows, if we're watching for the game's first
+	if (bWatchWindows && (hModule == hUser32) && !bIsOrdinal)
+	{
+		if (!strcmp(lpProcName, "CreateWindowExA"))
+			return (FARPROC)PatchCreateWindowExA;
+		if (!strcmp(lpProcName, "CreateWindowExW"))
+			return (FARPROC)PatchCreateWindowExW;
+		if (!strcmp(lpProcName, "ShowWindow"))
+			return (FARPROC)PatchShowWindow;
 	}
 
 	// Answer E: none of the above
@@ -473,7 +954,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	// Initialize the data that couldn't be assigned in declaration
 	ZeroMemory(hOpenPatchMPQs, MAX_PATCH_MPQS * sizeof(HANDLE));
 
-	ZeroMemory(pPlugins, MAX_MPQDRAFT_PLUGINS * sizeof(IMPQDraftPlugin));
+	ZeroMemory(pPlugins, sizeof(pPlugins));
 	ZeroMemory(hPluginModules, MAX_MPQDRAFT_PLUGINS * sizeof(HMODULE));
 
 	// Map the patch context so that we can begin patching
@@ -487,6 +968,10 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	hPatchMutex = pData->hContextMutex;
 
 	nShuntRemaining = pData->nShuntRemaining;
+	nProcessDepth = pData->nProcessDepth;
+	nEarlierTargets = pData->nEarlierTargets;
+	memcpy(szParentPath, pData->szParentPath, sizeof(szParentPath));
+	szParentPath[sizeof(szParentPath) - 1] = '\0';
 
 	// Validate and load the data in the patch context, if necessary
 	BOOL bRetVal = LoadContext();
@@ -501,10 +986,27 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 	if (!bRetVal)
 	{
-		MessageBox(NULL, "MPQDraft has encountered a fatal error: the game does not appear to use MPQs. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+		FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod can't be loaded in it.");
 		bHideFailureMessage = TRUE;
 
 		return FALSE;
+	}
+
+	// Load our MPQs now, before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now.
+	if (bLoadMPQs)
+	{
+		EnterCriticalSection(&g_csDataLock);
+		bRetVal = LoadPatchMPQs();
+		LeaveCriticalSection(&g_csDataLock);
+		QDebugWriteEntry("MPQDraftInitialize : LoadPatchMPQs returned %d", bRetVal);
+
+		if (!bRetVal)
+		{
+			ShowPatchMPQError();
+			bHideFailureMessage = TRUE;
+
+			return FALSE;
+		}
 	}
 
 	if (bLoadPlugins)
@@ -514,17 +1016,36 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 		PluginServer.SetModules(lpModules, lpPatchContext->nModules);
 
-		bRetVal = LoadPlugins();
-		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d", bRetVal);
+		BOOL bStoppedByPlugin = FALSE;
+		EnterCriticalSection(&g_csDataLock);
+		bLoadingPlugins = TRUE;
+		LeaveCriticalSection(&g_csDataLock);
+		bRetVal = LoadPlugins(&bStoppedByPlugin);
+		EnterCriticalSection(&g_csDataLock);
+		bLoadingPlugins = FALSE;
+		// From now on, the plugins are told of MPQs opening and closing
+		bTellMPQChanges = TRUE;
+		LeaveCriticalSection(&g_csDataLock);
+		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d, stopped by plugin %d", bRetVal, bStoppedByPlugin);
 
 		if (!bRetVal)
 		{
-			MessageBox(NULL, "MPQDraft has encountered a fatal error: the plugins could not be loaded. The game will now close.", "MPQDraft Error", MB_OK | MB_ICONSTOP);
+			// A new-style plugin that stops the game tells the user why itself, so whoever started the game is only told that one did
+			if (bStoppedByPlugin)
+				WriteGameNote(GAME_NOTE_STOPPED);
+			else
+				FatalGameError(pluginLoadError);
 			bHideFailureMessage = TRUE;
 
 			return FALSE;
 		}
+
+		WatchForGameWindow();
 	}
+
+	// Whoever started the game is told that it got this far, rather than left to guess from how long the game ran
+	if (bIsThisPatchTarget)
+		WriteGameNote(GAME_NOTE_PATCHED);
 
 	return TRUE;
 }
@@ -559,8 +1080,12 @@ BOOL LoadContext()
 			pModules[iCurModule].bExecute);
 	}
 
+	memcpy(szReportFile, lpPatchContext->szReportFile, sizeof(szReportFile));
+	szReportFile[sizeof(szReportFile) - 1] = '\0';
+
 	// Determine whether this is the desired patch target, as well as whether we should load MPQs or plugins in this process
 	BOOL bIsPatchTarget = IsPatchTarget();
+	bIsThisPatchTarget = bIsPatchTarget;
 	QDebugWriteEntry("LoadContext : IsPatchTarget returned %d", bIsPatchTarget);
 
 	if (bIsPatchTarget && lpPatchContext->nPatchMPQs)
@@ -604,20 +1129,24 @@ BOOL PatchFunctions()
 
 	BOOL bRetVal;
 
-	// If we're supposed to load our MPQs, locate storm and get the addresses of the functions we want to patch
-	if (bLoadMPQs)
+	// If we're supposed to load our MPQs, or plugins that may want to know which MPQs are open, locate storm and get the addresses of the functions we want to patch
+	if (bLoadMPQs || bLoadPlugins)
 	{
 		bRetVal = LocateStorm();
 		QDebugWriteEntry("PatchFunctions : LocateStorm returned %d", bRetVal);
 
-		if (!bRetVal)
+		if (bRetVal)
+		{
+			bRetVal = GetFunctionPointers();
+			QDebugWriteEntry("PatchFunctions : GetFunctionPointers returned %d", bRetVal);
+		}
+
+		// Our MPQs need Storm. Plugins can do without it, and are then told no MPQs are open.
+		if (!bRetVal && bLoadMPQs)
 			return FALSE;
 
-		bRetVal = GetFunctionPointers();
-		QDebugWriteEntry("PatchFunctions : GetFunctionPointers returned %d", bRetVal);
-
-		if (!bRetVal)
-			return FALSE;
+		bWatchStorm = bRetVal;
+		bRedirectReads = bLoadMPQs && (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR);
 	}
 
 	// Get the module handle for the executable and patch the imports of everything beneath it recursively
@@ -687,6 +1216,10 @@ BOOL GetFunctionPointers()
 
 	SFileOpenFileEx = (SFileOpenFileExPtr)GetProcAddress(hStormDLL, (LPCSTR)nOpenFileExOrd);
 
+	SFileGetFileSize = (SFileGetFileSizePtr)GetProcAddress(hStormDLL, (LPCSTR)nGetFileSizeOrd);
+	SFileReadFile = (SFileReadFilePtr)GetProcAddress(hStormDLL, (LPCSTR)nReadFileOrd);
+	SFileCloseFile = (SFileCloseFilePtr)GetProcAddress(hStormDLL, (LPCSTR)nCloseFileOrd);
+
 	SFileLoadFileEx = (SFileLoadFileExPtr)GetProcAddress(hStormDLL, (LPCSTR)nLoadFileExOrd);
 	SFileLoadFileEx2 = (SFileLoadFileEx2Ptr)GetProcAddress(hStormDLL, (LPCSTR)nLoadFileEx2Ord);
 
@@ -697,6 +1230,7 @@ BOOL GetFunctionPointers()
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileCloseArchive);
 
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileOpenFileEx);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X, 0x%X, 0x%X for reading files", SFileGetFileSize, SFileReadFile, SFileCloseFile);
 
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileLoadFileEx);
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileLoadFileEx2);
@@ -746,34 +1280,67 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 	}
 
-	if (bLoadMPQs)
+	if (bWatchStorm)
 	{
-		// If we're loading MPQs in this process, patch the Storm functions
-		dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenArchive, (FARPROC)PatchOpenArchive, TRUE);
+		// If we're watching Storm in this process, patch the Storm functions
+		dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenArchive, (FARPROC)PatchOpenArchive, TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-		dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileCloseArchive, (FARPROC)PatchCloseArchive, TRUE);
+		dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileCloseArchive, (FARPROC)PatchCloseArchive, TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 		// Patch extended redirect functions if that's what the caller wants to do
-		if (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR)
+		if (bRedirectReads)
 		{
-			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenFileEx, (FARPROC)PatchOpenFileEx, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenFileEx, (FARPROC)PatchOpenFileEx, TRUE);
 			QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 			if (SFileLoadFileEx)
-				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileLoadFileEx, (FARPROC)PatchLoadFileEx, TRUE);
+				dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileLoadFileEx, (FARPROC)PatchLoadFileEx, TRUE);
 			if (SFileLoadFileEx2)
-				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileLoadFileEx2, (FARPROC)PatchLoadFileEx2, TRUE);
-
-			if (SFileOpenPathAsArchive)
-				dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
+				dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileLoadFileEx2, (FARPROC)PatchLoadFileEx2, TRUE);
 		}
 
+		// These two are hooked either way, as they open archives. Their hooks only redirect with extended redirection.
+		if (SFileOpenPathAsArchive)
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
+
 		if (SFileOpenFileAsArchive)
-			dwPatchCount = PatchImportEntry(hModule, "Storm.dll", (FARPROC)SFileOpenFileAsArchive, (FARPROC)PatchOpenFileAsArchive, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenFileAsArchive, (FARPROC)PatchOpenFileAsArchive, TRUE);
 	}
 
+	// A DLL loaded after the plugins may be the one that shows the game's window
+	if (bWatchWindows)
+		PatchWindowFunctions(hModule);
+
+	// And the hooks plugins have made, which go above ours
+	ApplyPluginHooks();
+
 	return TRUE;
+}
+
+// Opens one patch MPQ with Storm. On failure, the error is Storm's, from GetLastError.
+static BOOL OpenPatchMPQ(IN LPCSTR lpszMPQName, IN DWORD dwPriority, OUT HANDLE *lphMPQ)
+{
+	// The 2 flag tells Storm that asynchronous (overlapped) I/O should be allowed for this archive. This can potentially slow things down for archives that don't need to support asynchronous reads, but we can't really tell how our MPQs will be used, so we have to set if for all of our MPQs.
+	if (SFileOpenArchive(lpszMPQName, dwPriority, 2, lphMPQ))
+		return TRUE;
+
+	// The Storm of StarCraft 1.05 to 1.07 and Brood War 1.05 to 1.07 refuses every flag with this error, as if the MPQ had to be on a disc that isn't there, and opens the MPQ without flags. Only then, as later Storms have only been tried with the flag.
+	if (GetLastError() != ERROR_INVALID_DRIVE)
+		return FALSE;
+
+	QDebugWriteEntry("OpenPatchMPQ : Storm refused the flag for \"%s\"; trying without", lpszMPQName);
+	return SFileOpenArchive(lpszMPQName, dwPriority, 0, lphMPQ);
+}
+
+// The patch MPQ that LoadPatchMPQs couldn't load, and Storm's error for it
+static LPCSTR lpszFailedPatchMPQ = NULL;
+static DWORD dwFailedPatchMPQError = ERROR_SUCCESS;
+
+// Tells the user which patch MPQ couldn't be loaded, and why, after LoadPatchMPQs has failed
+void ShowPatchMPQError()
+{
+	FatalGameError(describeMPQLoadError(lpszFailedPatchMPQ ? lpszFailedPatchMPQ : "", dwFailedPatchMPQError, SystemMessage(dwFailedPatchMPQError)));
 }
 
 // Loads the patch MPQs and saves their handles in the global variables
@@ -790,14 +1357,21 @@ BOOL LoadPatchMPQs()
 	{
 		HANDLE hMPQ;
 
-		// Load the MPQ. What makes MPQDraft so elegant is the fact that we can preempt other MPQs simply by setting a high priority for the MPQ. That way, Storm will automatically read from our MPQs before looking at the game's own MPQs. Notice that we're giving highest priority to the ones last in the list of MPQs to load; this is more or less arbitrary. The 2 flag tells Storm that asynchronous (overlapped) I/O should be allowed for this archive. This can potentially slow things down for archives that don't need to support asynchronous reads, but we can't really tell how our MPQs will be used, so we have to set if for all of our MPQs.
-		BOOL bRetVal = SFileOpenArchive(lpszMPQName, 10000 + dwCurMPQ, 2, &hMPQ);
-		QDebugWriteEntry("GetFunctionPointers : SFileOpenArchive returned %d for \"%s\", handle 0x%X", bRetVal, lpszMPQName, hMPQ);
+		// Load the MPQ. What makes MPQDraft so elegant is the fact that we can preempt other MPQs simply by setting a high priority for the MPQ. That way, Storm will automatically read from our MPQs before looking at the game's own MPQs. Notice that we're giving highest priority to the ones last in the list of MPQs to load; this is more or less arbitrary.
+		BOOL bRetVal = OpenPatchMPQ(lpszMPQName, PatchMPQPriority(dwCurMPQ), &hMPQ);
+		QDebugWriteEntry("LoadPatchMPQs : SFileOpenArchive returned %d for \"%s\", handle 0x%X", bRetVal, lpszMPQName, hMPQ);
 
 		if (!bRetVal)
+		{
+			dwFailedPatchMPQError = GetLastError();
+			lpszFailedPatchMPQ = lpszMPQName;
+			QDebugWriteEntry("LoadPatchMPQs : \"%s\" could not be loaded, error %d", lpszMPQName, dwFailedPatchMPQError);
 			return FALSE;
+		}
 
 		hOpenPatchMPQs[nOpenPatchMPQs] = hMPQ;
+		dwPatchMPQIDs[nOpenPatchMPQs] = dwNextMPQID++;
+		NoteMPQChange(MPQDRAFT_MPQ_OPENED, DescribePatchMPQ(nOpenPatchMPQs), nOpenPatchMPQs);
 		nOpenPatchMPQs++;
 
 		lpszMPQName += MPQDRAFT_MAX_PATH;
@@ -808,63 +1382,903 @@ BOOL LoadPatchMPQs()
 	return TRUE;
 }
 
-// Loads and initializes all plugins in the current process
-BOOL LoadPlugins()
+// Reads a file from one MPQ only, as Server2ReadMPQFile. Returns a Windows error code, or ERROR_SUCCESS.
+static DWORD ReadFileFromMPQ(IN HANDLE hMPQ, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize)
 {
+	// Given an MPQ, Storm looks in that MPQ only. These are the real Storm functions, not our hooks, which would search every MPQ.
+	HANDLE hFile = NULL;
+	if (!SFileOpenFileEx(hMPQ, lpszFileName, 0, &hFile))
+		return ERROR_FILE_NOT_FOUND;
+
+	DWORD dwError = ERROR_SUCCESS;
+	const DWORD nFileSize = SFileGetFileSize(hFile, NULL);
+	if (nFileSize == INVALID_FILE_SIZE)
+		dwError = ERROR_READ_FAULT;
+	else
+	{
+		*lpnFileSize = nFileSize;
+		if (lpBuffer && nFileSize > nBufferSize)
+			dwError = ERROR_INSUFFICIENT_BUFFER;
+		else if (lpBuffer && nFileSize)
+		{
+			DWORD nRead = 0;
+			if (!SFileReadFile(hFile, lpBuffer, nFileSize, &nRead, NULL) || nRead != nFileSize)
+				dwError = ERROR_READ_FAULT;
+		}
+	}
+
+	SFileCloseFile(hFile);
+	return dwError;
+}
+
+// Every open MPQ, for new-style plugins. They hold g_csDataLock while using an MPQ, so it can't close meanwhile: PatchCloseArchive and PatchExitProcess close MPQs under it.
+
+// Writes an open MPQ in the form plugins are given it, to cbMPQInfo bytes at lpInfo
+static void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName)
+{
+	memset(lpInfo, 0, cbMPQInfo);
+	MPQDRAFTMPQINFO2 *lpMPQ = (MPQDRAFTMPQINFO2 *)lpInfo;
+	lpMPQ->dwMPQID = dwMPQID;
+	lpMPQ->dwKind = dwKind;
+	lpMPQ->dwPriority = dwPriority;
+	lpMPQ->dwPatchIndex = dwPatchIndex;
+
+	// Names come from the system code page, so they fit unless the game opened one by a name longer than any path. Such a name is cut short, without splitting a character.
+	size_t nLength = fileName.length();
+	if (nLength >= MPQDRAFT_MAX_PATH_UTF8)
+	{
+		nLength = MPQDRAFT_MAX_PATH_UTF8 - 1;
+		while (nLength && ((unsigned char)fileName[nLength] & 0xC0) == 0x80)
+			nLength--;
+	}
+	memcpy(lpMPQ->szFileName, fileName.data(), nLength);
+	lpMPQ->szFileName[nLength] = '\0';
+}
+
+static BOOL WINAPI Server2GetOpenMPQs(IN const MPQDRAFTSERVER2 *lpServer, OUT MPQDRAFTMPQINFO2 *lpMPQs, IN DWORD cbMPQInfo, IN DWORD nMaxMPQs, OUT LPDWORD lpnMPQs)
+{
+	if (!FindServer2(lpServer) || !lpnMPQs || (lpMPQs && cbMPQInfo < MPQDRAFTMPQINFO2_SIZE_V1))
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	EnterCriticalSection(&g_csDataLock);
+
+	// The patch MPQs, then the host's, each in the order they were opened, so in the order of their IDs
+	std::vector<const OPENMPQ *> order;
+	std::vector<OPENMPQ> patchMPQs(nOpenPatchMPQs);
+	for (DWORD i = 0; i < nOpenPatchMPQs; i++)
+	{
+		patchMPQs[i] = DescribePatchMPQ(i);
+		order.push_back(&patchMPQs[i]);
+	}
+	for (size_t i = 0; i < hostMPQs.size(); i++)
+		order.push_back(&hostMPQs[i]);
+
+	// The highest priority first, and those with the same priority in the order they were opened
+	std::stable_sort(order.begin(), order.end(), [](const OPENMPQ *a, const OPENMPQ *b) {
+		return a->dwPriority != b->dwPriority ? a->dwPriority > b->dwPriority : a->dwMPQID < b->dwMPQID;
+	});
+
+	*lpnMPQs = (DWORD)order.size();
+	DWORD dwError = ERROR_SUCCESS;
+	if (lpMPQs && order.size() > nMaxMPQs)
+		dwError = ERROR_INSUFFICIENT_BUFFER;
+	else if (lpMPQs)
+	{
+		for (size_t i = 0; i < order.size(); i++)
+		{
+			const OPENMPQ *lpMPQ = order[i];
+			const DWORD dwPatchIndex = lpMPQ->dwKind == MPQDRAFT_MPQ_PATCH ? (DWORD)(lpMPQ - &patchMPQs[0]) : MPQDRAFT_NOT_A_PATCH_MPQ;
+			WriteMPQInfo((BYTE *)lpMPQs + i * cbMPQInfo, cbMPQInfo, lpMPQ->dwMPQID, lpMPQ->dwKind, lpMPQ->dwPriority, dwPatchIndex, lpMPQ->fileName);
+		}
+	}
+
+	LeaveCriticalSection(&g_csDataLock);
+
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
+// The handle of the open MPQ with that ID, or NULL. Call with g_csDataLock held.
+static HANDLE FindOpenMPQ(IN DWORD dwMPQID)
+{
+	if (!dwMPQID)
+		return NULL;
+	for (DWORD i = 0; i < nOpenPatchMPQs; i++)
+	{
+		if (dwPatchMPQIDs[i] == dwMPQID)
+			return hOpenPatchMPQs[i];
+	}
+	for (size_t i = 0; i < hostMPQs.size(); i++)
+	{
+		if (hostMPQs[i].dwMPQID == dwMPQID)
+			return hostMPQs[i].hMPQ;
+	}
+	return NULL;
+}
+
+static BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwMPQID, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize)
+{
+	if (!FindServer2(lpServer) || !lpszFileName || !lpnFileSize)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	std::string ansiName;
+	if (!utf8ToAnsi(lpszFileName, ansiName))
+	{
+		SetLastError(ERROR_FILE_NOT_FOUND);
+		return FALSE;
+	}
+
+	EnterCriticalSection(&g_csDataLock);
+
+	DWORD dwError;
+	const HANDLE hMPQ = FindOpenMPQ(dwMPQID);
+	if (!hMPQ)
+		dwError = ERROR_INVALID_PARAMETER;
+	else if (!SFileGetFileSize || !SFileReadFile || !SFileCloseFile)
+		dwError = ERROR_CALL_NOT_IMPLEMENTED;
+	else
+		dwError = ReadFileFromMPQ(hMPQ, ansiName.c_str(), lpBuffer, nBufferSize, lpnFileSize);
+
+	LeaveCriticalSection(&g_csDataLock);
+
+	QDebugWriteEntry("Server2ReadMPQFile : MPQ ID %d, \"%s\", error %d", dwMPQID, ansiName.c_str(), dwError);
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
+// What new-style plugins are told they're used with, through their servers. Set up by DescribeGame, then constant. The strings mustn't move once pointed to.
+struct PLUGINTEXT
+{
+	std::string id, name, version;
+	std::vector<PluginSetting> settings;
+};
+static std::string gameName, targetPath, gameVersion, parentPath;
+static std::vector<PLUGINTEXT> pluginTexts;
+static std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
+
+// Describes each plugin among the modules from its description resource, which doesn't run it, in the language plugins are told there, where the plugin has it in that. Old-style plugins have none, so theirs are empty.
+static void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules, IN DWORD dwWhere, OUT std::vector<PLUGINTEXT> &texts)
+{
+	for (DWORD iModule = 0; iModule < nModules; iModule++)
+	{
+		if (!lpModules[iModule].bExecute)
+			continue;
+
+		PLUGINTEXT text;
+		bool bFound = false;
+		std::string descriptionText, error;
+		PluginDescription description;
+		if (ReadPluginDescriptionText(lpModules[iModule].szModuleFileName, bFound, descriptionText) && bFound
+			&& ParsePluginDescription(descriptionText, GetMPQDraftVersion(), description, error))
+		{
+			description = LocalizePluginDescription(description, GetPluginLanguage(dwWhere));
+			text.id = description.id;
+			text.name = description.name;
+			text.version = description.version;
+			text.settings = description.settings;
+		}
+		texts.push_back(text);
+	}
+}
+
+// Finds out what new-style plugins are told they're used with, before any plugin runs. Plugins are described from their description resources, which doesn't run them. Old-style plugins have none, so they're only known by their place in the list.
+static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules)
+{
+	char szProgram[MPQDRAFT_MAX_PATH] = "";
+	GetModuleFileNameA(NULL, szProgram, sizeof(szProgram));
+	szProgram[sizeof(szProgram) - 1] = '\0';
+	targetPath = ansiToUtf8(szProgram);
+	gameName = gameForProgram(szProgram);
+	gameVersion = getProgramVersion(szProgram);
+	parentPath = ansiToUtf8(szParentPath);
+
+	DescribePlugins(lpModules, nModules, MPQDRAFT_HOST_GAME, pluginTexts);
+
+	for (size_t i = 0; i < pluginTexts.size(); i++)
+	{
+		MPQDRAFTPLUGININFO2 info = { pluginTexts[i].id.c_str(), pluginTexts[i].name.c_str(), pluginTexts[i].version.c_str() };
+		pluginInfos.push_back(info);
+	}
+
+	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", gameName.c_str(), gameVersion.c_str(), (int)pluginInfos.size());
+}
+
+/*
+	The hooks plugins make through their servers, with MPQDRAFTSERVER2::HookFunction.
+
+	For each function hooked there's a chain: the hooks, in the order they were made, each calling the one before it, and below the first, our own hook for that function if we have one, or else the real function. An import table gets the last hook, the top of the chain, except in a plugin's own DLL, which gets what that plugin's hook was told to call, so that a plugin's own calls don't come back to its hook. Hooks are never removed, so what a hook calls never changes.
+
+	Import tables are matched by value, as ours are: an entry that holds any function of a chain is that chain's. That's why a hook can only be on one function. It also means the order things are patched in doesn't matter. PatchModuleFunctions puts our hooks in place of the real functions, and ApplyPluginHooks then puts the plugins' in place of ours, in every module in the process, whichever of them it's been through before.
+
+	The table only grows, and an entry is complete before the count that covers it is raised, so it's read without a lock: from GetProcAddress, and when the game loads a DLL, either of which may happen in a DllMain, under the loader lock. g_csHookLock is only held while a hook is added. Adding one bumps nHookVersion, and ApplyPluginHooks starts over if that changes under it, as it may have put back an older hook over the new one.
+*/
+#define MAX_HOOKED_FUNCTIONS 256
+
+struct PLUGINHOOK
+{
+	DWORD iPlugin;			// The plugin's place in pPlugins
+	FARPROC pfnHook;
+	FARPROC pfnOriginal;	// What the hook calls: the hook before it, or pfnBase
+};
+
+struct HOOKEDFUNCTION
+{
+	HMODULE hExporter;		// The DLL the function is in
+	FARPROC pfnReal;		// The function itself
+	FARPROC pfnBase;		// Our own hook for it, or pfnReal
+	PLUGINHOOK hooks[MAX_MPQDRAFT_PLUGINS];	// A plugin can hook a function once
+	volatile LONG nHooks;
+};
+
+static HOOKEDFUNCTION hookedFunctions[MAX_HOOKED_FUNCTIONS];
+static volatile LONG nHookVersion = 0;
+
+// The hook we have on a function ourselves, or NULL, as PatchModuleFunctions puts them in import tables. The functions that show windows are the exception: they're only hooked there if a plugin wants to be told of the game's window, which isn't known until every plugin has loaded, and a plugin may make its hook before that. So their chains always go through ours, which do nothing until then.
+static FARPROC OwnHookFor(IN FARPROC pfnReal)
+{
+	if (hKernel32)
+	{
+		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryA"))
+			return (FARPROC)PatchLoadLibraryA;
+		if (pfnReal == GetProcAddress(hKernel32, "GetProcAddress"))
+			return (FARPROC)PatchGetProcAddress;
+		if (pfnReal == GetProcAddress(hKernel32, "ExitProcess"))
+			return (FARPROC)PatchExitProcess;
+		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !(lpPatchContext->dwFlags & MPQD_NO_SPAWNING))
+			return (FARPROC)PatchCreateProcessA;
+	}
+
+	if (bWatchStorm)
+	{
+		if (pfnReal == (FARPROC)SFileOpenArchive)
+			return (FARPROC)PatchOpenArchive;
+		if (pfnReal == (FARPROC)SFileCloseArchive)
+			return (FARPROC)PatchCloseArchive;
+		if (bRedirectReads)
+		{
+			if (pfnReal == (FARPROC)SFileOpenFileEx)
+				return (FARPROC)PatchOpenFileEx;
+			if (SFileLoadFileEx && pfnReal == (FARPROC)SFileLoadFileEx)
+				return (FARPROC)PatchLoadFileEx;
+			if (SFileLoadFileEx2 && pfnReal == (FARPROC)SFileLoadFileEx2)
+				return (FARPROC)PatchLoadFileEx2;
+		}
+		if (SFileOpenPathAsArchive && pfnReal == (FARPROC)SFileOpenPathAsArchive)
+			return (FARPROC)PatchOpenPathAsArchive;
+		if (SFileOpenFileAsArchive && pfnReal == (FARPROC)SFileOpenFileAsArchive)
+			return (FARPROC)PatchOpenFileAsArchive;
+	}
+
+	if (FindWindowFunctions())
+	{
+		if (pfnReal == fnCreateWindowExA)
+			return (FARPROC)PatchCreateWindowExA;
+		if (pfnReal == fnCreateWindowExW)
+			return (FARPROC)PatchCreateWindowExW;
+		if (pfnReal == fnShowWindow)
+			return (FARPROC)PatchShowWindow;
+	}
+
+	return NULL;
+}
+
+// Whether the function is the real one, our hook, or one of the plugins' hooks
+static BOOL IsInHookChain(IN const HOOKEDFUNCTION &function, IN FARPROC pfn)
+{
+	if (pfn == function.pfnReal || pfn == function.pfnBase)
+		return TRUE;
+
+	const LONG nHooks = function.nHooks;
+	for (LONG i = 0; i < nHooks; i++)
+	{
+		if (pfn == function.hooks[i].pfnHook)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+// What a module should have for the function in its import table, and get from GetProcAddress
+static FARPROC HookForModule(IN const HOOKEDFUNCTION &function, IN HMODULE hModule)
+{
+	const LONG nHooks = function.nHooks;
+	for (LONG i = 0; i < nHooks; i++)
+	{
+		const DWORD iPlugin = function.hooks[i].iPlugin;
+		if (hModule && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin] == hModule)
+			return function.hooks[i].pfnOriginal;
+	}
+	return nHooks ? function.hooks[nHooks - 1].pfnHook : function.pfnBase;
+}
+
+static FARPROC FindPluginHook(IN HMODULE hExporter, IN FARPROC pfnReal, IN void *lpCaller)
+{
+	const LONG nFunctions = nHookedFunctions;
+	for (LONG i = 0; i < nFunctions; i++)
+	{
+		const HOOKEDFUNCTION &function = hookedFunctions[i];
+		if (function.hExporter != hExporter || function.pfnReal != pfnReal)
+			continue;
+
+		MEMORY_BASIC_INFORMATION mbi;
+		HMODULE hCaller = lpCaller && VirtualQuery(lpCaller, &mbi, sizeof(mbi)) ? (HMODULE)mbi.AllocationBase : NULL;
+		return HookForModule(function, hCaller);
+	}
+	return NULL;
+}
+
+// Puts the hooks into one module's import table
+static void ApplyPluginHooksToModule(IN HMODULE hModule)
+{
+	PIMAGE_IMPORT_DESCRIPTOR pImportDesc = NULL;
+	DWORD nImportSize = 0;
+	MEMORY_BASIC_INFORMATION mbi;
+	if (FindDataDirectoryEntry(hModule, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, &nImportSize) != ERROR_SUCCESS
+		|| !VirtualQuery(pImportDesc, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
+		return;
+
+	const LONG nFunctions = nHookedFunctions;
+	for (DWORD iDesc = 0; (iDesc + 1) * sizeof(IMAGE_IMPORT_DESCRIPTOR) <= nImportSize && pImportDesc[iDesc].Name; iDesc++)
+	{
+		if (!pImportDesc[iDesc].FirstThunk)
+			continue;
+
+		// Most DLLs a module imports have no hooked functions
+		HMODULE hExporter = GetModuleHandleA((LPCSTR)hModule + pImportDesc[iDesc].Name);
+		BOOL bHooked = FALSE;
+		for (LONG i = 0; i < nFunctions && !bHooked; i++)
+			bHooked = hExporter && hookedFunctions[i].hExporter == hExporter;
+		if (!bHooked)
+			continue;
+
+		FARPROC *pThunk = (FARPROC *)((LPBYTE)hModule + pImportDesc[iDesc].FirstThunk);
+		if (!VirtualQuery(pThunk, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
+			continue;
+
+		for (DWORD iThunk = 0; iThunk < 10000 && pThunk[iThunk]; iThunk++)
+		{
+			for (LONG i = 0; i < nFunctions; i++)
+			{
+				const HOOKEDFUNCTION &function = hookedFunctions[i];
+				if (function.hExporter != hExporter || !IsInHookChain(function, pThunk[iThunk]))
+					continue;
+
+				FARPROC pfnWanted = HookForModule(function, hModule);
+				DWORD dwOldProtection, dwUnused;
+				if (pThunk[iThunk] != pfnWanted && VirtualProtect(&pThunk[iThunk], sizeof(pThunk[iThunk]), PAGE_READWRITE, &dwOldProtection))
+				{
+					pThunk[iThunk] = pfnWanted;
+					VirtualProtect(&pThunk[iThunk], sizeof(pThunk[iThunk]), dwOldProtection, &dwUnused);
+				}
+				break;
+			}
+		}
+	}
+}
+
+static void ApplyPluginHooks()
+{
+	if (!nHookedFunctions)
+		return;
+
+	// Our own calls aren't hooked
+	HMODULE hThisDLL = NULL;
+	GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&ApplyPluginHooks, &hThisDLL);
+
+	for (int nTries = 0; nTries < 8; nTries++)
+	{
+		const LONG nVersion = nHookVersion;
+
+		// The list of modules can't always be had while one is being loaded or unloaded on another thread
+		HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+		if (hSnapshot == INVALID_HANDLE_VALUE)
+		{
+			Sleep(1);
+			continue;
+		}
+
+		MODULEENTRY32 module;
+		module.dwSize = sizeof(module);
+		for (BOOL bMore = Module32First(hSnapshot, &module); bMore; bMore = Module32Next(hSnapshot, &module))
+		{
+			if (module.hModule != hThisDLL)
+				ApplyPluginHooksToModule(module.hModule);
+		}
+		CloseHandle(hSnapshot);
+
+		if (nVersion == nHookVersion)
+			return;
+	}
+}
+
+static BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN void *lpHook, OUT void **lplpOriginal)
+{
+	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
+	if (!lpEntry || !lpszModule || !lpszFunction || !lpHook || !lplpOriginal)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	HMODULE hExporter = GetModuleHandleA(lpszModule);
+	if (!hExporter)
+	{
+		SetLastError(ERROR_MOD_NOT_FOUND);
+		return FALSE;
+	}
+
+	FARPROC pfnReal = GetProcAddress(hExporter, lpszFunction);
+	if (!pfnReal)
+	{
+		SetLastError(ERROR_PROC_NOT_FOUND);
+		return FALSE;
+	}
+
+	// The servers are in the order of the plugins
+	const DWORD iPlugin = (DWORD)(lpEntry - PluginServers2);
+	DWORD dwError = ERROR_SUCCESS;
+
+	EnterCriticalSection(&g_csHookLock);
+
+	HOOKEDFUNCTION *lpFunction = NULL;
+	for (LONG i = 0; i < nHookedFunctions; i++)
+	{
+		HOOKEDFUNCTION &function = hookedFunctions[i];
+		const BOOL bThisOne = function.hExporter == hExporter && function.pfnReal == pfnReal;
+		if (bThisOne)
+			lpFunction = &function;
+
+		for (LONG iHook = 0; iHook < function.nHooks; iHook++)
+		{
+			if (bThisOne && function.hooks[iHook].iPlugin == iPlugin)
+				dwError = ERROR_ALREADY_EXISTS;
+			// Import tables are matched by value, so a hook in two chains couldn't be told apart
+			else if (function.hooks[iHook].pfnHook == (FARPROC)lpHook && !dwError)
+				dwError = ERROR_INVALID_PARAMETER;
+		}
+	}
+
+	if (!dwError && !lpFunction && nHookedFunctions >= MAX_HOOKED_FUNCTIONS)
+		dwError = ERROR_NOT_ENOUGH_MEMORY;
+
+	if (!dwError)
+	{
+		const BOOL bNew = !lpFunction;
+		if (bNew)
+		{
+			lpFunction = &hookedFunctions[nHookedFunctions];
+			lpFunction->hExporter = hExporter;
+			lpFunction->pfnReal = pfnReal;
+			FARPROC pfnOwn = OwnHookFor(pfnReal);
+			lpFunction->pfnBase = pfnOwn ? pfnOwn : pfnReal;
+			lpFunction->nHooks = 0;
+		}
+
+		PLUGINHOOK &hook = lpFunction->hooks[lpFunction->nHooks];
+		hook.iPlugin = iPlugin;
+		hook.pfnHook = (FARPROC)lpHook;
+		hook.pfnOriginal = lpFunction->nHooks ? lpFunction->hooks[lpFunction->nHooks - 1].pfnHook : lpFunction->pfnBase;
+
+		// Before the hook can be called
+		*lplpOriginal = (void *)hook.pfnOriginal;
+
+		InterlockedIncrement(&lpFunction->nHooks);
+		if (bNew)
+			InterlockedIncrement(&nHookedFunctions);
+		InterlockedIncrement(&nHookVersion);
+
+		QDebugWriteEntry("Server2HookFunction : Plugin slot %d hooked 0x%X in module 0x%X with 0x%X, above 0x%X", iPlugin, pfnReal, hExporter, lpHook, hook.pfnOriginal);
+		ApplyPluginHooks();
+	}
+
+	LeaveCriticalSection(&g_csHookLock);
+
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
+/*
+	The interfaces plugins provide for each other, with MPQDRAFTSERVER2::ProvideInterface, and get with GetPluginInterface. We only keep the pointers, by the plugin's place in the list and the version it gave.
+
+	As with the hooks, a plugin's list only grows, and an entry is complete before the count that covers it is raised, so it's read without a lock: a plugin may ask from one of its hooks, which may be called under the loader lock. g_csDataLock is only held while an interface is added.
+*/
+#define MAX_PLUGIN_INTERFACES 32
+
+struct PLUGININTERFACE
+{
+	DWORD dwVersion;
+	void *lpInterface;
+};
+
+struct PLUGININTERFACES
+{
+	PLUGININTERFACE interfaces[MAX_PLUGIN_INTERFACES];
+	volatile LONG nInterfaces;
+};
+
+static PLUGININTERFACES pluginInterfaces[MAX_MPQDRAFT_PLUGINS];
+
+// The interface a plugin has provided in that version, or NULL
+static void *FindPluginInterface(IN const PLUGININTERFACES &provided, IN DWORD dwVersion)
+{
+	const LONG nInterfaces = provided.nInterfaces;
+	for (LONG i = 0; i < nInterfaces; i++)
+	{
+		if (provided.interfaces[i].dwVersion == dwVersion)
+			return provided.interfaces[i].lpInterface;
+	}
+	return NULL;
+}
+
+static BOOL WINAPI Server2ProvideInterface(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwVersion, IN void *lpInterface)
+{
+	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
+	if (!lpEntry || !lpInterface)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	// The servers are in the order of the plugins
+	const DWORD iPlugin = (DWORD)(lpEntry - PluginServers2);
+	PLUGININTERFACES &provided = pluginInterfaces[iPlugin];
+	DWORD dwError = ERROR_SUCCESS;
+
+	EnterCriticalSection(&g_csDataLock);
+
+	if (FindPluginInterface(provided, dwVersion))
+		dwError = ERROR_ALREADY_EXISTS;
+	else if (provided.nInterfaces >= MAX_PLUGIN_INTERFACES)
+		dwError = ERROR_NOT_ENOUGH_MEMORY;
+	else
+	{
+		PLUGININTERFACE &added = provided.interfaces[provided.nInterfaces];
+		added.dwVersion = dwVersion;
+		added.lpInterface = lpInterface;
+		// Only now can it be found
+		InterlockedIncrement(&provided.nInterfaces);
+	}
+
+	LeaveCriticalSection(&g_csDataLock);
+
+	QDebugWriteEntry("Server2ProvideInterface : Plugin slot %d, version %d, interface 0x%X, error %d", iPlugin, dwVersion, lpInterface, dwError);
+
+	SetLastError(dwError);
+	return dwError == ERROR_SUCCESS;
+}
+
+static void *WINAPI Server2GetPluginInterface(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszPluginID, IN DWORD dwVersion)
+{
+	if (!FindServer2(lpServer) || !lpszPluginID)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return NULL;
+	}
+
+	// Old-style plugins have no ID here, and no server to provide anything with
+	for (size_t iPlugin = 0; iPlugin < pluginTexts.size() && iPlugin < MAX_MPQDRAFT_PLUGINS; iPlugin++)
+	{
+		if (pluginTexts[iPlugin].id.empty() || pluginTexts[iPlugin].id != lpszPluginID)
+			continue;
+
+		void *lpInterface = FindPluginInterface(pluginInterfaces[iPlugin], dwVersion);
+		if (!lpInterface)
+			SetLastError(ERROR_NOT_FOUND);
+		return lpInterface;
+	}
+
+	SetLastError(ERROR_MOD_NOT_FOUND);
+	return NULL;
+}
+
+// Adds a line to the file that collects the reports, written in one go at the end of the file, so lines from several threads don't mix, and one written just before a crash is kept. Does nothing if nothing collects the reports.
+static void WriteLineTo(IN LPCSTR lpszFile, IN const std::string &line)
+{
+	if (!lpszFile[0])
+		return;
+
+	HANDLE hFile = CreateFileA(lpszFile, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (hFile != INVALID_HANDLE_VALUE)
+	{
+		DWORD nWritten = 0;
+		WriteFile(hFile, line.data(), (DWORD)line.size(), &nWritten, NULL);
+		CloseHandle(hFile);
+	}
+}
+
+static void WriteReportTo(IN LPCSTR lpszFile, IN const GameReport &report)
+{
+	WriteLineTo(lpszFile, formatGameReport(report));
+}
+
+static void WriteGameReport(IN const GameReport &report)
+{
+	WriteReportTo(szReportFile, report);
+}
+
+/*
+	Telling why the patch failed. When the patch fails, whoever started the game, which is MPQDraft, its command line or a SEMPQ, has to tell the user why, and for most failures only we know. So we report an error for each, to the file that collects the plugins' reports, under no plugin's name, and it's shown with theirs once the game has ended. The text is English, as we have no translations here.
+
+	This goes for failures in the game too, which used to be shown in a window there, with the starter left to guess that something had gone wrong from how soon the game ended. If nothing collects the reports, they still are.
+
+	We also note in the file when the game has been patched, and when a plugin has stopped it; see judgeGameReports. With that, MPQDraftPatcherWait can tell a patched game that ended at once from one that was never patched.
+*/
+
+// Windows' text for an error code, in the system code page, or an empty string if it has none
+static std::string SystemMessage(IN DWORD dwError)
+{
+	char szMessage[512] = "";
+	FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, dwError, 0, szMessage, sizeof(szMessage), NULL);
+	return szMessage;
+}
+
+// Reports an error of our own, in the system code page, to the file that collects the reports, if there is one
+static void ReportOwnError(IN LPCSTR lpszFile, IN const std::string &message)
+{
+	const DWORD dwError = GetLastError();
+
+	GameReport report;
+	report.severity = MPQDRAFT_REPORT_ERROR;
+	report.message = ansiToUtf8(message);
+	WriteReportTo(lpszFile, report);
+	QDebugWriteEntry("ReportOwnError : \"%s\"", message.c_str());
+
+	SetLastError(dwError);
+}
+
+// An error in the game that it can't go on after. The caller ends the game.
+static void FatalGameError(IN const std::string &message)
+{
+	if (szReportFile[0])
+		ReportOwnError(szReportFile, message);
+	else
+		MessageBox(NULL, gameErrorWindowText(message).c_str(), "MPQDraft Error", MB_OK | MB_ICONSTOP);
+}
+
+static void WriteGameNote(IN const char *lpszNote)
+{
+	WriteLineTo(szReportFile, formatGameNote(lpszNote));
+}
+
+static void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverity, IN LPCSTR lpszMessage)
+{
+	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
+	if (!lpEntry || !lpszMessage || !szReportFile[0])
+		return;
+
+	GameReport report;
+	report.severity = dwSeverity;
+	// The servers are in the order of the plugins
+	const size_t iPlugin = lpEntry - PluginServers2;
+	if (iPlugin < pluginTexts.size())
+		report.plugin = pluginTexts[iPlugin].name;
+	report.message = lpszMessage;
+
+	const DWORD dwError = GetLastError();
+	WriteGameReport(report);
+	QDebugWriteEntry("Server2Report : Severity %d, \"%s\"", dwSeverity, lpszMessage);
+	SetLastError(dwError);
+}
+
+// Reports that a plugin crashed in a call from us, as an error in its name, and adds the details to the exception log. See CPluginCall.
+static void ReportPluginCrash(IN DWORD iPlugin, IN LPCSTR lpszCall, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext)
+{
+	// Where it happened, as a place in a file if it's in one, as a plugin's author can look that up
+	char szWhere[MPQDRAFT_MAX_PATH + 32], szFile[MPQDRAFT_MAX_PATH] = "";
+	MEMORY_BASIC_INFORMATION mbi;
+	if (VirtualQuery(lpRecord->ExceptionAddress, &mbi, sizeof(mbi)) && mbi.AllocationBase
+		&& GetModuleFileNameA((HMODULE)mbi.AllocationBase, szFile, sizeof(szFile)))
+		wsprintfA(szWhere, "%s+0x%X", BaseName(szFile), (DWORD)((LPBYTE)lpRecord->ExceptionAddress - (LPBYTE)mbi.AllocationBase));
+	else
+		wsprintfA(szWhere, "0x%08X", (DWORD)(UINT_PTR)lpRecord->ExceptionAddress);
+
+	char szMessage[sizeof(szWhere) + 128];
+	wsprintfA(szMessage, "Crashed in %s (exception 0x%08X at %s)", lpszCall, lpRecord->ExceptionCode, szWhere);
+
+	// Old-style plugins have no name here, so they go by their file's
+	GameReport report;
+	report.severity = MPQDRAFT_REPORT_ERROR;
+	if (iPlugin < pluginTexts.size())
+		report.plugin = pluginTexts[iPlugin].name;
+	if (report.plugin.empty() && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin]
+		&& GetModuleFileNameA(hPluginModules[iPlugin], szFile, sizeof(szFile)))
+		report.plugin = ansiToUtf8(BaseName(szFile));
+	report.message = szMessage;
+	WriteGameReport(report);
+
+	QDebugWriteEntry("ReportPluginCrash : Plugin slot %d, \"%s\"", iPlugin, szMessage);
+
+	// The registers and the stack, without the window that shows them, as the report says what happened
+	EXCEPTION_POINTERS pointers = { lpRecord, lpContext };
+	HandleException(lpRecord->ExceptionCode, &pointers, (LPVOID)ReportPluginCrash, FALSE);
+}
+
+// The values of each new-style plugin's settings, by its place in the list of plugins. Set up by LoadPlugins, then constant. The strings mustn't move once pointed to.
+struct PLUGINSETTINGS
+{
+	std::vector<std::pair<std::string, std::string> > values;
+	std::vector<MPQDRAFTSETTING2> settings;
+};
+static PLUGINSETTINGS PluginSettings2[MAX_MPQDRAFT_PLUGINS];
+
+// Reads a whole file, or returns an empty string
+static std::string ReadWholeFile(IN LPCSTR lpszPath)
+{
+	std::string text;
+	HANDLE hFile = CreateFileA(lpszPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
+		return text;
+
+	char buffer[4096];
+	DWORD nRead = 0;
+	while (ReadFile(hFile, buffer, sizeof(buffer), &nRead, NULL) && nRead)
+		text.append(buffer, nRead);
+	CloseHandle(hFile);
+	return text;
+}
+
+// Finds the values of a plugin's settings from the modules MPQDraft gave it, as PluginSettings.h describes. Settings without one get their defaults.
+static void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, OUT PLUGINSETTINGS &found)
+{
+	char szFileName[MPQDRAFT_MAX_PATH] = "";
+	std::map<std::string, std::string> given;
+	if (server.GetPluginModule(dwComponentID, SETTINGS_VALUES_MODULE_ID, szFileName))
+		given = ParseSettingValues(ReadWholeFile(szFileName));
+
+	for (size_t i = 0; i < declared.size(); i++)
+	{
+		std::string value = declared[i].defaultValue;
+		if (declared[i].type == PluginSetting::File)
+		{
+			value.clear();
+			if (server.GetPluginModule(dwComponentID, settingFileModuleID((uint32_t)i), szFileName))
+				value = ansiToUtf8(szFileName);
+		}
+		else if (given.count(declared[i].name))
+			value = given[declared[i].name];
+		found.values.push_back(std::make_pair(declared[i].name, value));
+	}
+
+	for (size_t i = 0; i < found.values.size(); i++)
+	{
+		MPQDRAFTSETTING2 setting = { found.values[i].first.c_str(), found.values[i].second.c_str() };
+		found.settings.push_back(setting);
+	}
+}
+
+// Whether a debugger is attached to this process
+static bool IsBeingDebugged()
+{
+	BOOL bRemote = FALSE;
+	return IsDebuggerPresent() || (CheckRemoteDebuggerPresent(GetCurrentProcess(), &bRemote) && bRemote);
+}
+
+// For plugin authors, with MPQD_WAIT_FOR_DEBUGGER: waits for a debugger to attach to this process, for as long as it takes, and then stops in it, on the thread that's about to load the plugins. From there the author can set breakpoints in a plugin before any of it has run.
+static void WaitForDebugger()
+{
+	QDebugWriteEntry("WaitForDebugger : Waiting for a debugger to attach to process %d", GetCurrentProcessId());
+	while (!IsBeingDebugged())
+		Sleep(100);
+
+	QDebugWriteEntry("WaitForDebugger : A debugger has attached");
+	// Our own breakpoint rather than DebugBreak's, so that the debugger stops here and not inside Windows
+#ifdef _MSC_VER
+	__debugbreak();
+#else
+	__asm__ __volatile__("int3");
+#endif
+}
+
+// Loads and initializes the plugins. lpbStoppedByPlugin is set if a new-style plugin's InitializePlugin failed, which means the plugin wants the game stopped, and has told the user why.
+BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
+{
+	*lpbStoppedByPlugin = FALSE;
+
 	QDebugWriteEntry("LoadPlugins()");
+
+	// New-style plugins are told the language MPQDraft was shown in, or else Windows'
+	char szLanguage[sizeof(lpPatchContext->szLanguage)];
+	memcpy(szLanguage, lpPatchContext->szLanguage, sizeof(szLanguage));
+	szLanguage[sizeof(szLanguage) - 1] = '\0';
+	if (!SetPluginLanguage(szLanguage))
+		SetPluginLanguage(NULL);
 
 	// Plugins are treated exactly the same as any other auxilliary module, save that they're marked for execute. Only load modules having that flag
 	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
+	DescribeGame(lpModules, lpPatchContext->nModules);
+
+	// A plugin's author may want a debugger in place before any plugin is loaded
+	if ((lpPatchContext->dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !pluginTexts.empty())
+		WaitForDebugger();
+
 	for (DWORD iCurAuxModule = 0; iCurAuxModule < lpPatchContext->nModules; iCurAuxModule++)
 	{
 		QDebugWriteEntry("LoadPlugins : Module slot %d, execute %d", iCurAuxModule, lpModules[iCurAuxModule].bExecute);
 
 		if (lpModules[iCurAuxModule].bExecute)
 		{
-			// First of all, load the DLL containing the plugin
-			HMODULE hDLLModule = LoadLibrary(lpModules[iCurAuxModule].szModuleFileName);
+			// First of all, load the DLL containing the plugin. The DLLs it imports are looked for beside it first, as it may ship some of its own.
+			HMODULE hDLLModule = LoadLibraryExA(lpModules[iCurAuxModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 			QDebugWriteEntry("LoadPlugins : LoadLibrary returned 0x%X on \"%s\"", hDLLModule, lpModules[iCurAuxModule].szModuleFileName);
 
 			if (!hDLLModule)
+			{
+				const DWORD dwError = GetLastError();
+				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName), "loaded", dwError, SystemMessage(dwError));
 				return FALSE;
+			}
 
 			// Next, patch the modules to make sure that calls to Storm functions by plugins behave as expected based on the patch MPQs. Remember that we only patched modules imported by the host executable earlier, so we need to patch the modules manually.
 			BOOL bRetVal = PatchModuleFunctions(hDLLModule);
 			QDebugWriteEntry("LoadPlugins : PatchModuleFunctions returned %d", bRetVal);
 
-			// Get the exported plugin function and get the IMPQDraftPlugin for the plugin
-			GetMPQDraftPluginPtr pGetMPQDraftPlugin = (GetMPQDraftPluginPtr)GetProcAddress(hDLLModule, "GetMPQDraftPlugin");
-			QDebugWriteEntry("LoadPlugins : GetProcAddress returned 0x%X", pGetMPQDraftPlugin);
-
-			IMPQDraftPlugin *pPlugin;
-
-			if (!pGetMPQDraftPlugin)
+			// Get the plugin, of either style. It's never freed, as plugins are never unloaded.
+			PLUGINSERVER2ENTRY *lpServer2 = &PluginServers2[nNumPlugins];
+			lpServer2->server.cbSize = sizeof(MPQDRAFTSERVER2);
+			lpServer2->server.GetPluginModule = Server2GetPluginModule;
+			lpServer2->server.GetOpenMPQs = Server2GetOpenMPQs;
+			lpServer2->server.ReadMPQFile = Server2ReadMPQFile;
+			lpServer2->server.Report = Server2Report;
+			lpServer2->server.HookFunction = Server2HookFunction;
+			lpServer2->server.ProvideInterface = Server2ProvideInterface;
+			lpServer2->server.GetPluginInterface = Server2GetPluginInterface;
+			lpServer2->server.lpszGame = gameName.c_str();
+			lpServer2->server.lpszTargetPath = targetPath.c_str();
+			lpServer2->server.lpszGameVersion = gameVersion.c_str();
+			lpServer2->server.nProcessDepth = nProcessDepth;
+			lpServer2->server.nEarlierGameProcesses = nEarlierTargets;
+			lpServer2->server.lpszParentPath = parentPath.c_str();
+			lpServer2->server.nPlugins = (DWORD)pluginInfos.size();
+			lpServer2->server.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
+			lpServer2->server.lpPlugins = pluginInfos.empty() ? NULL : &pluginInfos[0];
+			PLUGINSETTINGS &settings = PluginSettings2[nNumPlugins];
+			FindPluginSettings(PluginServer, lpModules[iCurAuxModule].dwComponentID, pluginTexts[nNumPlugins].settings, settings);
+			lpServer2->server.nSettings = (DWORD)settings.settings.size();
+			lpServer2->server.cbSetting = sizeof(MPQDRAFTSETTING2);
+			lpServer2->server.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
+			lpServer2->dwComponentID = lpModules[iCurAuxModule].dwComponentID;
+			// Set already, so that a plugin that crashes from here on can be named by its file
+			hPluginModules[nNumPlugins] = hDLLModule;
+			CPlugin *pPlugin = NULL;
 			{
-				FreeLibrary(hDLLModule);
-				return FALSE;
+				CPluginCall call(nNumPlugins, HasNewStyleEntryPoint(hDLLModule) ? "GetMPQDraftPlugin2" : "GetMPQDraftPlugin");
+				pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
 			}
+			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
 
-			bRetVal = pGetMPQDraftPlugin(&pPlugin);
-			QDebugWriteEntry("LoadPlugins : GetMPQDraftPlugin returned %d", bRetVal);
-
-			if (!bRetVal)
+			if (!pPlugin)
 			{
+				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName),
+					"used: it isn't an MPQDraft plugin, or it's for a newer MPQDraft", 0, "");
+				hPluginModules[nNumPlugins] = NULL;
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
 
 			// Finally, initialize the plugin to allow it to do any patching of the host it needs to, then add it to our list of plugins
-			bRetVal = pPlugin->InitializePlugin(&PluginServer);
+			{
+				CPluginCall call(nNumPlugins, "InitializePlugin");
+				bRetVal = pPlugin->Initialize();
+			}
 			QDebugWriteEntry("LoadPlugins : InitializePlugin returned %d", bRetVal);
 
 			if (!bRetVal)
 			{
+				// A new-style plugin has told the user why itself. An old-style one has no way to.
+				*lpbStoppedByPlugin = pPlugin->IsNewStyle();
+				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName), "started", 0, "");
+				delete pPlugin;
+				hPluginModules[nNumPlugins] = NULL;
 				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
 
 			pPlugins[nNumPlugins] = pPlugin;
-			hPluginModules[nNumPlugins] = hDLLModule;
 
 			nNumPlugins++;
 		}
@@ -873,13 +2287,222 @@ BOOL LoadPlugins()
 	return TRUE;
 }
 
+// What a plugin is given while it prepares the game, in the process that starts it. Only one at a time.
+struct LAUNCHENTRY
+{
+	MPQDRAFTLAUNCH2 launch;
+	CPluginServer *lpServer;
+	DWORD dwComponentID;
+	std::string pluginName;
+	LPCSTR lpszReportFile;
+	bool bErrorReported;
+};
+static LAUNCHENTRY *lpCurrentLaunch = NULL;
+
+static BOOL WINAPI LaunchGetPluginModule(IN const MPQDRAFTLAUNCH2 *lpLaunch, IN DWORD dwModuleID, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
+{
+	LAUNCHENTRY *lpEntry = lpCurrentLaunch;
+	char szFileName[MPQDRAFT_MAX_PATH] = "";
+	if (!lpEntry || lpLaunch != &lpEntry->launch || !lpszFileName || !lpEntry->lpServer->GetPluginModule(lpEntry->dwComponentID, dwModuleID, szFileName))
+		return FALSE;
+
+	const std::string fileName = ansiToUtf8(szFileName);
+	if (fileName.length() >= nBufferSize)
+		return FALSE;
+
+	memcpy(lpszFileName, fileName.c_str(), fileName.length() + 1);
+	return TRUE;
+}
+
+static void WINAPI LaunchReport(IN const MPQDRAFTLAUNCH2 *lpLaunch, IN DWORD dwSeverity, IN LPCSTR lpszMessage)
+{
+	LAUNCHENTRY *lpEntry = lpCurrentLaunch;
+	if (!lpEntry || lpLaunch != &lpEntry->launch || !lpszMessage)
+		return;
+
+	// As in the game, a severity that isn't known counts as an error
+	if (dwSeverity != MPQDRAFT_REPORT_WARNING && dwSeverity != MPQDRAFT_REPORT_INFO)
+		lpEntry->bErrorReported = true;
+
+	GameReport report;
+	report.severity = dwSeverity;
+	report.plugin = lpEntry->pluginName;
+	report.message = lpszMessage;
+	WriteReportTo(lpEntry->lpszReportFile, report);
+	QDebugWriteEntry("LaunchReport : Severity %d, \"%s\"", dwSeverity, lpszMessage);
+}
+
+// A new-style plugin loaded in the process that's about to start the game
+struct LAUNCHPLUGIN
+{
+	HMODULE hDLLModule;
+	CPlugin *pPlugin;	// NULL if the DLL isn't a usable plugin
+	DWORD iModule;		// Its place among the modules
+	size_t iText;		// Its place among the plugins' descriptions
+};
+
+// Writes an error for a plugin to the file whoever started this collects the reports in
+static void ReportLaunchError(IN LPCSTR lpszReportFile, IN const std::string &pluginName, IN const std::string &message)
+{
+	GameReport report;
+	report.severity = MPQDRAFT_REPORT_ERROR;
+	report.plugin = pluginName;
+	report.message = message;
+	WriteReportTo(lpszReportFile, report);
+	QDebugWriteEntry("ReportLaunchError : \"%s\"", message.c_str());
+}
+
+// Why a plugin can't be used with the game's program, when the plugin doesn't say
+static std::string DescribeRefusedProgram(IN const std::string &target, IN const std::string &version)
+{
+	const size_t slash = target.find_last_of("\\/");
+	std::string text = "Can't be used with this copy of the game (" + (slash == std::string::npos ? target : target.substr(slash + 1));
+	if (!version.empty())
+		text += ", version " + version;
+	return text + ")";
+}
+
+// Has each new-style plugin check the game's program and prepare for the game, in this process, which is the one about to start it. Returns FALSE if one of them stops the game from starting. Old-style plugins aren't loaded, and a plugin that can't be loaded here is left for the game to refuse.
+static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpszTargetPath, IN DWORD nPatchMPQs, IN OPTIONAL const LPCSTR *lplpszMPQNames)
+{
+	if (!lpContext->nModules)
+		return TRUE;
+
+	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpContext + lpContext->dwModulesOffset);
+	// Only used if the caller hasn't given a host of its own
+	char szLanguage[sizeof(lpContext->szLanguage)];
+	memcpy(szLanguage, lpContext->szLanguage, sizeof(szLanguage));
+	szLanguage[sizeof(szLanguage) - 1] = '\0';
+	if (!SetPluginLanguage(szLanguage))
+		SetPluginLanguage(NULL);
+
+	std::vector<PLUGINTEXT> texts;
+	DescribePlugins(lpModules, lpContext->nModules, MPQDRAFT_HOST_SETUP, texts);
+
+	bool bAnyNewStyle = false;
+	for (size_t i = 0; i < texts.size(); i++)
+		bAnyNewStyle = bAnyNewStyle || !texts[i].id.empty();
+	if (!bAnyNewStyle)
+		return TRUE;
+
+	const std::string game = gameForProgram(lpszTargetPath), target = ansiToUtf8(lpszTargetPath), version = getProgramVersion(lpszTargetPath);
+	std::vector<std::string> mpqs;
+	for (DWORD i = 0; i < nPatchMPQs; i++)
+		mpqs.push_back(ansiToUtf8(lplpszMPQNames[i]));
+	std::vector<LPCSTR> mpqPointers;
+	for (size_t i = 0; i < mpqs.size(); i++)
+		mpqPointers.push_back(mpqs[i].c_str());
+	std::vector<MPQDRAFTPLUGININFO2> infos;
+	for (size_t i = 0; i < texts.size(); i++)
+	{
+		MPQDRAFTPLUGININFO2 info = { texts[i].id.c_str(), texts[i].name.c_str(), texts[i].version.c_str() };
+		infos.push_back(info);
+	}
+
+	CPluginServer server;
+	server.SetModules(lpModules, lpContext->nModules);
+
+	// Every new-style plugin is loaded first, as all of them are asked about the program before any prepares
+	std::vector<LAUNCHPLUGIN> plugins;
+	size_t iPlugin = 0;
+	for (DWORD iModule = 0; iModule < lpContext->nModules; iModule++)
+	{
+		if (!lpModules[iModule].bExecute)
+			continue;
+		const size_t iText = iPlugin++;
+		if (texts[iText].id.empty())
+			continue;
+
+		LAUNCHPLUGIN plugin = { NULL, NULL, iModule, iText };
+		plugin.hDLLModule = LoadLibraryExA(lpModules[iModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+		QDebugWriteEntry("PrepareGame : LoadLibrary returned 0x%X on \"%s\"", plugin.hDLLModule, lpModules[iModule].szModuleFileName);
+		if (!plugin.hDLLModule)
+			continue;
+
+		plugin.pPlugin = LoadPlugin(plugin.hDLLModule, MPQDRAFT_HOST_SETUP, NULL, NULL);
+		plugins.push_back(plugin);
+	}
+
+	// Whether each plugin can be used with the program that's here. MPQDraft's wizards and command line have asked already, but a SEMPQ's player may have another version of the game than whoever made it had.
+	BOOL bRetVal = TRUE;
+	for (size_t i = 0; i < plugins.size(); i++)
+	{
+		CPlugin *pPlugin = plugins[i].pPlugin;
+		if (!pPlugin || pPlugin->CanPatchExecutable(lpszTargetPath))
+			continue;
+
+		const std::string reason = pPlugin->GetErrorMessage();
+		QDebugWriteEntry("PrepareGame : CanPatchExecutable refused \"%s\"", lpszTargetPath);
+		ReportLaunchError(lpContext->szReportFile, texts[plugins[i].iText].name, reason.empty() ? DescribeRefusedProgram(target, version) : reason);
+		bRetVal = FALSE;
+	}
+
+	for (size_t i = 0; bRetVal && i < plugins.size(); i++)
+	{
+		CPlugin *pPlugin = plugins[i].pPlugin;
+		if (!pPlugin || !pPlugin->HasPrepareGame())
+			continue;
+
+		const DWORD iModule = plugins[i].iModule;
+		const PLUGINTEXT &text = texts[plugins[i].iText];
+		PLUGINSETTINGS settings;
+		FindPluginSettings(server, lpModules[iModule].dwComponentID, text.settings, settings);
+
+		LAUNCHENTRY entry;
+		memset(&entry.launch, 0, sizeof(entry.launch));
+		entry.launch.cbSize = sizeof(MPQDRAFTLAUNCH2);
+		entry.launch.lpszGame = game.c_str();
+		entry.launch.lpszTargetPath = target.c_str();
+		entry.launch.lpszGameVersion = version.c_str();
+		entry.launch.nMPQs = (DWORD)mpqPointers.size();
+		entry.launch.lplpszMPQs = mpqPointers.empty() ? NULL : &mpqPointers[0];
+		entry.launch.nPlugins = (DWORD)infos.size();
+		entry.launch.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
+		entry.launch.lpPlugins = &infos[0];
+		entry.launch.nSettings = (DWORD)settings.settings.size();
+		entry.launch.cbSetting = sizeof(MPQDRAFTSETTING2);
+		entry.launch.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
+		entry.launch.GetPluginModule = LaunchGetPluginModule;
+		entry.launch.Report = LaunchReport;
+		entry.lpServer = &server;
+		entry.dwComponentID = lpModules[iModule].dwComponentID;
+		entry.pluginName = text.name;
+		entry.lpszReportFile = lpContext->szReportFile;
+		entry.bErrorReported = false;
+
+		lpCurrentLaunch = &entry;
+		bRetVal = pPlugin->PrepareGame(&entry.launch);
+		lpCurrentLaunch = NULL;
+		QDebugWriteEntry("PrepareGame : PrepareGame returned %d", bRetVal);
+
+		// Whoever started this shows the errors, so there has to be one
+		if (!bRetVal && !entry.bErrorReported)
+			ReportLaunchError(lpContext->szReportFile, text.name, "Stopped the game from starting, without saying why");
+	}
+
+	// The last loaded first
+	for (size_t i = plugins.size(); i > 0; i--)
+	{
+		delete plugins[i - 1].pPlugin;
+		FreeLibrary(plugins[i - 1].hDLLModule);
+	}
+
+	return bRetVal;
+}
+
 // Close everything down so that the process may close cleanly. Note that this is called by DLL_PROCESS_DETACH, so this is the last call before lights out.
 BOOL MPQDraftTerminate()
 {
 	QDebugWriteEntry("MPQDraftTerminate()");
 
 	// If PatchExitProcess hasn't been called, clean up the MPQs here. We can't clean up the plugins here due to various evilness involving DLL unload order.
+	EnterCriticalSection(&g_csDataLock);
 	UnloadPatchMPQs();
+	// The patch context closes below, so the hooks can't load the patch MPQs again from it. From now on they only pass the game's calls on to Storm.
+	bLoadMPQs = FALSE;
+	bTellMPQChanges = FALSE;
+	pendingNotices.clear();
+	LeaveCriticalSection(&g_csDataLock);
 
 	// Close the patch context
 	if (hPatchContext && lpPatchContext && hPatchMutex)
@@ -890,34 +2513,6 @@ BOOL MPQDraftTerminate()
 		lpPatchContext = NULL;
 		hPatchMutex = NULL;
 	}
-
-	return TRUE;
-}
-
-// Tells plugins to unpatch the host process, and then unload them
-BOOL UnloadPlugins()
-{
-	QDebugWriteEntry("UnloadPlugins()");
-
-	// Unload plugins in the opposite order they were loaded, to attempt to roll back changes
-	for (long iCurPlugin = nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
-	{
-		assert(pPlugins[iCurPlugin]);
-		assert(hPluginModules[iCurPlugin]);
-
-		QDebugWriteEntry("UnloadPlugins : Terminating plugin slot %d, IMPQDraftPlugin 0x%X, HMODULE 0x%X", iCurPlugin, pPlugins[iCurPlugin], hPluginModules[iCurPlugin]);
-
-		// Tell it to terminate
-		pPlugins[iCurPlugin]->TerminatePlugin();
-
-		// Unload the DLL
-		FreeLibrary(hPluginModules[iCurPlugin]);
-
-		pPlugins[iCurPlugin] = NULL;
-		hPluginModules[iCurPlugin] = NULL;
-	}
-
-	nNumPlugins = 0;
 
 	return TRUE;
 }
@@ -934,7 +2529,9 @@ BOOL UnloadPatchMPQs()
 
 		QDebugWriteEntry("UnloadPatchMPQs : Unloading MPQ slot %d, HANDLE 0x%X", dwCurMPQ, hOpenPatchMPQs[dwCurMPQ]);
 
+		const OPENMPQ mpq = DescribePatchMPQ(dwCurMPQ);
 		SFileCloseArchive(hOpenPatchMPQs[dwCurMPQ]);
+		NoteMPQChange(MPQDRAFT_MPQ_CLOSED, mpq, dwCurMPQ);
 		hOpenPatchMPQs[dwCurMPQ] = NULL;
 	}
 
@@ -956,8 +2553,14 @@ void MPQDraftAbort()
 	ExitProcess(0x93);
 }
 
-// Finally, the patcher function that is the border between MPQDraft and the MPQDraftDLL, the latter performing all patching itself
-extern "C" BOOL WINAPI MPQDraftPatcher(
+// The game MPQDraftPatcherStart last started, for MPQDraftPatcherWait: when, what, and the process of the program that was started, to ask what it exited with
+static DWORD dwPatcherStartTick = 0;
+static std::string startedProgram, startedTarget;
+static DWORD nStartedShuntCount = 0;
+static HANDLE hStartedProcess = NULL;
+
+// Exported. The first half of MPQDraftPatcher: everything up to the game running, patched. The plugins that prepare the game are called here, on the caller's thread. MPQDraft's wizard calls this and then MPQDraftPatcherWait on a thread of its own, so its windows aren't stuck while the game runs.
+extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
 	IN LPCSTR lpszApplicationName,
 	IN OUT LPSTR lpszCommandLine,
@@ -990,9 +2593,15 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 	const char* lpszLimitError = checkPatchLimits(nPatchMPQs, nAuxModules, lpAuxModules);
 	if (!lpszLimitError)
 		lpszLimitError = checkPatchPaths(lpszTargetPath, nPatchMPQs, lplpszMPQNames);
+	// Nor one that would patch nothing, without saying so
+	if (!lpszLimitError)
+		lpszLimitError = checkPatchFlags(dwFlags, nShuntCount);
+	// Why it couldn't be started is reported for whoever asked to show, as an error of our own; see "Telling why the patch failed"
+	LPCSTR lpszReportFile = GetLaunchReportFile();
 	if (lpszLimitError)
 	{
 		QDebugWriteEntry("MPQDraftPatcher : %s", lpszLimitError);
+		ReportOwnError(lpszReportFile, lpszLimitError);
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
 	}
@@ -1002,29 +2611,142 @@ extern "C" BOOL WINAPI MPQDraftPatcher(
 	HANDLE hPatchContext, hPatchMutex;
 
 	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszCurrentDirectory, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext, hPatchMutex))
+	{
+		const DWORD dwError = GetLastError();
+		ReportOwnError(lpszReportFile, "MPQDraft could not set up the patch.\n\n" + describeSystemError(dwError, SystemMessage(dwError)));
+		SetLastError(dwError);
 		return FALSE;
+	}
+
+	// The plugins get to prepare before the game's process exists, and may stop it from starting
+	if (!PrepareGame(pPatchContext, lpszTargetPath, nPatchMPQs, lplpszMPQNames))
+	{
+		CloseContext(hPatchContext, pPatchContext, hPatchMutex);
+		SetLastError(ERROR_CANCELLED);
+		return FALSE;
+	}
 
 	// Now we have a context. Everything else that's part of the patching process will be done by CreateAndPatchProcess.
 	PROCESS_INFORMATION processInfo;
 	memset(&processInfo, 0, sizeof(processInfo));
 
-	DWORD dwInitialTick = GetTickCount();
+	dwPatcherStartTick = GetTickCount();
+	DWORD dwFailedAt = 0;
 
-	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, hPatchMutex, nShuntCount, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, hPatchMutex, nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
+	const DWORD dwError = bRetVal ? ERROR_SUCCESS : GetLastError();
 
 	// We're going to close the handles here because if injecting it into the process succeeded, that process will now have a reference to the context, so it will stay put. If injection failed, we need to close the context anyway, as part of clean-up.
 	CloseContext(hPatchContext, pPatchContext, hPatchMutex);
-	CloseHandle(processInfo.hThread);
-	CloseHandle(processInfo.hProcess);
 
+	const std::string program = lpszApplicationName ? lpszApplicationName : lpszTargetPath;
 	if (!bRetVal)
-		return FALSE;	// Injection failed
+	{
+		// CreateAndPatchProcess has closed the process, and its handles
+		ReportOwnError(lpszReportFile, dwFailedAt == PATCH_FAILED_AT_START ? describeStartError(program, dwError, SystemMessage(dwError))
+			: dwFailedAt == PATCH_FAILED_64_BIT ? describe64BitProgram(program)
+			: describeInjectionError(program, dwError, SystemMessage(dwError)));
+		SetLastError(dwError);
+		return FALSE;
+	}
 
-	// All done injecting. Now we wait for it to finish. We time the execution because a very quick exit probably indicates injection failure, rather than the program closing normally.
+	// The game is running now, and MPQDraftPatcherWait waits for it to finish
+	CloseHandle(processInfo.hThread);
+	if (hStartedProcess)
+		CloseHandle(hStartedProcess);
+	hStartedProcess = processInfo.hProcess;
+	startedProgram = program;
+	startedTarget = lpszTargetPath;
+	nStartedShuntCount = nShuntCount;
+
+	return TRUE;
+}
+
+// Exported. The second half of MPQDraftPatcher, for after MPQDraftPatcherStart: waits for the game to end. It calls no plugin, and can be on another thread than the game was started on.
+extern "C" BOOL WINAPI MPQDraftPatcherWait()
+{
 	WaitForContextClose();
 
-	if (GetTickCount() - dwInitialTick < 2000)
-		return FALSE;	// Doesn't look good
+	// What the program we started exited with, which may say something if it never got to be patched
+	DWORD dwExitCode = 0;
+	BOOL bExitCodeKnown = FALSE;
+	if (hStartedProcess)
+	{
+		bExitCodeKnown = GetExitCodeProcess(hStartedProcess, &dwExitCode) && dwExitCode != STILL_ACTIVE;
+		CloseHandle(hStartedProcess);
+		hStartedProcess = NULL;
+	}
 
-	return TRUE;	// V
+	LPCSTR lpszReportFile = GetLaunchReportFile();
+	if (!lpszReportFile[0])
+	{
+		// Nothing collects what's reported in the game, which leaves the time it ran for: a very quick exit probably indicates injection failure, rather than the program closing normally
+		if (GetTickCount() - dwPatcherStartTick < 2000)
+			return FALSE;	// Doesn't look good
+
+		return TRUE;	// V
+	}
+
+	// The game notes in the file that it was patched, and reports what stops it; see "Telling why the patch failed"
+	switch (judgeGameReports(readGameReportFile(lpszReportFile)))
+	{
+		case GAME_PATCHED:
+			return TRUE;
+
+		case GAME_STOPPED_BY_PLUGIN:
+			// The plugin has told the user why, as when one stops the game from starting
+			SetLastError(ERROR_CANCELLED);
+			return FALSE;
+
+		case GAME_FAILED:
+			break;
+
+		case GAME_NOT_PATCHED:
+			// Nothing says that anything was patched, or why not. If the program we started is the one to patch, at once, then it did start, and if it also ran for a while, the likeliest reason is that it couldn't write to the file. That isn't called a failure: it's judged by how long it ran, as without a file.
+			if (!nStartedShuntCount && !_stricmp(startedProgram.c_str(), startedTarget.c_str()) && GetTickCount() - dwPatcherStartTick >= 2000)
+				return TRUE;
+
+			// Otherwise we say what we can
+			ReportOwnError(lpszReportFile, describeNotPatched(startedProgram, startedTarget, nStartedShuntCount, bExitCodeKnown != FALSE, dwExitCode));
+			break;
+	}
+
+	SetLastError(ERROR_GEN_FAILURE);
+	return FALSE;
+}
+
+// Finally, the patcher function that is the border between MPQDraft and the MPQDraftDLL, the latter performing all patching itself: starts the game, and waits for it to end
+extern "C" BOOL WINAPI MPQDraftPatcher(
+	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
+	IN LPCSTR lpszApplicationName,
+	IN OUT LPSTR lpszCommandLine,
+
+	IN OPTIONAL LPSECURITY_ATTRIBUTES lpProcessAttributes,
+	IN OPTIONAL LPSECURITY_ATTRIBUTES lpThreadAttributes,
+
+	IN BOOL bInheritHandles,
+	IN DWORD dwCreationFlags,
+	IN OPTIONAL LPVOID lpszEnvironment,
+	IN OPTIONAL LPCSTR lpszCurrentDirectory,
+
+	IN LPSTARTUPINFO lpStartupInfo,
+
+	IN DWORD dwFlags,
+
+	IN LPCSTR lpszMPQDraftDir,
+
+	IN LPCSTR lpszTargetPath,
+	IN OPTIONAL DWORD nShuntCount,
+
+	IN OPTIONAL DWORD nPatchMPQs,
+	IN OPTIONAL DWORD nAuxModules,
+
+	IN OPTIONAL LPCSTR *lplpszMPQNames,
+	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules
+)
+{
+	if (!MPQDraftPatcherStart(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, dwFlags, lpszMPQDraftDir, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules))
+		return FALSE;
+
+	return MPQDraftPatcherWait();
 }

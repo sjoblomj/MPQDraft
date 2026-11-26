@@ -41,6 +41,8 @@ Example:
 MPQDraft.exe patch --target "C:\Starcraft\StarCraft.exe" --mpq "C:\Mod\my_mod_1.mpq" --mpq "C:\Mod\my_mod_2.mpq" --plugin "C:\Mod\my_plugin_1.qdp" --plugin "C:\Mod\my_plugin_2.qdp"
 ```
 
+Diablo II and Warcraft III are started through a launcher. Give the launcher as the target, such as `Diablo II.exe`, `Warcraft III.exe` or `Frozen Throne.exe`: MPQDraft starts it, and patches the game it starts, `Game.exe` or `War3.exe` in the same folder.
+
 ### SEMPQ Command
 
 To create a SEMPQ (Self-Executing MPQ), use the `sempq` command. Three modes are available using the `sempq` command
@@ -84,17 +86,37 @@ Example:
 MPQDraft.exe sempq --output starwars_tc.exe --name "Star Wars TC" --icon starwars.ico --mpq sctc.mpq --plugin "C:\Mod\my_plugin_1.qdp" --target "C:\SomeGame.exe"
 ```
 
+The output file's name has to end in `.exe`, as Windows won't run it otherwise.
+
+#### Replacing a file
+
+If the output file already exists, a SEMPQ is replaced, so the same command can be run again after the mod has changed. Any other file is left alone, and the command fails, unless `--overwrite` is given. The file is only replaced once the new SEMPQ is complete. A SEMPQ is never saved over the MPQ, icon or plugin files it's made from.
+
+### Output in the terminal
+MPQDraft prints what it does, and any errors, in the terminal it was started from. As it's a windowed program, the terminal doesn't wait for it: the prompt comes back at once, and the output follows it. To have `cmd.exe` wait, and to get the exit code in `%ERRORLEVEL%`, start it with `start /wait`:
+```
+start /wait MPQDraft.exe patch --target "C:\Starcraft\StarCraft.exe" --mpq "C:\Mod\my_mod_1.mpq"
+```
+In PowerShell, `Start-Process -Wait -NoNewWindow MPQDraft.exe -ArgumentList ...` does the same. The output can also be sent to a file with `> output.txt`. The exit code is 0 if the command worked, and 1 if it didn't. For `patch`, it worked if the game was patched, however long it then ran, and if not, the reason is printed as an `[error]` line.
+
 ### Patching Options
 Additional options can also be passed on:
 
 - `--params`: Command-line parameters to pass to the target executable. These are passed directly to the game and have no effect on MPQDraft itself.
-- `--extended-redir` / `--no-extended-redir`: Enable or disable extended file redirection (default: enabled). Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like `SFileOpenFileEx`) can bypass the normal MPQ priority chain by accepting a specific archive handle. When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive. Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly. Only disable if you experience compatibility issues.
-- `--no-spawning`: Do not inject into child processes. By default, MPQDraft injects itself into any child processes created by the game, ensuring that patches work even if the game launches additional executables. Enable this flag if the game launches helper processes (updaters, launchers, crash reporters) that don't need patching and may cause issues.
-- `--shunt-count`: The number of times the game restarts itself before MPQDraft activates patching (default: 0, or with `--game`, that game's own count). Use 0 for most games to activate immediately. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart - use 1 in such cases.
+- `--extended-redir` / `--no-extended-redir`: Enable or disable extended file redirection (default: enabled, or for `sempq --game`, the game's own setting, which is off for Diablo II). Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like `SFileOpenFileEx`) can bypass the normal MPQ priority chain by accepting a specific archive handle. When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive. Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly. Only disable if you experience compatibility issues.
+- `--no-spawning`: Do not inject into child processes. By default, MPQDraft injects itself into any child processes created by the game, ensuring that patches work even if the game launches additional executables. Enable this flag if the game launches helper processes (updaters, launchers, crash reporters) that don't need patching and may cause issues. It can't be used with a shunt count, as the game restarts itself as a child process.
+- `--plugin-log <file>`: For plugin authors, with the `patch` command only. What the plugins report before the game starts and in the game is printed when the game has ended, and with this option also written to the file, in UTF-8, replacing what the file had. Each report is a line such as `[warning] My plugin: Old version`.
+- `--wait-for-debugger`: For plugin authors, with the `patch` command only. In each process the plugins are loaded in, the game waits for a debugger to attach before it loads them, for as long as it takes, and then stops in the debugger, on the thread that's about to load the plugins. Nothing of the plugins has run in the game by then, so breakpoints can be set in a plugin from its very start. Without plugins, the game doesn't wait. If no debugger is attached, the game has to be ended by hand, such as from Task Manager.
+- `--shunt-count`: The number of times the game restarts itself before MPQDraft activates patching (default: 0, or with `--game`, that game's own count). Use 0 for most games to activate immediately. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart - use 1 in such cases. It can't be used with `--no-spawning`.
 
 
 ### CLI Plugin Configuration
-MPQDraft plugins can optionally have configuration dialogs. The CLI contains no support for configuring plugins, but if one first runs MPQDraft in GUI mode, the plugins can be configured there, and those changes should persist when running in CLI mode.
+New-style plugins declare their settings, which are given with `--plugin-option name=value`, once for each setting. With several plugins that have a setting by that name, write `id:name=value`, with the plugin's ID. A yes or no setting takes `yes` or `no`, a choice the name of the choice, and a file its path.
+
+Old-style plugins can have configuration dialogs instead. The CLI contains no support for those, but if one first runs MPQDraft in GUI mode, the plugins can be configured there, and those changes should persist when running in CLI mode.
+
+### Writing plugins
+The **sdk** folder is the plugin SDK: a guide, and a sample plugin in C with its build scripts. Each release also has it as a zip, together with the plugin interface, **src/core/MPQDraftPlugin.h**.
 
 
 ## Development
@@ -250,7 +272,7 @@ If you update the translations themselves but not the source strings in the code
 - [Johan Sjöblom (Ojan), for new GUI, major modernisation and refactoring, and cross-compilation support](https://github.com/sjoblomj/MPQDraft)
 
 ### Application
-MPQDraft is licensed under CDDL.
+MPQDraft is licensed under CDDL. The sample plugin in **sdk/sample** is licensed under MIT or CDDL, as you choose, so a plugin started from it can have any license.
 
 ### Third-party code
 

@@ -6,7 +6,9 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// tst_plugins.cpp : Tests that a plugin giving unexpected module counts can't
+// tst_plugins.cpp : Tests loading plugins in MPQDraft itself, for the wizards.
+// Covers both old-style plugins (GetMPQDraftPlugin) and new-style ones
+// (GetMPQDraftPlugin2), and that a plugin giving unexpected module counts can't
 // overflow MPQDraft's buffers. The plugin interface has no capacity parameter,
 // so MPQDraft has to be careful about what it believes.
 
@@ -14,20 +16,86 @@
 #include <windows.h>
 #include <QtTest>
 #include <QDir>
+#include <cstddef>
 #include <cstring>
 #include <string>
 #include <vector>
 #include "core/PluginManager.h"
+#include "core/PluginDescription.h"
+#include "core/PluginSettings.h"
 #include "dll/PatcherLimits.h"
+#include "version_rc.h"
+#include <QFile>
+#include <QTemporaryDir>
+
+
+// The Windows display language, as plugins are told it when MPQDraft's own isn't
+// known, such as "en-US"
+static QString windowsLanguage()
+{
+	char szLanguage[16] = "", szCountry[16] = "";
+	const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO639LANGNAME, szLanguage, sizeof(szLanguage)))
+		return "en";
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO3166CTRYNAME, szCountry, sizeof(szCountry)))
+		return szLanguage;
+	return QString("%1-%2").arg(szLanguage, szCountry);
+}
 
 class PluginTests : public QObject
 {
 	Q_OBJECT
 
 private:
-	static std::string pluginPath()
+	static std::string pluginPath(const QString& name = "TestPlugin.dll")
 	{
-		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/TestPlugin.dll").toStdString();
+		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + name).toStdString();
+	}
+
+	static std::string newStylePluginPath()
+	{
+		return pluginPath("TestPlugin2.dll");
+	}
+
+	// Whether the plugin can be added and used. New-style plugins are only
+	// loaded once they're used, such as when they're selected.
+	static bool loads(const std::string& path)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		return manager.addPlugin(path, errorMessage) && manager.validateSelection({path}).valid;
+	}
+
+	// Collects the plugins' reports, as TestPlugin2's DllMain does when it runs
+	struct Report
+	{
+		QTemporaryDir dir;
+		Report() { qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit()); }
+		bool pluginRan() const { return QFile::exists(dir.filePath("report.txt")); }
+
+		// The last value reported for a key
+		QString value(const QString& key) const
+		{
+			QString value = "(not reported)";
+			QFile file(dir.filePath("report.txt"));
+			if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+			{
+				while (!file.atEnd())
+				{
+					const QString line = QString::fromUtf8(file.readLine()).trimmed();
+					if (line.startsWith(key + "="))
+						value = line.mid(key.length() + 1);
+				}
+			}
+			return value;
+		}
+	};
+
+	static PluginManager::ReadinessInput readinessFor(const std::vector<std::string>& plugins)
+	{
+		PluginManager::ReadinessInput input;
+		input.plugins = plugins;
+		return input;
 	}
 
 	static void setModuleCounts(int count, int returned)
@@ -36,16 +104,16 @@ private:
 	}
 
 	// Modules are fetched once per call, so each test gets its own manager
-	static std::vector<MPQDRAFTPLUGINMODULE> modulesWithCounts(int count, int returned)
+	static std::vector<MPQDRAFTPLUGINMODULE> modulesWithCounts(int count, int returned, const std::string& path = pluginPath())
 	{
 		setModuleCounts(count, returned);
 
 		PluginManager manager;
 		std::string errorMessage;
-		if (!manager.addPlugin(pluginPath(), errorMessage))
+		if (!manager.addPlugin(path, errorMessage))
 			qFatal("Could not load the test plugin: %s", errorMessage.c_str());
 
-		return manager.getPluginModules(pluginPath());
+		return manager.getPluginModules(path);
 	}
 
 private slots:
@@ -53,7 +121,1241 @@ private slots:
 	{
 		qunsetenv("MPQDRAFT_TEST_MODULES");
 		qunsetenv("MPQDRAFT_TEST_UNTERMINATED");
+		qunsetenv("MPQDRAFT_TEST_STRUCT_SIZE");
+		qunsetenv("MPQDRAFT_TEST_NO_INIT");
+		qunsetenv("MPQDRAFT_TEST_REPORT");
+		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
+		qunsetenv("MPQDRAFT_TEST_SAME_MODULE_IDS");
+		qunsetenv("MPQDRAFT_TEST_SAME_MODULE_FILES");
+		qunsetenv("MPQDRAFT_TEST_FIRST_MODULE_ID");
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		qunsetenv("MPQDRAFT_TEST_TEXT");
+		qunsetenv("MPQDRAFT_TEST_NOT_READY");
+		qunsetenv("MPQDRAFT_TEST_WARN");
+		qunsetenv("MPQDRAFT_TEST_NO_CHECK");
+		qunsetenv("MPQDRAFT_TEST_GUARDED");
+		PluginManager::setLanguage("");
 	}
+
+	// --- New-style plugins --------------------------------------------------
+
+	void newStylePluginsAreLoaded()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
+		QVERIFY(info);
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Test plugin 2"));
+	}
+
+	// MPQDraft gives each new-style plugin its own component number, which all
+	// its modules share, rather than the plugin choosing one
+	void newStylePluginsGetComponentNumbersFromMPQDraft()
+	{
+		QTemporaryDir dir;
+		const std::string first = QDir::toNativeSeparators(dir.filePath("First.dll")).toStdString();
+		const std::string second = QDir::toNativeSeparators(dir.filePath("Second.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(first)));
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(second)));
+
+		setModuleCounts(2, 2);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(first, errorMessage));
+		QVERIFY(manager.addPlugin(second, errorMessage));
+
+		const std::vector<MPQDRAFTPLUGINMODULE> firstModules = manager.getPluginModules(first);
+		const std::vector<MPQDRAFTPLUGINMODULE> secondModules = manager.getPluginModules(second);
+		QCOMPARE((int)firstModules.size(), 3);
+		QCOMPARE((int)secondModules.size(), 3);
+		for (const MPQDRAFTPLUGINMODULE& module : firstModules)
+			QCOMPARE(module.dwComponentID, firstModules[0].dwComponentID);
+		for (const MPQDRAFTPLUGINMODULE& module : secondModules)
+			QCOMPARE(module.dwComponentID, secondModules[0].dwComponentID);
+		QVERIFY(firstModules[0].dwComponentID != secondModules[0].dwComponentID);
+		QVERIFY(firstModules[0].dwComponentID != MPQDRAFT_COMPONENT);
+	}
+
+	// Old-style plugins choose their own IDs. Two with the same one would get
+	// each other's files in the game.
+	void pluginsSharingAComponentNumberCantBeSelectedTogether()
+	{
+		QTemporaryDir dir;
+		const std::string copy = QDir::toNativeSeparators(dir.filePath("Copy.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(pluginPath()), QString::fromStdString(copy)));
+
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(copy, errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({pluginPath(), copy});
+		QVERIFY(!result.valid);
+		QVERIFY(!result.errorMessage.empty());
+	}
+
+	// A plugin written in C, which exports GetMPQDraftPlugin2 with
+	// __declspec(dllexport) and no .def file. MinGW then names it
+	// "GetMPQDraftPlugin2@8". Its name, from its description, is in UTF-8.
+	void newStylePluginsInCWithoutADefFileAreLoaded()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath("TestPluginC.dll"), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPluginC.dll"))->strPluginName), QString::fromUtf8("C test plugin \xC3\xA9"));
+	}
+
+	// --- Descriptions -------------------------------------------------------
+
+	void newStylePluginsTakeTheirNameAndIDFromTheirDescription()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Test plugin 2"));
+		QCOMPARE(QString::fromStdString(info->description.id), QString("org.mpqdraft.test2"));
+		QCOMPARE(QString::fromStdString(info->description.version), QString("2.0"));
+	}
+
+	// TestPlugin2's DllMain reports "plugin.loaded=1" when it runs
+	void readingADescriptionRunsNoPluginCode()
+	{
+		QTemporaryDir dir;
+		qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit());
+
+		bool found = false;
+		std::string text;
+		QVERIFY(ReadPluginDescriptionText(newStylePluginPath(), found, text));
+		QVERIFY(found);
+		QVERIFY(QString::fromStdString(text).contains("org.mpqdraft.test2"));
+		QVERIFY(!QFile::exists(dir.filePath("report.txt")));
+
+		// Checks that the report would have shown it
+		HMODULE hPlugin = LoadLibraryA(newStylePluginPath().c_str());
+		QVERIFY(hPlugin);
+		FreeLibrary(hPlugin);
+		QVERIFY(QFile::exists(dir.filePath("report.txt")));
+	}
+
+	// --- Loading only when needed --------------------------------------------
+
+	void addingANewStylePluginRunsNone()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Test plugin 2"));
+		QVERIFY(!report.pluginRan());
+	}
+
+	void newStylePluginsRunOnceSelected()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QVERIFY(report.pluginRan());
+	}
+
+	void newStylePluginsRunWhenTheirModulesAreNeeded()
+	{
+		Report report;
+		setModuleCounts(2, 2);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE((int)manager.getPluginModules(newStylePluginPath()).size(), 3);
+		QVERIFY(report.pluginRan());
+	}
+
+	void newStylePluginsRunWhenAskedIfReady()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QVERIFY(report.pluginRan());
+	}
+
+	// TestPluginC has no DllMain report, so only TestPlugin2 can be the one that ran
+	void pluginsThatArentSelectedDontRun()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(pluginPath("TestPluginC.dll"), errorMessage));
+		QVERIFY(manager.validateSelection({pluginPath("TestPluginC.dll")}).valid);
+		QVERIFY(!report.pluginRan());
+	}
+
+	// A plugin that turns out to be broken when it's loaded is reported then
+	void aNewStylePluginThatFailsToLoadSaysSoWhenUsed()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", "8");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath()});
+		QVERIFY(!result.valid);
+		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QVERIFY(QString::fromStdString(messages[0].text).contains("Test plugin 2"));
+		QVERIFY(manager.getPluginModules(newStylePluginPath()).empty());
+	}
+
+	// --- Language -----------------------------------------------------------
+
+	void pluginsAreToldTheWindowsLanguageUntilMPQDraftsIsKnown()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language"), windowsLanguage());
+	}
+
+	void pluginsAreToldTheLanguageMPQDraftIsShownIn()
+	{
+		Report report;
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language"), QString("sv"));
+	}
+
+	// The plugin keeps the host it was given, and reads the language from it in GetModules
+	void pluginsSeeTheLanguageChange()
+	{
+		Report report;
+		QVERIFY(PluginManager::setLanguage("sv"));
+		setModuleCounts(1, 1);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language.now"), QString("sv"));
+
+		QVERIFY(PluginManager::setLanguage("zh-CN"));
+		manager.getPluginModules(newStylePluginPath());
+		QCOMPARE(report.value("host.language.now"), QString("zh-CN"));
+	}
+
+	// The wizards show what the plugin manager has, so that's where the language is chosen
+	void aPluginsDescriptionIsInTheLanguageMPQDraftIsShownIn()
+	{
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
+		QVERIFY(info);
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Testinsticksprogram 2"));
+		QCOMPARE(QString::fromUtf8(info->description.description.c_str()), QString::fromUtf8("Ett insticksprogram f\xC3\xB6r enhetstesterna"));
+		const PluginSetting& quality = info->description.settings.back();
+		QCOMPARE(QString::fromStdString(quality.label), QString("Kvalitet"));
+		QCOMPARE(QString::fromUtf8(quality.choices[0].label.c_str()), QString::fromUtf8("L\xC3\xA5g"));
+		QCOMPARE(QString::fromStdString(quality.choices[1].label), QString("High"));
+	}
+
+	void aPluginsDescriptionIsAsWrittenInALanguageItHasNotGot()
+	{
+		QVERIFY(PluginManager::setLanguage("ko"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Test plugin 2"));
+	}
+
+	// The plugin is loaded once it's used, and keeps the name it's shown by
+	void aTranslatedPluginKeepsItsNameWhenItIsLoaded()
+	{
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Testinsticksprogram 2"));
+	}
+
+	// --- The plugin SDK's sample plugin -------------------------------------
+
+	void theSamplePluginIsListedWithItsSettings()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY2(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage), errorMessage.c_str());
+		const PluginInfo* info = manager.getPluginInfo(pluginPath("SamplePlugin.dll"));
+		QVERIFY(info);
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("File log (sample plugin)"));
+		QCOMPARE(QString::fromStdString(info->description.id), QString("org.mpqdraft.sample.filelog"));
+		QCOMPARE((int)info->description.settings.size(), 3);
+		QCOMPARE(QString::fromStdString(info->description.settings[2].defaultValue), QString("hundred"));
+		QVERIFY2(manager.validateSelection({pluginPath("SamplePlugin.dll")}).valid, "The sample plugin could not be loaded");
+	}
+
+	void theSamplePluginIsTranslated()
+	{
+		QVERIFY(PluginManager::setLanguage("sv"));
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage));
+		const PluginInfo* info = manager.getPluginInfo(pluginPath("SamplePlugin.dll"));
+		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Fillogg (exempelinsticksprogram)"));
+		QCOMPARE(QString::fromStdString(info->description.settings[2].choices[2].label), QString("Aldrig"));
+	}
+
+	void onlyLanguageTagsAreAccepted()
+	{
+		QVERIFY(PluginManager::setLanguage("ko"));
+		QVERIFY(!PluginManager::setLanguage("not a language"));
+		QVERIFY(!PluginManager::setLanguage("sv;rm -rf"));
+		QVERIFY(!PluginManager::setLanguage("abcdefghijklmnop"));  // 16 characters, with no room for the final NULL
+
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+		QCOMPARE(report.value("host.language"), QString("ko"));
+	}
+
+	void oldStylePluginsHaveNoDescription()
+	{
+		bool found = true;
+		std::string text;
+		QVERIFY(ReadPluginDescriptionText(pluginPath(), found, text));
+		QVERIFY(!found);
+	}
+
+	void newStylePluginsWithoutADescriptionAreRefused()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(!manager.addPlugin(pluginPath("TestPlugin2NoDescription.dll"), errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("description"));
+	}
+
+	// TestPluginFuture says it needs MPQDraft from 9999-12-31
+	void pluginsNeedingANewerMPQDraftAreRefusedWithoutRunningThem()
+	{
+		QTemporaryDir dir;
+		qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit());
+
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(!manager.addPlugin(pluginPath("TestPluginFuture.dll"), errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("9999-12-31"));
+		QVERIFY(!QFile::exists(dir.filePath("report.txt")));
+	}
+
+	void twoCopiesOfTheSamePluginCantBeSelectedTogether()
+	{
+		QTemporaryDir dir;
+		const std::string copy = QDir::toNativeSeparators(dir.filePath("Copy.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(copy)));
+
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(copy, errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), copy});
+		QVERIFY(!result.valid);
+		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
+	}
+
+	// TestPluginRelated needs TestPlugin2, and conflicts with TestPluginDiablo
+	void selectedPluginsAreOrderedByWhatTheyNeed()
+	{
+		PluginManager manager;
+		std::string errorMessage, error;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+
+		std::vector<std::string> ordered;
+		QVERIFY2(manager.orderSelection({related, pluginPath(), newStylePluginPath()}, ordered, error), error.c_str());
+		QCOMPARE(ordered, std::vector<std::string>({pluginPath(), newStylePluginPath(), related}));
+		// Without running any of them
+		QVERIFY(!manager.getPluginInfo(related)->hDLLModule);
+
+		QVERIFY(manager.validateSelection({related, pluginPath(), newStylePluginPath()}).valid);
+	}
+
+	// An old-style plugin's ID is the number it gives in Identify, written as "0x54455354"
+	void oldStylePluginsAreNamedByTheirNumbers()
+	{
+		PluginManager manager;
+		std::string errorMessage, error;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+
+		std::vector<std::string> ordered;
+		QVERIFY2(manager.orderSelection({newStylePluginPath(), related, pluginPath()}, ordered, error), error.c_str());
+		QCOMPARE(ordered, std::vector<std::string>({newStylePluginPath(), pluginPath(), related}));
+	}
+
+	void aPluginWithoutTheOneItNeedsCantBeSelected()
+	{
+		PluginManager manager;
+		std::string errorMessage, error;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+
+		std::vector<std::string> ordered;
+		QVERIFY(!manager.orderSelection({related}, ordered, error));
+		QVERIFY2(QString::fromStdString(error).contains("org.mpqdraft.test2"), error.c_str());
+		QCOMPARE(ordered, std::vector<std::string>({related}));
+
+		// Named, once it's in the list
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({related});
+		QVERIFY(!result.valid);
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Test plugin 2"), result.errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Related test plugin"), result.errorMessage.c_str());
+	}
+
+	void pluginsThatConflictCantBeSelectedTogether()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		const std::string related = pluginPath("TestPluginRelated.dll"), diablo = pluginPath("TestPluginDiablo.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(diablo, errorMessage));
+
+		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), diablo, related});
+		QVERIFY(!result.valid);
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Test plugin for Diablo II"), result.errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Related test plugin"), result.errorMessage.c_str());
+	}
+
+	// The same, as Visual C++ names it: "_GetMPQDraftPlugin2@8"
+	void newStylePluginsWithVisualCDecorationAreLoaded()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath("TestPlugin2MSVC.dll"), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPlugin2MSVC.dll"))->strPluginName), QString("Test plugin 2"));
+	}
+
+	void newStylePluginModulesAreReturned()
+	{
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(3, 3, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 4);
+		QVERIFY(modules[0].bExecute);
+		QCOMPARE(QByteArray(modules[3].szModuleFileName), QByteArray("module3.dat"));
+	}
+
+	// The test plugin leaves out all the optional functions
+	void newStylePluginsWithoutOptionalFunctionsWork()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.configurePlugin(newStylePluginPath(), nullptr));
+		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
+	}
+
+	// Plugins built for this version must keep working in later ones, so these
+	// can never change once released. Later versions only add to the end.
+	void theFirstVersionsLayoutIsFixed()
+	{
+		QCOMPARE((int)MPQDRAFTHOST2_SIZE_V1, 28);
+		QCOMPARE((int)offsetof(MPQDRAFTHOST2, szLanguage), 12);
+		QCOMPARE((int)sizeof(((MPQDRAFTHOST2*)0)->szLanguage), 16);
+		QCOMPARE((int)MPQDRAFTSERVER2_SIZE_V1, 80);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, Report), 52);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, HookFunction), 56);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, ProvideInterface), 60);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, GetPluginInterface), 64);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, lpszGame), 8);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, GetOpenMPQs), 44);
+		QCOMPARE((int)offsetof(MPQDRAFTSERVER2, ReadMPQFile), 48);
+		QCOMPARE((int)MPQDRAFTMPQINFO2_SIZE_V1, 16 + MPQDRAFT_MAX_PATH_UTF8);
+		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, dwPatchIndex), 12);
+		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, szFileName), 16);
+		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 40);
+		QCOMPARE((int)MPQDRAFTLAUNCH2_SIZE_V1, 56);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnMPQChange), 28);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnGameWindow), 32);
+		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
+		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 16);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 24);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, CheckReady), 8);
+		QCOMPARE((int)sizeof(MPQDRAFTPLUGININFO2), 12);
+		QCOMPARE((int)MPQDRAFTREADINESS2_SIZE_V1, 56);
+	}
+
+	void newStylePluginsAreOnlyReadUpToTheirSize()
+	{
+		qputenv("MPQDRAFT_TEST_GUARDED", "1");
+		QVERIFY(loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsOfTheFirstVersionAreAccepted()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", QByteArray::number((int)MPQDRAFTPLUGIN2_SIZE_V1));
+		QVERIFY(loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsWithATooSmallStructAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", "8");
+		QVERIFY(!loads(newStylePluginPath()));
+	}
+
+	// A plugin made for a later version of MPQDraft knows of more functions
+	void newStylePluginsWithALargerStructAreAccepted()
+	{
+		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", QByteArray::number((int)sizeof(MPQDRAFTPLUGIN2) + 16));
+		QVERIFY(loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsMissingARequiredFunctionAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_NO_INIT", "1");
+		QVERIFY(!loads(newStylePluginPath()));
+	}
+
+	void newStylePluginsWithTheMostModulesAllowedWork()
+	{
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(MAX_AUXILIARY_MODULES, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), MAX_AUXILIARY_MODULES + 1);
+	}
+
+	// The plugin keeps to the capacity it's given, and so fails
+	void newStylePluginsWithTooManyModulesFail()
+	{
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(MAX_AUXILIARY_MODULES + 1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
+
+		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(!manager.validateSelection({newStylePluginPath()}).valid);
+	}
+
+	// Module 0 is the plugin's own file
+	void newStylePluginModulesWithIDZeroAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(2, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
+	}
+
+	// They're for the plugin's settings
+	void newStylePluginModulesWithReservedIDsAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_FIRST_MODULE_ID", "0xFFFF0000");
+		QCOMPARE((int)modulesWithCounts(2, 0, newStylePluginPath()).size(), 1);
+		qputenv("MPQDRAFT_TEST_FIRST_MODULE_ID", "0xFFFEFFFF");
+		QCOMPARE((int)modulesWithCounts(2, 0, newStylePluginPath()).size(), 3);
+	}
+
+	// Cutting the name off would name a different file
+	void newStylePluginModulesWithUnterminatedNamesAreRefused()
+	{
+		qputenv("MPQDRAFT_TEST_UNTERMINATED", "1");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
+	}
+
+	// --- Readiness ----------------------------------------------------------
+
+	// --- Readiness ----------------------------------------------------------
+
+	void pluginsAreToldWhatTheyAreUsedWith()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		PluginManager::ReadinessInput input = readinessFor({pluginPath(), newStylePluginPath()});
+		input.game = "starcraft";
+		input.targetPath = "C:\\Games\\StarCraft.exe";
+		input.mpqs = {"C:\\Mods\\low.mpq", "C:\\Mods\\high.mpq"};
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(input, messages));
+		QVERIFY(messages.empty());
+
+		QCOMPARE(report.value("ready.game"), QString("starcraft"));
+		QCOMPARE(report.value("ready.target"), QString("C:\\Games\\StarCraft.exe"));
+		QCOMPARE(report.value("ready.version"), QString(""));  // No such file
+		QCOMPARE(report.value("ready.flags"), QString("0"));
+		QCOMPARE(report.value("ready.mpqs"), QString("C:\\Mods\\low.mpq|C:\\Mods\\high.mpq"));
+		QCOMPARE(report.value("ready.plugins"), QString(":Test plugin:|org.mpqdraft.test2:Test plugin 2:2.0"));
+	}
+
+	void nothingKnownIsEmpty()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE(report.value("ready.game"), QString(""));
+		QCOMPARE(report.value("ready.target"), QString(""));
+		QCOMPARE(report.value("ready.mpqs"), QString(""));
+	}
+
+	void SEMPQsAndTheCommandLineAreFlagged()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		PluginManager::ReadinessInput input = readinessFor({newStylePluginPath()});
+		input.forSEMPQ = true;
+		input.noUI = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(input, messages));
+		QCOMPARE(report.value("ready.flags"), QString::number(MPQDRAFT_READY_SEMPQ | MPQDRAFT_READY_NO_UI));
+	}
+
+	// MPQDraftDLL.dll has version information, as a game's program would
+	void theGamesVersionIsReadFromItsProgram()
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		PluginManager::ReadinessInput input = readinessFor({newStylePluginPath()});
+		input.targetPath = pluginPath("MPQDraftDLL.dll");
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(input, messages));
+		QCOMPARE(report.value("ready.version"), QString("%1.%2.%3.%4").arg(VER_MAJOR).arg(VER_MINOR).arg(VER_PATCH).arg(VER_BUILD));
+	}
+
+	// --- Failing to give modules ----------------------------------------------
+
+	static bool modulesOrError(const std::string& path, std::vector<MPQDRAFTPLUGINMODULE>& modules, std::string& error)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		if (!manager.addPlugin(path, errorMessage))
+			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		return manager.getPluginModules(path, modules, error);
+	}
+
+	void aPluginsModulesCanBeGot()
+	{
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY2(modulesOrError(newStylePluginPath(), modules, error), error.c_str());
+		QCOMPARE((int)modules.size(), 3);
+		QVERIFY(modulesOrError(pluginPath(), modules, error));
+		QCOMPARE((int)modules.size(), 6);
+	}
+
+	// The plugin would be missing its files in the game
+	void aFailedGetModulesIsAnError()
+	{
+		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(newStylePluginPath(), modules, error));
+		QVERIFY(modules.empty());
+		QVERIFY2(QString::fromStdString(error).contains("files"), error.c_str());
+		// TestPlugin2's own message
+		QVERIFY2(QString::fromStdString(error).contains("No file chosen"), error.c_str());
+	}
+
+	void unusableModulesAreAnError()
+	{
+		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
+		setModuleCounts(1, 0);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(newStylePluginPath(), modules, error));
+		QVERIFY(!error.empty());
+	}
+
+	// A file is found by its number, in the game and when a SEMPQ unpacks it, so
+	// of two with the same number, one would be taken for the other
+	void modulesWithTheSameIDAreAnError_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::newRow("old style") << QString::fromStdString(pluginPath());
+		QTest::newRow("new style") << QString::fromStdString(newStylePluginPath());
+	}
+
+	void modulesWithTheSameIDAreAnError()
+	{
+		QFETCH(QString, plugin);
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(plugin.toStdString(), modules, error));
+		QVERIFY(modules.empty());
+		QVERIFY2(QString::fromStdString(error).contains("same number (1)"), error.c_str());
+	}
+
+	// The same file given twice can't be taken for another, and old-style
+	// plugins have always been allowed it
+	void aModuleGivenTwiceIsKeptOnce_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::newRow("old style") << QString::fromStdString(pluginPath());
+		QTest::newRow("new style") << QString::fromStdString(newStylePluginPath());
+	}
+
+	void aModuleGivenTwiceIsKeptOnce()
+	{
+		QFETCH(QString, plugin);
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_FILES", "1");
+		setModuleCounts(3, 3);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY2(modulesOrError(plugin.toStdString(), modules, error), error.c_str());
+		QCOMPARE((int)modules.size(), 2);
+		QCOMPARE(modules[1].dwModuleID, (DWORD)1);
+	}
+
+	// One module with that number is fine
+	void aSingleModuleWithAnIDIsNotTakenForTwo()
+	{
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		setModuleCounts(1, 1);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY2(modulesOrError(pluginPath(), modules, error), error.c_str());
+		QCOMPARE((int)modules.size(), 2);
+	}
+
+	// Number 0 is the plugin's own file, which is what the game would get
+	void anOldStylePluginsModuleWithIDZeroIsAnError()
+	{
+		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(pluginPath(), modules, error));
+		QVERIFY(modules.empty());
+		QVERIFY2(QString::fromStdString(error).contains("number 0"), error.c_str());
+	}
+
+	// Without the reason, the plugin's own file is all that's given
+	void modulesThatCannotBeToldApartAreLeftOut()
+	{
+		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
+		QCOMPARE((int)modulesWithCounts(2, 2).size(), 1);
+	}
+
+	// More than it said it has
+	void oldStylePluginsGivingTooManyModulesAreAnError()
+	{
+		setModuleCounts(2, 20);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY(!modulesOrError(pluginPath(), modules, error));
+		QVERIFY(QString::fromStdString(error).contains("files"));
+	}
+
+	// A plugin may ship a DLL of its own beside it, which MPQDraft's folder doesn't have
+	void aPluginsOwnDLLsAreFoundBesideIt()
+	{
+		QVERIFY(loads(pluginPath("helped/TestPluginHelped.dll")));
+	}
+
+	// --- Compatibility ------------------------------------------------------
+
+	static PluginManager::Compatibility compatibility(const std::string& path, const std::string& game,
+		const std::string& program = std::string(), bool loadIfNeeded = false)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		if (!manager.addPlugin(path, errorMessage))
+			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		return manager.checkCompatibility(path, game, program, loadIfNeeded);
+	}
+
+	void aPluginIsForTheGamesItLists()
+	{
+		QVERIFY(compatibility(pluginPath("TestPluginDiablo.dll"), "diablo2").compatible);
+	}
+
+	void aPluginIsntForOtherGames()
+	{
+		const PluginManager::Compatibility result = compatibility(pluginPath("TestPluginDiablo.dll"), "starcraft");
+		QVERIFY(!result.compatible);
+		QVERIFY(!result.refusesProgram);
+		QCOMPARE((int)result.otherGames.size(), 1);
+		QCOMPARE(QString::fromStdString(result.otherGames[0]), QString("Diablo II"));
+	}
+
+	// It could be any game
+	void anUnknownGameIsntChecked()
+	{
+		QVERIFY(compatibility(pluginPath("TestPluginDiablo.dll"), "").compatible);
+	}
+
+	void pluginsWithoutGamesAreForAny()
+	{
+		QVERIFY(compatibility(newStylePluginPath(), "starcraft").compatible);
+		QVERIFY(compatibility(pluginPath(), "starcraft").compatible);
+	}
+
+	// Old-style plugins are loaded when they're added
+	void aPluginCanRefuseTheProgram()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		const PluginManager::Compatibility result = compatibility(pluginPath(), "starcraft", "C:\\Games\\StarCraft.exe");
+		QVERIFY(!result.compatible);
+		QVERIFY(result.refusesProgram);
+		QVERIFY(compatibility(pluginPath(), "starcraft").compatible);
+	}
+
+	void newStylePluginsArentRunOnlyToCheck()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		Report report;
+		QVERIFY(compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe").compatible);
+		QVERIFY(!report.pluginRan());
+		QVERIFY(compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe", true).refusesProgram);
+	}
+
+	// --- Settings -----------------------------------------------------------
+
+	static std::string requiredPluginPath()
+	{
+		return pluginPath("TestPluginRequired.dll");
+	}
+
+	// Asks the plugin if it's ready with these settings, and returns what it was told
+	static QString settingsToldWith(const PluginManager::SettingValues& given, bool* lpbReady = nullptr,
+		std::vector<PluginManager::ReadinessMessage>* lpMessages = nullptr, const std::string& path = newStylePluginPath())
+	{
+		Report report;
+		PluginManager manager;
+		std::string errorMessage;
+		if (!manager.addPlugin(path, errorMessage))
+			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		PluginManager::ReadinessInput input = readinessFor({path});
+		input.settings[path] = given;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		const bool bReady = manager.checkReadiness(input, messages);
+		if (lpbReady)
+			*lpbReady = bReady;
+		if (lpMessages)
+			*lpMessages = messages;
+		return report.value("ready.settings");
+	}
+
+	// A file that exists, in a temporary folder
+	static QString existingFile(const QTemporaryDir& dir, const QString& name)
+	{
+		const QString path = QDir::toNativeSeparators(dir.filePath(name));
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a file");
+		return path;
+	}
+
+	void pluginsAreToldTheirSettingsWhenAskedIfReady()
+	{
+		bool bReady = false;
+		QCOMPARE(settingsToldWith({{"player", "Zeratul"}, {"fast", "1"}, {"quality", "low"}}, &bReady),
+			QString("mod_file=|player=Zeratul|fast=1|quality=low"));
+		QVERIFY(bReady);
+	}
+
+	void settingsNotGivenGetTheirDefaults()
+	{
+		QCOMPARE(settingsToldWith({}), QString("mod_file=|player=Raynor|fast=0|quality=high"));
+	}
+
+	void yesAndNoBecomeOneAndZero()
+	{
+		QCOMPARE(settingsToldWith({{"fast", "yes"}}), QString("mod_file=|player=Raynor|fast=1|quality=high"));
+		QCOMPARE(settingsToldWith({{"fast", "no"}}), QString("mod_file=|player=Raynor|fast=0|quality=high"));
+	}
+
+	void aFileSettingIsGivenItsFullPath()
+	{
+		QTemporaryDir dir;
+		const QString file = existingFile(dir, "mod.mpq");
+		QCOMPARE(settingsToldWith({{"mod_file", file.toStdString()}}), "mod_file=" + file + "|player=Raynor|fast=0|quality=high");
+	}
+
+	// Each problem is an error, and the plugin isn't asked with values it doesn't expect
+	void invalidSettingsAreErrors_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("value");
+		QTest::addColumn<QString>("inError");
+
+		QTest::newRow("not a choice") << "quality" << "medium" << "Quality";
+		QTest::newRow("not yes or no") << "fast" << "maybe" << "Fast";
+		QTest::newRow("several lines") << "player" << "Raynor\nKerrigan" << "Player";
+		QTest::newRow("missing file") << "mod_file" << "C:\\No such folder\\mod.mpq" << "Mod file";
+		QTest::newRow("no such setting") << "colour" << "red" << "colour";
+	}
+
+	void invalidSettingsAreErrors()
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, value);
+		QFETCH(QString, inError);
+
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QCOMPARE(settingsToldWith({{name.toStdString(), value.toStdString()}}, &bReady, &messages), QString("(not reported)"));
+		QVERIFY(!bReady);
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin 2"));
+		QVERIFY2(QString::fromStdString(messages[0].text).contains(inError), messages[0].text.c_str());
+	}
+
+	void aFileMustHaveOneOfTheExtensionsGiven()
+	{
+		QTemporaryDir dir;
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		settingsToldWith({{"mod_file", existingFile(dir, "mod.txt").toStdString()}}, &bReady, &messages);
+		QVERIFY(!bReady);
+		QVERIFY(QString::fromStdString(messages.at(0).text).contains(".mpq"));
+
+		// In any case
+		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "MOD.SCX").toStdString()}}).startsWith("("));
+	}
+
+	void aRequiredSettingNeedsAValue()
+	{
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		settingsToldWith({}, &bReady, &messages, requiredPluginPath());
+		QVERIFY(!bReady);
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(QString::fromStdString(messages[0].text).contains("Mod file"));
+
+		QTemporaryDir dir;
+		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "anything.dat").toStdString()}}, &bReady, nullptr, requiredPluginPath()).startsWith("("));
+		QVERIFY(bReady);
+	}
+
+	static QString readFile(const char* lpszPath)
+	{
+		QFile file(QString::fromLocal8Bit(lpszPath));
+		return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString("(missing)");
+	}
+
+	// The settings reach the game as modules: the values in one, and each file in one of its own
+	void settingsBecomeModules()
+	{
+		QTemporaryDir files, temp;
+		const QString modFile = existingFile(files, "mod.mpq");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const uint32_t dwPluginID = manager.getPluginInfo(newStylePluginPath())->dwPluginID;
+
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY2(manager.getSettingModules(newStylePluginPath(), {{"player", "Zeratul"}, {"mod_file", modFile.toStdString()}},
+			QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage), errorMessage.c_str());
+		QCOMPARE((int)modules.size(), 2);
+
+		QCOMPARE(modules[0].dwComponentID, dwPluginID);
+		QCOMPARE(modules[0].dwModuleID, (DWORD)SETTINGS_VALUES_MODULE_ID);
+		QVERIFY(!modules[0].bExecute);
+		QVERIFY(QString::fromLocal8Bit(modules[0].szModuleFileName).startsWith(QDir::toNativeSeparators(temp.path())));
+		QCOMPARE(readFile(modules[0].szModuleFileName), QString("player=Zeratul\nfast=0\nquality=high\n"));
+
+		QCOMPARE(modules[1].dwComponentID, dwPluginID);
+		QCOMPARE(modules[1].dwModuleID, (DWORD)settingFileModuleID(0));
+		QVERIFY(!modules[1].bExecute);
+		QCOMPARE(QString::fromLocal8Bit(modules[1].szModuleFileName), modFile);
+	}
+
+	void aFileSettingWithoutAFileHasNoModule()
+	{
+		QTemporaryDir temp;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(manager.getSettingModules(newStylePluginPath(), {}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
+		QCOMPARE((int)modules.size(), 1);
+	}
+
+	void invalidSettingsGiveNoModules()
+	{
+		QTemporaryDir temp;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(!manager.getSettingModules(newStylePluginPath(), {{"fast", "maybe"}}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
+		QVERIFY(QString::fromStdString(errorMessage).contains("Fast"));
+		QVERIFY(modules.empty());
+	}
+
+	void oldStylePluginsHaveNoSettingModules()
+	{
+		QTemporaryDir temp;
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(manager.getSettingModules(pluginPath(), {}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
+		QVERIFY(modules.empty());
+	}
+
+	// As on the command line
+	static bool assign(const std::vector<std::string>& plugins, const std::vector<std::string>& options,
+		std::map<std::string, PluginManager::SettingValues>& settings, std::string& error)
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		for (const std::string& plugin : plugins)
+		{
+			if (!manager.addPlugin(plugin, errorMessage))
+				qFatal("Could not add the plugin: %s", errorMessage.c_str());
+		}
+		return manager.assignSettingOptions(plugins, options, settings, error);
+	}
+
+	void optionsGoToThePluginWithThatSetting()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY2(assign({pluginPath(), newStylePluginPath()}, {"player=Zeratul", "fast=yes", "quality=a=b"}, settings, error), error.c_str());
+		QCOMPARE((int)settings.size(), 1);
+		const PluginManager::SettingValues& values = settings[newStylePluginPath()];
+		QCOMPARE(QString::fromStdString(values.at("player")), QString("Zeratul"));
+		QCOMPARE(QString::fromStdString(values.at("fast")), QString("yes"));
+		QCOMPARE(QString::fromStdString(values.at("quality")), QString("a=b"));
+	}
+
+	void anOptionCanNameItsPlugin()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY2(assign({newStylePluginPath(), requiredPluginPath()}, {"org.mpqdraft.required:mod_file=C:\\mod.mpq"}, settings, error), error.c_str());
+		QCOMPARE(QString::fromStdString(settings[requiredPluginPath()].at("mod_file")), QString("C:\\mod.mpq"));
+		QVERIFY(settings[newStylePluginPath()].empty());
+	}
+
+	void anOptionSeveralPluginsHaveMustNameItsPlugin()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath(), requiredPluginPath()}, {"mod_file=C:\\mod.mpq"}, settings, error));
+		QVERIFY2(QString::fromStdString(error).contains("org.mpqdraft.required:mod_file"), error.c_str());
+	}
+
+	void optionsNoPluginHasAreRefused()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath()}, {"colour=red"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("colour"));
+		QVERIFY(!assign({newStylePluginPath()}, {"org.example.other:player=Zeratul"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("org.example.other"));
+		QVERIFY(!assign({newStylePluginPath()}, {"org.mpqdraft.test2:colour=red"}, settings, error));
+	}
+
+	void optionsNeedAnEqualsSign()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath()}, {"player"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("player"));
+	}
+
+	void anOptionGivenTwiceIsRefused()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(!assign({newStylePluginPath()}, {"player=A", "org.mpqdraft.test2:player=B"}, settings, error));
+		QVERIFY(QString::fromStdString(error).contains("player"));
+	}
+
+	void relativeFilesAreFromTheCurrentFolder()
+	{
+		std::map<std::string, PluginManager::SettingValues> settings;
+		std::string error;
+		QVERIFY(assign({newStylePluginPath()}, {"mod_file=mods/mod.mpq", "player=mods/mod.mpq"}, settings, error));
+		const QString expected = QDir::toNativeSeparators(QDir::current().absoluteFilePath("mods/mod.mpq"));
+		QCOMPARE(QString::fromStdString(settings[newStylePluginPath()].at("mod_file")), expected);
+		QCOMPARE(QString::fromStdString(settings[newStylePluginPath()].at("player")), QString("mods/mod.mpq"));
+	}
+
+	void oldStylePluginsHaveNoSettings()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		std::vector<std::pair<std::string, std::string>> values;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.resolveSettings(pluginPath(), {}, values, messages));
+		QVERIFY(values.empty());
+		QVERIFY(!manager.resolveSettings(pluginPath(), {{"anything", "1"}}, values, messages));
+		QCOMPARE((int)messages.size(), 1);
+	}
+
+	void pluginsCanReportErrors()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin 2"));
+		QCOMPARE(QString::fromStdString(messages[0].text), QString("No file chosen"));
+	}
+
+	void warningsDontStopThePlugin()
+	{
+		qputenv("MPQDRAFT_TEST_WARN", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 2);
+		QVERIFY(!messages[0].error);
+		QCOMPARE(QString::fromStdString(messages[0].text), QString("Untested game version"));
+		QCOMPARE(QString::fromStdString(messages[1].text), QString::fromUtf8("Caf\xC3\xA9"));
+	}
+
+	void everyPluginIsAsked()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({pluginPath(), newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 2);
+		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin"));
+		QCOMPARE(QString::fromStdString(messages[1].pluginName), QString("Test plugin 2"));
+	}
+
+	// Old-style plugins can only say whether they're ready
+	void oldStylePluginsThatArentReadyGetAGeneralError()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(!manager.checkReadiness(readinessFor({pluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(messages[0].error);
+		QVERIFY(!messages[0].text.empty());
+	}
+
+	void pluginsAreReadyByDefault()
+	{
+		qputenv("MPQDRAFT_TEST_NO_CHECK", "1");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({pluginPath(), newStylePluginPath()}), messages));
+		QVERIFY(messages.empty());
+	}
+
+	// --- Text ---------------------------------------------------------------
+
+	// Names are kept in UTF-8, whichever style the plugin is
+	void oldStylePluginNamesAreConvertedToUTF8()
+	{
+		if (GetACP() != 1252)
+			QSKIP("The test plugin's name is in code page 1252");
+
+		qputenv("MPQDRAFT_TEST_TEXT", "latin");
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath())->strPluginName),
+			QString::fromUtf8("Test plugin\xC3\xA9"));
+	}
+
+	// The patcher uses the system code page
+	void newStyleModuleFileNamesAreConvertedFromUTF8()
+	{
+		if (GetACP() != 1252)
+			QSKIP("Expects code page 1252");
+
+		qputenv("MPQDRAFT_TEST_TEXT", "latin");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 2);
+		QCOMPARE(QByteArray(modules[1].szModuleFileName), QByteArray("module\xE9" "1.dat"));
+	}
+
+	void newStyleModuleFileNamesTheSystemCantUseAreRefused()
+	{
+		if (GetACP() != 1252)
+			QSKIP("Expects code page 1252, which has no Cyrillic letters");
+
+		qputenv("MPQDRAFT_TEST_TEXT", "cyrillic");
+		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
+		QCOMPARE((int)modules.size(), 1);
+	}
+
+	void newStylePluginsAreToldAboutMPQDraft()
+	{
+		QTemporaryDir dir;
+		const QString reportPath = dir.filePath("report.txt");
+		qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(reportPath).toLocal8Bit());
+		QVERIFY(loads(newStylePluginPath()));
+		qunsetenv("MPQDRAFT_TEST_REPORT");
+
+		QFile report(reportPath);
+		QVERIFY(report.open(QIODevice::ReadOnly | QIODevice::Text));
+		const QString lines = QString::fromLatin1(report.readAll());
+		const int version = VER_MAJOR * 10000 + VER_MINOR * 100 + VER_PATCH;
+		QVERIFY2(lines.contains(QString("host.version=%1\n").arg(version)), qPrintable(lines));
+		QVERIFY2(lines.contains("host.where=setup\n"), qPrintable(lines));
+	}
+
+	void oldStylePluginsStillWork()
+	{
+		PluginManager manager;
+		std::string errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath())->strPluginName), QString("Test plugin"));
+	}
+
+	// --- Module counts ------------------------------------------------------
 
 	void pluginWithoutModulesGivesOnlyItself()
 	{

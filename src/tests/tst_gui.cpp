@@ -414,7 +414,7 @@ private slots:
 
 		QWizard wizard;
 		wizard.setWindowTitle("MPQDraft Patch Wizard");
-		PluginPage* page = new PluginPage;
+		PluginPage* page = new PluginPage(PluginPage::Mode::Patch);
 		wizard.addPage(page);
 		page->setFilesToAdd({plugin});
 		wizard.restart();
@@ -523,7 +523,7 @@ private slots:
 
 		QWizard wizard;
 		wizard.setWindowTitle("MPQDraft Patch Wizard");
-		PluginPage* page = new PluginPage;
+		PluginPage* page = new PluginPage(PluginPage::Mode::Patch);
 		wizard.addPage(page);
 		wizard.restart();
 

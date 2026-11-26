@@ -371,6 +371,12 @@ FodyWeavers.xsd
 # Jetbrains IDE files
 .idea/
 
+# Built by the plugin SDK's sample build scripts
+sdk/sample/*.qdp
+sdk/sample/*.res
+sdk/sample/*.lib
+sdk/sample/*.exp
+
 # Generated version headers (created by CMake from *.h.in templates)
 src/app/cli/version.h
 src/version_rc.h

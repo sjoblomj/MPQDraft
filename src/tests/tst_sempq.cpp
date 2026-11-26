@@ -1,0 +1,649 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_sempq.cpp : Tests what making a SEMPQ does to the files around it: it
+// mustn't write over the files it's made from, and a SEMPQ that couldn't be
+// finished mustn't replace the file that was there, or be left behind.
+
+#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
+#include <windows.h>
+// Before Qt's headers, as Qt's qresource.h uses the same include guard
+#include "common/QResource.h"
+#include <QtTest>
+#include <QDir>
+#include <QFile>
+#include <QList>
+#include <QMap>
+#include <QTemporaryDir>
+#include <string>
+#include "core/MPQDraftPlugin.h"
+#include "sempq/SEMPQCreator.h"
+#include "sempq/SEMPQData.h"
+
+class SEMPQTests : public QObject
+{
+	Q_OBJECT
+
+private:
+	QScopedPointer<QTemporaryDir> tempDir;
+
+	QString inTemp(const QString& name) const
+	{
+		return QDir::toNativeSeparators(tempDir->path() + "/" + name);
+	}
+
+	QString writeFile(const QString& name, const QByteArray& contents) const
+	{
+		QFile file(inTemp(name));
+		if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size())
+			qFatal("Could not create a test file");
+		return inTemp(name);
+	}
+
+	static QByteArray readFile(const QString& path)
+	{
+		QFile file(path);
+		return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("(unreadable)");
+	}
+
+	// The creator only checks an MPQ's size
+	static QByteArray mpqContents()
+	{
+		return QByteArray("MPQ\x1a") + QByteArray(200, 'm');
+	}
+
+	// A valid icon with one image, 8 bytes long
+	static QByteArray iconContents()
+	{
+		QByteArray icon(6 + 16 + 8, '\0');
+		icon[2] = 1;	// An icon, not a cursor
+		icon[4] = 1;	// One image
+		icon[6 + 8] = 8;	// Its size
+		icon[6 + 12] = 6 + 16;	// Where it starts
+		return icon;
+	}
+
+	// A valid icon with two images, "IMAGE-ONE" and "THE-SECOND-ONE"
+	static QByteArray twoImageIconContents()
+	{
+		const QByteArray images[] = {"IMAGE-ONE", "THE-SECOND-ONE"};
+		QByteArray icon(6 + 2 * 16, '\0');
+		icon[2] = 1;	// An icon, not a cursor
+		icon[4] = 2;	// Two images
+		for (int i = 0; i < 2; i++)
+		{
+			icon[6 + i * 16] = (char)(16 << i);	// Width and height
+			icon[6 + i * 16 + 1] = (char)(16 << i);
+			icon[6 + i * 16 + 8] = (char)images[i].size();
+			icon[6 + i * 16 + 12] = (char)icon.size();	// Where it starts
+			icon += images[i];
+		}
+		return icon;
+	}
+
+	struct ProgramResource
+	{
+		int id;
+		int language;
+		QByteArray data;
+	};
+
+	static BOOL CALLBACK addResource(HMODULE hModule, LPCSTR lpszType, LPCSTR lpszName, WORD wLanguage, LONG_PTR lParam)
+	{
+		HRSRC hResource = FindResourceExA(hModule, lpszType, lpszName, wLanguage);
+		HGLOBAL hLoaded = hResource ? LoadResource(hModule, hResource) : NULL;
+		ProgramResource resource;
+		resource.id = IS_INTRESOURCE(lpszName) ? (int)(UINT_PTR)lpszName : -1;
+		resource.language = wLanguage;
+		if (hLoaded)
+			resource.data = QByteArray((const char*)LockResource(hLoaded), (int)SizeofResource(hModule, hResource));
+		((QList<ProgramResource>*)lParam)->append(resource);
+		return TRUE;
+	}
+
+	static BOOL CALLBACK addResourcesByName(HMODULE hModule, LPCSTR lpszType, LPSTR lpszName, LONG_PTR lParam)
+	{
+		EnumResourceLanguagesA(hModule, lpszType, lpszName, addResource, lParam);
+		return TRUE;
+	}
+
+	// What a program has of a kind of resource, in every language
+	static QList<ProgramResource> resourcesOf(const QString& path, LPCSTR lpszType)
+	{
+		QList<ProgramResource> resources;
+		HMODULE hProgram = LoadLibraryExA(path.toLocal8Bit().constData(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+		if (!hProgram)
+			qFatal("Could not read a program's resources");
+		EnumResourceNamesA(hProgram, lpszType, addResourcesByName, (LONG_PTR)&resources);
+		FreeLibrary(hProgram);
+		return resources;
+	}
+
+	QStringList filesInTemp() const
+	{
+		return QDir(tempDir->path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDir::Name);
+	}
+
+	// A SEMPQ for a program picked by its path, with an MPQ
+	SEMPQCreationParams paramsFor(const QString& outputPath, const QString& mpqPath) const
+	{
+		SEMPQCreationParams params;
+		params.outputPath = outputPath.toStdString();
+		params.sempqName = "Mod";
+		params.mpqPath = mpqPath.toStdString();
+		params.useRegistry = false;
+		params.valueIsFullPath = false;
+		params.targetPath = "C:\\Game\\Game.exe";
+		params.shuntCount = 0;
+		params.flags = 0;
+		return params;
+	}
+
+	static MPQDRAFTPLUGINMODULE pluginModule(const QString& path)
+	{
+		MPQDRAFTPLUGINMODULE module = {};
+		module.dwComponentID = 0x51440001;
+		module.bExecute = TRUE;
+		strncpy(module.szModuleFileName, path.toLocal8Bit().constData(), sizeof(module.szModuleFileName) - 1);
+		return module;
+	}
+
+	static QString besideTests(const QString& relativePath)
+	{
+		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + relativePath);
+	}
+
+	// Runs MPQDraft's command line from the temporary folder, and returns its exit code, or -1 if it didn't end
+	int runCommandLine(const QString& arguments) const
+	{
+		std::string commandLine = "\"" + besideTests("MPQDraft.exe").toStdString() + "\" " + arguments.toStdString();
+
+		STARTUPINFOA si = {};
+		si.cb = sizeof(si);
+		PROCESS_INFORMATION pi = {};
+		if (!CreateProcessA(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), &si, &pi))
+			return -1;
+
+		const bool bEnded = WaitForSingleObject(pi.hProcess, 30000) == WAIT_OBJECT_0;
+		if (!bEnded)
+			TerminateProcess(pi.hProcess, 1);
+		DWORD dwExitCode = 0;
+		GetExitCodeProcess(pi.hProcess, &dwExitCode);
+		CloseHandle(pi.hThread);
+		CloseHandle(pi.hProcess);
+		return bEnded ? (int)dwExitCode : -1;
+	}
+
+	// The command for a SEMPQ of mod.mpq, saved as mod.exe
+	static QString sempqCommand()
+	{
+		return "sempq --output mod.exe --mpq mod.mpq --name Mod --target C:\\Game\\Game.exe";
+	}
+
+	// The settings a SEMPQ was made with, as its stub reads them
+	static QByteArray stubDataOf(const QString& sempqPath)
+	{
+		QByteArray data;
+		HMODULE hSEMPQ = LoadLibraryExA(sempqPath.toLocal8Bit().constData(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+		if (!hSEMPQ)
+			return data;
+		HRSRC hResource = FindResourceA(hSEMPQ, "STUBDATA", "BIN");
+		HGLOBAL hLoaded = hResource ? LoadResource(hSEMPQ, hResource) : NULL;
+		if (hLoaded)
+			data = QByteArray((const char*)LockResource(hLoaded), (int)SizeofResource(hSEMPQ, hResource));
+		FreeLibrary(hSEMPQ);
+		return data;
+	}
+
+	// Leaves that byte in memory that's been used and freed, of the sizes a SEMPQ's settings can have
+	static void leaveInFreedMemory(BYTE byFill)
+	{
+		for (size_t nSize = 16; nSize <= STUBDATASIZE; nSize += 4)
+		{
+			BYTE* lpBlock = new BYTE[nSize];
+			memset(lpBlock, byFill, nSize);
+			// Looked at, so that the compiler doesn't leave the block out
+			if (lpBlock[nSize - 1] == byFill)
+				delete [] lpBlock;
+		}
+	}
+
+	static bool create(const SEMPQCreationParams& params, std::string& errorMessage, CancellationCheck cancellationCheck = nullptr)
+	{
+		SEMPQCreator creator;
+		return creator.createSEMPQ(params, nullptr, cancellationCheck, errorMessage);
+	}
+
+private slots:
+	void initTestCase()
+	{
+		// The SEMPQ creator keeps a list of temporary files, as MPQDraft does
+		QResourceInitialize();
+	}
+
+	void cleanupTestCase()
+	{
+		DeleteTemporaryFiles();
+		QResourceDestroy();
+	}
+
+	void init()
+	{
+		tempDir.reset(new QTemporaryDir());
+		QVERIFY(tempDir->isValid());
+	}
+
+	void cleanup()
+	{
+		tempDir.reset();
+	}
+
+	// --- A SEMPQ that's made ------------------------------------------------
+
+	void aSEMPQIsAProgramWithTheMPQAtItsEnd()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+
+		const QByteArray sempq = readFile(inTemp("mod.exe"));
+		QVERIFY(sempq.startsWith("MZ"));
+		QVERIFY(sempq.endsWith(mpqContents()));
+		QCOMPARE(readFile(mpq), mpqContents());
+	}
+
+	// Its settings have parts that aren't used, and those must be empty rather
+	// than whatever was in MPQDraft's memory
+	void aSEMPQsSettingsHaveNothingLeftFromMemory()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+
+		leaveInFreedMemory(0xCD);
+		QVERIFY2(create(paramsFor(inTemp("first.exe"), mpq), errorMessage), errorMessage.c_str());
+		leaveInFreedMemory(0x5A);
+		QVERIFY2(create(paramsFor(inTemp("second.exe"), mpq), errorMessage), errorMessage.c_str());
+
+		const QByteArray first = stubDataOf(inTemp("first.exe")), second = stubDataOf(inTemp("second.exe"));
+		QVERIFY(first.size() >= (int)sizeof(STUBDATA));
+		const STUBDATA* lpFirst = (const STUBDATA*)first.constData();
+		QCOMPARE((quint32)lpFirst->patchTarget.iIcon, (quint32)0);
+		QCOMPARE((quint32)lpFirst->patchTarget.bValueIsFileName, (quint32)FALSE);
+
+		// The same settings give the same bytes. The first four are the time it was made.
+		QCOMPARE(first.mid(4).toHex(), second.mid(4).toHex());
+	}
+
+	void makingASEMPQLeavesNothingElseInItsFolder()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	void aSEMPQReplacesTheFileThatWasThere()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "the old one");
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		QVERIFY(readFile(inTemp("mod.exe")).startsWith("MZ"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	// The icon is written into the SEMPQ before it has its own name
+	void aSEMPQWithAnIconIsMade()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QString icon = writeFile("mod.ico", iconContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.iconPath = icon.toStdString();
+
+		std::string errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.ico", "mod.mpq"}));
+	}
+
+	void aSEMPQWithoutAnIconHasTheStubsOwn()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+
+		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON).size(), 1);
+		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_ICON).size(), 1);
+	}
+
+	// Windows shows the first icon a program has, and picks its images by their
+	// numbers, and then by language. The stub's own icon and its image have to
+	// go, or which of the two is shown depends on their numbers and on the
+	// language Windows is in.
+	void aSEMPQsIconReplacesTheStubsOwn()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QString icon = writeFile("mod.ico", twoImageIconContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.iconPath = icon.toStdString();
+
+		std::string errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+
+		const QList<ProgramResource> groups = resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON);
+		const QList<ProgramResource> images = resourcesOf(inTemp("mod.exe"), RT_ICON);
+		QCOMPARE(groups.size(), 1);
+		QCOMPARE(images.size(), 2);
+
+		// The icon lists its two images by their numbers, in its last two bytes for each, of 14
+		const QByteArray group = groups[0].data;
+		QCOMPARE(group.size(), 6 + 2 * 14);
+		QCOMPARE((int)group[4], 2);
+		QMap<int, QByteArray> imageByID;
+		for (const ProgramResource& image : images)
+			imageByID[image.id] = image.data;
+		QCOMPARE(imageByID.value((uchar)group[6 + 12]), QByteArray("IMAGE-ONE"));
+		QCOMPARE(imageByID.value((uchar)group[6 + 14 + 12]), QByteArray("THE-SECOND-ONE"));
+	}
+
+	// A SEMPQ's stub unpacks each file by the plugin's number and the file's, so
+	// of two with the same numbers, the second would get the first one's contents
+	void aSEMPQCannotHaveTwoPluginFilesWithTheSameNumbers()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.pluginModules.push_back(pluginModule(writeFile("plugin.qdp", "the plugin")));
+		for (const char* lpszName : {"first.dat", "second.dat"})
+		{
+			MPQDRAFTPLUGINMODULE module = pluginModule(writeFile(lpszName, lpszName));
+			module.dwModuleID = 7;
+			module.bExecute = FALSE;
+			params.pluginModules.push_back(module);
+		}
+
+		std::string errorMessage;
+		QVERIFY(!create(params, errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("same number"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage).contains("first.dat") && QString::fromStdString(errorMessage).contains("second.dat"), errorMessage.c_str());
+		QVERIFY(!QFile::exists(inTemp("mod.exe")));
+	}
+
+	// The same file number under two plugins is two different files
+	void twoPluginsFilesCanHaveTheSameFileNumber()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		MPQDRAFTPLUGINMODULE first = pluginModule(writeFile("first.qdp", "one plugin"));
+		MPQDRAFTPLUGINMODULE second = pluginModule(writeFile("second.qdp", "another plugin"));
+		second.dwComponentID = first.dwComponentID + 1;
+		params.pluginModules = {first, second};
+
+		std::string errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+	}
+
+	// --- A SEMPQ that would be written over what it's made from --------------
+
+	void theSEMPQCannotBeWrittenOverItsMPQ_data()
+	{
+		QTest::addColumn<QString>("outputName");
+
+		QTest::newRow("the same path") << "mod.mpq";
+		QTest::newRow("in other letter case") << "MOD.MPQ";
+		QTest::newRow("through its own folder") << ".\\mod.mpq";
+		// %1 is the folder's own name
+		QTest::newRow("through the folder above") << "..\\%1\\mod.mpq";
+	}
+
+	void theSEMPQCannotBeWrittenOverItsMPQ()
+	{
+		QFETCH(QString, outputName);
+		if (outputName.contains("%1"))
+			outputName = outputName.arg(QDir(tempDir->path()).dirName());
+
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY(!create(paramsFor(inTemp(outputName), mpq), errorMessage));
+		QCOMPARE(readFile(mpq), mpqContents());
+		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.mpq", Qt::CaseInsensitive), errorMessage.c_str());
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+	}
+
+	void theSEMPQCannotBeWrittenOverAHardLinkToItsMPQ()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		if (!CreateHardLinkA(inTemp("link.exe").toLocal8Bit().constData(), mpq.toLocal8Bit().constData(), NULL))
+			QSKIP("Hard links can't be made here");
+
+		std::string errorMessage;
+		QVERIFY(!create(paramsFor(inTemp("link.exe"), mpq), errorMessage));
+		QCOMPARE(readFile(mpq), mpqContents());
+	}
+
+	void theSEMPQCannotBeWrittenOverItsIcon()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QString icon = writeFile("mod.ico", iconContents());
+		SEMPQCreationParams params = paramsFor(icon, mpq);
+		params.iconPath = icon.toStdString();
+
+		std::string errorMessage;
+		QVERIFY(!create(params, errorMessage));
+		QCOMPARE(readFile(icon), iconContents());
+		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.ico"), errorMessage.c_str());
+	}
+
+	void theSEMPQCannotBeWrittenOverAPluginsFile()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QString plugin = writeFile("plugin.qdp", "a plugin");
+		const QString data = writeFile("plugin.dat", "its data");
+		SEMPQCreationParams params = paramsFor(data, mpq);
+		params.pluginModules.push_back(pluginModule(plugin));
+		MPQDRAFTPLUGINMODULE dataModule = pluginModule(data);
+		dataModule.dwModuleID = 1;
+		dataModule.bExecute = FALSE;
+		params.pluginModules.push_back(dataModule);
+
+		std::string errorMessage;
+		QVERIFY(!create(params, errorMessage));
+		QCOMPARE(readFile(data), QByteArray("its data"));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("plugin.dat"), errorMessage.c_str());
+	}
+
+	// The game would be replaced by a SEMPQ that starts itself
+	void theSEMPQCannotBeWrittenOverTheProgramItStarts()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QString game = writeFile("Game.exe", "the game");
+		SEMPQCreationParams params = paramsFor(game, mpq);
+		params.targetPath = game.toStdString();
+
+		std::string errorMessage;
+		QVERIFY(!create(params, errorMessage));
+		QCOMPARE(readFile(game), QByteArray("the game"));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("Game.exe"), errorMessage.c_str());
+	}
+
+	// Through MPQDraft's command line, from the MPQ's folder
+	void theCommandLineRefusesToWriteTheSEMPQOverItsMPQ()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		QCOMPARE(runCommandLine("sempq --output mod.mpq --mpq mod.mpq --name Mod --target C:\\Game\\Game.exe --overwrite"), 1);
+		QCOMPARE(readFile(mpq), mpqContents());
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+	}
+
+	// A file that just has the same name elsewhere is another file
+	void aSEMPQCanHaveTheNameOfItsMPQInAnotherFolder()
+	{
+		QVERIFY(QDir(tempDir->path()).mkdir("out"));
+		const QString mpq = writeFile("mod.exe", mpqContents());
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("out/mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		QVERIFY(readFile(inTemp("out/mod.exe")).startsWith("MZ"));
+		QCOMPARE(readFile(mpq), mpqContents());
+	}
+
+	// --- Telling a SEMPQ from other files ------------------------------------
+
+	void aSEMPQIsToldFromOtherFiles()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+
+		QVERIFY(isSEMPQFile(inTemp("mod.exe").toStdString()));
+		QVERIFY(!isSEMPQFile(mpq.toStdString()));
+		QVERIFY(!isSEMPQFile(writeFile("notes.txt", "some notes").toStdString()));
+		QVERIFY(!isSEMPQFile(writeFile("empty.exe", "").toStdString()));
+		QVERIFY(!isSEMPQFile(inTemp("missing.exe").toStdString()));
+		QVERIFY(!isSEMPQFile(QDir::toNativeSeparators(tempDir->path()).toStdString()));
+		// Another program, and MPQDraft itself, which has the SEMPQ's program inside it
+		QVERIFY(!isSEMPQFile(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdString()));
+		QVERIFY(!isSEMPQFile(besideTests("MPQDraft.exe").toStdString()));
+	}
+
+	// --- Replacing a file from the command line, which can't ask -------------
+
+	// As when a mod's SEMPQ is made again after a change
+	void theCommandLineReplacesASEMPQ()
+	{
+		writeFile("mod.mpq", mpqContents());
+		QCOMPARE(runCommandLine(sempqCommand()), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
+
+		const QByteArray changed = mpqContents() + "changed";
+		writeFile("mod.mpq", changed);
+		QCOMPARE(runCommandLine(sempqCommand()), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(changed));
+	}
+
+	void theCommandLineDoesNotReplaceAFileThatIsNotASEMPQ()
+	{
+		writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "something else");
+		QCOMPARE(runCommandLine(sempqCommand()), 1);
+		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("something else"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	// Such as the game itself, which a SEMPQ for a game from the list isn't compared with
+	void theCommandLineDoesNotReplaceAnotherProgram()
+	{
+		writeFile("mod.mpq", mpqContents());
+		const QByteArray program = readFile(QCoreApplication::applicationFilePath());
+		writeFile("mod.exe", program);
+		QCOMPARE(runCommandLine(sempqCommand()), 1);
+		QCOMPARE(readFile(inTemp("mod.exe")), program);
+	}
+
+	void withOverwriteTheCommandLineReplacesAnyFile()
+	{
+		writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "something else");
+		QCOMPARE(runCommandLine(sempqCommand() + " --overwrite"), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).startsWith("MZ"));
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
+	}
+
+	void overwriteIsNotNeededForANewFile()
+	{
+		writeFile("mod.mpq", mpqContents());
+		QCOMPARE(runCommandLine(sempqCommand() + " --overwrite"), 0);
+		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
+	}
+
+	// --- A SEMPQ that can't be finished --------------------------------------
+
+	// The MPQ is the last thing written, and one this small is refused then
+	void aSEMPQThatFailsLeavesNoFile()
+	{
+		const QString mpq = writeFile("mod.mpq", "too small");
+		std::string errorMessage;
+		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("too small"), errorMessage.c_str());
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+	}
+
+	void aSEMPQThatFailsLeavesTheFileThatWasThere()
+	{
+		const QString mpq = writeFile("mod.mpq", "too small");
+		writeFile("mod.exe", "the old one");
+		std::string errorMessage;
+		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage));
+		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	void aSEMPQWhosePluginIsMissingLeavesTheFileThatWasThere()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "the old one");
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.pluginModules.push_back(pluginModule(inTemp("missing.qdp")));
+
+		std::string errorMessage;
+		QVERIFY(!create(params, errorMessage));
+		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	void aCancelledSEMPQLeavesNoFile()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage, []() { return true; }));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("cancelled"), errorMessage.c_str());
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+	}
+
+	void aCancelledSEMPQLeavesTheFileThatWasThere()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "the old one");
+		std::string errorMessage;
+		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage, []() { return true; }));
+		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	// Such as a SEMPQ that's running. Found out before anything is written.
+	void aFileThatCannotBeReplacedGivesAnErrorNamingIt()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "the old one");
+		HANDLE hInUse = CreateFileA(inTemp("mod.exe").toLocal8Bit().constData(), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+		QVERIFY(hInUse != INVALID_HANDLE_VALUE);
+
+		std::string errorMessage;
+		bool bProgressReported = false;
+		SEMPQCreator creator;
+		const bool bCreated = creator.createSEMPQ(paramsFor(inTemp("mod.exe"), mpq),
+			[&](int, const std::string&) { bProgressReported = true; }, nullptr, errorMessage);
+		CloseHandle(hInUse);
+
+		QVERIFY(!bCreated);
+		QVERIFY(!bProgressReported);
+		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.exe"), errorMessage.c_str());
+		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
+	}
+
+	void aSEMPQInAFolderThatDoesNotExistGivesAnError()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		std::string errorMessage;
+		QVERIFY(!create(paramsFor(inTemp("missing/mod.exe"), mpq), errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.exe"), errorMessage.c_str());
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+	}
+};
+
+QTEST_GUILESS_MAIN(SEMPQTests)
+#include "tst_sempq.moc"

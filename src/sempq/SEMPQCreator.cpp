@@ -16,12 +16,14 @@
 #include "../core/PatcherFlags.h"
 #include "../core/PatchLimits.h"
 #include "../core/LaunchPaths.h"
+#include "../core/ModuleNames.h"
 #include "IconFile.h"
 #include "../common/QResource.h"
 #include "../app/resource_ids.h"
 #include <windows.h>
 #include <stdio.h>
 #include <shlwapi.h>
+#include <utility>
 
 std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 {
@@ -52,6 +54,131 @@ std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 /////////////////////////////////////////////////////////////////////////////
 
 static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std::string& errorMessage);
+
+/////////////////////////////////////////////////////////////////////////////
+// The file the SEMPQ is saved as
+/////////////////////////////////////////////////////////////////////////////
+
+// The path in full, with backslashes, or as it is if Windows can't say
+static std::string FullPath(const std::string& path)
+{
+	char szFullPath[MAX_PATH + 1];
+	const DWORD nLength = GetFullPathNameA(path.c_str(), sizeof(szFullPath), szFullPath, NULL);
+	return nLength && nLength < sizeof(szFullPath) ? std::string(szFullPath) : path;
+}
+
+// Whether the two paths are the same file, however they're written, and also if they're two names of one file, as hard links are
+static bool IsSameFile(const std::string& first, const std::string& second)
+{
+	if (first.empty() || second.empty())
+		return false;
+
+	// Opened without asking to read or write, so that a file in use can be looked at too
+	const DWORD dwShareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+	HANDLE hFirst = CreateFileA(first.c_str(), 0, dwShareAll, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	HANDLE hSecond = CreateFileA(second.c_str(), 0, dwShareAll, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+
+	bool bSame;
+	BY_HANDLE_FILE_INFORMATION firstInfo, secondInfo;
+	if (hFirst != INVALID_HANDLE_VALUE && hSecond != INVALID_HANDLE_VALUE
+		&& GetFileInformationByHandle(hFirst, &firstInfo) && GetFileInformationByHandle(hSecond, &secondInfo))
+	{
+		bSame = firstInfo.dwVolumeSerialNumber == secondInfo.dwVolumeSerialNumber
+			&& firstInfo.nFileIndexHigh == secondInfo.nFileIndexHigh
+			&& firstInfo.nFileIndexLow == secondInfo.nFileIndexLow;
+	}
+	else
+		// One of them doesn't exist, or can't be looked at, which leaves the names
+		bSame = lstrcmpiA(FullPath(first).c_str(), FullPath(second).c_str()) == 0;
+
+	if (hFirst != INVALID_HANDLE_VALUE)
+		CloseHandle(hFirst);
+	if (hSecond != INVALID_HANDLE_VALUE)
+		CloseHandle(hSecond);
+	return bSame;
+}
+
+// If the SEMPQ would be saved over one of the files it's made from, or the program it starts, says which. That file would be emptied before it's read.
+static bool IsOutputAnInput(const SEMPQCreationParams& params, std::string& errorMessage)
+{
+	std::vector<std::pair<const char*, std::string>> inputs = {
+		{"its MPQ", params.mpqPath}, {"its icon", params.iconPath}, {"the program it starts", params.targetPath}};
+	for (const MPQDRAFTPLUGINMODULE& module : params.pluginModules)
+		inputs.push_back({"a plugin file it contains", module.szModuleFileName});
+
+	for (const auto& input : inputs)
+	{
+		if (IsSameFile(params.outputPath, input.second))
+		{
+			errorMessage = std::string("The SEMPQ can't be saved over ") + input.first + ": " + input.second;
+			return true;
+		}
+	}
+	return false;
+}
+
+// The SEMPQ is written under another name in the folder it's saved to, and only takes its own name once it's complete. One that fails or is cancelled then leaves nothing behind, and the file that had the name is still there.
+class UnfinishedSEMPQ
+{
+public:
+	~UnfinishedSEMPQ()
+	{
+		if (!path.empty())
+			DeleteFileA(path.c_str());
+	}
+
+	// Creates the file, empty, beside where the SEMPQ will be
+	bool create(const std::string& outputPath)
+	{
+		const std::string folder = parentDirectory(FullPath(outputPath));
+		char szPath[MAX_PATH + 1];
+		if (folder.empty() || !GetTempFileNameA(folder.c_str(), "MQD", 0, szPath))
+			return false;
+
+		path = szPath;
+		return true;
+	}
+
+	// Gives it the SEMPQ's name, in place of any file that has it
+	bool finish(const std::string& outputPath)
+	{
+		if (!MoveFileExA(path.c_str(), outputPath.c_str(), MOVEFILE_REPLACE_EXISTING))
+			return false;
+
+		path.clear();
+		return true;
+	}
+
+	std::string path;
+};
+
+bool isSEMPQFile(const std::string& path)
+{
+	// Loaded for its resources only, so nothing in it is run. As an image, only the program at the start of the file is mapped, and not the MPQ after it, however large that is.
+	HMODULE hFile = LoadLibraryExA(path.c_str(), NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE);
+	if (!hFile)
+		return false;
+
+	HRSRC hStubData = FindResourceA(hFile, "STUBDATA", "BIN");
+	const bool bSEMPQ = hStubData && SizeofResource(hFile, hStubData) >= STUBDATASIZE;
+
+	FreeLibrary(hFile);
+	return bSEMPQ;
+}
+
+// Whether the file is missing, or there and can be written to. A SEMPQ that's running can't be, nor a read-only file.
+static bool CanBeReplaced(const std::string& path)
+{
+	if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES)
+		return true;
+
+	HANDLE hFile = CreateFileA(path.c_str(), GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
+		return false;
+
+	CloseHandle(hFile);
+	return true;
+}
 
 /////////////////////////////////////////////////////////////////////////////
 // SEMPQCreator implementation
@@ -93,10 +220,32 @@ bool SEMPQCreator::createSEMPQ(
 	bool hasMPQ = !params.mpqPath.empty();
 
 	const char* limitError = checkPatchLimits(hasMPQ ? 1 : 0, (DWORD)params.pluginModules.size(), params.pluginModules.data());
+	if (!limitError)
+		limitError = checkPatchFlags(params.flags, params.shuntCount);
 	if (limitError)
 	{
 		errorMessage = limitError;
 		return false;
+	}
+
+	// The stub unpacks each file by its plugin's number and its own, so of two with the same numbers, the second would get the first one's contents
+	for (size_t iModule = 0; iModule < params.pluginModules.size(); iModule++)
+	{
+		const MPQDRAFTPLUGINMODULE& module = params.pluginModules[iModule];
+		for (size_t iEarlier = 0; iEarlier < iModule; iEarlier++)
+		{
+			const MPQDRAFTPLUGINMODULE& earlier = params.pluginModules[iEarlier];
+			// The same file twice is no harm
+			if (earlier.dwComponentID == module.dwComponentID && earlier.dwModuleID == module.dwModuleID
+				&& _stricmp(earlier.szModuleFileName, module.szModuleFileName) != 0)
+			{
+				char szNumbers[64];
+				sprintf(szNumbers, "plugin 0x%08lX, file %lu", (unsigned long)module.dwComponentID, (unsigned long)module.dwModuleID);
+				errorMessage = std::string("Two of the plugins' files have the same numbers (") + szNumbers + "), so the SEMPQ couldn't tell them apart: "
+					+ earlier.szModuleFileName + " and " + module.szModuleFileName;
+				return false;
+			}
+		}
 	}
 
 	if (hasMPQ)
@@ -110,25 +259,49 @@ bool SEMPQCreator::createSEMPQ(
 		}
 	}
 
+	if (IsOutputAnInput(params, errorMessage))
+		return false;
+
+	// A SEMPQ is a program, and Windows only runs it as one if its name says so
+	if (!hasExeExtension(params.outputPath))
+	{
+		errorMessage = "The SEMPQ's file name has to end in .exe, or Windows won't run it: " + params.outputPath;
+		return false;
+	}
+
+	// Found out now, rather than once everything has been written
+	if (!CanBeReplaced(params.outputPath))
+	{
+		errorMessage = "Unable to replace file, which may be in use or read-only: " + params.outputPath;
+		return false;
+	}
+
+	UnfinishedSEMPQ unfinished;
+	if (!unfinished.create(params.outputPath))
+	{
+		errorMessage = "Unable to create file: " + params.outputPath;
+		return false;
+	}
+
 	// Step 1: Write stub to SEMPQ
-	if (!writeStubToSEMPQ(params, progressCallback, cancellationCheck, errorMessage))
+	if (!writeStubToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
 		return false;
 
 	// Step 1.5: Write custom icon to SEMPQ (if specified)
 	if (!params.iconPath.empty())
 	{
-		if (!writeIconToSEMPQ(params, progressCallback, cancellationCheck, errorMessage))
+		if (!writeIconToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
 			return false;
 	}
 
 	// Step 2: Write plugins to SEMPQ
-	if (!writePluginsToSEMPQ(params, progressCallback, cancellationCheck, errorMessage))
+	if (!writePluginsToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
 		return false;
 
 	// Step 3: Write MPQ to SEMPQ (only if an MPQ was specified)
 	if (hasMPQ)
 	{
-		if (!writeMPQToSEMPQ(params, progressCallback, cancellationCheck, errorMessage))
+		if (!writeMPQToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
 			return false;
 	}
 	else
@@ -136,6 +309,12 @@ bool SEMPQCreator::createSEMPQ(
 		// Skip MPQ writing, report progress as if it completed
 		if (progressCallback)
 			progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "No MPQ specified, skipping MPQ embedding...\n");
+	}
+
+	if (!unfinished.finish(params.outputPath))
+	{
+		errorMessage = "Unable to replace file, which may be in use or read-only: " + params.outputPath;
+		return false;
 	}
 
 	// Success!
@@ -194,6 +373,7 @@ static DWORD GetStubDataWriteOffset(const std::string& stubFileName)
 
 bool SEMPQCreator::writeStubToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)
@@ -208,7 +388,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 
 	// We've got a couple tasks to do here. First, we need to create the SEMPQ
 	// file and write the unmodified version of the stub.
-	if (!ExtractResource(NULL, MAKEINTRESOURCE(IDR_SEMPQSTUB), "EXE", params.outputPath.c_str()))
+	if (!ExtractResource(NULL, MAKEINTRESOURCE(IDR_SEMPQSTUB), "EXE", filePath.c_str()))
 	{
 		errorMessage = "Unable to create file: " + params.outputPath;
 		delete [] (BYTE*)pStubData;
@@ -216,7 +396,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	}
 
 	// Next, create the new stub data that contains the info for our mod
-	DWORD dwStubDataOffset = GetStubDataWriteOffset(params.outputPath);
+	DWORD dwStubDataOffset = GetStubDataWriteOffset(filePath);
 	if (!dwStubDataOffset)
 	{
 		errorMessage = "Internal error: unable to locate stub data offset";
@@ -225,7 +405,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	}
 
 	// Open the file, and...
-	HANDLE hSEMPQ = CreateFile(params.outputPath.c_str(),
+	HANDLE hSEMPQ = CreateFile(filePath.c_str(),
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
 	if (hSEMPQ == INVALID_HANDLE_VALUE)
 	{
@@ -254,6 +434,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 
 bool SEMPQCreator::writePluginsToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)
@@ -273,9 +454,10 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 
 	// Open the EFS file for writing. We always need to create the EFS file
 	// because the patcher DLL must be embedded even if there are no user plugins.
-	EFSHANDLEFORWRITE hEFSFile = OpenEFSFileForWrite(params.outputPath.c_str(), 0);
+	EFSHANDLEFORWRITE hEFSFile = OpenEFSFileForWrite(filePath.c_str(), 0);
 	if (!hEFSFile)
 	{
+		DeleteFileA(szPatcherDLLPath);
 		errorMessage = "Unable to open EFS file for writing";
 		return false;
 	}
@@ -286,10 +468,13 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	// The stub executable looks for this specific DLL by these IDs.
 	// Note: bExecute (dwData) must be FALSE - the patcher DLL is not a plugin,
 	// it's loaded directly by the stub to perform patching.
-	if (!AddToEFSFile(hEFSFile, szPatcherDLLPath,
+	const BOOL bAddedDLL = AddToEFSFile(hEFSFile, szPatcherDLLPath,
 		MPQDRAFT_COMPONENT,
 		MPQDRAFTDLL_MODULE,
-		FALSE, 0))  // bExecute=FALSE - not a plugin
+		FALSE, 0);  // bExecute=FALSE - not a plugin
+	// It's in the SEMPQ now, so the copy isn't left in the temporary folder until MPQDraft exits
+	DeleteFileA(szPatcherDLLPath);
+	if (!bAddedDLL)
 	{
 		errorMessage = "Unable to write patcher DLL to EFS file";
 		CloseEFSFileForWrite(hEFSFile);
@@ -324,8 +509,37 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 		}
 	}
 
+	// The modules' file names, so that the stub can unpack them under those
+	bool bNamesWritten = false;
+	if (iCurModule == params.pluginModules.size())
+	{
+		std::vector<NamedModule> named;
+		for (const MPQDRAFTPLUGINMODULE& module : params.pluginModules)
+		{
+			NamedModule entry;
+			entry.key = ModuleKey(module.dwComponentID, module.dwModuleID);
+			entry.path = module.szModuleFileName;
+			named.push_back(entry);
+		}
+		const std::string text = FormatModuleNames(named);
+
+		char szTempDir[MAX_PATH], szNamesPath[MAX_PATH];
+		if (GetTempPathA(sizeof(szTempDir), szTempDir) && GetTempFileNameA(szTempDir, "MQD", 0, szNamesPath))
+		{
+			HANDLE hNames = CreateFileA(szNamesPath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+			DWORD nWritten = 0;
+			if (hNames != INVALID_HANDLE_VALUE)
+			{
+				bNamesWritten = WriteFile(hNames, text.data(), (DWORD)text.size(), &nWritten, NULL) && nWritten == text.size();
+				CloseHandle(hNames);
+			}
+			bNamesWritten = bNamesWritten && AddToEFSFile(hEFSFile, szNamesPath, MPQDRAFT_COMPONENT, MPQDRAFT_NAMES_MODULE, FALSE, 0);
+			DeleteFileA(szNamesPath);
+		}
+	}
+
 	// Success is whether we were able to write all modules
-	if (iCurModule == params.pluginModules.size()) {
+	if (iCurModule == params.pluginModules.size() && bNamesWritten) {
 		bRetVal = true;
 	} else if (!bCancel) {
 		errorMessage = "Unable to write plugins to file: " + params.outputPath;
@@ -340,6 +554,7 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 
 bool SEMPQCreator::writeMPQToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)
@@ -348,7 +563,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "Writing MPQ Data...\n");
 
 	// Open the SEMPQ file for writing
-	HANDLE hSEMPQ = CreateFile(params.outputPath.c_str(),
+	HANDLE hSEMPQ = CreateFile(filePath.c_str(),
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
 	if (hSEMPQ == INVALID_HANDLE_VALUE)
 	{
@@ -503,12 +718,14 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 			cbSpawnFileName = 0, cbArgs = params.parameters.length() + 1;
 	std::string targetDirectory;
 	std::string targetFileNameToUse;
+	std::string patchFileNameToUse;
 
 	// Are we using a supported app, or a custom one?
 	if (bUseRegistry)
 	{
 		// A built-in one
-		if (params.targetFileName.empty() || params.spawnFileName.empty())
+		// The file names are added to the folder in the registry. When the registry has the program itself, there are none.
+		if (!params.valueIsFullPath && (params.targetFileName.empty() || params.spawnFileName.empty()))
 		{
 			errorMessage = "Target filename and spawn filename are required for registry-based games";
 			return nullptr;
@@ -534,8 +751,11 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 		}
 
 		targetFileNameToUse = lpszFileName;
+		// The program to patch is the one started, unless that's a launcher, which starts the game beside it
+		patchFileNameToUse = params.targetFileName.empty() ? targetFileNameToUse : params.targetFileName;
 		cbTargetPathName = targetDirectory.length() + 1;
-		cbTargetFileName = cbSpawnFileName = targetFileNameToUse.length() + 1;
+		cbSpawnFileName = targetFileNameToUse.length() + 1;
+		cbTargetFileName = patchFileNameToUse.length() + 1;
 	}
 
 	// Compute the offsets of the strings
@@ -554,13 +774,8 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 		return nullptr;
 	}
 
-	// Allocate space for all the data
-	STUBDATA* pDataSEMPQ = (STUBDATA*)new BYTE[nStubSize];
-	if (!pDataSEMPQ)
-	{
-		errorMessage = "Unable to allocate memory (" + std::to_string(nStubSize) + " bytes)";
-		return nullptr;
-	}
+	// Allocate space for all the data, cleared, as all of it is written to the SEMPQ, including the fields that aren't used
+	STUBDATA* pDataSEMPQ = (STUBDATA*)new BYTE[nStubSize]();
 
 	// Set up the basic stub data fields
 	pDataSEMPQ->dwDummy = GetTickCount();
@@ -602,10 +817,10 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetPathOffset, targetDirectory.c_str());
 
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, targetFileNameToUse.c_str());
+		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, patchFileNameToUse.c_str());
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  targetFileNameToUse.c_str());
 
-		pDataSEMPQ->patchTarget.nShuntCount = 0;
+		pDataSEMPQ->patchTarget.nShuntCount = params.shuntCount;
 	}
 
 	strcpy((LPSTR)&pDataSEMPQ->patchTarget + nArgsOffset, params.parameters.c_str());
@@ -641,8 +856,56 @@ typedef struct {
 
 #pragma pack(pop)
 
+// The stub's own icon, IDI_MAINICON in stub/resource.h
+static const WORD STUB_ICON_ID = 105;
+
+// A resource of a program, in one language
+struct ExistingResource
+{
+	LPCSTR lpszType;
+	bool bNamedByNumber;
+	WORD wID;
+	std::string name;
+	WORD wLanguage;
+};
+
+static BOOL CALLBACK AddExistingResource(HMODULE, LPCSTR lpszType, LPCSTR lpszName, WORD wLanguage, LONG_PTR lParam)
+{
+	ExistingResource resource;
+	resource.lpszType = lpszType;
+	resource.bNamedByNumber = IS_INTRESOURCE(lpszName);
+	resource.wID = resource.bNamedByNumber ? (WORD)(UINT_PTR)lpszName : 0;
+	if (!resource.bNamedByNumber)
+		resource.name = lpszName;
+	resource.wLanguage = wLanguage;
+	((std::vector<ExistingResource>*)lParam)->push_back(resource);
+	return TRUE;
+}
+
+static BOOL CALLBACK AddExistingResourcesByName(HMODULE hModule, LPCSTR lpszType, LPSTR lpszName, LONG_PTR lParam)
+{
+	EnumResourceLanguagesA(hModule, lpszType, lpszName, AddExistingResource, lParam);
+	return TRUE;
+}
+
+// The icons a program has, and their images, in every language
+static bool FindIconResources(const std::string& filePath, std::vector<ExistingResource>& resources)
+{
+	HMODULE hProgram = LoadLibraryExA(filePath.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	if (!hProgram)
+		return false;
+
+	EnumResourceNamesA(hProgram, RT_GROUP_ICON, AddExistingResourcesByName, (LONG_PTR)&resources);
+	EnumResourceNamesA(hProgram, RT_ICON, AddExistingResourcesByName, (LONG_PTR)&resources);
+
+	// The file has to be let go of before its resources can be changed
+	FreeLibrary(hProgram);
+	return true;
+}
+
 bool SEMPQCreator::writeIconToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)
@@ -701,8 +964,17 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	WORD nIconCount = pIconDir->idCount;
 	ICONDIRENTRY* pIconEntries = (ICONDIRENTRY*)(lpIconData + sizeof(ICONDIR));
 
+	// The stub's own icon and its images are replaced. Windows shows the first icon a program has, and picks an image by its number and then by language, so if the stub's were left in, which of the two icons is shown would depend on their numbers, and on the language Windows is in where their images have the same number.
+	std::vector<ExistingResource> stubIcons;
+	if (!FindIconResources(filePath, stubIcons))
+	{
+		delete[] lpIconData;
+		errorMessage = "Unable to read the resources of: " + params.outputPath;
+		return false;
+	}
+
 	// Begin updating resources in the SEMPQ file
-	HANDLE hUpdate = BeginUpdateResource(params.outputPath.c_str(), FALSE);
+	HANDLE hUpdate = BeginUpdateResource(filePath.c_str(), FALSE);
 	if (hUpdate == NULL)
 	{
 		delete[] lpIconData;
@@ -711,6 +983,36 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	bool bSuccess = true;
+
+	// The new icon gets the number and the language of the stub's own, and its images are numbered from 1 in that language, as the stub's are, so that they're written over the stub's
+	WORD wIconID = STUB_ICON_ID, wIconLanguage = MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL);
+	for (const ExistingResource& resource : stubIcons)
+	{
+		if (resource.lpszType == RT_GROUP_ICON && resource.bNamedByNumber)
+		{
+			wIconID = resource.wID;
+			wIconLanguage = resource.wLanguage;
+			break;
+		}
+	}
+
+	// Whatever else the stub has of icons and images is removed. Wine removes nothing here, though it says it has, which is why they're written over where they can be.
+	for (const ExistingResource& resource : stubIcons)
+	{
+		const bool bSameLanguage = resource.bNamedByNumber && resource.wLanguage == wIconLanguage;
+		if (bSameLanguage && resource.lpszType == RT_GROUP_ICON && resource.wID == wIconID)
+			continue;
+		if (bSameLanguage && resource.lpszType == RT_ICON && resource.wID >= 1 && resource.wID <= nIconCount)
+			continue;
+
+		LPCSTR lpszName = resource.bNamedByNumber ? MAKEINTRESOURCE(resource.wID) : resource.name.c_str();
+		if (!UpdateResource(hUpdate, resource.lpszType, lpszName, resource.wLanguage, NULL, 0))
+		{
+			bSuccess = false;
+			errorMessage = "Unable to remove the stub's own icon";
+			break;
+		}
+	}
 
 	// Create the GRPICONDIR structure for RT_GROUP_ICON
 	// Size = header + entries
@@ -736,7 +1038,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 
 		// Update the RT_ICON resource
 		if (!UpdateResource(hUpdate, RT_ICON, MAKEINTRESOURCE(nIconId),
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL),
+			wIconLanguage,
 			lpImageData, dwImageSize))
 		{
 			bSuccess = false;
@@ -754,31 +1056,18 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		pGrpEntries[i].nId = nIconId;
 	}
 
-	// Update the RT_GROUP_ICON resource
-	// The stub uses IDI_MAINICON (105) as the icon resource ID
+	// Add the icon itself, which lists the images, in place of the stub's own
 	if (bSuccess)
 	{
-		// First, try to update the existing group icon (ID 105 = IDI_MAINICON from stub/resource.h)
-		// We use ID 1 as that's typically the main icon in Windows executables
-		if (!UpdateResource(hUpdate, RT_GROUP_ICON, MAKEINTRESOURCE(1),
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL),
+		if (!UpdateResource(hUpdate, RT_GROUP_ICON, MAKEINTRESOURCE(wIconID),
+			wIconLanguage,
 			lpGrpIconData, dwGrpIconSize))
 		{
-			// If ID 1 doesn't exist, try the stub's icon ID (105)
-			if (!UpdateResource(hUpdate, RT_GROUP_ICON, MAKEINTRESOURCE(105),
-				MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL),
-				lpGrpIconData, dwGrpIconSize))
-			{
-				bSuccess = false;
-				errorMessage = "Unable to update group icon resource";
-			}
+			bSuccess = false;
+			errorMessage = "Unable to update group icon resource";
 		}
 	}
 
-	delete[] lpGrpIconData;
-	delete[] lpIconData;
-
-	// Commit the resource updates
 	if (!EndUpdateResource(hUpdate, !bSuccess))
 	{
 		if (bSuccess)
@@ -802,6 +1091,11 @@ std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 	return name.substr(0, 31);
 }
 
+bool isSEMPQFile(const std::string&)
+{
+	return false;
+}
+
 bool SEMPQCreator::createSEMPQ(
 	const SEMPQCreationParams& params,
 	ProgressCallback progressCallback,
@@ -817,6 +1111,7 @@ bool SEMPQCreator::createSEMPQ(
 
 bool SEMPQCreator::writeStubToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)
@@ -830,6 +1125,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 
 bool SEMPQCreator::writePluginsToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)
@@ -843,6 +1139,7 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 
 bool SEMPQCreator::writeMPQToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)
@@ -856,6 +1153,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 
 bool SEMPQCreator::writeIconToSEMPQ(
 	const SEMPQCreationParams& params,
+	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
 	std::string& errorMessage)

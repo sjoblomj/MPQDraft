@@ -15,6 +15,13 @@
 #include "../SEMPQData.h"
 #include "../../core/PatcherApi.h"
 #include "../../core/LaunchPaths.h"
+#include "../../core/ModuleNames.h"
+#include "../../core/PatcherFlags.h"
+#include "../../core/GameReports.h"
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
 
 // Get the stub data in fully usable in-memory form
 BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
@@ -46,6 +53,27 @@ BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
 	return TRUE;
 }
 
+// Reads the patch target's registry value under one root, and checks that it's what it's meant to be: the program itself, or the folder it's in
+static BOOL ReadTargetFromRegistry(IN HKEY hRoot, IN const PATCHTARGETEX &patchTarget, OUT LPSTR lpszValue, IN DWORD nValueSize)
+{
+	HKEY hKey;
+	if (RegOpenKeyEx(hRoot, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+		return FALSE;
+
+	// Room is left for the end of the text, which the registry needn't have stored
+	DWORD dwValueType = REG_NONE, dwValueSize = nValueSize - 1;
+	const LONG nResult = RegQueryValueEx(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)lpszValue, &dwValueSize);
+	RegCloseKey(hKey);
+
+	if (nResult != ERROR_SUCCESS || (dwValueType != REG_SZ && dwValueType != REG_EXPAND_SZ))
+		return FALSE;
+	lpszValue[dwValueSize] = '\0';
+
+	if (patchTarget.bValueIsFileName)
+		return PathFileExists(lpszValue) && !PathIsDirectory(lpszValue);
+	return PathIsDirectory(lpszValue) != FALSE;
+}
+
 // Locates the actual patch target path and spawn path based on the info in the PATCHTARGETEX
 BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, OUT LPSTR lpszTargetPath)
 {
@@ -55,40 +83,11 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	// First off, see if it uses the registry or drive paths
 	if (patchTarget.bUseRegistry)
 	{
-		BOOL bFoundRegKey = FALSE;
-
-		HKEY hKey;
-		DWORD dwValueType, dwValueSize = MAX_PATH + 1;
 		char szValue[MAX_PATH + 1];
 
-		// First try under HKEY_CURRENT_USER
-		if (RegOpenKeyEx(HKEY_CURRENT_USER, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-		{
-			if (RegQueryValueEx(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)&szValue, &dwValueSize) == ERROR_SUCCESS)
-			{
-				// The key exists. Verify that it actually exists, and means what we expect it to.
-				if (patchTarget.bValueIsFileName && PathFileExists(szValue) && !PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-				else if (!patchTarget.bValueIsFileName && PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-			}
-
-			RegCloseKey(hKey);
-		}
-
-		// Second shot: try HKEY_LOCAL_MACHINE
-		if (!bFoundRegKey && RegOpenKeyEx(HKEY_LOCAL_MACHINE, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-		{
-			if (RegQueryValueEx(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)&szValue, &dwValueSize) == ERROR_SUCCESS)
-			{
-				if (patchTarget.bValueIsFileName && PathFileExists(szValue) && !PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-				else if (!patchTarget.bValueIsFileName && PathIsDirectory(szValue))
-					bFoundRegKey = TRUE;
-			}
-
-			RegCloseKey(hKey);
-		}
+		// First try under HKEY_CURRENT_USER, then HKEY_LOCAL_MACHINE
+		BOOL bFoundRegKey = ReadTargetFromRegistry(HKEY_CURRENT_USER, patchTarget, szValue, sizeof(szValue))
+			|| ReadTargetFromRegistry(HKEY_LOCAL_MACHINE, patchTarget, szValue, sizeof(szValue));
 
 		if (!bFoundRegKey)
 			return FALSE;
@@ -134,8 +133,71 @@ DWORD GetNumAuxFiles(IN EFSHANDLEFORREAD hEFSFile)
 	return GetNumEFSFiles(hEFSFile);
 }
 
+// The folder plugins' modules are unpacked into under their own names, and what's in it, so it can all be deleted afterwards
+struct UNPACKFOLDER
+{
+	std::string path;					// Empty until it's made
+	std::vector<std::string> files;		// In the order they were unpacked
+	std::vector<std::string> folders;	// In the order they were made, the folder itself first
+	std::set<std::string> usedPaths;	// For ModuleUnpackPath
+};
+
+// Makes a folder, if it isn't there yet, and remembers it to delete
+static BOOL MakeFolder(IN const std::string &path, IN OUT UNPACKFOLDER &folder)
+{
+	if (CreateDirectoryA(path.c_str(), NULL))
+	{
+		folder.folders.push_back(path);
+		return TRUE;
+	}
+	return GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+// Unpacks a module under its name, in a folder for its plugin. Returns FALSE if it can't, and it should be unpacked under a temporary name instead.
+static BOOL UnpackNamed(IN EFSHANDLEFORREAD hEFSFile, IN ModuleKey key, IN const std::string &name, IN OUT UNPACKFOLDER &folder, OUT LPSTR lpszFileName)
+{
+	if (folder.path.empty())
+	{
+		char szTempDir[MAX_PATH], szPath[MAX_PATH];
+		// GetTempFileName makes a file with a unique name, which becomes the folder
+		if (!GetTempPathA(sizeof(szTempDir), szTempDir) || !GetTempFileNameA(szTempDir, "MQD", 0, szPath))
+			return FALSE;
+		DeleteFileA(szPath);
+		if (!MakeFolder(szPath, folder))
+			return FALSE;
+		folder.path = szPath;
+	}
+
+	const std::string path = ModuleUnpackPath(folder.path, key, name, folder.usedPaths);
+	if (path.size() >= MAX_PATH)
+		return FALSE;
+
+	// The plugin's folder, and the module's own if its name was used already
+	for (size_t slash = path.find('\\', folder.path.size() + 1); slash != std::string::npos; slash = path.find('\\', slash + 1))
+	{
+		if (!MakeFolder(path.substr(0, slash), folder))
+			return FALSE;
+	}
+
+	if (!ExtractEFSFile(hEFSFile, key.first, key.second, path.c_str()))
+		return FALSE;
+	folder.files.push_back(path);
+	strcpy(lpszFileName, path.c_str());
+	return TRUE;
+}
+
+// Deletes what UnpackAuxFiles unpacked under modules' names
+static void DeleteUnpackFolder(IN const UNPACKFOLDER &folder)
+{
+	for (size_t i = 0; i < folder.files.size(); i++)
+		DeleteFileA(folder.files[i].c_str());
+	for (size_t i = folder.folders.size(); i > 0; i--)
+		RemoveDirectoryA(folder.folders[i - 1].c_str());
+}
+
 // The patcher DLL expects all modules to already exist in files on the hard drive. While this may seem wasteful, there is reason to it; while plugins may not require this for all of their modules, Windows will definitely require at least the DLLs to be loaded to be extracted, so we might as well just do it all now.
-BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxModules, IN DWORD dwNumAuxFiles, OUT LPSTR lpszDLLFileName)
+// Plugins' modules are unpacked under their own names, each plugin's into a folder of its own, if the SEMPQ has their names, so that a plugin finds DLLs of its own beside it. Others get temporary names. lpnModules receives how many modules there are, without the list of names.
+BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxModules, IN DWORD dwNumAuxFiles, OUT LPSTR lpszDLLFileName, OUT LPDWORD lpnModules, IN OUT UNPACKFOLDER &folder)
 {
 	assert(hEFSFile);
 	assert(pAuxModules);
@@ -143,17 +205,34 @@ BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxM
 
 	BOOL bFoundDLL = FALSE;
 
-	for (DWORD iCurModule = 0; iCurModule < dwNumAuxFiles; iCurModule++)
+	// The modules' names. Ones that could lead out of the folder are left out.
+	std::map<ModuleKey, std::string> names;
+	LPCVOID lpNames = NULL;
+	DWORD nNamesSize = 0;
+	if (LookupEFSFile(hEFSFile, MPQDRAFT_COMPONENT, MPQDRAFT_NAMES_MODULE, &lpNames, &nNamesSize, NULL))
+		names = ParseModuleNames(std::string((const char *)lpNames, nNamesSize));
+
+	DWORD nModules = 0;
+	for (DWORD iCurFile = 0; iCurFile < dwNumAuxFiles; iCurFile++)
 	{
 		DWORD dwComponentID, dwFileID, dwFileData;
 		char szFileName[MAX_PATH + 1];
 
+		if (!EnumEFSFiles(hEFSFile, iCurFile, &dwComponentID, &dwFileID, &dwFileData, NULL))
+			return FALSE;
+		if (dwComponentID == MPQDRAFT_COMPONENT && dwFileID == MPQDRAFT_NAMES_MODULE)
+			continue;
+
 		// Extract the module
-		if (!EnumEFSFiles(hEFSFile, iCurModule, &dwComponentID, &dwFileID, &dwFileData, NULL)
-			|| !ExtractTempEFSFile(hEFSFile, dwComponentID, dwFileID, szFileName))
+		const ModuleKey key(dwComponentID, dwFileID);
+		std::map<ModuleKey, std::string>::const_iterator name = names.find(key);
+		if ((name == names.end() || !UnpackNamed(hEFSFile, key, name->second, folder, szFileName))
+			&& !ExtractTempEFSFile(hEFSFile, dwComponentID, dwFileID, szFileName))
 			return FALSE;
 
 		// Pass the module info back to the caller
+		const DWORD iCurModule = nModules++;
+		*lpnModules = nModules;
 		pAuxModules[iCurModule].dwComponentID = dwComponentID;
 		pAuxModules[iCurModule].dwModuleID = dwFileID;
 		strcpy(pAuxModules[iCurModule].szModuleFileName, szFileName);
@@ -213,6 +292,28 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	}
 }
 
+// Shows why the patch failed, from what was reported, which is in UTF-8, under the SEMPQ's name, which is in the system code page: the patcher's own reasons as they are, and then the plugins'. If nothing was reported, only that it failed, unless a plugin stopped the game, which has then said why itself.
+static void ShowPatchProblem(IN const std::vector<GameReport> &reports, IN BOOL bPatched, IN BOOL bStoppedByPlugin, IN LPCSTR lpszTitle)
+{
+	const std::string ownErrors = describeOwnErrors(reports), pluginErrors = describePluginErrors(reports);
+	std::string problem = ownErrors;
+	if (!pluginErrors.empty())
+	{
+		if (!problem.empty())
+			problem += "\n\n";
+		problem += (bStoppedByPlugin ? "A plugin stopped the game from starting:\n\n" : "A plugin reported a problem in the game:\n\n") + pluginErrors;
+	}
+	if (problem.empty() && !bPatched && !bStoppedByPlugin)
+		problem = "The patch was unsuccessful.";
+	if (problem.empty())
+		return;
+
+	std::wstring text(problem.size() + 1, L'\0'), title(strlen(lpszTitle) + 1, L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, problem.c_str(), -1, &text[0], (int)text.size());
+	MultiByteToWideChar(CP_ACP, 0, lpszTitle, -1, &title[0], (int)title.size());
+	MessageBoxW(NULL, text.c_str(), title.c_str(), MB_OK | MB_ICONEXCLAMATION);
+}
+
 int APIENTRY WinMain(HINSTANCE hInstance,
                      HINSTANCE hPrevInstance,
                      LPSTR     lpCmdLine,
@@ -256,7 +357,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 		return 1;
 	}
 
-	// Get the startup directory - the directory of the patch target
+	// Get the startup directory - the directory of the program to start, as when it's started on its own, and as MPQDraft starts it
 	strcpy(szSpawnDir, szSpawnPath);
 	PathRemoveFileSpec(szSpawnDir);
 
@@ -270,36 +371,64 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	if (FindEFSFile(szMPQPath, &lpvSEMPQMapping, hEFSFile))
 	{
 		// Get the number of modules, allocate the array for them
-		DWORD nNumAuxFiles = GetNumEFSFiles(hEFSFile);
+		DWORD nNumAuxFiles = GetNumEFSFiles(hEFSFile), nModules = 0;
 		MPQDRAFTPLUGINMODULE *pAuxModules = NULL;
+		UNPACKFOLDER unpackFolder;
 		if (nNumAuxFiles && (pAuxModules = new MPQDRAFTPLUGINMODULE[nNumAuxFiles]))
 		{
 			// Unpack the modules
-			if (UnpackAuxFiles(hEFSFile, pAuxModules, nNumAuxFiles, szDLLPath))
+			if (UnpackAuxFiles(hEFSFile, pAuxModules, nNumAuxFiles, szDLLPath, &nModules, unpackFolder))
 			{
 				// Finally, do the patch
 				STARTUPINFO si;
 				GetStartupInfo(&si);
 
 				HMODULE hDLL = LoadLibrary(szDLLPath);
-				MPQDraftPatcherPtr MPQDraftPatcher = (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcher");
+				MPQDraftPatcherPtr MPQDraftPatcher = hDLL ? (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcher") : NULL;
+				if (!MPQDraftPatcher)
+				{
+					// The SEMPQ unpacked it a moment ago, so something has removed or blocked it since
+					MessageBox(NULL, "Unable to perform the patch: MPQDraft's patcher could not be loaded. Antivirus software may have removed or blocked it.",
+						lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
+
+					if (hDLL)
+						FreeLibrary(hDLL);
+					delete [] pAuxModules;
+					DeleteUnpackFolder(unpackFolder);
+					UnmapViewOfFile(lpvSEMPQMapping);
+					DeleteTemporaryFiles();
+					QResourceDestroy();
+					return 1;
+				}
 
 				// Determine MPQ count and names based on whether this SEMPQ has an embedded MPQ
 				DWORD nPatchMPQs = lpStubData->bHasMPQ ? 1 : 0;
 				LPCSTR *lplpszMPQNames = lpStubData->bHasMPQ ? &lpszMPQNames : NULL;
 
-				if (!MPQDraftPatcher(szSpawnPath, &commandLine[0], NULL,
-					NULL, FALSE, 0, NULL, szCurrentDir, &si,
+				// The errors the plugins report in the game are shown once it has ended
+				const std::string reportFile = startCollectingGameReports(hDLL);
+
+				const BOOL bPatched = MPQDraftPatcher(szSpawnPath, &commandLine[0], NULL,
+					NULL, FALSE, 0, NULL, szSpawnDir, &si,
 					lpStubData->patchTarget.grfFlags, szCurrentDir,
 					szTargetPath,lpStubData->patchTarget.nShuntCount, nPatchMPQs,
-					nNumAuxFiles, lplpszMPQNames, pAuxModules))
-					MessageBox(NULL, "The patch was unsuccessful.", lpStubData->szCustomName, MB_OK | MB_ICONEXCLAMATION);
+					nModules, lplpszMPQNames, pAuxModules);
+				// A plugin refused the game's program, or stopped the game, while preparing for it or as it started. The error code is read before anything else is called.
+				const BOOL bStoppedByPlugin = !bPatched && GetLastError() == ERROR_CANCELLED;
+
+				// Why the patch failed, if it did, is among what was reported. A plugin only reports before the game starts if it stops it.
+				const std::vector<GameReport> reports = finishCollectingGameReports(hDLL, reportFile);
+				ShowPatchProblem(reports, bPatched, bStoppedByPlugin, lpStubData->szCustomName);
+
+				// Windows won't delete it while it's loaded
+				FreeLibrary(hDLL);
 
 				bCorrupted = FALSE;
 			}
 
 			delete [] pAuxModules;
 		}
+		DeleteUnpackFolder(unpackFolder);
 
 		UnmapViewOfFile(lpvSEMPQMapping);
 	}

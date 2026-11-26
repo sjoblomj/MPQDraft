@@ -7,10 +7,12 @@
 */
 
 #include "CommandParser.h"
+#include "../../core/PatcherFlags.h"
 #include "CLI11.hpp"
 #include "AnsiArgs.h"
 #include "version.h"
 #include "../../core/GameData.h"
+#include "../../core/LaunchPaths.h"
 #include "../../dll/PatcherLimits.h"
 #include <sstream>
 
@@ -108,6 +110,10 @@ public:
 };
 
 // Helper for case-insensitive string comparison
+// With a shunt count, the game is only patched once it has restarted itself, and with --no-spawning the game it restarts as isn't reached
+static const std::string noSpawningWithShuntCountError =
+	"Error: --no-spawning can't be used with a shunt count (--shunt-count). With a shunt count, the game is only patched once it has restarted itself, and the game it restarts as wouldn't be patched.\n\n";
+
 static std::string toLower(const std::string& str) {
 	std::string result = str;
 	std::transform(result.begin(), result.end(), result.begin(), ::tolower);
@@ -171,6 +177,28 @@ static std::string buildGameList() {
 	return oss.str();
 }
 
+unsigned long patchFlags(const PatchCommand& cmd)
+{
+	unsigned long flags = 0;
+	if (cmd.extendedRedir)
+		flags |= MPQD_EXTENDED_REDIR;
+	if (cmd.noSpawning)
+		flags |= MPQD_NO_SPAWNING;
+	if (cmd.waitForDebugger)
+		flags |= MPQD_WAIT_FOR_DEBUGGER;
+	return flags;
+}
+
+unsigned long sempqFlags(const SEMPQCommand& cmd)
+{
+	unsigned long flags = 0;
+	if (cmd.extendedRedir)
+		flags |= MPQD_EXTENDED_REDIR;
+	if (cmd.noSpawning)
+		flags |= MPQD_NO_SPAWNING;
+	return flags;
+}
+
 bool CommandParser::ParseCommandLine(int argc, char** argv)
 {
 	m_commandType = CommandType::None;
@@ -213,6 +241,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("MPQ and Plugins");
 
+	patch->add_option("--plugin-option", m_patchCommand.pluginOptions,
+		"A setting for a plugin, as name=value, or as id:name=value if several plugins have a setting by that name (can specify multiple)")
+		->group("MPQ and Plugins");
+
 	patch->add_option("--params", m_patchCommand.parameters,
 		"Command-line parameters to pass to the target")
 		->transform(CLI::Validator(ansiText, "TEXT"))
@@ -224,6 +256,15 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 
 	patch->add_flag("--no-spawning", m_patchCommand.noSpawning,
 		"Do not inject into child processes")
+		->group("Patching Options");
+
+	patch->add_option("--plugin-log", m_patchCommand.pluginLog,
+		"For plugin authors: a file to write what the plugins report to, once the game has ended")
+		->transform(CLI::Validator(ansiFullPath, "FILE"))
+		->group("Patching Options");
+
+	patch->add_flag("--wait-for-debugger", m_patchCommand.waitForDebugger,
+		"For plugin authors: the game waits for a debugger to attach before loading plugins, then stops in it")
 		->group("Patching Options");
 
 	patch->add_option("--shunt-count", m_patchCommand.shuntCount,
@@ -248,6 +289,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		"Output SEMPQ file path")
 		->required()
 		->transform(CLI::Validator(ansiFullPath, "FILE"))
+		->group("Output");
+
+	sempq->add_flag("--overwrite", m_sempqCommand.overwrite,
+		"Replace the output file even if it exists and isn't a SEMPQ")
 		->group("Output");
 
 	sempq->add_option("-n,--name", m_sempqCommand.sempqName,
@@ -277,6 +322,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	// -------------------------------------------------------------------------
 	// Target selection - Mode 1: Supported game (by alias)
 	// -------------------------------------------------------------------------
+	sempq->add_option("--plugin-option", m_sempqCommand.pluginOptions,
+		"A setting for a plugin, as name=value, or as id:name=value if several plugins have a setting by that name (can specify multiple)")
+		->group("MPQ and Plugins");
+
 	sempq->add_option("-g,--game", m_sempqCommand.gameName,
 		"Game alias (use 'list-games' to see available aliases)")
 		->group("Supported Game");
@@ -324,8 +373,8 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->transform(CLI::Validator(ansiText, "TEXT"))
 		->group("Patching Options");
 
-	sempq->add_flag("--extended-redir,!--no-extended-redir", m_sempqCommand.extendedRedir,
-		"Enable/disable extended file redirection (default: enabled)")
+	CLI::Option* sempqExtendedRedir = sempq->add_flag("--extended-redir,!--no-extended-redir", m_sempqCommand.extendedRedir,
+		"Enable/disable extended file redirection (default: the game's own setting with --game, otherwise enabled)")
 		->group("Patching Options");
 
 	sempq->add_flag("--no-spawning", m_sempqCommand.noSpawning,
@@ -387,6 +436,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			m_message = "Error: Too many plugins (--plugin). The maximum is " + std::to_string(MAX_MPQDRAFT_PLUGINS) + ".\n\n" + patch->help();
 			return false;
 		}
+		if (m_patchCommand.noSpawning && m_patchCommand.shuntCount > 0) {
+			m_message = noSpawningWithShuntCountError + patch->help();
+			return false;
+		}
 		return true;
 	}
 
@@ -402,6 +455,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		}
 		if (m_sempqCommand.plugins.size() > MAX_MPQDRAFT_PLUGINS) {
 			m_message = "Error: Too many plugins (--plugin). The maximum is " + std::to_string(MAX_MPQDRAFT_PLUGINS) + ".\n\n" + sempq->help();
+			return false;
+		}
+		if (!hasExeExtension(m_sempqCommand.outputPath)) {
+			m_message = "Error: The SEMPQ's file name (--output) has to end in .exe, or Windows won't run it.\n\n" + sempq->help();
 			return false;
 		}
 
@@ -433,9 +490,17 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 				return false;
 			}
 
-			// The game's own shunt count, unless one was given
+			// The game's own settings, unless the command line gives them
+			if (sempqExtendedRedir->count() == 0)
+				m_sempqCommand.extendedRedir = component->extendedRedir;
 			if (sempqShuntCount->count() == 0)
 				m_sempqCommand.shuntCount = component->shuntCount;
+
+			if (m_sempqCommand.noSpawning && m_sempqCommand.shuntCount > 0) {
+				m_message = "Error: --no-spawning can't be used with " + component->componentName + ", which is only patched once it has restarted itself (a shunt count of "
+					+ std::to_string(m_sempqCommand.shuntCount) + "), and the game it restarts as wouldn't be patched.\n\n" + sempq->help();
+				return false;
+			}
 		} else if (hasRegistry) {
 			m_sempqCommand.mode = SEMPQTargetMode::CustomRegistry;
 
@@ -461,6 +526,11 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			}
 		} else if (hasTarget) {
 			m_sempqCommand.mode = SEMPQTargetMode::CustomTarget;
+		}
+
+		if (!hasGame && m_sempqCommand.noSpawning && m_sempqCommand.shuntCount > 0) {
+			m_message = noSpawningWithShuntCountError + sempq->help();
+			return false;
 		}
 
 		return true;

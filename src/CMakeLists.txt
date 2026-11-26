@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(MPQDraft VERSION 1.0 LANGUAGES CXX)
+project(MPQDraft VERSION 1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -67,6 +67,11 @@ if(WIN32 OR MINGW)
         dll/MPQDraftDLL.cpp
         dll/Patcher.cpp
         dll/PluginServer.cpp
+        core/PluginLoader.cpp
+        core/PluginDescription.cpp
+        core/ProgramVersion.cpp
+        core/PluginSettings.cpp
+        core/TextEncoding.cpp
         dll/ExceptionHandlers.cpp
         core/PatchLimits.cpp
         common/QDebug.cpp
@@ -74,12 +79,14 @@ if(WIN32 OR MINGW)
         common/QInjectDLL.cpp
         core/GameDetection.cpp
         core/GameData.cpp
+        core/GameReports.cpp
         dll/MPQDraftDLL.rc
     )
 
     add_library(MPQDraftDLL SHARED ${DLL_SOURCES})
     configure_windows_target(MPQDraftDLL)
     target_compile_definitions(MPQDraftDLL PRIVATE _USRDLL MPQDRAFTDLL_EXPORTS)
+    target_link_libraries(MPQDraftDLL PRIVATE version)
     set_target_properties(MPQDraftDLL PROPERTIES PREFIX "")
 
     # Module definition file for exports
@@ -96,12 +103,14 @@ if(WIN32 OR MINGW)
     add_executable(MPQStub WIN32
         sempq/stub/MPQStub.cpp
         sempq/stub/Stub.rc
+        core/ModuleNames.cpp
         common/QDebug.cpp
         common/QInjectDLL.cpp
         common/QResource.cpp
         core/GameDetection.cpp
         core/GameData.cpp
         core/LaunchPaths.cpp
+        core/GameReports.cpp
     )
     configure_windows_target(MPQStub)
     add_dependencies(MPQStub MPQDraftDLL)
@@ -143,6 +152,8 @@ if(BUILD_GUI)
         app/gui/patchwizard.cpp
         app/gui/sempqwizard.cpp
         app/gui/pluginpage.cpp
+        app/gui/mpqpage.cpp
+        app/gui/pluginsettingsdialog.cpp
         app/gui/helpers/sempqparamsbuilder.cpp
         app/gui/helpers/droppedfiles.cpp
         app/gui/helpers/mpqfiles.cpp
@@ -151,9 +162,16 @@ if(BUILD_GUI)
 
     set(CORE_SOURCES
         sempq/SEMPQCreator.cpp
+        core/ModuleNames.cpp
         core/PluginManager.cpp
+        core/PluginLoader.cpp
+        core/PluginDescription.cpp
+        core/ProgramVersion.cpp
+        core/PluginSettings.cpp
+        core/TextEncoding.cpp
         core/GameData.cpp
         core/GameDetection.cpp
+        core/GameReports.cpp
     )
 
     if(WIN32 OR MINGW)
@@ -162,6 +180,7 @@ if(BUILD_GUI)
             ${GUI_SOURCES}
             ${CORE_SOURCES}
             app/cli/main_cli.cpp
+            app/cli/Console.cpp
             app/cli/AnsiArgs.cpp
             app/cli/MPQDraftCLI.cpp
             app/cli/CommandParser.cpp
@@ -269,7 +288,7 @@ if(BUILD_GUI)
 
     if(WIN32 OR MINGW)
         target_compile_definitions(MPQDraft PRIVATE MPQDRAFT_INTEGRATED_BUILD ${COMMON_DEFINITIONS})
-        target_link_libraries(MPQDraft PRIVATE shlwapi psapi)
+        target_link_libraries(MPQDraft PRIVATE shlwapi psapi version)
         add_dependencies(MPQDraft MPQDraftDLL MPQStub)
         # MPQDraft.rc embeds the patcher DLL and the SEMPQ stub, so it must be
         # compiled again when either changes. Otherwise MPQDraft keeps old copies.
@@ -291,6 +310,39 @@ if(BUILD_GUI)
 
     install(TARGETS MPQDraft RUNTIME DESTINATION bin)
 endif()
+
+#############################################################################
+# The plugin SDK, as plugin authors download it: its guide, the plugin
+# interface, the license, and the sample plugin with its build scripts
+#############################################################################
+set(PLUGIN_SDK_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../sdk)
+set(PLUGIN_SDK_STAGING_DIR ${CMAKE_CURRENT_BINARY_DIR}/plugin-sdk)
+set(PLUGIN_SDK_ZIP ${CMAKE_CURRENT_BINARY_DIR}/MPQDraft-plugin-sdk-${MPQDRAFT_VERSION}.zip)
+set(PLUGIN_SDK_FILES
+    ${PLUGIN_SDK_SOURCE_DIR}/README.md
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/MPQDraftPlugin.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE.md
+)
+set(PLUGIN_SDK_SAMPLE_FILES
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/sampleplugin.c
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/sampleplugin.ini
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/sampleplugin.rc
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/build-mingw.sh
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/build-msvc.bat
+    ${PLUGIN_SDK_SOURCE_DIR}/sample/LICENSE.md
+)
+add_custom_command(
+    OUTPUT ${PLUGIN_SDK_ZIP}
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${PLUGIN_SDK_STAGING_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${PLUGIN_SDK_STAGING_DIR}/MPQDraft-plugin-sdk/sample
+    COMMAND ${CMAKE_COMMAND} -E copy ${PLUGIN_SDK_FILES} ${PLUGIN_SDK_STAGING_DIR}/MPQDraft-plugin-sdk
+    COMMAND ${CMAKE_COMMAND} -E copy ${PLUGIN_SDK_SAMPLE_FILES} ${PLUGIN_SDK_STAGING_DIR}/MPQDraft-plugin-sdk/sample
+    COMMAND ${CMAKE_COMMAND} -E chdir ${PLUGIN_SDK_STAGING_DIR} ${CMAKE_COMMAND} -E tar cf ${PLUGIN_SDK_ZIP} --format=zip MPQDraft-plugin-sdk
+    DEPENDS ${PLUGIN_SDK_FILES} ${PLUGIN_SDK_SAMPLE_FILES}
+    COMMENT "Packing the plugin SDK"
+    VERBATIM
+)
+add_custom_target(PluginSDK ALL DEPENDS ${PLUGIN_SDK_ZIP})
 
 #############################################################################
 # Unit tests

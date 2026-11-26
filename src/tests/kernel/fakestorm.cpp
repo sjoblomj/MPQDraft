@@ -41,7 +41,8 @@ static bool isArchive(HANDLE hMPQ)
 
 static BOOL openArchive(LPCSTR lpFileName, DWORD dwPriority, HANDLE* lphMPQ)
 {
-	std::ifstream file(lpFileName);
+	// As bytes, as a SEMPQ is a program with the archive at its end
+	std::ifstream file(lpFileName, std::ios::binary);
 	if (!file.good())
 	{
 		SetLastError(ERROR_FILE_NOT_FOUND);
@@ -54,6 +55,8 @@ static BOOL openArchive(LPCSTR lpFileName, DWORD dwPriority, HANDLE* lphMPQ)
 	std::string line;
 	while (std::getline(file, line))
 	{
+		if (!line.empty() && line[line.size() - 1] == '\r')
+			line.erase(line.size() - 1);
 		const size_t separator = line.find('=');
 		if (separator != std::string::npos)
 			pArchive->files[line.substr(0, separator)] = line.substr(separator + 1);
@@ -88,8 +91,20 @@ static const std::string* findFile(HANDLE hMPQ, LPCSTR lpFileName)
 
 extern "C" {
 
-BOOL WINAPI SFileOpenArchive(LPCSTR lpFileName, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+// The Storm of StarCraft 1.05 to 1.07 refuses every flag, as if the archive had to be on a disc that isn't there
+static bool refusesFlags()
 {
+	const char* lpszRefuses = getenv("MPQDRAFT_TEST_STORM_REFUSES_FLAGS");
+	return lpszRefuses && *lpszRefuses;
+}
+
+BOOL WINAPI SFileOpenArchive(LPCSTR lpFileName, DWORD dwPriority, DWORD dwFlags, HANDLE* lphMPQ)
+{
+	if (dwFlags && refusesFlags())
+	{
+		SetLastError(ERROR_INVALID_DRIVE);
+		return FALSE;
+	}
 	return openArchive(lpFileName, dwPriority, lphMPQ);
 }
 
@@ -114,6 +129,13 @@ BOOL WINAPI SFileOpenFileEx(HANDLE hMPQ, LPCSTR lpFileName, DWORD, HANDLE* lphFi
 
 	*lphFile = (HANDLE)new FakeFile{*pContents, 0};
 	return TRUE;
+}
+
+DWORD WINAPI SFileGetFileSize(HANDLE hFile, LPDWORD lpFileSizeHigh)
+{
+	if (lpFileSizeHigh)
+		*lpFileSizeHigh = 0;
+	return (DWORD)((FakeFile*)hFile)->contents.size();
 }
 
 BOOL WINAPI SFileReadFile(HANDLE hFile, LPVOID lpBuffer, DWORD nBytes, LPDWORD lpnBytesRead, LPVOID)
@@ -161,14 +183,35 @@ BOOL WINAPI SFileLoadFileEx2(HANDLE hMPQ, LPCSTR lpFileName, LPVOID* lplpFileDat
 	return loadFile(hMPQ, lpFileName, lplpFileData, lpFileSize);
 }
 
-BOOL WINAPI SFileOpenFileAsArchive(HANDLE, LPCSTR lpszFileName, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+// An archive inside an archive is a file there that holds the path of the "MPQ"
+// to open. With a parent, only that archive is looked in. Without one, the
+// highest priority wins, and a name no open archive has is taken as a path.
+static BOOL openChildArchive(HANDLE hParent, LPCSTR lpszName, DWORD dwPriority, HANDLE* lphMPQ)
 {
-	return openArchive(lpszFileName, dwPriority, lphMPQ);
+	const std::string* pPath = findFile(hParent, lpszName);
+	if (pPath)
+	{
+		// A copy, as opening the archive adds to the list the path is kept in
+		const std::string path = *pPath;
+		return openArchive(path.c_str(), dwPriority, lphMPQ);
+	}
+
+	if (hParent)
+	{
+		SetLastError(ERROR_FILE_NOT_FOUND);
+		return FALSE;
+	}
+	return openArchive(lpszName, dwPriority, lphMPQ);
 }
 
-BOOL WINAPI SFileOpenPathAsArchive(HANDLE, LPCSTR lpszPath, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+BOOL WINAPI SFileOpenFileAsArchive(HANDLE hParent, LPCSTR lpszFileName, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
 {
-	return openArchive(lpszPath, dwPriority, lphMPQ);
+	return openChildArchive(hParent, lpszFileName, dwPriority, lphMPQ);
+}
+
+BOOL WINAPI SFileOpenPathAsArchive(HANDLE hParent, LPCSTR lpszPath, DWORD dwPriority, DWORD, HANDLE* lphMPQ)
+{
+	return openChildArchive(hParent, lpszPath, dwPriority, lphMPQ);
 }
 
 }

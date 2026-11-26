@@ -10,45 +10,9 @@
 
 #include "AnsiArgs.h"
 #include "../../core/LaunchPaths.h"
+#include "../../core/TextEncoding.h"
 #include <windows.h>
 #include <algorithm>
-
-static std::wstring utf8ToWide(const std::string& utf8)
-{
-	if (utf8.empty())
-		return std::wstring();
-
-	int size = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.length(), NULL, 0);
-	std::wstring wide(size, L'\0');
-	MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.length(), &wide[0], size);
-	return wide;
-}
-
-// Converts to the system code page. Best-fit conversion is turned off, as it
-// could swap a character for a similar one and so name a different file.
-static bool wideToAnsi(const std::wstring& wide, std::string& ansi)
-{
-	ansi.clear();
-	if (wide.empty())
-		return true;
-
-	// UTF-8 is a possible system code page, and doesn't accept these arguments.
-	// It can also represent everything, so the check isn't needed.
-	bool bCanFail = GetACP() != CP_UTF8;
-	DWORD dwFlags = bCanFail ? WC_NO_BEST_FIT_CHARS : 0;
-	BOOL bUsedDefaultChar = FALSE;
-	LPBOOL lpbUsedDefaultChar = bCanFail ? &bUsedDefaultChar : NULL;
-
-	int size = WideCharToMultiByte(CP_ACP, dwFlags, wide.c_str(), (int)wide.length(),
-		NULL, 0, NULL, lpbUsedDefaultChar);
-	if (size == 0)
-		return false;
-
-	ansi.resize(size);
-	WideCharToMultiByte(CP_ACP, dwFlags, wide.c_str(), (int)wide.length(),
-		&ansi[0], size, NULL, NULL);
-	return !bUsedDefaultChar;
-}
 
 static std::string unsupportedMessage(const std::string& value)
 {

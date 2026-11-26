@@ -9,9 +9,9 @@
 */
 
 #include "pluginpage.h"
+#include "pluginsettingsdialog.h"
 #include "helpers/ansitext.h"
 #include "helpers/samepath.h"
-#include "sempqwizard.h"
 #include "../../dll/PatcherLimits.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -23,9 +23,10 @@
 #include <QIcon>
 #include <QSettings>
 
-PluginPage::PluginPage(QWidget *parent)
+PluginPage::PluginPage(Mode mode, QWidget *parent)
     : QWizardPage(parent),
-      pluginManager(new PluginManager())
+      pluginManager(new PluginManager()),
+      mode(mode)
 {
     setTitle(tr("Select Plugins"));
     setSubTitle(tr("Choose plugins to load. Plugins can add custom patching functionality."));
@@ -72,6 +73,12 @@ PluginPage::PluginPage(QWidget *parent)
 
     contentLayout->addLayout(buttonLayout);
     mainLayout->addLayout(contentLayout);
+
+    settingsSummary = new QLabel(this);
+    settingsSummary->setTextFormat(Qt::PlainText);
+    settingsSummary->setWordWrap(true);
+    settingsSummary->hide();
+    mainLayout->addWidget(settingsSummary);
 }
 
 PluginPage::~PluginPage()
@@ -79,6 +86,14 @@ PluginPage::~PluginPage()
     // PluginManager handles cleanup automatically
     delete pluginManager;
 }
+
+// What the list's items hold, besides the path in Qt::UserRole
+enum {
+    // The item's text without why the plugin can't be used, for plugins that loaded
+    BaseTextRole = Qt::UserRole + 1,
+    // For a plugin that can't be used with what's chosen: whether the user had ticked it
+    WantedRole = Qt::UserRole + 2
+};
 
 // PluginManager identifies plugins by the ANSI path it loaded them from. A path
 // that can't be converted never loads, so its key simply won't be found.
@@ -98,22 +113,80 @@ std::vector<std::string> PluginPage::getSelectedPluginPaths() const
             selectedPaths.push_back(pluginKey(item->data(Qt::UserRole).toString()));
         }
     }
+
+    // In the order they're loaded in: as listed, except that a plugin comes
+    // after those it says it needs or is loaded after. If they can't be used
+    // together, validating the selection says why, and they stay as listed.
+    // Only plugins the manager has are ordered, so the rest keep their places.
+    std::vector<std::string> ordered;
+    std::string error;
+    if (pluginManager->orderSelection(selectedPaths, ordered, error) && ordered.size() == selectedPaths.size()) {
+        return ordered;
+    }
     return selectedPaths;
 }
 
-std::vector<MPQDRAFTPLUGINMODULE> PluginPage::getSelectedPluginModules() const
+bool PluginPage::getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QString &error)
 {
-    std::vector<MPQDRAFTPLUGINMODULE> modules;
+    modules.clear();
+    std::string folder;
+    if (!getSettingsFolder(folder)) {
+        error = tr("A folder for temporary files couldn't be made.");
+        return false;
+    }
 
     for (const std::string &pathStr : getSelectedPluginPaths()) {
-        // Get all modules for this plugin (plugin DLL + any auxiliary data files)
-        std::vector<MPQDRAFTPLUGINMODULE> pluginModules = pluginManager->getPluginModules(pathStr);
+        // Get all modules for this plugin (plugin DLL + any auxiliary data files), and those carrying its settings
+        std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
+        std::string modulesError;
+        if (!pluginManager->getPluginModules(pathStr, pluginModules, modulesError)
+            || !pluginManager->getSettingModules(pathStr, getSettingValues(pathStr), folder, pluginModules, modulesError)) {
+            const PluginInfo *info = pluginManager->getPluginInfo(pathStr);
+            error = tr("Plugin '%1': %2").arg(info ? QString::fromStdString(info->strPluginName) : fromAnsi(pathStr),
+                                               QString::fromStdString(modulesError));
+            return false;
+        }
 
         // Append to our result
         modules.insert(modules.end(), pluginModules.begin(), pluginModules.end());
     }
 
-    return modules;
+    return true;
+}
+
+PluginManager::SettingValues PluginPage::getSettingValues(const std::string &path) const
+{
+    auto it = settingValues.find(path);
+    return it == settingValues.end() ? PluginManager::SettingValues() : it->second;
+}
+
+bool PluginPage::getSettingsFolder(std::string &folder)
+{
+    if (!settingsFolder) {
+        settingsFolder.reset(new QTemporaryDir());
+    }
+    return settingsFolder->isValid() && toAnsiPath(settingsFolder->path(), folder);
+}
+
+void PluginPage::updateSettingsSummary()
+{
+    QListWidgetItem *item = pluginListWidget->selectedItems().count() == 1 ? pluginListWidget->currentItem() : nullptr;
+    const std::string key = item ? pluginKey(item->data(Qt::UserRole).toString()) : std::string();
+    const PluginInfo *info = item ? pluginManager->getPluginInfo(key) : nullptr;
+    if (!info || info->description.settings.empty()) {
+        settingsSummary->hide();
+        return;
+    }
+
+    const PluginManager::SettingValues values = getSettingValues(key);
+    QStringList parts;
+    for (const PluginSetting &setting : info->description.settings) {
+        auto given = values.find(setting.name);
+        const std::string value = given == values.end() ? setting.defaultValue : given->second;
+        parts << tr("%1: %2").arg(QString::fromStdString(setting.label), PluginSettingsDialog::displayValue(setting, value));
+    }
+    settingsSummary->setText(tr("Settings: %1").arg(parts.join("; ")));
+    settingsSummary->show();
 }
 
 // QWizardPage override. Returns true if the page is complete and the user can proceed.
@@ -126,27 +199,12 @@ bool PluginPage::isComplete() const
         return false;
     }
 
-    // For SEMPQ wizard: check if we need at least one plugin (when no MPQ is specified)
-    QString windowTitle = wizard()->windowTitle();
-    if (windowTitle.contains("SEMPQ")) {
-        // Find the settings page to check if an MPQ was specified
-        for (int pageId : wizard()->pageIds()) {
-            QWizardPage *page = wizard()->page(pageId);
-            SEMPQSettingsPage *settingsPage = qobject_cast<SEMPQSettingsPage*>(page);
-            if (settingsPage) {
-                QString mpqPath = settingsPage->getMPQPath().trimmed();
-                if (mpqPath.isEmpty()) {
-                    // No MPQ specified - require at least one plugin
-                    if (getSelectedPluginPaths().empty()) {
-                        return false;
-                    }
-                }
-                break;
-            }
-        }
-    }
+    return !(pluginRequired && pluginRequired() && getSelectedPluginPaths().empty());
+}
 
-    return true;
+QString PluginPage::settingsGroup() const
+{
+    return (mode == Mode::SEMPQ ? "SEMPQWizard" : "PatchWizard") + QString("/Plugin");
 }
 
 void PluginPage::setFilesToAdd(const QStringList &paths)
@@ -166,16 +224,17 @@ void PluginPage::initializePage()
     }
 
     // Set the button text based on which wizard is using this page
-    QString windowTitle = wizard()->windowTitle();
-
-    if (windowTitle.contains("SEMPQ")) {
+    if (mode == Mode::SEMPQ) {
         // SEMPQ Wizard - this is NOT the last page (the progress page follows),
         // so change Next button to "Create SEMPQ"
         wizard()->setButtonText(QWizard::NextButton, tr("Create &SEMPQ"));
-    } else if (windowTitle.contains("Patch")) {
+    } else {
         // Patch Wizard - this IS the last page, so change Finish button to "Launch"
         wizard()->setButtonText(QWizard::FinishButton, tr("&Launch"));
     }
+
+    // The game may have changed since the page was last shown
+    updateCompatibility();
 
     // Validate plugin selection to show any warnings (e.g., no MPQ and no plugins)
     validatePluginSelection();
@@ -186,12 +245,10 @@ void PluginPage::initializePage()
 void PluginPage::cleanupPage()
 {
     // Reset button text to default when leaving the page
-    QString windowTitle = wizard()->windowTitle();
-
-    if (windowTitle.contains("SEMPQ")) {
+    if (mode == Mode::SEMPQ) {
         // Reset Next button to default "Next >"
         wizard()->setButtonText(QWizard::NextButton, tr("&Next >"));
-    } else if (windowTitle.contains("Patch")) {
+    } else {
         // Reset Finish button to default "Finish"
         wizard()->setButtonText(QWizard::FinishButton, tr("&Finish"));
     }
@@ -202,8 +259,7 @@ void PluginPage::cleanupPage()
 void PluginPage::saveSettings()
 {
     QSettings settings;
-    QString wizardName = wizard()->windowTitle().contains("SEMPQ") ? "SEMPQWizard" : "PatchWizard";
-    settings.beginGroup(wizardName + "/Plugin");
+    settings.beginGroup(settingsGroup());
 
     // Save last plugin directory
     settings.setValue("lastDirectory", lastPluginDirectory);
@@ -218,7 +274,15 @@ void PluginPage::saveSettings()
         QListWidgetItem *item = pluginListWidget->item(i);
         QString pluginPath = item->data(Qt::UserRole).toString();
         settings.setValue("path", pluginPath);
-        settings.setValue("checked", item->checkState() == Qt::Checked);
+        // A plugin that can't be used with the game keeps the tick the user gave it
+        const QVariant wanted = item->data(WantedRole);
+        settings.setValue("checked", wanted.isValid() ? wanted.toBool() : item->checkState() == Qt::Checked);
+        const PluginManager::SettingValues values = getSettingValues(pluginKey(pluginPath));
+        settings.beginGroup("settings");
+        for (const auto &value : values) {
+            settings.setValue(QString::fromStdString(value.first), QString::fromStdString(value.second));
+        }
+        settings.endGroup();
         settings.endGroup();
     }
     settings.endGroup();
@@ -229,8 +293,7 @@ void PluginPage::saveSettings()
 void PluginPage::loadSettings()
 {
     QSettings settings;
-    QString wizardName = wizard()->windowTitle().contains("SEMPQ") ? "SEMPQWizard" : "PatchWizard";
-    settings.beginGroup(wizardName + "/Plugin");
+    settings.beginGroup(settingsGroup());
 
     // Block signals while loading to avoid triggering saves
     pluginListWidget->blockSignals(true);
@@ -250,19 +313,32 @@ void PluginPage::loadSettings()
 
         QString path = settings.value("path").toString();
         bool checked = settings.value("checked", true).toBool();
+        PluginManager::SettingValues values;
+        settings.beginGroup("settings");
+        for (const QString &name : settings.childKeys()) {
+            values[name.toStdString()] = settings.value(name).toString().toStdString();
+        }
         settings.endGroup();
+        settings.endGroup();
+        if (!values.empty()) {
+            settingValues[pluginKey(path)] = values;
+        }
 
-        // Only add if file still exists
-        if (QFileInfo::exists(path)) {
+        // A plugin that's missing, or fails to load, keeps its place and its tick, for when it's back
+        if (!QFileInfo::exists(path)) {
+            addMissingPlugin(path, checked);
+        } else {
             bool added = addPlugin(path, false);  // Don't show messages during load
-            if (added) {
-                // Find the item we just added and set its check state
-                for (int j = 0; j < pluginListWidget->count(); ++j) {
-                    QListWidgetItem *item = pluginListWidget->item(j);
-                    if (item->data(Qt::UserRole).toString() == path) {
+            // Find the item we just added and set its check state
+            for (int j = 0; j < pluginListWidget->count(); ++j) {
+                QListWidgetItem *item = pluginListWidget->item(j);
+                if (item->data(Qt::UserRole).toString() == path) {
+                    if (added) {
                         item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
-                        break;
+                    } else {
+                        item->setData(WantedRole, checked);
                     }
+                    break;
                 }
             }
         }
@@ -275,6 +351,51 @@ void PluginPage::loadSettings()
     pluginListWidget->blockSignals(false);
 
     settings.endGroup();
+}
+
+bool PluginPage::validatePage()
+{
+    const std::vector<std::string> selected = getSelectedPluginPaths();
+    if (selected.empty()) {
+        return true;
+    }
+
+    PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
+    input.plugins = selected;
+    input.settings = settingValues;
+    std::vector<PluginManager::ReadinessMessage> messages;
+    const bool ready = pluginManager->checkReadiness(input, messages);
+    if (messages.empty()) {
+        return true;
+    }
+
+    // Every message, errors first, each with its plugin's name. Plugins' text is
+    // shown as it is, not as HTML.
+    QString list;
+    for (bool errors : {true, false}) {
+        for (const PluginManager::ReadinessMessage &message : messages) {
+            if (message.error != errors) {
+                continue;
+            }
+            list += QString("<li><b>%1</b> (%2): %3</li>")
+                .arg(QString::fromStdString(message.pluginName).toHtmlEscaped(),
+                     message.error ? tr("error") : tr("warning"),
+                     QString::fromStdString(message.text).toHtmlEscaped());
+        }
+    }
+    list = "<ul>" + list + "</ul>";
+
+    if (!ready) {
+        QMessageBox::critical(this, tr("Plugins Not Ready"),
+                              tr("These plugins can't be used as things are:") + list
+                              + tr("Change what's selected, configure the plugins, or untick them."));
+        return false;
+    }
+
+    return QMessageBox::warning(this, tr("Plugin Warnings"),
+                                tr("These plugins warn about possible problems:") + list
+                                + tr("Do you want to continue?"),
+                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
 }
 
 void PluginPage::validatePluginSelection()
@@ -290,33 +411,68 @@ void PluginPage::validatePluginSelection()
         return;
     }
 
-    // For SEMPQ wizard: check if we need at least one plugin (when no MPQ is specified)
-    QString windowTitle = wizard()->windowTitle();
-    if (windowTitle.contains("SEMPQ")) {
-        // Find the settings page to check if an MPQ was specified
-        for (int pageId : wizard()->pageIds()) {
-            QWizardPage *page = wizard()->page(pageId);
-            SEMPQSettingsPage *settingsPage = qobject_cast<SEMPQSettingsPage*>(page);
-            if (settingsPage) {
-                QString mpqPath = settingsPage->getMPQPath().trimmed();
-                if (mpqPath.isEmpty() && getSelectedPluginPaths().empty()) {
-                    QString errorMsg = QString("<font color='#d32f2f'><b>Warning:</b> %1</font>")
-                                          .arg(tr("No MPQ specified. At least one MPQ or one plugin must be selected."));
-                    warningText->setText(errorMsg);
-                    warningText->show();
-                    return;
-                }
-                break;
-            }
-        }
+    // Such as for a SEMPQ without an MPQ
+    if (pluginRequired && pluginRequired() && getSelectedPluginPaths().empty()) {
+        QString errorMsg = QString("<font color='#d32f2f'><b>Warning:</b> %1</font>")
+                              .arg(tr("No MPQ specified. At least one MPQ or one plugin must be selected."));
+        warningText->setText(errorMsg);
+        warningText->show();
+        return;
     }
 
     warningText->hide();
 }
 
+void PluginPage::updateCompatibility()
+{
+    // Players of a SEMPQ may have another version of the game than this one, if
+    // any, so only the games the plugins are for are checked then
+    const PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
+    const std::string program = mode == Mode::SEMPQ ? std::string() : input.targetPath;
+
+    const bool bBlocked = pluginListWidget->blockSignals(true);
+    for (int i = 0; i < pluginListWidget->count(); ++i) {
+        QListWidgetItem *item = pluginListWidget->item(i);
+        const QString baseText = item->data(BaseTextRole).toString();
+        if (baseText.isEmpty()) {
+            continue;  // It didn't load
+        }
+
+        // Ticked plugins are loaded to be used anyway, but others aren't run only to ask them
+        const PluginManager::Compatibility compatibility = pluginManager->checkCompatibility(
+            pluginKey(item->data(Qt::UserRole).toString()), input.game, program, item->checkState() == Qt::Checked);
+        const bool bWasIncompatible = item->data(WantedRole).isValid();
+        if (!compatibility.compatible) {
+            if (!bWasIncompatible) {
+                item->setData(WantedRole, item->checkState() == Qt::Checked);
+            }
+            QStringList games;
+            for (const std::string &game : compatibility.otherGames) {
+                games << QString::fromStdString(game);
+            }
+            const QString reason = compatibility.refusesProgram
+                ? tr("can't be used with this program") : tr("only for %1").arg(games.join(", "));
+            item->setText(tr("%1 - %2", "A plugin, and why it can't be used").arg(baseText, reason));
+            item->setCheckState(Qt::Unchecked);
+            // Still selectable, so it can be removed
+            item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+            item->setForeground(palette().brush(QPalette::Disabled, QPalette::Text));
+        } else if (bWasIncompatible) {
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(item->data(WantedRole).toBool() ? Qt::Checked : Qt::Unchecked);
+            item->setData(WantedRole, QVariant());
+            item->setText(baseText);
+            item->setData(Qt::ForegroundRole, QVariant());
+        }
+    }
+    pluginListWidget->blockSignals(bBlocked);
+}
+
 void PluginPage::onItemChanged(QListWidgetItem *item)
 {
     Q_UNUSED(item);
+    // A plugin just ticked can now be asked about the program
+    updateCompatibility();
     validatePluginSelection();
     emit completeChanged();
     saveSettings();  // Save whenever items change (check state, etc.)
@@ -373,10 +529,25 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
         return false;  // Shouldn't happen
     }
 
-    QString displayName = fromAnsi(info->strPluginName);
+    // The name, its version and its file, so two versions of a plugin can be told apart.
+    // Plugins' text is always UTF-8.
+    QString displayName = QString::fromStdString(info->strPluginName);
     if (displayName.isEmpty()) {
         displayName = QFileInfo(path).fileName();
+    } else {
+        if (!info->description.version.empty()) {
+            displayName = tr("%1 %2", "A plugin's name and version").arg(displayName, QString::fromStdString(info->description.version));
+        }
+        displayName = tr("%1 (%2)", "A plugin and its file name").arg(displayName, QFileInfo(path).fileName());
     }
+    QStringList tooltip;
+    if (!info->description.author.empty()) {
+        tooltip << tr("By %1").arg(QString::fromStdString(info->description.author));
+    }
+    if (!info->description.description.empty()) {
+        tooltip << QString::fromStdString(info->description.description);
+    }
+    tooltip << QDir::toNativeSeparators(path);
 
 #ifndef _WIN32
     // On non-Windows, show an informational message on the first manual add
@@ -398,13 +569,30 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
     item->setCheckState(showMessages ? Qt::Checked : Qt::Unchecked);
     item->setData(Qt::UserRole, path);
+    item->setData(BaseTextRole, displayName);
     item->setIcon(QIcon(":/icons/plugin.svg"));
+    // Qt would show text that looks like HTML as HTML, so plugins' text is escaped
+    for (QString &line : tooltip) {
+        line = line.toHtmlEscaped();
+    }
+    item->setToolTip("<qt>" + tooltip.join("<br>") + "</qt>");
 
     if (showMessages) {
         pluginListWidget->setCurrentItem(item);
     }
 
     return true;
+}
+
+void PluginPage::addMissingPlugin(const QString &path, bool checked)
+{
+    QListWidgetItem *item = new QListWidgetItem(tr("%1 (not found)").arg(QFileInfo(path).fileName()), pluginListWidget);
+    item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+    item->setData(Qt::UserRole, path);
+    item->setData(WantedRole, checked);
+    item->setForeground(Qt::red);
+    item->setIcon(QIcon(":/icons/plugin.svg"));
+    item->setToolTip("<qt>" + QDir::toNativeSeparators(path).toHtmlEscaped() + "</qt>");
 }
 
 void PluginPage::onBrowseClicked()
@@ -464,6 +652,35 @@ void PluginPage::onConfigureClicked()
     }
 
     QString pluginPath = currentItem->data(Qt::UserRole).toString();
+    const std::string key = pluginKey(pluginPath);
+
+    // New-style plugins describe their settings, and MPQDraft shows them
+    const PluginInfo *info = pluginManager->getPluginInfo(key);
+    if (info && !info->description.id.empty()) {
+        if (info->description.settings.empty()) {
+            QMessageBox::information(this, tr("No Settings"), tr("This plugin has no settings."));
+            return;
+        }
+        PluginManager *manager = pluginManager;
+        PluginSettingsDialog dialog(QString::fromStdString(info->strPluginName), info->description.settings, getSettingValues(key),
+            [manager, key](const PluginManager::SettingValues &values) {
+                std::vector<std::pair<std::string, std::string>> resolved;
+                std::vector<PluginManager::ReadinessMessage> messages;
+                QStringList problems;
+                if (!manager->resolveSettings(key, values, resolved, messages)) {
+                    for (const PluginManager::ReadinessMessage &message : messages) {
+                        problems << QString::fromStdString(message.text);
+                    }
+                }
+                return problems.join("\n");
+            }, this);
+        if (dialog.exec() == QDialog::Accepted) {
+            settingValues[key] = dialog.values();
+            saveSettings();
+            updateSettingsSummary();
+        }
+        return;
+    }
 
 #ifdef _WIN32
     // Get the native window handle for the plugin to use
@@ -497,4 +714,5 @@ void PluginPage::onItemSelectionChanged()
         enableConfigure = pluginManager->isPluginLoaded(pluginKey(pluginPath));
     }
     configureButton->setEnabled(enableConfigure);
+    updateSettingsSummary();
 }

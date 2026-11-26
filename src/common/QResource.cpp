@@ -261,6 +261,37 @@ BOOL WINAPI ExtractTempResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LP
 	return TRUE;
 }
 
+// Whether an EFS archive, with its directory and every file in it, lies within the bytes there are from its header on. The numbers are the file's own, and a SEMPQ may be cut short or damaged, so they're added up in 64 bits: a sum too large for 32 bits would otherwise pass as a small one.
+static BOOL IsEFSArchiveWithinFile(
+	// The fields of the archive's header
+	IN DWORD dwArchiveSize,
+	IN DWORD dwDirectoryOffset,
+	IN DWORD nNumDirEntries,
+	// The directory, if it's been read, to check each file in it as well
+	IN OPTIONAL const EFSDIRECTORYENTRY *pDirectory,
+	// The number of bytes from the header to the end of the file on disk
+	IN ULONGLONG nBytesFromHeader
+)
+{
+	if (dwArchiveSize > nBytesFromHeader)
+		return FALSE;
+
+	if ((ULONGLONG)dwDirectoryOffset + (ULONGLONG)nNumDirEntries * sizeof(EFSDIRECTORYENTRY) > nBytesFromHeader)
+		return FALSE;
+
+	for (DWORD iCurDirEntry = 0; pDirectory && iCurDirEntry < nNumDirEntries; iCurDirEntry++)
+	{
+		// Files that are 0 bytes have no offset to check
+		if (pDirectory[iCurDirEntry].dwSize == 0)
+			continue;
+
+		if ((ULONGLONG)pDirectory[iCurDirEntry].dwOffset + pDirectory[iCurDirEntry].dwSize > nBytesFromHeader)
+			return FALSE;
+	}
+
+	return TRUE;
+}
+
 // Locates (if possible) an EFS file header in the specified file on disk
 BOOL FindEFSHeader(
 	// Handle of the file on disk to be searched
@@ -289,8 +320,7 @@ BOOL FindEFSHeader(
 
 			(header.dwVersion == 0x00000001) &&
 
-			((dwFileOffset + header.dwFileSize) <= dwFileSize) &&
-			((dwFileOffset + header.dwDirectoryOffset + (header.dwNumDirectoryEntries * sizeof(EFSDIRECTORYENTRY))) <= dwFileSize))
+			IsEFSArchiveWithinFile(header.dwFileSize, header.dwDirectoryOffset, header.dwNumDirectoryEntries, NULL, dwFileSize - dwFileOffset))
 		{
 			*lpdwHeaderOffset = dwFileOffset;
 
@@ -361,111 +391,6 @@ BOOL CreateEFSFile(
 	return TRUE;
 }
 
-// Checks the directory of an EFS file to see if there are any entries that appear to be invalid. Most importantly, we need to check if there are any that point to data outside the EFS file. Returns FALSE if the check failed.
-BOOL CheckEFSDirectoryAndFindInsertPoint(
-	// The directory to check
-	IN const EFSDIRECTORYENTRY *pDirectory,
-	// The number of entries in the directory
-	IN DWORD nNumDirEntries,
-	// The total size of the EFS file, not including the part of the disk file before the EFS header
-	IN DWORD nFileSize,
-	// The largest offset of the end of a file
-	OUT LPDWORD lpnInsertPoint
-)
-{
-	assert(pDirectory);
-	assert(nFileSize);
-	assert(lpnInsertPoint);
-
-	*lpnInsertPoint = sizeof(EFSFILEHEADER);
-
-	// Loop through the list to do two things
-	for (DWORD iCurDirEntry = 0; iCurDirEntry < nNumDirEntries; iCurDirEntry++)
-	{
-		// Skip files that are 0 bytes, since the file offset isn't used, and shouldn't be checked
-		if (pDirectory[iCurDirEntry].dwSize == 0)
-			continue;
-
-		// Find the insert point for the EFS file by finding the largest offset after all files in the EFS file
-		*lpnInsertPoint = (std::max)(*lpnInsertPoint,
-			pDirectory[iCurDirEntry].dwOffset +
-			pDirectory[iCurDirEntry].dwSize);
-	}
-
-	// Trivial integrity check: check to make sure the insert point is within the file on disk. If this is not the case, it means at least one of the directory entries is corrupted, and crashes will likely ensue.
-	if (*lpnInsertPoint <= nFileSize)
-		return TRUE;
-
-	return FALSE;
-}
-
-// Loads an EFS file from a file on disk at the specified offset, and returns an EFS write handle for it. On success, the hEFSFile ownership is transferred to the EFS write handle.
-BOOL LoadEFSFile(
-	// Handle of the file on disk to load from
-	IN HANDLE hEFSFile,
-	// Offset of the EFS header in the file on disk
-	IN DWORD dwHeaderOffset,
-	// The returned EFS write handle. This is allocated by the caller.
-	OUT EFSFILEHANDLEFORWRITE *pEFSFile
-)
-{
-	assert(hEFSFile != INVALID_HANDLE_VALUE);
-	assert(dwHeaderOffset);
-	assert(pEFSFile);
-
-	// Read the header
-	EFSFILEHEADER header;
-	DWORD dwBytesRead;
-
-	SetFilePointer(hEFSFile, dwHeaderOffset, NULL, FILE_BEGIN);
-	if (!ReadFile(hEFSFile, &header, sizeof(EFSFILEHEADER), &dwBytesRead, NULL)
-		|| (dwBytesRead == sizeof(EFSFILEHEADER)))
-		return FALSE;
-
-	// Allocate the directory for the EFS file
-	DWORD nNumDirEntriesToAlloc = header.dwNumDirectoryEntries + 32,
-		nNumBytesToAlloc = nNumDirEntriesToAlloc * sizeof(EFSDIRECTORYENTRY);
-	EFSDIRECTORYENTRY *pDirEntry;
-
-	pDirEntry = (EFSDIRECTORYENTRY *)malloc(nNumBytesToAlloc);
-	if (!pDirEntry)
-		return FALSE;
-
-	// Set up the directory and the EFS handle (most of it)
-	ZeroMemory(pDirEntry, nNumBytesToAlloc);
-
-	pEFSFile->hFile = hEFSFile;
-	pEFSFile->bModified = FALSE;
-
-	pEFSFile->dwHeaderOffset = dwHeaderOffset;
-	pEFSFile->dwInsertPoint = sizeof(EFSFILEHEADER);
-
-	pEFSFile->nNumDirectoryEntries = header.dwNumDirectoryEntries;
-	pEFSFile->nMaxDirectoryEntries = nNumDirEntriesToAlloc;
-
-	pEFSFile->pDirectory = pDirEntry;
-
-	// If there are no directory entries to read from the file, we're done
-	if (!header.dwNumDirectoryEntries)
-		return TRUE;
-
-	// Read the directory entries from the file
-	DWORD nNumBytesToRead = header.dwNumDirectoryEntries * sizeof(EFSDIRECTORYENTRY);
-	SetFilePointer(hEFSFile, dwHeaderOffset + header.dwDirectoryOffset, NULL, FILE_BEGIN);
-	if (ReadFile(hEFSFile, pDirEntry, nNumBytesToRead, &dwBytesRead, NULL)
-		&& (dwBytesRead == nNumBytesToRead))
-	{
-		if (CheckEFSDirectoryAndFindInsertPoint(pDirEntry, header.dwNumDirectoryEntries, GetFileSize(hEFSFile, NULL) - dwHeaderOffset, &pEFSFile->dwInsertPoint))
-			return TRUE;
-	}
-
-	// Failed. Clean up.
-	free(pDirEntry);
-	pEFSFile->pDirectory = NULL;
-
-	return FALSE;
-}
-
 BOOL WINAPI MapFileIntoMemoryForRead(
 	IN LPCSTR lpszFileName,
 	OUT LPCVOID *lplpvFileData,
@@ -520,15 +445,9 @@ EFSHANDLEFORWRITE WINAPI OpenEFSFileForWrite(
 	{
 		ZeroMemory(pFile, sizeof(EFSFILEHANDLEFORWRITE));
 
-		// Find out if there's already an EFS archive in the file
+		// Find out if there's already an EFS archive in the file. Adding to one isn't supported, as a SEMPQ is always made from the stub alone, which has none.
 		DWORD dwHeaderOffset;
-		if (FindEFSHeader(hEFSFile, &dwHeaderOffset))
-		{
-			// There is. Try to load it.
-			if (LoadEFSFile(hEFSFile, dwHeaderOffset, pFile))
-				return (EFSHANDLEFORWRITE)pFile;
-		}
-		else
+		if (!FindEFSHeader(hEFSFile, &dwHeaderOffset))
 		{
 			// There isn't. Append one to the file.
 			if (CreateEFSFile(hEFSFile, pFile))
@@ -562,7 +481,8 @@ BOOL SaveEFSFile(
 	DWORD dwDirectorySize = 
 		pEFSFile->nNumDirectoryEntries * sizeof(EFSDIRECTORYENTRY), dwBytesWritten;
 
-	ZeroMemory(&header, sizeof(EFSDIRECTORYENTRY));
+	// All of it, as its unused end is written to the file too
+	ZeroMemory(&header, sizeof(EFSFILEHEADER));
 
 	header.dwSignature = EFS_SIGNATURE;
 	header.dwVersion = 0x00000001;
@@ -677,6 +597,10 @@ BOOL AddUncompressedToEFSFile(
 	}
 
 	// The file size isn't 0, so we have to add it
+	// Storm looks for an MPQ at every SECTOR_SIZE bytes of a SEMPQ, from its start. A file that's an MPQ, or has one inside at a multiple of SECTOR_SIZE, mustn't start at one of those places, or Storm could take it for the SEMPQ's own MPQ. Skipping a byte moves every such place inside the file off them.
+	if ((pEFSFile->dwHeaderOffset + pEFSFile->dwInsertPoint) % SECTOR_SIZE == 0)
+		pEFSFile->dwInsertPoint++;
+
 	// Allocate a read buffer
 	DWORD dwBufferSize = (std::min)(dwFileSize, (DWORD)(128 << 10));
 	LPBYTE lpbyReadBuffer = (LPBYTE)malloc(dwBufferSize);
@@ -723,8 +647,8 @@ BOOL AddUncompressedToEFSFile(
 	}
 	else
 	{
-		// Addition failed. Roll back the changes by reverting the insert point to what it was before we started writing.
-		SetFilePointer(pEFSFile->hFile, pEFSFile->dwInsertPoint, NULL, FILE_BEGIN);
+		// Addition failed. Roll back the changes by reverting the insert point to what it was before we started writing. The insert point is counted from the header.
+		SetFilePointer(pEFSFile->hFile, pEFSFile->dwHeaderOffset + pEFSFile->dwInsertPoint, NULL, FILE_BEGIN);
 		SetEndOfFile(pEFSFile->hFile);
 
 		bRetVal = FALSE;
@@ -833,19 +757,18 @@ EFSHANDLEFORREAD WINAPI GetEFSHandleFromMappedFile(
 	{
 		pHeader = (EFSFILEHEADER *)(lpbyFileData + dwFileOffset);
 
-		// Does it look like an EFS header?
+		// Does it look like an EFS header, with a directory that's within the file?
+		const ULONGLONG nBytesFromHeader = dwFileSize - dwFileOffset;
 		if ((pHeader->dwSignature == EFS_SIGNATURE) &&
 
 			(pHeader->dwVersion == 0x00000001) &&
 
-			((dwFileOffset + pHeader->dwFileSize) <= dwFileSize) &&
-			((dwFileOffset + pHeader->dwDirectoryOffset + (pHeader->dwNumDirectoryEntries * sizeof(EFSDIRECTORYENTRY))) <= dwFileSize))
+			IsEFSArchiveWithinFile(pHeader->dwFileSize, pHeader->dwDirectoryOffset, pHeader->dwNumDirectoryEntries, NULL, nBytesFromHeader))
 		{
-			// Yes. Check its directory for validity.
+			// Yes. Check that every file in its directory is within the file too.
 			EFSDIRECTORYENTRY *pDirectory = (EFSDIRECTORYENTRY *)(lpbyFileData + dwFileOffset + pHeader->dwDirectoryOffset);
-			DWORD dwInsertPoint;
 
-			if (CheckEFSDirectoryAndFindInsertPoint(pDirectory, pHeader->dwNumDirectoryEntries, dwFileSize, &dwInsertPoint))
+			if (IsEFSArchiveWithinFile(pHeader->dwFileSize, pHeader->dwDirectoryOffset, pHeader->dwNumDirectoryEntries, pDirectory, nBytesFromHeader))
 				return (EFSHANDLEFORREAD)(pHeader);	// Directory looks good
 		}
 

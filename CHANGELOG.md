@@ -7,23 +7,74 @@ All notable changes to this project from 2009 and onwards will be documented in 
 ### Added
 - MPQs, plugins (.qdp) and folders of MPQs dropped on MPQDraft, or opened with it, are added to the patch wizard, which opens straight away.
 - Automated tests, which run with every build on GitHub. These include running a stand-in game through the patcher.
+- A new kind of plugin, which can be written in any programming language that can make Windows DLLs, not only C++. Existing plugins keep working. New plugins can also stop the game with their own message, without MPQDraft adding a second error, and be told when the game exits. They can be written in plain C, and need no extra files to tell Windows what they provide. They describe themselves in a short text, so MPQDraft can tell what they are, and refuse one that needs a newer MPQDraft, without running them. MPQDraft only runs them once they're ticked, so a broken one doesn't affect the plugin page until it's used. They're also told which language to show their own messages in. Before the game starts or a SEMPQ is made, they're told the game, its version, the MPQs and the other plugins, and can stop with errors or warn about problems. In the game, they're told the game, its version and the other plugins too, and can list the MPQs open in the game, the game's own as well as the mod's, read a file from each on its own, such as to combine files that several MPQs have, and be told when one opens or closes. They can also be told when the game's first window is shown, rather than having to wait for it themselves. From inside the game, they can report errors, warnings and other messages back to MPQDraft. When the game has ended, MPQDraft or the SEMPQ shows the errors, such as why a plugin stopped the game, and the command line prints every message. They can also have MPQDraft replace a function the game calls, such as one that opens a file, with one of their own. Several plugins can then replace the same function and still work together, and with the MPQs of the mod. A plugin can say that it needs another plugin, has to start after it, or doesn't work with it, and MPQDraft then starts them in the right order, or tells the user why they can't be used together. Plugins can also offer functions of their own to other plugins, so one plugin can do a job that several others build on. In the game, they're also told whether a launcher started it, and whether the game has started itself again. They can also prepare each time the game is about to be started, before any of it runs, and stop it from starting with a message. This works in SEMPQs too. A plugin that's only for some versions of a game is also asked about the game each time it's about to be started. So a SEMPQ whose plugin doesn't work with the player's version of the game now says so, instead of starting the game.
+- Settings for the new kind of plugin. A plugin describes its settings, such as a file to use, some text, a yes or no, or a choice, and MPQDraft checks them and passes them on, including in SEMPQs. MPQDraft remembers them and shows them under the plugin list. They're set with the plugin page's Configure button, or on the command line with `--plugin-option`.
+- A plugin SDK for plugin authors, released as a zip beside MPQDraft: a guide, the plugin interface, and a sample plugin with its source, which reports the files a game opens. The sample can be used under the MIT license as well as the CDDL, so a plugin started from it can have any license.
+- For plugin authors, the command line's new `--plugin-log` keeps what the plugins reported in a file.
+- For plugin authors, the command line's new `--wait-for-debugger` makes the game wait for a debugger before it loads the plugins, so a plugin can be followed from its very start.
+- New plugins can give their name, description and settings in several languages, and MPQDraft shows them in the language it's set to. A SEMPQ uses the language of the player's Windows.
+- When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- When a game can't be started or patched, MPQDraft, its command line and SEMPQs now say why, in English: the program can't be found or needs administrator rights, it's a 64-bit program, it doesn't use MPQs, an MPQ or a plugin couldn't be loaded, or the game was never started by its launcher. They used to say only that the patch failed. Problems found inside the game are no longer shown in a window there, but once the game has ended, together with what the plugins reported.
+- Whether a game was patched is no longer guessed from how long it ran. A patched game that's closed within two seconds isn't called a failure, and a game that couldn't be patched is, however long its error stayed on screen.
+- On the command line, `sempq` no longer replaces an existing file unless it's a SEMPQ, so a mistyped `--output` can't wipe another file. The new `--overwrite` replaces any file.
+- Up to 64 MPQs and 32 plugins can now be used at once, instead of 8 of each, and the plugins can bring up to 256 files of their own, instead of 32.
+- When an MPQ can't be loaded in the game, the error now names the MPQ and says why.
+- MPQDraft now opens a mod's MPQs before the game starts, instead of when the game opens its own, so plugins can read the mod as soon as they start.
 - MPQDraft now starts games in a way that antivirus software is less likely to flag as suspicious.
 - MPQDraft's files, and the SEMPQs it creates, are now much smaller and say what they are, which also makes antivirus software less likely to flag them.
 - Standard buttons and dialogs, such as the wizards' Next and Cancel buttons, are now translated in every release.
 - The patch wizard is now wider and less tall, so its welcome text fits without scrolling.
 - Releases are no longer packed with Enigma Virtual Box, which made many antivirus programs flag MPQDraft.
+- The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
 - Pictures and icons are no longer tiny next to the text on high-resolution screens.
+- A plugin that gives two of its files the same number, or gives one the number of the plugin itself, is now refused with the reason. In the game, and above all in a SEMPQ, the plugin got the wrong file's contents, with no error.
+- A SEMPQ can no longer be saved under a name that doesn't end in `.exe`, which Windows wouldn't run. The wizard marks the name, and the command line says so.
+- A SEMPQ's custom icon now replaces the default icon, rather than being added beside it, so the SEMPQ has only the one icon for Windows to show.
+- A SEMPQ that's been cut short or damaged, such as by a download that didn't finish, is now noticed in more cases, instead of crashing when it's started.
+- SEMPQs no longer contain a few stray bytes of whatever was in MPQDraft's memory when they were made.
+- Two rare failures while a game is being started are now handled properly. They could close something else that MPQDraft, or a patched game starting another program, had open, or start the game in a state where it crashed.
+- Starting a game while one started earlier, by another MPQDraft or SEMPQ, is still running could in rare cases crash MPQDraft or change the mod under the running game. Each game now keeps its own.
+- "Do not inject into child processes" together with a shunt count is now refused with an explanation, in MPQDraft, on the command line and when making a SEMPQ. The two can't work together, and the game used to start without the mod, with no error.
+- A patched game can start 64-bit programs of its own again, such as a helper or a launcher. MPQDraft closed them as soon as they started.
+- The patch wizard no longer stays on screen, not responding, for as long as the game runs. MPQDraft's windows are hidden until the game has ended, and anything that went wrong in the game is shown then.
+- If the game can't be started from the patch wizard, the wizard now stays open, so what's wrong can be changed without entering everything again.
+- The SEMPQ wizard no longer reads its pages and asks plugins for their files in the background while it writes the SEMPQ, which could crash MPQDraft or a plugin.
+- Making a SEMPQ that fails or is cancelled no longer leaves a broken file behind, and a file that already had the SEMPQ's name is left as it was. It used to be replaced as soon as MPQDraft started writing.
+- A SEMPQ can no longer be saved over its own MPQ, icon or plugin files, or over the game it starts. Saving it over its MPQ used to destroy the MPQ.
+- When a game opens an MPQ that's inside one of its own MPQs, it now gets the mod's copy only if extended file redirection is on, as with other files. It used to depend on how the game was built. Plugins are now told of such MPQs either way.
+- MPQDraft and SEMPQs no longer leave a copy of their patcher in the temporary folder each time a game is started. Making a SEMPQ no longer leaves one there until MPQDraft is closed.
+- Builds of the games whose Storm library has another name, such as some beta versions, now work fully with mods and plugins.
+- SEMPQs made on the command line for a game from the list now use that game's own file redirection setting, unless told otherwise. Those for Diablo II used to get a setting the game isn't meant to have.
+- SEMPQs for Diablo II and Warcraft III made from the launcher's path now patch the game, as those made from the list of games do.
+- A SEMPQ now starts the game in the game's own folder, as MPQDraft does, instead of in the SEMPQ's folder.
+- SEMPQs for a program picked by its path now keep their shunt count, which was always saved as 0.
+- SEMPQs that find the program by its full path in the registry (`--full-path`) can be made again without also giving file names.
+- A SEMPQ now finds the game when the registry has a leftover entry for the current user and the right one for the computer.
+- A SEMPQ now says so if its patcher can't be loaded, such as when antivirus software has removed it, instead of crashing.
+- Diablo II and Warcraft III can be patched again from the patch wizard, and now also from the command line. MPQDraft patched their launchers instead of the games, so mods gave an error and plugins had no effect. SEMPQs weren't affected.
+- Mods now load in StarCraft 1.05 and Brood War 1.05 to 1.07, which refused MPQDraft's way of opening MPQs. The game used to close with "the patch MPQs could not be loaded".
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
 - Games, mods and plugins in folders with non-English letters now work. If a name can't be used with the system's language settings, MPQDraft now says so.
 - Games picked with a Browse button now start in the right folder, and SEMPQs made this way now find their game.
 - Relative paths on the command line now work from any folder.
-- Using more than 8 MPQs or plugins on the command line now gives a clear error, instead of crashing the game.
+- Using more MPQs or plugins on the command line than MPQDraft can load now gives a clear error, instead of crashing the game.
 - Very long paths and game parameters no longer cause crashes. Paths that are too long now give a clear error.
 - A plugin that reports the wrong number of files can no longer crash MPQDraft.
+- Plugins that can't be used with the chosen game are greyed out, with the reason, as the original MPQDraft did by hiding them. A plugin can say which games it's for, or refuse a game's program when asked. The command line refuses such plugins.
+- Plugins that come with DLLs of their own, beside them, now load, rather than failing because Windows looked for those DLLs in the game's folder. This works in SEMPQs too, where plugins' files now keep their names.
+- A plugin that can't give the files it needs now stops the game from starting, or the SEMPQ from being made, with its reason, instead of running without them.
+- MPQs and plugins that are missing, such as on a drive that isn't connected, or plugins that fail to load, now stay in the wizards' lists with their ticks, rather than being forgotten. A ticked MPQ that's missing keeps the wizard from going on, and says so, as the game would otherwise start without part of the mod.
+- The MPQ page now says at once why Next is disabled, such as when too many MPQs are ticked.
+- The plugin list shows each plugin's version and file name again, so two versions of a plugin can be told apart, and its author and description when pointed at.
+- The patch wizard's last button now says Launch in every language, not only in English.
+- A SEMPQ whose plugins carry MPQ files of their own can no longer load one of those in place of its own mod.
+- A mod's MPQs no longer stop working when a plugin opens and closes an MPQ of its own as it starts, or when the game closes an MPQ in a way MPQDraft didn't expect.
+- The SEMPQ wizard now checks that plugins are ready before making a SEMPQ, as the patch wizard does. A plugin that isn't ready no longer closes the patch wizard; it now stays open on the plugin page.
+- Two plugins that would mix up each other's files, such as two copies of the same plugin, can no longer be used together. MPQDraft now says which ones they are.
 - Damaged icon files are now rejected with a clear error when creating a SEMPQ.
 - Fixed crashes in games that look up certain system or Storm functions while patched.
 - Diablo, Hellfire and Lords of Magic SE are patched again when started from the patch wizard, as in 2009. The wizard waited for the game to restart itself, so nothing was patched if it didn't.
@@ -38,6 +89,10 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The SEMPQ name box now stops at the length a SEMPQ can hold, which is fewer letters in Chinese, Japanese or Korean. Longer names used to be cut off without warning, sometimes in the middle of a letter.
 - Adding an MPQ or plugin that's already in the list ticks it, as in 2009, instead of doing nothing.
 - A folder added to the patch wizard's MPQ list stays in the list again, with its MPQs listed under it, as in 2009. MPQs added to the folder or removed from it show up the next time. An MPQ can be moved out of its folder to change where it's loaded, and stays in the folder as well.
+- The command line version now shows its output and errors in the terminal it's started from. Before, they were only seen when sent to a file. Letters outside English in them are now readable.
+- The SEMPQ wizard no longer refuses to save in folders such as Desktop or Documents when Windows has marked them read-only, which it does to folders with a custom look. It now tries making a file there instead.
+- Old plugins are again only started in the game, as in 2009, and not also asked their name and number there, which some might not expect.
+- A game whose own files use its MPQs while the game is closing no longer crashes then.
 
 
 
