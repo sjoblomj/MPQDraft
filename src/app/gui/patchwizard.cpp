@@ -1852,23 +1852,24 @@ PatchWizard::PatchWizard(QWidget *parent)
     // Set the wizard sidebar image with margin and frame
     QPixmap originalPixmap(":/images/wizard.png");
     int innerMargin = 10;  // Space between frame and image
-    int outerMargin = 25;  // Space between canvas edge and frame
+    int outerMargin = 25;  // Space between canvas edge and frame, at the sides
+    int outerMarginY = 10; // Above and below the frame, which keeps the wizard low
     int frameWidth = 1;
 
     // Calculate total canvas size
     QPixmap pixmapWithMargin(originalPixmap.width()  + innerMargin * 2 + frameWidth * 2 + outerMargin * 2,
-                             originalPixmap.height() + innerMargin * 2 + frameWidth * 2 + outerMargin * 2);
+                             originalPixmap.height() + innerMargin * 2 + frameWidth * 2 + outerMarginY * 2);
     pixmapWithMargin.fill(Qt::transparent);
     QPainter painter(&pixmapWithMargin);
     painter.setRenderHint(QPainter::Antialiasing, false);
 
     // Calculate positions
     int frameX = outerMargin;
-    int frameY = outerMargin;
+    int frameY = outerMarginY;
     int frameRectWidth  = originalPixmap.width()  + innerMargin * 2 + frameWidth * 2;
     int frameRectHeight = originalPixmap.height() + innerMargin * 2 + frameWidth * 2;
     int imageX = outerMargin + frameWidth + innerMargin;
-    int imageY = outerMargin + frameWidth + innerMargin;
+    int imageY = outerMarginY + frameWidth + innerMargin;
 
     // Draw the background inside the frame (light gray)
     painter.fillRect(frameX + frameWidth, frameY + frameWidth,
@@ -1897,7 +1898,10 @@ PatchWizard::PatchWizard(QWidget *parent)
     addPage(mpqPage);
     addPage(pluginPage);
 
-    setMinimumSize(600, 550);
+    // Wide rather than tall, which suits wide screens and the intro text.
+    // The side image sets the lowest height.
+    setMinimumSize(600, 475);
+    resize(820, 480);
 }
 
 void PatchWizard::accept()

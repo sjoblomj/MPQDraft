@@ -771,6 +771,14 @@ private slots:
 	}
 
 	// After a drop that ends as a move, the view deletes what's selected
+	// Wide screens have more room across than down, so the patch wizard is wide
+	void patchWizardOpensWiderThanTall()
+	{
+		PatchWizard wizard;
+		wizard.show();
+		QVERIFY(wizard.width() >= wizard.height() * 3 / 2);
+	}
+
 	void droppedEntriesStayListed()
 	{
 		const QString folder = createFolder("dragging");
