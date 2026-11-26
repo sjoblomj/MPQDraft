@@ -86,6 +86,30 @@ private:
 		return icon;
 	}
 
+	// A valid icon with one image of that many bytes
+	static QByteArray iconWithImageOfSize(int nImageSize)
+	{
+		QByteArray icon = iconContents().left(6 + 16);
+		const DWORD dwSize = (DWORD)nImageSize;
+		memcpy(icon.data() + 6 + 8, &dwSize, sizeof(dwSize));
+		return icon + QByteArray(nImageSize, 'i');
+	}
+
+	// The memory the process has committed for itself, found by going through its address space, as Wine doesn't count it
+	static qint64 privateMemory()
+	{
+		qint64 nCommitted = 0;
+		MEMORY_BASIC_INFORMATION info;
+		for (const BYTE* lpAddress = NULL; VirtualQuery(lpAddress, &info, sizeof(info)); lpAddress = (const BYTE*)info.BaseAddress + info.RegionSize)
+		{
+			if (info.State == MEM_COMMIT && info.Type == MEM_PRIVATE)
+				nCommitted += (qint64)info.RegionSize;
+			if ((UINT_PTR)info.BaseAddress + info.RegionSize < (UINT_PTR)info.BaseAddress)
+				break;
+		}
+		return nCommitted;
+	}
+
 	struct ProgramResource
 	{
 		int id;
@@ -309,6 +333,25 @@ private slots:
 		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
 		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.ico", "mod.mpq"}));
+	}
+
+	// Making a SEMPQ with an icon used to keep a copy of the icon in memory
+	void makingSEMPQsWithAnIconDoesNotUseUpMemory()
+	{
+		const int nImageSize = 4 * 1024 * 1024, nSEMPQs = 10;
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.iconPath = writeFile("mod.ico", iconWithImageOfSize(nImageSize)).toStdString();
+
+		// Once first, so that what's kept from then on, such as the heap's own room, doesn't count
+		std::string errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+		const qint64 nBefore = privateMemory();
+		for (int i = 0; i < nSEMPQs; i++)
+			QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+		const qint64 nGrowth = privateMemory() - nBefore;
+
+		QVERIFY2(nGrowth < (qint64)nImageSize * nSEMPQs / 2, QByteArray::number(nGrowth).constData());
 	}
 
 	void aSEMPQWithoutAnIconHasTheStubsOwn()

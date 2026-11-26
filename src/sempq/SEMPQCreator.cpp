@@ -944,12 +944,12 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	DWORD dwIconFileSize = GetFileSize(hIconFile, NULL);
 
 	// Read the entire icon file into memory
-	LPBYTE lpIconData = new BYTE[dwIconFileSize];
+	std::vector<BYTE> iconData(dwIconFileSize);
+	LPBYTE lpIconData = iconData.data();
 	DWORD dwBytesRead;
 	if (!ReadFile(hIconFile, lpIconData, dwIconFileSize, &dwBytesRead, NULL) ||
 		dwBytesRead != dwIconFileSize)
 	{
-		delete[] lpIconData;
 		CloseHandle(hIconFile);
 		errorMessage = "Unable to read icon file: " + params.iconPath;
 		return false;
@@ -960,7 +960,6 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	std::string iconError;
 	if (!validateIconData(lpIconData, dwIconFileSize, iconError))
 	{
-		delete[] lpIconData;
 		errorMessage = "Invalid icon file: " + params.iconPath + ". " + iconError + ".";
 		return false;
 	}
@@ -973,7 +972,6 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	std::vector<ExistingResource> stubIcons;
 	if (!FindIconResources(filePath, stubIcons))
 	{
-		delete[] lpIconData;
 		errorMessage = "Unable to read the resources of: " + params.outputPath;
 		return false;
 	}
@@ -982,7 +980,6 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	HANDLE hUpdate = BeginUpdateResource(filePath.c_str(), FALSE);
 	if (hUpdate == NULL)
 	{
-		delete[] lpIconData;
 		errorMessage = "Unable to begin resource update on: " + params.outputPath;
 		return false;
 	}
@@ -1022,7 +1019,8 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	// Create the GRPICONDIR structure for RT_GROUP_ICON
 	// Size = header + entries
 	DWORD dwGrpIconSize = sizeof(GRPICONDIR) + nIconCount * sizeof(GRPICONDIRENTRY);
-	LPBYTE lpGrpIconData = new BYTE[dwGrpIconSize];
+	std::vector<BYTE> grpIconData(dwGrpIconSize);
+	LPBYTE lpGrpIconData = grpIconData.data();
 	GRPICONDIR* pGrpIconDir = (GRPICONDIR*)lpGrpIconData;
 	pGrpIconDir->idReserved = 0;
 	pGrpIconDir->idType = 1;
