@@ -69,37 +69,19 @@ private slots:
 		memset(&child, 0, sizeof(child));
 	}
 
-	// --- The patch's section and its mutex, which the new process is given handles to ---
+	// --- The patch's section, which the new process is given a handle to -------
 
-	void theNewProcessIsGivenHandlesOfItsOwn()
-	{
-		HANDLE hContext = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, sectionName.constData());
-		HANDLE hMutex = CreateMutexA(NULL, FALSE, NULL);
-		QVERIFY(hContext && hMutex);
-
-		HANDLE hChildContext = NULL, hChildMutex = NULL;
-		QVERIFY(DuplicatePatchContextInChild(child.hProcess, hContext, hMutex, hChildContext, hChildMutex));
-
-		// Ours can go, and the new process keeps the section
-		CloseHandle(hContext);
-		CloseHandle(hMutex);
-		QVERIFY(sectionExists());
-	}
-
-	// If it can only be given the first of the two, the first is taken back from
-	// it. The handle is the new process's: closing it as one of ours would close
-	// whatever of ours happens to have that number.
-	void aHandleGivenIsTakenBackWhenTheOtherCannotBeGiven()
+	void theNewProcessIsGivenAHandleOfItsOwn()
 	{
 		HANDLE hContext = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, sectionName.constData());
 		QVERIFY(hContext);
-		const HANDLE hNotAMutex = (HANDLE)0x7FFFFFF0;	// No handle of ours
 
-		HANDLE hChildContext = NULL, hChildMutex = NULL;
-		QVERIFY(!DuplicatePatchContextInChild(child.hProcess, hContext, hNotAMutex, hChildContext, hChildMutex));
+		HANDLE hChildContext = NULL;
+		QVERIFY(DuplicatePatchContextInChild(child.hProcess, hContext, hChildContext));
 
+		// Ours can go, and the new process keeps the section
 		CloseHandle(hContext);
-		QVERIFY2(!sectionExists(), "The new process was left with a handle to the section");
+		QVERIFY(sectionExists());
 	}
 
 	// --- The loader, which the new process's thread is pointed at ---------------

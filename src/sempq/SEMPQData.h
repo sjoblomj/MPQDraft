@@ -27,7 +27,6 @@ typedef uint32_t DWORD;
 
 // SEMPQs are fairly complicated. They consist of, in order, the SEMPQ executable stub, and Embedded File System (EFS), and the MPQ itself. Apart from the STUBDATA resource, the SEMPQ portion is invariant. The EFS contains all the plugins and plugin support files, as well as the MPQDraft DLL itself. The MPQ is just the MPQ used when creating the SEMPQ; originally, Storm would not load MPQs which were not at the very end of the disk file, but that restriction has since been removed to support the strong digital signature in Warcraft III.
 #define STUBDATASIZE 0x400
-#define STUBDATA_KEY 0xD7DCA2D6 // STUBDATA in MPQ hash
 
 // The description of the patch target which is stored in an SEMPQ's STUBDATA structure. Note that all pointers are relative offsets from the start of the PATCHTARGETEX when stored in the SEMPQ, and adjusted when loaded into memory. For the exact meaning of fields, see MPQStub.cpp.
 struct PATCHTARGETEX

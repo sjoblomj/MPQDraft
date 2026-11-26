@@ -21,7 +21,7 @@
 // One thing that's worth noting is the meaning of the target path and the shunt count. Both the target path and shunting system are parts of the solution to one problem: how to determine which process is the one we want to patch, so that we don't load MPQs and plugins in every single process we happen to get injected into. There are two reasons this is not straightforward: first, games like Diablo II and Warcraft III have SecuROM wrapper executables which are executed every time the game is run. The purpose of these is to display a splash screen, wrap creation of the actual game executable, and then display an error message if the game fails to decrypt from CD-ROM; if this fails, the game executable will not be able to execute, and simply fails to start. As the stub is a different file than the game executable, the target path tells us which is the one we want to patch.
 // However, I observed even stranger behavior from one game: Diablo. For reasons unknown (I never did investigate, but I wouldn't be surprised if it was also related to DRM), when the Diablo executable is first run, it would spawn a second copy of the same executable, and then exit. This is what the shunt system is for: it tells the patcher how many times the target path should be executed before the patcher executes. E.g. 0 means it should execute the first time, 1 means it should skip the first execution, etc.
 
-// The structure that holds all the configuration information to perform an MPQDraft patch operation. One context will be created for each patching operation, and shared by all processes participating in the patch. This structure is the constant part of the patch context. After the constant part come the MPQ and module names, which are char(MPQDRAFT_MAX_PATH) and sizeof(MPQDRAFTPLUGINMODULE) sized, respectively. The patch context has an associated mutex used to protect writable members. However, at present there are no writable members. The shunt count remaining is not contained here, as it is something specific to each process, and cannot be shared.
+// The structure that holds all the configuration information to perform an MPQDraft patch operation. One context will be created for each patching operation, and shared by all processes participating in the patch. This structure is the constant part of the patch context. After the constant part come the MPQ and module names, which are char(MPQDRAFT_MAX_PATH) and sizeof(MPQDRAFTPLUGINMODULE) sized, respectively. None of it is written after it's created. The shunt count remaining is not contained here, as it is something specific to each process, and cannot be shared.
 struct MPQDRAFTPATCHCONTEXT
 {
 	DWORD dwSize;	// Size of this structure (as it's now variable)
@@ -51,11 +51,6 @@ struct MPQDRAFTPATCHCONTEXT
 	char szReportFile[MPQDRAFT_MAX_PATH];
 };
 
-// Claims ownership of the shared patch context simply by entering the mutex
-BOOL ClaimContext(HANDLE hContextMutex);
-// Release ownership of the patch context by leaving the mutex
-BOOL ReleaseContext(HANDLE hContextMutex);
-
 // Creates a patch context for a new patching session. This function is not to be used when creating a new process in an existing patching session (e.g. from inside a patched process).
 BOOL CreatePatchContext(
 	// Various patching flags
@@ -78,29 +73,23 @@ BOOL CreatePatchContext(
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,
 	// The patch context itself
-	OUT MPQDRAFTPATCHCONTEXT **ppContext,
-	// The mutex protecting the patch context
-	OUT HANDLE &rhContextMutex
+	OUT MPQDRAFTPATCHCONTEXT **ppContext
 );
 
-// This is a little bit misleading of a name. All it does is inject the patch context and mutex handles into the child process, so that they can access them.
+// This is a little bit misleading of a name. All it does is inject the patch context handle into the child process, so that it can access it.
 BOOL DuplicatePatchContextInChild(
 	// The child process to inject the handles into
 	IN HANDLE hChildProcess,
 	// The patch context in this process
 	IN HANDLE hCurrentContext,
-	// The patch context mutex in this process
-	IN HANDLE hCurrentContextMutex,
 	// The patch context HANDLE in the child process
-	OUT HANDLE &rhChildContext,
-	// The patch context mutex HANDLE in the child process
-	OUT HANDLE &rhChildContextMutex
+	OUT HANDLE &rhChildContext
 );
 
 // Opens the patch context by mapping the injected HANDLE into the address space. This is used inside patched processes. Returns NULL on failure.
 MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext);
-// Closes everything associated with the patch context - the HANDLE to the context mapping, the mapping itself, and the context mutex HANDLE.
-void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext, IN HANDLE hContextMutex);
+// Closes everything associated with the patch context - the HANDLE to the context mapping, and the mapping itself.
+void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext);
 // Wait for all processes that began with us to close, so that we can return to the caller (MPQDraft itself)
 void WaitForContextClose();
 
@@ -110,7 +99,6 @@ void WaitForContextClose();
 struct MPQDRAFTPATCHERDATA
 {
 	HANDLE hPatchContext;
-	HANDLE hContextMutex;
 
 	DWORD nShuntRemaining;
 
@@ -140,9 +128,8 @@ BOOL CreateAndPatchProcess(
 	IN LPSTARTUPINFO lpStartupInfo,
 	OUT LPPROCESS_INFORMATION lpProcessInformation,
 
-	// The patch context and its mutex to use
+	// The patch context to use
 	IN HANDLE hPatchContext,
-	IN HANDLE hPatchMutex,
 
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,

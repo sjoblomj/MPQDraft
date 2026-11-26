@@ -126,13 +126,6 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	return TRUE;
 }
 
-DWORD GetNumAuxFiles(IN EFSHANDLEFORREAD hEFSFile)
-{
-	assert(hEFSFile);
-
-	return GetNumEFSFiles(hEFSFile);
-}
-
 // The folder plugins' modules are unpacked into under their own names, and what's in it, so it can all be deleted afterwards
 struct UNPACKFOLDER
 {
@@ -269,7 +262,7 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	HANDLE hSEMPQMapping = CreateFileMapping(hSEMPQ, NULL, PAGE_READONLY, 0, 0, NULL);
 
 	CloseHandle(hSEMPQ);
-	if (hSEMPQMapping == INVALID_HANDLE_VALUE)
+	if (!hSEMPQMapping)
 		return FALSE;
 
 	LPVOID lpvSEMPQMapping = MapViewOfFile(hSEMPQMapping, FILE_MAP_READ, 0, 0, 0);

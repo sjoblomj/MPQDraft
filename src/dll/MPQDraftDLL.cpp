@@ -49,10 +49,9 @@ CRITICAL_SECTION g_csDataLock;	// Protects writable global data
 CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See the hooks plugins make, below.
 
 // Global MPQDraft variables
-// The patch context and mutex, constant
+// The patch context, constant
 HANDLE hPatchContext = NULL;
 MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
-HANDLE hPatchMutex = NULL;
 
 DWORD nShuntRemaining;	// *Constant
 // Where this process is among those of the patch, as MPQDRAFTPATCHERDATA has it, and whether it's the patch target itself. Set up as the process starts, then constant.
@@ -427,14 +426,6 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 				return FALSE;
 			}
 
-			// Validate that the critical section structure is in valid memory
-			MEMORY_BASIC_INFORMATION mbi;
-			if (!VirtualQuery(&g_csDataLock, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
-			{
-				QDebugWriteEntry("DllMain: Critical section memory is invalid");
-				return FALSE;
-			}
-
 			//_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_CHECK_ALWAYS_DF | _CRTDBG_CHECK_CRT_DF | _CRTDBG_LEAK_CHECK_DF);
 
 			// Since Windows Vista this can't raise an exception, and before that only when out of memory
@@ -651,7 +642,7 @@ BOOL WINAPI PatchCreateProcessA(
 	GetModuleFileNameA(NULL, szOwnPath, sizeof(szOwnPath));
 	szOwnPath[sizeof(szOwnPath) - 1] = '\0';
 
-	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hPatchMutex, (nShuntRemaining > 0 ? nShuntRemaining - 1 : 0), nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, (nShuntRemaining > 0 ? nShuntRemaining - 1 : 0), nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
 	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %d, thread ID %d", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
 
@@ -940,7 +931,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	// Open and write the header for the debug log
 	assert(QDebugOpenLogFile("MPQDraft Patcher", NULL, 0));
 
-	QDebugWriteEntry("MPQDraftInitialize(0x%X (0x%X, 0x%X), %d)", pData, pData->hPatchContext, pData->hContextMutex, nDataSize);
+	QDebugWriteEntry("MPQDraftInitialize(0x%X (0x%X), %d)", pData, pData->hPatchContext, nDataSize);
 
 #ifdef _DEBUG
 	// This is a feature I've used plenty to debug the patching system. If you hold down shift and control while this process is starting up, it will ask you if you want to break into the debugger. If you attach to the process with a debugger then, it will throw a breakpoint exception before most of the patching code gets executed.
@@ -965,7 +956,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		return FALSE;
 
 	hPatchContext = pData->hPatchContext;
-	hPatchMutex = pData->hContextMutex;
 
 	nShuntRemaining = pData->nShuntRemaining;
 	nProcessDepth = pData->nProcessDepth;
@@ -1101,8 +1091,6 @@ BOOL LoadContext()
 BOOL IsPatchTarget()
 {
 	QDebugWriteEntry("IsPatchTarget()");
-
-	BOOL bIsPatchTarget = FALSE;
 
 	// If we don't support spawning, we don't need to worry about patch targets
 	if (lpPatchContext->dwFlags & MPQD_NO_SPAWNING)
@@ -2505,13 +2493,12 @@ BOOL MPQDraftTerminate()
 	LeaveCriticalSection(&g_csDataLock);
 
 	// Close the patch context
-	if (hPatchContext && lpPatchContext && hPatchMutex)
+	if (hPatchContext && lpPatchContext)
 	{
-		CloseContext(hPatchContext, lpPatchContext, hPatchMutex);
+		CloseContext(hPatchContext, lpPatchContext);
 
 		hPatchContext = NULL;
 		lpPatchContext = NULL;
-		hPatchMutex = NULL;
 	}
 
 	return TRUE;
@@ -2608,9 +2595,9 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 
 	// Create a new context from parameters. Let the function assert if any of the parameters are invalid (so we don't have to).
 	MPQDRAFTPATCHCONTEXT *pPatchContext;
-	HANDLE hPatchContext, hPatchMutex;
+	HANDLE hPatchContext;
 
-	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext, hPatchMutex))
+	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext))
 	{
 		const DWORD dwError = GetLastError();
 		ReportOwnError(lpszReportFile, "MPQDraft could not set up the patch.\n\n" + describeSystemError(dwError, SystemMessage(dwError)));
@@ -2621,7 +2608,7 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	// The plugins get to prepare before the game's process exists, and may stop it from starting
 	if (!PrepareGame(pPatchContext, lpszTargetPath, nPatchMPQs, lplpszMPQNames))
 	{
-		CloseContext(hPatchContext, pPatchContext, hPatchMutex);
+		CloseContext(hPatchContext, pPatchContext);
 		SetLastError(ERROR_CANCELLED);
 		return FALSE;
 	}
@@ -2633,11 +2620,11 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	dwPatcherStartTick = GetTickCount();
 	DWORD dwFailedAt = 0;
 
-	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, hPatchMutex, nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
+	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
 	const DWORD dwError = bRetVal ? ERROR_SUCCESS : GetLastError();
 
 	// We're going to close the handles here because if injecting it into the process succeeded, that process will now have a reference to the context, so it will stay put. If injection failed, we need to close the context anyway, as part of clean-up.
-	CloseContext(hPatchContext, pPatchContext, hPatchMutex);
+	CloseContext(hPatchContext, pPatchContext);
 
 	const std::string program = lpszApplicationName ? lpszApplicationName : lpszTargetPath;
 	if (!bRetVal)

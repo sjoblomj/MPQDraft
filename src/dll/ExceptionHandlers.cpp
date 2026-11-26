@@ -5,9 +5,6 @@
 
 // Code is based on Skywing's code, with slight tweaks. The license of this file is not precisely known at the moment.
 
-#define ENCRYPT_START (NULL)
-#define ENCRYPT_END (NULL)
-
 typedef unsigned char STACKBYTES, *LPSTACKBYTES;
 typedef unsigned char CODEBYTES, *LPCODEBYTES;
 
@@ -15,7 +12,6 @@ char szExceptionInformation[16 << 10];
 
 void __cdecl DumphexToFile(void *Param, const char *pszFormat, ...)
 {
-	ENCRYPT_START;
 
 	va_list vlArgs;
 	char szTempBuffer[255], szBuffer[255], *p;
@@ -37,7 +33,6 @@ void __cdecl DumphexToFile(void *Param, const char *pszFormat, ...)
 
 	WriteFile((HANDLE)Param, szBuffer, strlen(szBuffer), &dwBytesWritten, 0);
 
-	ENCRYPT_END;
 }
 
 int __cdecl wsprintfcat(LPSTR lpszBuffer, LPCSTR lpszFormat, ...)
@@ -54,24 +49,14 @@ int __cdecl wsprintfcat(LPSTR lpszBuffer, LPCSTR lpszFormat, ...)
 
 HANDLE CreateReportLogFile(void)
 {
-	ENCRYPT_START;
 
-	char szLogFileName[MAX_PATH];
 	HANDLE hReportLog;
-
-	/*GetModuleFileName(0, szLogFileName, sizeof(szLogFileName));
-
-	LPSTR lpszPeriod = strrchr(szLogFileName, '.');
-
-	if(lpszPeriod++)
-		strcpy(lpszPeriod, "ERR");*/
 
 	hReportLog = CreateFile("MPQDraft Fatal Exception Log.txt", GENERIC_WRITE, FILE_SHARE_READ, 0, OPEN_ALWAYS,
 		FILE_ATTRIBUTE_NORMAL, 0);
 
 	SetFilePointer(hReportLog, 0, 0, FILE_END);
 
-	ENCRYPT_END;
 
 	return hReportLog;
 }
@@ -116,7 +101,6 @@ bool GetLogicalAddress(LPVOID lpAddress, LPSTR lpszFileName, DWORD dwBufferSize,
 
 void AppendStamp(LPSTR lpszBuffer)
 {
-	ENCRYPT_START;
 	SYSTEMTIME st;
 	GetLocalTime(&st);
 
@@ -125,12 +109,10 @@ void AppendStamp(LPSTR lpszBuffer)
 		st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
 //		tm->tm_mon+1, tm->tm_mday, tm->tm_year+1900,
 //		tm->tm_hour, tm->tm_min, tm->tm_sec, tm->tm_s);
-	ENCRYPT_END;
 }
 
 void DumpBytes(HANDLE hReportLog, LPBYTE lpBytes, DWORD dwMaxPosition)
 {
-	ENCRYPT_START;
 	DWORD dwPosition, dwBytesWritten;
 	char szBuffer[16];
 
@@ -141,29 +123,24 @@ void DumpBytes(HANDLE hReportLog, LPBYTE lpBytes, DWORD dwMaxPosition)
 		WriteFile(hReportLog, szBuffer, strlen(szBuffer), &dwBytesWritten, 0);
 		//CMemDumpHex((const char *)&lpBytes[dwPosition], 16, -1, DumphexToFile, (void *)hReportLog);
 	}
-	ENCRYPT_END;
 }
 
 void DumpStackBytes(HANDLE hReportLog, LPSTACKBYTES lpStack, DWORD dwMaxStackPosition)
 {
-	ENCRYPT_START;
 	DWORD dwBytesWritten;
 	static LPCSTR lpszStackBytesStart = "\r\nStack bytes:\r\n";
 
 	WriteFile(hReportLog, lpszStackBytesStart, strlen(lpszStackBytesStart), &dwBytesWritten, 0);
 	DumpBytes(hReportLog, (LPBYTE)lpStack, dwMaxStackPosition);
-	ENCRYPT_END;
 }
 
 void DumpCodeBytes(HANDLE hReportLog, LPCODEBYTES lpCode, DWORD dwMaxCodePosition)
 {
-	ENCRYPT_START;
 	DWORD dwBytesWritten;
 	static LPCSTR lpszCodeBytesStart = "\r\nCode bytes:\r\n";
 
 	WriteFile(hReportLog, lpszCodeBytesStart, strlen(lpszCodeBytesStart), &dwBytesWritten, 0);
 	DumpBytes(hReportLog, (LPBYTE)lpCode, dwMaxCodePosition);
-	ENCRYPT_END;
 }
 
 LPCSTR GetExceptionName(DWORD dwExceptionCode)
@@ -247,7 +224,6 @@ int HandleException(DWORD dwExceptionCode, LPEXCEPTION_POINTERS lpExceptionPoint
 /*	static critical_section ctExcept;
 	autolock lock(ctExcept);*/
 
-	ENCRYPT_START;
 
 	char szModule[MAX_PATH];
 	DWORD dwSection, dwOffset, dwContext, dwBytesWritten;
@@ -324,10 +300,6 @@ int HandleException(DWORD dwExceptionCode, LPEXCEPTION_POINTERS lpExceptionPoint
 			break;
 	} while(strlen(szExceptionInformation) < sizeof(szExceptionInformation) - (MAX_PATH + 35));
 
-//	StackTrace(lpExceptionPointers->ContextRecord, szExceptionInformation + strlen(szExceptionInformation), 50, 0);
-
-//	strcat(szExceptionInformation, "\r\n\r\n");
-
 	hReportLog = CreateReportLogFile();
 
 	if(hReportLog != INVALID_HANDLE_VALUE) {
@@ -346,98 +318,6 @@ int HandleException(DWORD dwExceptionCode, LPEXCEPTION_POINTERS lpExceptionPoint
 		MessageBox(HWND_DESKTOP, szExceptionInformation,
 		"MPQDraft fatal exception report - log saved to disk", MB_ICONERROR);
 
-	ENCRYPT_END;
 
 	return EXCEPTION_EXECUTE_HANDLER;
 }
-
-//#include <imagehlp_351.h>
-#if 0
-//********************************************************************
-void StackTrace(CONTEXT *pCtx,char *szBuffer,int MaxFrames,DWORD Flags)
-{
-  PSTR        pPath;
-  CONTEXT     Ctx;
-  STACKFRAME  Stk;
-  DWORD       symDisplacement,dwInstance;
-  HANDLE      hProcess = GetCurrentProcess();
-  BYTE    symbolBuffer[ sizeof(IMAGEHLP_SYMBOL) + 512 ];
-
-  // enter madness
-  //if (!(Flags & STK_NOLOCK))
-//    EnterCriticalSection(&Sec);
-  //pTrace->Init();
-  //Printf(pTrace,"Stack Trace\n");
-
-  // initialise IMAGEHLP
-//  pPath =  GetSearchPath();
-  char wnddir[MAX_PATH], Path[MAX_PATH];
-  GetWindowsDirectory(wnddir, sizeof(wnddir));
-  SymInitialize(hProcess,wnddir,FALSE);
-  //LocalFree(pPath);
-
-  // init the argument contexts.
-  memset(&Stk,0,sizeof(STACKFRAME));
-  memset(&Ctx,0,sizeof(CONTEXT));	
-  
-  // funny - if I copy the struct wholesale I get crashes...
-  Ctx.Esp = pCtx->Esp;
-  Ctx.Ebp = pCtx->Ebp;
-  Ctx.Eip = pCtx->Eip;
-
-  Stk.AddrStack.Offset = pCtx->Esp;
-  Stk.AddrStack.Mode   = AddrModeFlat;
-  Stk.AddrFrame.Offset = pCtx->Ebp;
-  Stk.AddrFrame.Mode   = AddrModeFlat;
-  Stk.AddrPC.Offset    = pCtx->Eip;
-  Stk.AddrPC.Mode      = AddrModeFlat;    
-
-  // run the loop. Just that.
-  for(int nFrames = 0;
-      StackWalk(IMAGE_FILE_MACHINE_I386,hProcess,
-		        NULL,&Stk,&Ctx,
-   				ReadProcessMemory,SymFunctionTableAccess,
-				SymGetModuleBase,NULL) && (nFrames < MaxFrames);nFrames++)
-  {
-    dwInstance = SymGetModuleBase(hProcess,Stk.AddrPC.Offset);    	
-	// invalid address - no module covers it.
-    if (!dwInstance)
-	  continue;
-
-    // get name of dll. No Module - no valid frame.
-    if (!GetModuleFileName((HINSTANCE)dwInstance,Path,sizeof(Path)))
-	  continue;	  
-
-	// get the symbol name
-    PIMAGEHLP_SYMBOL pSymbol = (PIMAGEHLP_SYMBOL)symbolBuffer;
-    pSymbol->MaxNameLength = sizeof(symbolBuffer)-sizeof(PIMAGEHLP_SYMBOL);
-
-    if (SymGetSymFromAddr(GetCurrentProcess(), 
-					      Stk.AddrPC.Offset,
-					     &symDisplacement,
-					      pSymbol))        
-//	  Printf(pTrace,"Function: %s\n",pSymbol->szName+1);
-wsprintfcat(szBuffer,"Function: %s\r\n", pSymbol->szName+1);
-	else 
-	  //Printf(pTrace,"Function: <NOSYMBOL>\n");
-  	  wsprintfcat(szBuffer, "Function: %08x\r\n", pSymbol->addr);
-
-	// show the header line
-	wsprintfcat(szBuffer,"File: %s\nRVA: %8.8X HINSTANCE: %8.8X BP: %8.8X\n",
-           Path,Stk.AddrPC.Offset - dwInstance,
-		   dwInstance,Stk.AddrFrame.Offset);
-
-
-	nFrames ++;
-	wsprintfcat(szBuffer,"\r\n");
-  }
-  SymCleanup(GetCurrentProcess());
-
-  // Uff! leave madness
-  wsprintf(szBuffer, "\r\n\r\n\r\n");
-//  Printf(pTrace,"End Of Stack Trace\n\n\n");
-  //pTrace->Close();
-  //if (!(Flags & STK_NOLOCK))
-//    LeaveCriticalSection(&Sec);
-}
-#endif

@@ -19,27 +19,11 @@
 #define CONTEXT_NAME_LENGTH 48
 
 // The template used to create the name of the patch context based on MPQDraft's process ID
-const char szSectionName[] = "MPQDRAFT_%08x_SECTION";
+const char szSectionName[] = "MPQDRAFT_%08lx_SECTION";
 // The same with a number added, for when that name is taken
-const char szNumberedSectionName[] = "MPQDRAFT_%08x_SECTION_%u";
+const char szNumberedSectionName[] = "MPQDRAFT_%08lx_SECTION_%lu";
 // The name of the section CreatePatchContext made last, which WaitForContextClose waits for
 static char szOwnContextName[CONTEXT_NAME_LENGTH] = "";
-
-BOOL ClaimContext(IN HANDLE hContextMutex)
-{
-	assert(hContextMutex);	// NULL if invalid
-
-	WaitForSingleObject(hContextMutex, INFINITE);
-
-	return TRUE;
-}
-
-BOOL ReleaseContext(IN HANDLE hContextMutex)
-{
-	assert(hContextMutex);
-
-	return ReleaseMutex(hContextMutex);
-}
 
 // The language plugins are told in the game, as given to MPQDraftSetLanguage
 static char szLaunchLanguage[16] = "";
@@ -111,9 +95,7 @@ BOOL CreatePatchContext(
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,
 	// The patch context itself
-	OUT MPQDRAFTPATCHCONTEXT **ppContext,
-	// The mutex protecting the patch context
-	OUT HANDLE &rhContextMutex
+	OUT MPQDRAFTPATCHCONTEXT **ppContext
 )
 {
 	// Assert that we're having fun
@@ -145,11 +127,6 @@ BOOL CreatePatchContext(
 	DWORD dwContextSize = sizeof(MPQDRAFTPATCHCONTEXT) 
 		+ nPatchMPQs * MPQDRAFT_MAX_PATH
 		+ nAuxModules * sizeof(MPQDRAFTPLUGINMODULE);
-
-	// Create the mutex to protect the context
-	rhContextMutex = CreateMutex(NULL, FALSE, NULL);
-	if (!rhContextMutex)	// NULL on failure
-		return FALSE;
 
 	// Create the context name. This is a bit of a hack to allow waiting for completion to occur
 	char szContextName[CONTEXT_NAME_LENGTH] = "";
@@ -225,70 +202,42 @@ BOOL CreatePatchContext(
 		CloseHandle(rhContext);
 	}
 
-	// Clean up on failure
-	CloseHandle(rhContextMutex);
-
 	return FALSE;
 }
 
 BOOL DuplicatePatchContextInChild(
 	IN HANDLE hChildProcess,
 	IN HANDLE hCurrentContext,
-	IN HANDLE hCurrentContextMutex,
-	OUT HANDLE &rhChildContext,
-	OUT HANDLE &rhChildContextMutex
+	OUT HANDLE &rhChildContext
 )
 {
 	assert(hChildProcess);	// NULL if invalid
 	assert(hCurrentContext);	// NULL if invalid
-	assert(hCurrentContextMutex);	// NULL if invalid
 
-	// Don't need the mutex, because we're not actually touching the patch context
-	HANDLE hCurProcess = GetCurrentProcess();
-
-	// Inject the patch context
-	if (!DuplicateHandle(hCurProcess, hCurrentContext, hChildProcess, 
-		&rhChildContext, 0, FALSE, DUPLICATE_SAME_ACCESS))
-		return FALSE;
-
-	// Inject the patch context mutex
-	if (DuplicateHandle(hCurProcess, hCurrentContextMutex, hChildProcess, 
-		&rhChildContextMutex, 0, FALSE, DUPLICATE_SAME_ACCESS))
-		return TRUE;	// Success
-
-	// Failed to inject the mutex. Clean up. The handle is the child's, so it's closed there: as one of ours, that number is some other handle, or none. It's taken back as a handle of ours, and that one closed, as Wine can't close a handle in another process without a process to move it to.
-	const DWORD dwError = GetLastError();
-	HANDLE hTakenBack = NULL;
-	if (DuplicateHandle(hChildProcess, rhChildContext, hCurProcess, &hTakenBack, 0, FALSE, DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE))
-		CloseHandle(hTakenBack);
-	SetLastError(dwError);
-
-	return FALSE;
+	return DuplicateHandle(GetCurrentProcess(), hCurrentContext, hChildProcess,
+		&rhChildContext, 0, FALSE, DUPLICATE_SAME_ACCESS);
 }
 
 MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext)
 {
-	// Don't need the mutex
 	assert(hContext);	// NULL if invalid
 
 	return (MPQDRAFTPATCHCONTEXT *)MapViewOfFile(hContext, FILE_MAP_WRITE, 0, 0, 0);
 }
 
-void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext, IN HANDLE hContextMutex)
+void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext)
 {
 	assert(hContext);
 	assert(lpContext);
-	assert(hContextMutex);
 
 	UnmapViewOfFile(lpContext);
 
 	CloseHandle(hContext);
-	CloseHandle(hContextMutex);
 }
 
 void WaitForContextClose()
 {
-	// This is an evil but effective hack to wait for patching completion. Note that we inject a HANDLE to the section and mutex into every single process, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the context reference count reaches 0, at which point we won't be able to open it anymore. This implies that this will be called from the MPQDraft (master patching) process, and that the context must be closed in this process before calling this function.
+	// This is an evil but effective hack to wait for patching completion. Note that we inject a HANDLE to the section into every single process, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the context reference count reaches 0, at which point we won't be able to open it anymore. This implies that this will be called from the MPQDraft (master patching) process, and that the context must be closed in this process before calling this function.
 	// The name of the context we created earlier
 	char szContextName[CONTEXT_NAME_LENGTH] = "";
 	strcpy(szContextName, szOwnContextName);
@@ -333,9 +282,8 @@ BOOL CreateAndPatchProcess(
 	IN LPSTARTUPINFO lpStartupInfo,
 	OUT LPPROCESS_INFORMATION lpProcessInformation,
 
-	// The patch context and its mutex to use
+	// The patch context to use
 	IN HANDLE hPatchContext,
-	IN HANDLE hPatchMutex,
 
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,
@@ -352,7 +300,6 @@ BOOL CreateAndPatchProcess(
 )
 {
 	assert(hPatchContext);
-	assert(hPatchMutex);
 	assert(pfnEntryPoint);
 
 	memset(lpProcessInformation, 0, sizeof(*lpProcessInformation));
@@ -385,15 +332,14 @@ BOOL CreateAndPatchProcess(
 	}
 
 	// Next, inject the context into the process
-	HANDLE hChildContext, hChildMutex;
+	HANDLE hChildContext;
 
-	if (dwFailedAt != PATCH_FAILED_64_BIT && DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hPatchMutex, hChildContext, hChildMutex))
+	if (dwFailedAt != PATCH_FAILED_64_BIT && DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hChildContext))
 	{
 		// Set up the data to pass to the patcher
 		MPQDRAFTPATCHERDATA patcherData;
 
 		patcherData.hPatchContext = hChildContext;
-		patcherData.hContextMutex = hChildMutex;
 		patcherData.nShuntRemaining = nShuntRemaining;
 		patcherData.nProcessDepth = nProcessDepth;
 		patcherData.nEarlierTargets = nEarlierTargets;
