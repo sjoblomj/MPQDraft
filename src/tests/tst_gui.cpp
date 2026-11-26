@@ -15,6 +15,7 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTreeWidget>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -89,16 +90,74 @@ private:
 		return path;
 	}
 
-	// The ticked entries of the MPQ list, which shows the paths
-	static QStringList checkedItems(QListWidget* list)
+	// The ticked MPQs of the MPQ list, outside folders, which shows their paths
+	static QStringList checkedItems(QTreeWidget* list)
 	{
 		QStringList result;
-		for (int i = 0; i < list->count(); ++i)
+		for (int i = 0; i < list->topLevelItemCount(); ++i)
 		{
-			if (list->item(i)->checkState() == Qt::Checked)
-				result << list->item(i)->text();
+			if (list->topLevelItem(i)->checkState(0) == Qt::Checked)
+				result << list->topLevelItem(i)->text(0);
 		}
 		return result;
+	}
+
+	// A new, empty folder in the temporary folder
+	QString createFolder(const QString& name)
+	{
+		const QString path = QDir::toNativeSeparators(tempDir.filePath(name));
+		QDir(path).removeRecursively();
+		if (!QDir().mkpath(path))
+			qFatal("Could not create a test folder");
+		return path;
+	}
+
+	QString createFileIn(const QString& folder, const QString& name)
+	{
+		const QString path = QDir::toNativeSeparators(folder + "/" + name);
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a test file");
+		file.write("x");
+		return path;
+	}
+
+	// The MPQ page in a wizard of its own, shown as when the user gets to it
+	static MPQSelectionPage* showMPQPage(QWizard& wizard)
+	{
+		wizard.setWindowTitle("MPQDraft Patch Wizard");
+		MPQSelectionPage* page = new MPQSelectionPage;
+		wizard.addPage(page);
+		wizard.restart();
+		return page;
+	}
+
+	static QTreeWidget* mpqList(MPQSelectionPage* page)
+	{
+		return child<QTreeWidget>(*page, "mpqListWidget");
+	}
+
+	// The file names of a folder entry's MPQs, in the order listed
+	static QStringList namesIn(QTreeWidgetItem* folder)
+	{
+		QStringList result;
+		for (int i = 0; i < folder->childCount(); ++i)
+			result << folder->child(i)->text(0);
+		return result;
+	}
+
+	static void click(MPQSelectionPage* page, const char* button)
+	{
+		QPushButton* b = child<QPushButton>(*page, button);
+		QVERIFY(b->isEnabled());
+		b->click();
+	}
+
+	static void selectOnly(QTreeWidget* list, QTreeWidgetItem* item)
+	{
+		list->clearSelection();
+		list->setCurrentItem(item);
+		item->setSelected(true);
 	}
 
 private slots:
@@ -325,9 +384,9 @@ private slots:
 		page->setFilesToAdd({dropped, droppedAgain});
 		wizard.restart();
 
-		QListWidget* list = child<QListWidget>(*page, "mpqListWidget");
-		QCOMPARE(list->count(), 3);
-		QCOMPARE(list->item(2)->text(), dropped);
+		QTreeWidget* list = mpqList(page);
+		QCOMPARE(list->topLevelItemCount(), 3);
+		QCOMPARE(list->topLevelItem(2)->text(0), dropped);
 		QCOMPARE(checkedItems(list), QStringList({remembered, droppedAgain, dropped}));
 
 		// Remembered for next time, as with the Add button
@@ -383,10 +442,10 @@ private slots:
 		wizard.restart();
 
 		// Coming back to the page, after the user unticked it
-		QListWidget* list = child<QListWidget>(*page, "mpqListWidget");
-		list->item(0)->setCheckState(Qt::Unchecked);
+		QTreeWidget* list = mpqList(page);
+		list->topLevelItem(0)->setCheckState(0, Qt::Unchecked);
 		wizard.restart();
-		QCOMPARE(list->item(0)->checkState(), Qt::Unchecked);
+		QCOMPARE(list->topLevelItem(0)->checkState(0), Qt::Unchecked);
 	}
 
 	// --- Adding a file that's already listed ----------------------------------
@@ -414,11 +473,11 @@ private slots:
 		wizard.addPage(page);
 		wizard.restart();
 
-		QListWidget* list = child<QListWidget>(*page, "mpqListWidget");
+		QTreeWidget* list = mpqList(page);
 		QCOMPARE(checkedItems(list), QStringList());
 
 		page->addMPQs({forwardSlashes ? QDir::fromNativeSeparators(listed) : listed});
-		QCOMPARE(list->count(), 1);
+		QCOMPARE(list->topLevelItemCount(), 1);
 		QCOMPARE(checkedItems(list), QStringList({listed}));
 		QVERIFY(QSettings().value("PatchWizard/MPQ/mpqs/0/checked").toBool());
 	}
@@ -454,6 +513,226 @@ private slots:
 		QCOMPARE(list->count(), 1);
 		QCOMPARE(list->item(0)->checkState(), Qt::Checked);
 		QVERIFY(QSettings().value("PatchWizard/Plugin/plugins/0/checked").toBool());
+	}
+
+	// --- Folders in the MPQ list ---------------------------------------------
+
+	void addedFolderListsItsMPQsUnticked()
+	{
+		const QString folder = createFolder("listed");
+		const QString b = createFileIn(folder, "b.mpq");
+		const QString a = createFileIn(folder, "A.d2m");
+		createFileIn(folder, "readme.txt");
+		createFileIn(createFolder("listed/sub"), "deeper.mpq");
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		page->addFolder(QDir::fromNativeSeparators(folder));
+		page->addFolder(folder);  // Listed once
+
+		QTreeWidget* list = mpqList(page);
+		QCOMPARE(list->topLevelItemCount(), 1);
+		QTreeWidgetItem* entry = list->topLevelItem(0);
+		QCOMPARE(entry->text(0), folder);
+		QCOMPARE(namesIn(entry), QStringList({"A.d2m", "b.mpq"}));
+		QCOMPARE(entry->checkState(0), Qt::Unchecked);
+		QCOMPARE(page->getSelectedMPQs(), QStringList());
+
+		// Ticking the folder ticks its MPQs
+		entry->setCheckState(0, Qt::Checked);
+		QCOMPARE(page->getSelectedMPQs(), QStringList({a, b}));
+		entry->child(1)->setCheckState(0, Qt::Unchecked);
+		QCOMPARE(entry->checkState(0), Qt::PartiallyChecked);
+		QCOMPARE(page->getSelectedMPQs(), QStringList({a}));
+	}
+
+	void folderChangesArePickedUpNextTime()
+	{
+		const QString folder = createFolder("changing");
+		const QString a = createFileIn(folder, "a.mpq");
+		const QString b = createFileIn(folder, "b.mpq");
+		const QString c = createFileIn(folder, "c.mpq");
+		const QString before = createFile("before.mpq");
+
+		{
+			QWizard wizard;
+			MPQSelectionPage* page = showMPQPage(wizard);
+			page->addMPQs({before});
+			page->addFolder(folder);
+			QTreeWidgetItem* entry = mpqList(page)->topLevelItem(1);
+			entry->child(2)->setCheckState(0, Qt::Checked);
+
+			// c goes first in the folder
+			selectOnly(mpqList(page), entry->child(2));
+			click(page, "moveMPQUpButton");
+			click(page, "moveMPQUpButton");
+			QCOMPARE(namesIn(entry), QStringList({"c.mpq", "a.mpq", "b.mpq"}));
+		}
+
+		QVERIFY(QFile::remove(a));
+		const QString z = createFileIn(folder, "z.mpq");
+		const QString d = createFileIn(folder, "d.mpq");
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		QCOMPARE(list->topLevelItemCount(), 2);
+		QTreeWidgetItem* entry = list->topLevelItem(1);
+		QCOMPARE(entry->text(0), folder);
+		// New ones go last, by name, unticked
+		QCOMPARE(namesIn(entry), QStringList({"c.mpq", "b.mpq", "d.mpq", "z.mpq"}));
+		QCOMPARE(page->getSelectedMPQs(), QStringList({before, c}));
+	}
+
+	void missingFolderStaysListed()
+	{
+		const QString folder = createFolder("vanishing");
+		createFileIn(folder, "a.mpq");
+		{
+			QWizard wizard;
+			showMPQPage(wizard)->addFolder(folder);
+		}
+		QVERIFY(QDir(folder).removeRecursively());
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		QCOMPARE(list->topLevelItemCount(), 1);
+		QCOMPARE(list->topLevelItem(0)->text(0), folder);
+		QCOMPARE(list->topLevelItem(0)->childCount(), 0);
+		QCOMPARE(list->topLevelItem(0)->foreground(0).color(), QColor(Qt::red));
+	}
+
+	void mpqMovedOutOfItsFolderIsDuplicated()
+	{
+		const QString folder = createFolder("moving");
+		const QString a = createFileIn(folder, "a.mpq");
+		const QString b = createFileIn(folder, "b.mpq");
+		const QString other = createFile("other.mpq");
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		page->addFolder(folder);
+		page->addMPQs({other});
+		QTreeWidgetItem* entry = list->topLevelItem(0);
+		entry->setCheckState(0, Qt::Checked);
+
+		// Up from the top of the folder puts a copy above it
+		selectOnly(list, entry->child(0));
+		click(page, "moveMPQUpButton");
+		QCOMPARE(list->topLevelItemCount(), 3);
+		QCOMPARE(list->topLevelItem(0)->text(0), a);
+		QCOMPARE(list->topLevelItem(0)->checkState(0), Qt::Checked);
+		QVERIFY(list->topLevelItem(0)->isSelected());
+		QCOMPARE(namesIn(entry), QStringList({"a.mpq", "b.mpq"}));
+
+		// Down from the bottom puts a copy below it
+		selectOnly(list, entry->child(1));
+		click(page, "moveMPQDownButton");
+		QCOMPARE(list->topLevelItemCount(), 4);
+		QCOMPARE(list->topLevelItem(2)->text(0), b);
+		QCOMPARE(namesIn(entry), QStringList({"a.mpq", "b.mpq"}));
+
+		// Each MPQ is loaded once, where its own entry is
+		QCOMPARE(page->getSelectedMPQs(), QStringList({a, b, other}));
+
+		// The copies are ticked together, both ways
+		list->topLevelItem(0)->setCheckState(0, Qt::Unchecked);
+		QCOMPARE(entry->child(0)->checkState(0), Qt::Unchecked);
+		entry->child(1)->setCheckState(0, Qt::Unchecked);
+		QCOMPARE(list->topLevelItem(2)->checkState(0), Qt::Unchecked);
+		QCOMPARE(page->getSelectedMPQs(), QStringList({other}));
+		page->addMPQs({a});
+		QCOMPARE(list->topLevelItemCount(), 4);
+		QCOMPARE(entry->child(0)->checkState(0), Qt::Checked);
+
+		// Moving it out again moves the copy
+		selectOnly(list, entry->child(0));
+		click(page, "moveMPQUpButton");
+		QCOMPARE(list->topLevelItemCount(), 4);
+		QCOMPARE(list->topLevelItem(0)->text(0), a);
+	}
+
+	void mpqAddedFromAListedFolderIsDuplicated()
+	{
+		const QString folder = createFolder("adding");
+		const QString a = createFileIn(folder, "a.mpq");
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		page->addFolder(folder);
+		page->addMPQs({QDir::fromNativeSeparators(a)});
+		QCOMPARE(list->topLevelItemCount(), 2);
+		QCOMPARE(list->topLevelItem(0)->child(0)->checkState(0), Qt::Checked);
+		QCOMPARE(page->getSelectedMPQs(), QStringList({a}));
+	}
+
+	void copiesAreRemembered()
+	{
+		const QString folder = createFolder("remembering");
+		const QString a = createFileIn(folder, "a.mpq");
+		const QString b = createFileIn(folder, "b.mpq");
+		{
+			QWizard wizard;
+			MPQSelectionPage* page = showMPQPage(wizard);
+			page->addFolder(folder);
+			QTreeWidgetItem* entry = mpqList(page)->topLevelItem(0);
+			entry->child(1)->setCheckState(0, Qt::Checked);
+			selectOnly(mpqList(page), entry->child(1));
+			click(page, "moveMPQDownButton");
+		}
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		QCOMPARE(list->topLevelItemCount(), 2);
+		QCOMPARE(namesIn(list->topLevelItem(0)), QStringList({"a.mpq", "b.mpq"}));
+		QCOMPARE(list->topLevelItem(1)->text(0), b);
+		QCOMPARE(page->getSelectedMPQs(), QStringList({b}));
+	}
+
+	void mpqsInAFolderCanOnlyBeRemovedWithIt()
+	{
+		const QString folder = createFolder("removing");
+		const QString a = createFileIn(folder, "a.mpq");
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		page->addFolder(folder);
+		page->addMPQs({a});
+
+		QPushButton* remove = child<QPushButton>(*page, "removeMPQButton");
+		selectOnly(list, list->topLevelItem(0)->child(0));
+		QVERIFY(!remove->isEnabled());
+
+		// The folder goes with its MPQs, but the copy stays
+		selectOnly(list, list->topLevelItem(0));
+		click(page, "removeMPQButton");
+		QCOMPARE(list->topLevelItemCount(), 1);
+		QCOMPARE(list->topLevelItem(0)->text(0), a);
+		QCOMPARE(page->getSelectedMPQs(), QStringList({a}));
+	}
+
+	void foldersMoveAsAWhole()
+	{
+		const QString folder = createFolder("whole");
+		createFileIn(folder, "a.mpq");
+		const QString other = createFile("whole.mpq");
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		page->addMPQs({other});
+		page->addFolder(folder);
+
+		selectOnly(list, list->topLevelItem(1));
+		click(page, "moveMPQUpButton");
+		QCOMPARE(list->topLevelItem(0)->text(0), folder);
+		QCOMPARE(namesIn(list->topLevelItem(0)), QStringList({"a.mpq"}));
+		QCOMPARE(list->topLevelItem(1)->text(0), other);
 	}
 };
 

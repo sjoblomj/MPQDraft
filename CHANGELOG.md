@@ -34,6 +34,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - A game with unusual or protected program files no longer crashes while MPQDraft patches it, as in 2009.
 - The SEMPQ name box now stops at the length a SEMPQ can hold, which is fewer letters in Chinese, Japanese or Korean. Longer names used to be cut off without warning, sometimes in the middle of a letter.
 - Adding an MPQ or plugin that's already in the list ticks it, as in 2009, instead of doing nothing.
+- A folder added to the patch wizard's MPQ list stays in the list again, with its MPQs listed under it, as in 2009. MPQs added to the folder or removed from it show up the next time. An MPQ can be moved out of its folder to change where it's loaded, and stays in the folder as well.
 
 
 
