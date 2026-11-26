@@ -930,7 +930,8 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	SetUnhandledExceptionFilter((LPTOP_LEVEL_EXCEPTION_FILTER)MyUnhandledExceptionFilter);
 
 	// Open and write the header for the debug log
-	assert(QDebugOpenLogFile("MPQDraft Patcher", NULL, 0));
+	// Without a log file, nothing is logged, which mustn't stop the game
+	QDebugOpenLogFile("MPQDraft Patcher", NULL, 0);
 
 	QDebugWriteEntry("MPQDraftInitialize(0x%X (0x%X), %d)", pData, pData->hPatchContext, nDataSize);
 
