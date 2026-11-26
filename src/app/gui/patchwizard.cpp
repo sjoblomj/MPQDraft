@@ -1177,58 +1177,45 @@ static void fillFolder(QTreeWidgetItem *folder, const QList<QPair<QString, bool>
     }
 }
 
-// The MPQ list, which lets entries be dragged. The page decides where they go,
-// as an MPQ in a folder can only be copied out of it, and a folder can't go in
-// another.
-class MPQTreeWidget : public QTreeWidget
+void MPQTreeWidget::dropEvent(QDropEvent *event)
 {
-public:
-    using QTreeWidget::QTreeWidget;
-    std::function<void(QTreeWidgetItem *parent, int row)> dropped;
-
-protected:
-    void dropEvent(QDropEvent *event) override
-    {
-        if (event->source() != this) {
-            event->ignore();
-            return;
-        }
-
-        QTreeWidgetItem *target = itemAt(event->pos());
-        QTreeWidgetItem *parent = nullptr;
-        int row = topLevelItemCount();
-        if (target) {
-            switch (dropIndicatorPosition()) {
-            case AboveItem:
-                parent = target->parent();
-                row = indexOf(target);
-                break;
-            case BelowItem:
+    // The view only lets its own entries be dragged onto it
+    QTreeWidgetItem *target = itemAt(event->pos());
+    QTreeWidgetItem *parent = nullptr;
+    int row = topLevelItemCount();
+    if (target) {
+        switch (dropIndicatorPosition()) {
+        case AboveItem:
+            parent = target->parent();
+            row = indexOf(target);
+            break;
+        case BelowItem:
+            parent = target->parent();
+            row = indexOf(target) + 1;
+            break;
+        case OnItem:
+            if (isFolder(target)) {
+                parent = target;
+                row = target->childCount();
+            } else {
                 parent = target->parent();
                 row = indexOf(target) + 1;
-                break;
-            case OnItem:
-                if (isFolder(target)) {
-                    parent = target;
-                    row = target->childCount();
-                } else {
-                    parent = target->parent();
-                    row = indexOf(target) + 1;
-                }
-                break;
-            case OnViewport:
-                break;
             }
-        }
-
-        // Not a move, so the view doesn't remove what was dragged
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-        if (dropped) {
-            dropped(parent, row);
+            break;
+        case OnViewport:
+            break;
         }
     }
-};
+
+    // The page has put the entries where they go. A drop that ends as a move
+    // would make the view delete them, as they're selected, and copying isn't
+    // allowed in a list that only moves. Ignoring the drop leaves them be.
+    event->setDropAction(Qt::IgnoreAction);
+    event->accept();
+    if (dropped) {
+        dropped(parent, row);
+    }
+}
 
 MPQSelectionPage::MPQSelectionPage(QWidget *parent)
     : QWizardPage(parent)

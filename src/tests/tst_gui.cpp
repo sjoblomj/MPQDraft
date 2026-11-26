@@ -16,6 +16,8 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QTreeWidget>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -748,6 +750,35 @@ private slots:
 		QCOMPARE(list->topLevelItem(0)->text(0), folder);
 		QCOMPARE(namesIn(list->topLevelItem(0)), QStringList({"a.mpq"}));
 		QCOMPARE(list->topLevelItem(1)->text(0), other);
+	}
+
+	// After a drop that ends as a move, the view deletes what's selected
+	void droppedEntriesStayListed()
+	{
+		const QString folder = createFolder("dragging");
+		const QString a = createFileIn(folder, "a.mpq");
+		const QString other = createFile("dragging.mpq");
+
+		QWizard wizard;
+		MPQSelectionPage* page = showMPQPage(wizard);
+		QTreeWidget* list = mpqList(page);
+		page->addMPQs({other});
+		page->addFolder(folder);
+
+		// An MPQ dragged out of its folder, to the end of the list
+		selectOnly(list, list->topLevelItem(1)->child(0));
+		QMimeData* data = list->model()->mimeData(list->selectionModel()->selectedIndexes());
+		// Sent straight to the list, as only a drag that starts in it is let in
+		QDropEvent drop(QPointF(5, 5000), Qt::MoveAction, data, Qt::LeftButton, Qt::NoModifier);
+		static_cast<MPQTreeWidget*>(list)->dropEvent(&drop);
+		delete data;
+
+		QVERIFY(drop.isAccepted());
+		QVERIFY(drop.dropAction() != Qt::MoveAction);
+		QCOMPARE(list->topLevelItemCount(), 3);
+		QCOMPARE(list->topLevelItem(2)->text(0), a);
+		QVERIFY(list->topLevelItem(2)->isSelected());
+		QCOMPARE(namesIn(list->topLevelItem(1)), QStringList({"a.mpq"}));
 	}
 };
 

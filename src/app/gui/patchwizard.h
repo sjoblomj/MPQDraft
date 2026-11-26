@@ -16,6 +16,7 @@
 #include <QWizardPage>
 #include <QListWidget>
 #include <QTreeWidget>
+#include <functional>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QCheckBox>
@@ -89,7 +90,17 @@ private:
 //=============================================================================
 // Page 2: Select MPQ Files
 //=============================================================================
-class MPQTreeWidget;
+// The MPQ list, which lets entries be dragged. The page decides where they go,
+// as an MPQ in a folder can only be copied out of it, and a folder can't go in
+// another.
+class MPQTreeWidget : public QTreeWidget
+{
+public:
+    using QTreeWidget::QTreeWidget;
+    std::function<void(QTreeWidgetItem *parent, int row)> dropped;
+
+    void dropEvent(QDropEvent *event) override;
+};
 
 // The list holds MPQs and folders. A folder's MPQs are listed under it, not
 // those in its subfolders, and are looked up again whenever the page is shown.
