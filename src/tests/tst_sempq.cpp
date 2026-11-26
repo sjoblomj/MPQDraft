@@ -613,6 +613,87 @@ private slots:
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
 	}
 
+	// Locks the EFS header of the SEMPQ being made, from another handle, so it
+	// can't be written when the plugins' files have been added. Returns the
+	// handle, or INVALID_HANDLE_VALUE if there's no SEMPQ with a header yet.
+	HANDLE lockEFSHeaderOfUnfinishedSEMPQ() const
+	{
+		const QStringList known = {"mod.mpq", "plugin.qdp"};
+		for (const QString& name : filesInTemp())
+		{
+			if (known.contains(name))
+				continue;
+			HANDLE hFile = CreateFileA(inTemp(name).toLocal8Bit().constData(), GENERIC_READ,
+				FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+			if (hFile == INVALID_HANDLE_VALUE)
+				continue;
+			const QByteArray contents = readFile(inTemp(name));
+			for (int nOffset = 0; nOffset + 4 <= contents.size(); nOffset += 512)
+			{
+				if (contents.mid(nOffset, 4) == QByteArray("EFS ") && LockFile(hFile, nOffset, 0, 16, 0))
+					return hFile;
+			}
+			CloseHandle(hFile);
+		}
+		return INVALID_HANDLE_VALUE;
+	}
+
+	// Whether a locked part of a file can't be written through another handle.
+	// Windows makes sure of it, and Wine doesn't.
+	bool locksStopWrites() const
+	{
+		const QString path = writeFile("lock.test", QByteArray(16, 'x'));
+		HANDLE hWriter = CreateFileA(path.toLocal8Bit().constData(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+		HANDLE hLocker = CreateFileA(path.toLocal8Bit().constData(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+		DWORD nWritten = 0;
+		const bool bStopped = hWriter != INVALID_HANDLE_VALUE && hLocker != INVALID_HANDLE_VALUE
+			&& LockFile(hLocker, 0, 0, 16, 0) && !WriteFile(hWriter, "y", 1, &nWritten, NULL);
+		CloseHandle(hWriter);
+		CloseHandle(hLocker);
+		QFile::remove(path);
+		return bStopped;
+	}
+
+	// Such as when the disk is full. The SEMPQ couldn't find its plugins.
+	void aSEMPQWhosePluginsCannotBeListedFails()
+	{
+		if (!locksStopWrites())
+			QSKIP("File locks don't stop writes here, as under Wine");
+
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		writeFile("mod.exe", "the old one");
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.pluginModules.push_back(pluginModule(writeFile("plugin.qdp", "the plugin")));
+
+		// Locked while the plugins' files are added, and let go once they're done
+		HANDLE hLocked = INVALID_HANDLE_VALUE;
+		bool bWasLocked = false;
+		std::string errorMessage;
+		SEMPQCreator creator;
+		const bool bCreated = creator.createSEMPQ(params,
+			[&](int, const std::string& status) {
+				const bool bPlugins = status.find("Plugins") != std::string::npos;
+				if (bPlugins && !bWasLocked)
+				{
+					hLocked = lockEFSHeaderOfUnfinishedSEMPQ();
+					bWasLocked = hLocked != INVALID_HANDLE_VALUE;
+				}
+				else if (!bPlugins && hLocked != INVALID_HANDLE_VALUE)
+				{
+					CloseHandle(hLocked);
+					hLocked = INVALID_HANDLE_VALUE;
+				}
+			}, nullptr, errorMessage);
+		if (hLocked != INVALID_HANDLE_VALUE)
+			CloseHandle(hLocked);
+
+		QVERIFY(bWasLocked);
+		QVERIFY(!bCreated);
+		QVERIFY2(QString::fromStdString(errorMessage).contains("plugins"), errorMessage.c_str());
+		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
+		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq", "plugin.qdp"}));
+	}
+
 	// Such as a SEMPQ that's running. Found out before anything is written.
 	void aFileThatCannotBeReplacedGivesAnErrorNamingIt()
 	{

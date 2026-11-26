@@ -547,7 +547,12 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 		errorMessage = "Operation cancelled by user";
 	}
 
-	CloseEFSFileForWrite(hEFSFile);
+	// Closing writes the list of the files, without which the SEMPQ can't find them
+	if (!CloseEFSFileForWrite(hEFSFile) && bRetVal)
+	{
+		errorMessage = "Unable to write the list of plugins to file: " + params.outputPath;
+		bRetVal = false;
+	}
 
 	return bRetVal;
 }
