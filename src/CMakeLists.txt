@@ -44,11 +44,20 @@ if(MINGW)
     add_link_options($<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-s>)
 endif()
 
+# The compiler's usual warnings, for MPQDraft's own programs. They build without
+# any, so a new one stands out.
+function(mpqdraft_warnings target)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall>)
+    endif()
+endfunction()
+
 # Helper function to configure Windows targets with common settings
 function(configure_windows_target target)
     target_include_directories(${target} PRIVATE ${COMMON_INCLUDE_DIRS})
     target_compile_definitions(${target} PRIVATE ${COMMON_DEFINITIONS})
     target_link_libraries(${target} PRIVATE shlwapi psapi)
+    mpqdraft_warnings(${target})
     if(MSVC)
         set_target_properties(${target} PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
@@ -192,6 +201,7 @@ if(BUILD_GUI)
             common/QInjectDLL.cpp
             MPQDraft.rc
         )
+    mpqdraft_warnings(MPQDraft)
     else()
         set(MAIN_SOURCES ${GUI_SOURCES} ${CORE_SOURCES})
     endif()

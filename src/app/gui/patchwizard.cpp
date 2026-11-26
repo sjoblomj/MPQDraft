@@ -9,6 +9,7 @@
 */
 
 #include "patchwizard.h"
+#include "../../common/FunctionCast.h"
 #include "pluginpage.h"
 #include "../../dll/PatcherLimits.h"
 #include "../../core/GameData.h"
@@ -1371,7 +1372,7 @@ bool PatchWizard::startPatch()
 
     // Get the patcher functions. Starting the game and waiting for it to end are separate, as the
     // first asks the plugins, on this thread, and the second is left to another thread.
-    MPQDraftPatcherPtr MPQDraftPatcherStart = (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcherStart");
+    MPQDraftPatcherPtr MPQDraftPatcherStart = FunctionCast<MPQDraftPatcherPtr>(GetProcAddress(hDLL, "MPQDraftPatcherStart"));
     MPQDraftPatcherWaitPtr MPQDraftPatcherWait = (MPQDraftPatcherWaitPtr)GetProcAddress(hDLL, "MPQDraftPatcherWait");
     if (!MPQDraftPatcherStart || !MPQDraftPatcherWait)
     {
@@ -1382,7 +1383,7 @@ bool PatchWizard::startPatch()
 
     // Plugins in the game are told the language MPQDraft is shown in. An older
     // patcher DLL without this tells them nothing, which isn't worth stopping for.
-    MPQDraftSetLanguagePtr MPQDraftSetLanguage = (MPQDraftSetLanguagePtr)GetProcAddress(hDLL, "MPQDraftSetLanguage");
+    MPQDraftSetLanguagePtr MPQDraftSetLanguage = FunctionCast<MPQDraftSetLanguagePtr>(GetProcAddress(hDLL, "MPQDraftSetLanguage"));
     if (MPQDraftSetLanguage)
         MPQDraftSetLanguage(PluginManager::getLanguage().c_str());
 

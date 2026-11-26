@@ -7,6 +7,7 @@
 */
 
 #include "GameReports.h"
+#include "../common/FunctionCast.h"
 #include "MPQDraftPlugin.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -244,7 +245,7 @@ typedef BOOL (WINAPI *SetReportFilePtr)(LPCSTR lpszReportFile);
 
 static BOOL setReportFile(HMODULE hPatcherDLL, LPCSTR lpszReportFile)
 {
-	SetReportFilePtr pfnSetReportFile = hPatcherDLL ? (SetReportFilePtr)GetProcAddress(hPatcherDLL, "MPQDraftSetReportFile") : NULL;
+	SetReportFilePtr pfnSetReportFile = hPatcherDLL ? FunctionCast<SetReportFilePtr>(GetProcAddress(hPatcherDLL, "MPQDraftSetReportFile")) : NULL;
 	return pfnSetReportFile && pfnSetReportFile(lpszReportFile);
 }
 

@@ -16,6 +16,7 @@
 #include <vector>
 #include <algorithm>
 #include "../../common/QDebug.h"
+#include "../../common/FunctionCast.h"
 #include "MPQDraftCLI.h"
 #include "CommandParser.h"
 #include "../../core/PluginManager.h"
@@ -383,7 +384,7 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	} releaseDLL = { hDLL };
 
 	// Get the patcher function
-	MPQDraftPatcherPtr MPQDraftPatcher = (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcher");
+	MPQDraftPatcherPtr MPQDraftPatcher = FunctionCast<MPQDraftPatcherPtr>(GetProcAddress(hDLL, "MPQDraftPatcher"));
 	if (!MPQDraftPatcher)
 	{
 		printf("Failed to get MPQDraftPatcher function\n");

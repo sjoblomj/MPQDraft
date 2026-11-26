@@ -12,6 +12,7 @@
 #include <shlwapi.h>
 #include <QResource.h>
 #include "resource.h"
+#include "../../common/FunctionCast.h"
 #include "../SEMPQData.h"
 #include "../../core/PatcherApi.h"
 #include "../../core/LaunchPaths.h"
@@ -377,7 +378,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 				GetStartupInfo(&si);
 
 				HMODULE hDLL = LoadLibrary(szDLLPath);
-				MPQDraftPatcherPtr MPQDraftPatcher = hDLL ? (MPQDraftPatcherPtr)GetProcAddress(hDLL, "MPQDraftPatcher") : NULL;
+				MPQDraftPatcherPtr MPQDraftPatcher = hDLL ? FunctionCast<MPQDraftPatcherPtr>(GetProcAddress(hDLL, "MPQDraftPatcher")) : NULL;
 				if (!MPQDraftPatcher)
 				{
 					// The SEMPQ unpacked it a moment ago, so something has removed or blocked it since

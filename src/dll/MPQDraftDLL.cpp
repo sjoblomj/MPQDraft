@@ -14,6 +14,7 @@
 #include <map>
 #include <vector>
 #include "../common/QDebug.h"
+#include "../common/FunctionCast.h"
 #include "MPQDraftDLL.h"
 #include "PatchLimits.h"
 #include "PluginLoader.h"
@@ -720,11 +721,11 @@ BOOL WINAPI PatchShowWindow(HWND hWnd, int nCmdShow)
 // Hooks the functions that show windows, in a module and the modules it imports
 static void PatchWindowFunctions(IN HMODULE hModule)
 {
-	DWORD dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExA, (FARPROC)PatchCreateWindowExA, TRUE);
+	DWORD dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExA, FunctionCast<FARPROC>(PatchCreateWindowExA), TRUE);
 	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExW, (FARPROC)PatchCreateWindowExW, TRUE);
+	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExW, FunctionCast<FARPROC>(PatchCreateWindowExW), TRUE);
 	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnShowWindow, (FARPROC)PatchShowWindow, TRUE);
+	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnShowWindow, FunctionCast<FARPROC>(PatchShowWindow), TRUE);
 	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 }
 
@@ -865,26 +866,26 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 		if ((hModule == hStormDLL) && bIsOrdinal)
 		{
 			if (dwOrdinal == nOpenArchiveOrd)
-				return (FARPROC)PatchOpenArchive;
+				return FunctionCast<FARPROC>(PatchOpenArchive);
 			if (dwOrdinal == nCloseArchiveOrd)
-				return (FARPROC)PatchCloseArchive;
+				return FunctionCast<FARPROC>(PatchCloseArchive);
 
 			// Not every Storm has the functions below. If this one doesn't, the game must be told, as our hooks would have nothing to call.
 			if (dwOrdinal == nOpenFileAsArchiveOrd && SFileOpenFileAsArchive)
-				return (FARPROC)PatchOpenFileAsArchive;
+				return FunctionCast<FARPROC>(PatchOpenFileAsArchive);
 			if (dwOrdinal == nOpenPathAsArchiveOrd && SFileOpenPathAsArchive)
-				return (FARPROC)PatchOpenPathAsArchive;
+				return FunctionCast<FARPROC>(PatchOpenPathAsArchive);
 
 			// Catch the extended ones if necessary
 			if (bRedirectReads)
 			{
 				if (dwOrdinal == nOpenFileExOrd)
-					return (FARPROC)PatchOpenFileEx;
+					return FunctionCast<FARPROC>(PatchOpenFileEx);
 
 				if (dwOrdinal == nLoadFileExOrd && SFileLoadFileEx)
-					return (FARPROC)PatchLoadFileEx;
+					return FunctionCast<FARPROC>(PatchLoadFileEx);
 				if (dwOrdinal == nLoadFileEx2Ord && SFileLoadFileEx2)
-					return (FARPROC)PatchLoadFileEx2;
+					return FunctionCast<FARPROC>(PatchLoadFileEx2);
 			}
 		}
 	}
@@ -893,24 +894,24 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	if ((hModule == hKernel32) && !bIsOrdinal)
 	{
 		if (!_stricmp(lpProcName, "CreateProcessA"))
-			return (FARPROC)PatchCreateProcessA;
+			return FunctionCast<FARPROC>(PatchCreateProcessA);
 		if (!_stricmp(lpProcName, "ExitProcess"))
-			return (FARPROC)PatchExitProcess;
+			return FunctionCast<FARPROC>(PatchExitProcess);
 		if (!_stricmp(lpProcName, "LoadLibraryA"))
-			return (FARPROC)PatchLoadLibraryA;
+			return FunctionCast<FARPROC>(PatchLoadLibraryA);
 		if (!_stricmp(lpProcName, "GetProcAddress"))
-			return (FARPROC)PatchGetProcAddress;
+			return FunctionCast<FARPROC>(PatchGetProcAddress);
 	}
 
 	// And the functions that show windows, if we're watching for the game's first
 	if (bWatchWindows && (hModule == hUser32) && !bIsOrdinal)
 	{
 		if (!strcmp(lpProcName, "CreateWindowExA"))
-			return (FARPROC)PatchCreateWindowExA;
+			return FunctionCast<FARPROC>(PatchCreateWindowExA);
 		if (!strcmp(lpProcName, "CreateWindowExW"))
-			return (FARPROC)PatchCreateWindowExW;
+			return FunctionCast<FARPROC>(PatchCreateWindowExW);
 		if (!strcmp(lpProcName, "ShowWindow"))
-			return (FARPROC)PatchShowWindow;
+			return FunctionCast<FARPROC>(PatchShowWindow);
 	}
 
 	// Answer E: none of the above
@@ -1199,20 +1200,20 @@ BOOL GetFunctionPointers()
 {
 	QDebugWriteEntry("GetFunctionPointers()");
 
-	SFileOpenArchive = (SFileOpenArchivePtr)GetProcAddress(hStormDLL, (LPCSTR)nOpenArchiveOrd);
-	SFileCloseArchive = (SFileCloseArchivePtr)GetProcAddress(hStormDLL, (LPCSTR)nCloseArchiveOrd);
+	SFileOpenArchive = FunctionCast<SFileOpenArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenArchiveOrd));
+	SFileCloseArchive = FunctionCast<SFileCloseArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nCloseArchiveOrd));
 
-	SFileOpenFileEx = (SFileOpenFileExPtr)GetProcAddress(hStormDLL, (LPCSTR)nOpenFileExOrd);
+	SFileOpenFileEx = FunctionCast<SFileOpenFileExPtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenFileExOrd));
 
-	SFileGetFileSize = (SFileGetFileSizePtr)GetProcAddress(hStormDLL, (LPCSTR)nGetFileSizeOrd);
-	SFileReadFile = (SFileReadFilePtr)GetProcAddress(hStormDLL, (LPCSTR)nReadFileOrd);
-	SFileCloseFile = (SFileCloseFilePtr)GetProcAddress(hStormDLL, (LPCSTR)nCloseFileOrd);
+	SFileGetFileSize = FunctionCast<SFileGetFileSizePtr>(GetProcAddress(hStormDLL, (LPCSTR)nGetFileSizeOrd));
+	SFileReadFile = FunctionCast<SFileReadFilePtr>(GetProcAddress(hStormDLL, (LPCSTR)nReadFileOrd));
+	SFileCloseFile = FunctionCast<SFileCloseFilePtr>(GetProcAddress(hStormDLL, (LPCSTR)nCloseFileOrd));
 
-	SFileLoadFileEx = (SFileLoadFileExPtr)GetProcAddress(hStormDLL, (LPCSTR)nLoadFileExOrd);
-	SFileLoadFileEx2 = (SFileLoadFileEx2Ptr)GetProcAddress(hStormDLL, (LPCSTR)nLoadFileEx2Ord);
+	SFileLoadFileEx = FunctionCast<SFileLoadFileExPtr>(GetProcAddress(hStormDLL, (LPCSTR)nLoadFileExOrd));
+	SFileLoadFileEx2 = FunctionCast<SFileLoadFileEx2Ptr>(GetProcAddress(hStormDLL, (LPCSTR)nLoadFileEx2Ord));
 
-	SFileOpenFileAsArchive = (SFileOpenFileAsArchivePtr)GetProcAddress(hStormDLL, (LPCSTR)nOpenFileAsArchiveOrd);
-	SFileOpenPathAsArchive = (SFileOpenPathAsArchivePtr)GetProcAddress(hStormDLL, (LPCSTR)nOpenPathAsArchiveOrd);
+	SFileOpenFileAsArchive = FunctionCast<SFileOpenFileAsArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenFileAsArchiveOrd));
+	SFileOpenPathAsArchive = FunctionCast<SFileOpenPathAsArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenPathAsArchiveOrd));
 
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileOpenArchive);
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileCloseArchive);
@@ -1255,45 +1256,45 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 		return FALSE;
 
 	// We'll always patch the functions in Kernel32, because we need to handle those functions regardless of whether we are loading any MPQs or plugins in this context; e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain.
-	DWORD dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", (FARPROC)fnLoadLibraryA, (FARPROC)PatchLoadLibraryA, TRUE);
+	DWORD dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryA), FunctionCast<FARPROC>(PatchLoadLibraryA), TRUE);
 	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", (FARPROC)fnGetProcAddress, (FARPROC)PatchGetProcAddress, TRUE);
+	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnGetProcAddress), FunctionCast<FARPROC>(PatchGetProcAddress), TRUE);
 	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", (FARPROC)fnExitProcess, (FARPROC)PatchExitProcess, TRUE);
+	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnExitProcess), FunctionCast<FARPROC>(PatchExitProcess), TRUE);
 	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 	if (!(lpPatchContext->dwFlags & MPQD_NO_SPAWNING))
 	{
-		dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", (FARPROC)fnCreateProcessA, (FARPROC)PatchCreateProcessA, TRUE);
+		dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnCreateProcessA), FunctionCast<FARPROC>(PatchCreateProcessA), TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 	}
 
 	if (bWatchStorm)
 	{
 		// If we're watching Storm in this process, patch the Storm functions
-		dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenArchive, (FARPROC)PatchOpenArchive, TRUE);
+		dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive), TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-		dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileCloseArchive, (FARPROC)PatchCloseArchive, TRUE);
+		dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive), TRUE);
 		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 		// Patch extended redirect functions if that's what the caller wants to do
 		if (bRedirectReads)
 		{
-			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenFileEx, (FARPROC)PatchOpenFileEx, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx), TRUE);
 			QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 
 			if (SFileLoadFileEx)
-				dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileLoadFileEx, (FARPROC)PatchLoadFileEx, TRUE);
+				dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx), TRUE);
 			if (SFileLoadFileEx2)
-				dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileLoadFileEx2, (FARPROC)PatchLoadFileEx2, TRUE);
+				dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2), TRUE);
 		}
 
 		// These two are hooked either way, as they open archives. Their hooks only redirect with extended redirection.
 		if (SFileOpenPathAsArchive)
-			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenPathAsArchive, (FARPROC)PatchOpenPathAsArchive, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive), TRUE);
 
 		if (SFileOpenFileAsArchive)
-			dwPatchCount = PatchImportEntry(hModule, lpszStormName, (FARPROC)SFileOpenFileAsArchive, (FARPROC)PatchOpenFileAsArchive, TRUE);
+			dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive), TRUE);
 	}
 
 	// A DLL loaded after the plugins may be the one that shows the game's window
@@ -1613,44 +1614,44 @@ static FARPROC OwnHookFor(IN FARPROC pfnReal)
 	if (hKernel32)
 	{
 		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryA"))
-			return (FARPROC)PatchLoadLibraryA;
+			return FunctionCast<FARPROC>(PatchLoadLibraryA);
 		if (pfnReal == GetProcAddress(hKernel32, "GetProcAddress"))
-			return (FARPROC)PatchGetProcAddress;
+			return FunctionCast<FARPROC>(PatchGetProcAddress);
 		if (pfnReal == GetProcAddress(hKernel32, "ExitProcess"))
-			return (FARPROC)PatchExitProcess;
+			return FunctionCast<FARPROC>(PatchExitProcess);
 		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !(lpPatchContext->dwFlags & MPQD_NO_SPAWNING))
-			return (FARPROC)PatchCreateProcessA;
+			return FunctionCast<FARPROC>(PatchCreateProcessA);
 	}
 
 	if (bWatchStorm)
 	{
-		if (pfnReal == (FARPROC)SFileOpenArchive)
-			return (FARPROC)PatchOpenArchive;
-		if (pfnReal == (FARPROC)SFileCloseArchive)
-			return (FARPROC)PatchCloseArchive;
+		if (pfnReal == FunctionCast<FARPROC>(SFileOpenArchive))
+			return FunctionCast<FARPROC>(PatchOpenArchive);
+		if (pfnReal == FunctionCast<FARPROC>(SFileCloseArchive))
+			return FunctionCast<FARPROC>(PatchCloseArchive);
 		if (bRedirectReads)
 		{
-			if (pfnReal == (FARPROC)SFileOpenFileEx)
-				return (FARPROC)PatchOpenFileEx;
-			if (SFileLoadFileEx && pfnReal == (FARPROC)SFileLoadFileEx)
-				return (FARPROC)PatchLoadFileEx;
-			if (SFileLoadFileEx2 && pfnReal == (FARPROC)SFileLoadFileEx2)
-				return (FARPROC)PatchLoadFileEx2;
+			if (pfnReal == FunctionCast<FARPROC>(SFileOpenFileEx))
+				return FunctionCast<FARPROC>(PatchOpenFileEx);
+			if (SFileLoadFileEx && pfnReal == FunctionCast<FARPROC>(SFileLoadFileEx))
+				return FunctionCast<FARPROC>(PatchLoadFileEx);
+			if (SFileLoadFileEx2 && pfnReal == FunctionCast<FARPROC>(SFileLoadFileEx2))
+				return FunctionCast<FARPROC>(PatchLoadFileEx2);
 		}
-		if (SFileOpenPathAsArchive && pfnReal == (FARPROC)SFileOpenPathAsArchive)
-			return (FARPROC)PatchOpenPathAsArchive;
-		if (SFileOpenFileAsArchive && pfnReal == (FARPROC)SFileOpenFileAsArchive)
-			return (FARPROC)PatchOpenFileAsArchive;
+		if (SFileOpenPathAsArchive && pfnReal == FunctionCast<FARPROC>(SFileOpenPathAsArchive))
+			return FunctionCast<FARPROC>(PatchOpenPathAsArchive);
+		if (SFileOpenFileAsArchive && pfnReal == FunctionCast<FARPROC>(SFileOpenFileAsArchive))
+			return FunctionCast<FARPROC>(PatchOpenFileAsArchive);
 	}
 
 	if (FindWindowFunctions())
 	{
 		if (pfnReal == fnCreateWindowExA)
-			return (FARPROC)PatchCreateWindowExA;
+			return FunctionCast<FARPROC>(PatchCreateWindowExA);
 		if (pfnReal == fnCreateWindowExW)
-			return (FARPROC)PatchCreateWindowExW;
+			return FunctionCast<FARPROC>(PatchCreateWindowExW);
 		if (pfnReal == fnShowWindow)
-			return (FARPROC)PatchShowWindow;
+			return FunctionCast<FARPROC>(PatchShowWindow);
 	}
 
 	return NULL;

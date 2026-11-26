@@ -9,6 +9,7 @@
 #ifdef _WIN32
 
 #include "PluginLoader.h"
+#include "../common/FunctionCast.h"
 #include "PatcherApi.h"
 #include "dll/PatcherLimits.h"
 #include "version_rc.h"
@@ -295,7 +296,7 @@ void SetSetupHost(const MPQDRAFTHOST2 *lpHost)
 void SharePluginHost(HMODULE hPatcherDLL)
 {
 	typedef void (WINAPI *SetHostPtr)(const MPQDRAFTHOST2 *);
-	SetHostPtr pfnSetHost = hPatcherDLL ? (SetHostPtr)GetProcAddress(hPatcherDLL, "MPQDraftSetHost") : NULL;
+	SetHostPtr pfnSetHost = hPatcherDLL ? FunctionCast<SetHostPtr>(GetProcAddress(hPatcherDLL, "MPQDraftSetHost")) : NULL;
 	if (pfnSetHost)
 	{
 		if (!bLanguageSet)
@@ -382,7 +383,7 @@ static GetMPQDraftPlugin2Ptr FindGetMPQDraftPlugin2(IN HMODULE hDLLModule)
 	{
 		FARPROC pfn = GetProcAddress(hDLLModule, names[i]);
 		if (pfn)
-			return (GetMPQDraftPlugin2Ptr)pfn;
+			return FunctionCast<GetMPQDraftPlugin2Ptr>(pfn);
 	}
 	return NULL;
 }
@@ -414,7 +415,7 @@ CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDra
 		return new CNewStylePlugin(plugin, lpServer2);
 	}
 
-	GetMPQDraftPluginPtr pGetMPQDraftPlugin = (GetMPQDraftPluginPtr)GetProcAddress(hDLLModule, "GetMPQDraftPlugin");
+	GetMPQDraftPluginPtr pGetMPQDraftPlugin = FunctionCast<GetMPQDraftPluginPtr>(GetProcAddress(hDLLModule, "GetMPQDraftPlugin"));
 	IMPQDraftPlugin *pPlugin = NULL;
 	if (!pGetMPQDraftPlugin || !pGetMPQDraftPlugin(&pPlugin) || !pPlugin)
 		return NULL;
