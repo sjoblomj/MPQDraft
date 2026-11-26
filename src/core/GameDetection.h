@@ -70,4 +70,8 @@ ApplicationData supportedGameApplication(const SupportedGame& game, const GameCo
 // and can thus use whatever source they want for overrides (Windows registry, settings files, etc.)
 std::vector<ApplicationEntry> buildInstalledApplicationList(const std::vector<ApplicationData>& overrides);
 
+// The same, with the installed games given rather than looked up
+std::vector<ApplicationEntry> buildApplicationList(const std::vector<const SupportedGame*>& installedGames,
+                                                   const std::vector<ApplicationData>& overrides);
+
 #endif // GAMEDETECTION_H

@@ -686,6 +686,75 @@ private slots:
 				QCOMPARE(defaultExtendedRedir(&component), component.extendedRedir);
 		}
 	}
+
+	// --- Icons of remembered applications ------------------------------------
+
+	static const ApplicationEntry* entryNamed(const std::vector<ApplicationEntry>& entries, const std::string& name)
+	{
+		for (const ApplicationEntry& entry : entries)
+		{
+			if (entry.data.displayText == name)
+				return &entry;
+		}
+		return nullptr;
+	}
+
+	static ApplicationData remembered(const std::string& name, const std::string& iconPath)
+	{
+		ApplicationData app;
+		app.displayText = name;
+		app.executablePath = "C:\\Games\\Game.exe";
+		app.iconPath = iconPath;
+		return app;
+	}
+
+	// Saving a supported game's settings without an icon keeps the game's icon,
+	// whether the game is installed or not
+	void aRememberedSupportedGameWithoutAnIconHasTheGamesIcon_data()
+	{
+		QTest::addColumn<bool>("installed");
+		QTest::newRow("installed") << true;
+		QTest::newRow("not installed") << false;
+	}
+
+	void aRememberedSupportedGameWithoutAnIconHasTheGamesIcon()
+	{
+		QFETCH(bool, installed);
+		const std::vector<SupportedGame> games = getSupportedGames();
+		const SupportedGame& game = games[0];
+		QCOMPARE(game.components.size(), (size_t)1);  // Named after the game alone
+		QVERIFY(!game.components[0].iconPath.empty());
+
+		std::vector<const SupportedGame*> installedGames;
+		if (installed)
+			installedGames.push_back(&game);
+		const std::vector<ApplicationEntry> entries = buildApplicationList(installedGames, {remembered(game.gameName, "")});
+
+		const ApplicationEntry* entry = entryNamed(entries, game.gameName);
+		QVERIFY(entry);
+		QVERIFY(entry->isOverridden);
+		QCOMPARE(entry->data.iconPath, game.components[0].iconPath);
+	}
+
+	void aRememberedSupportedGameKeepsItsOwnIcon()
+	{
+		const std::vector<SupportedGame> games = getSupportedGames();
+		const std::vector<ApplicationEntry> entries = buildApplicationList({&games[0]}, {remembered(games[0].gameName, "C:\\Mine.ico")});
+
+		const ApplicationEntry* entry = entryNamed(entries, games[0].gameName);
+		QVERIFY(entry);
+		QCOMPARE(entry->data.iconPath, std::string("C:\\Mine.ico"));
+	}
+
+	void aRememberedApplicationWithoutAnIconHasNone()
+	{
+		const std::vector<ApplicationEntry> entries = buildApplicationList({}, {remembered("My Own Game", "")});
+
+		const ApplicationEntry* entry = entryNamed(entries, "My Own Game");
+		QVERIFY(entry);
+		QVERIFY(!entry->isSupportedGame);
+		QCOMPARE(entry->data.iconPath, std::string());
+	}
 };
 
 QTEST_GUILESS_MAIN(PathTests)

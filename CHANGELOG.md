@@ -97,6 +97,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Debug builds now close and delete their log properly, and no longer crash on a very long log line or name.
 - Applications remembered in the patch wizard under a name with a slash, such as "AC/DC", now come back under that name.
 - MPQDraft's patcher and SEMPQs are a little smaller, as code they never used is left out.
+- A supported game remembered in the patch wizard without an icon keeps the game's own icon. An application remembered under a name of its own and without an icon is listed without one, rather than with the icon for a missing file.
 
 ## 2026-09-13
 

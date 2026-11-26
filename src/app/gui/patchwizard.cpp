@@ -993,11 +993,10 @@ void TargetSelectionPage::populateInstalledGames()
         QListWidgetItem *item = new QListWidgetItem(gameList);
         item->setText(QString::fromStdString(app.displayText));
 
-        // Set icon
+        // A supported game has its own icon. An application the user named has
+        // the one they gave, if any.
         if (!app.iconPath.empty()) {
             item->setIcon(QIcon(QString::fromStdString(app.iconPath)));
-        } else {
-            item->setIcon(QIcon(":/icons/not-found.svg"));
         }
 
         // Store data in item

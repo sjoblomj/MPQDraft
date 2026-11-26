@@ -224,10 +224,12 @@ ApplicationData supportedGameApplication(const SupportedGame& game, const GameCo
 // The caller is responsible for providing as many sets of overrides as desired,
 // and can thus use whatever source they want for overrides (Windows registry, settings files, etc.)
 std::vector<ApplicationEntry> buildInstalledApplicationList(const std::vector<ApplicationData>& overrides) {
-    std::vector<ApplicationEntry> result;
+    return buildApplicationList(getInstalledGames(), overrides);
+}
 
-    // Get installed games
-    std::vector<const SupportedGame*> installedGames = getInstalledGames();
+std::vector<ApplicationEntry> buildApplicationList(const std::vector<const SupportedGame*>& installedGames,
+                                                   const std::vector<ApplicationData>& overrides) {
+    std::vector<ApplicationEntry> result;
 
     // Build a map of overrides by displayText for quick lookup
     std::map<std::string, const ApplicationData*> overrideMap;
@@ -253,6 +255,10 @@ std::vector<ApplicationEntry> buildInstalledApplicationList(const std::vector<Ap
                 const ApplicationData* override = it->second;
                 entry.data = *override;
                 entry.isOverridden = true;
+                // Saved without an icon of its own, it keeps the game's
+                if (entry.data.iconPath.empty()) {
+                    entry.data.iconPath = component.iconPath;
+                }
                 appliedOverrides.insert(displayName);
             } else {
                 // Use default values from gamedata

@@ -257,6 +257,20 @@ private slots:
 		QVERIFY2(!names.contains("AC"), qPrintable(names.join(", ")));
 	}
 
+	// The list used to show an application without an icon with the one for a missing file
+	void aRememberedApplicationWithoutAnIconIsListedWithoutOne()
+	{
+		QSettings settings;
+		settings.setValue("CustomApplications/My Own Game/executablePath", tempDir.filePath("Own.exe"));
+		settings.sync();
+
+		TargetSelectionPage page;
+		QListWidget* games = child<QListWidget>(page, "gameList");
+		const QList<QListWidgetItem*> items = games->findItems("My Own Game", Qt::MatchExactly);
+		QCOMPARE(items.size(), 1);
+		QVERIFY(items[0]->icon().isNull());
+	}
+
 	// --- SEMPQ wizard: custom registry shunt count ---------------------------
 
 	void customRegistryShuntCountFollowsTheSelectedGame()
