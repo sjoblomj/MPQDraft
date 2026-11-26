@@ -93,8 +93,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The SEMPQ wizard no longer refuses to save in folders such as Desktop or Documents when Windows has marked them read-only, which it does to folders with a custom look. It now tries making a file there instead.
 - Old plugins are again only started in the game, as in 2009, and not also asked their name and number there, which some might not expect.
 - A game whose own files use its MPQs while the game is closing no longer crashes then.
-
-
+- Debug builds no longer write a garbled line to their log when MPQDraft is in a folder with a very long path.
 
 ## 2026-09-13
 

@@ -30,8 +30,7 @@ struct MPQDRAFTPATCHCONTEXT
 	char szTargetPath[MPQDRAFT_MAX_PATH];	// Constant
 	DWORD nShuntCount;	// Constant
 
-	char szMPQDraftDir[MPQDRAFT_MAX_PATH];	// Constant
-	char szStartupDir[MPQDRAFT_MAX_PATH];	// Constant
+	char szMPQDraftDir[MPQDRAFT_MAX_PATH];	// Constant, only logged
 
 	// To save size, we won't hard-code the numbers here. We'll let the 
 	// initial patcher allocate memory for them, and just give us the offsets
@@ -63,8 +62,6 @@ BOOL CreatePatchContext(
 	IN DWORD dwFlags,
 	// The directory that "MPQDraft" (the program that began the patching session) is running in
 	IN LPCSTR lpszMPQDraftDir,
-	// The startup directory (initial current directory) of the file process to be patched in this patching session.
-	IN LPCSTR lpszStartupDir,
 	// The path of the patch target. If we're only patching a single program, this will be the program we want to load the MPQs and plugins in. We have to inject into all processes, but only this one will have the custom stuff loaded.
 	IN LPCSTR lpszTargetPath,
 	// The shunt count for the target, or 0 if shunting is not to be used

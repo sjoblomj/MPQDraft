@@ -2610,7 +2610,7 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	MPQDRAFTPATCHCONTEXT *pPatchContext;
 	HANDLE hPatchContext, hPatchMutex;
 
-	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszCurrentDirectory, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext, hPatchMutex))
+	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext, hPatchMutex))
 	{
 		const DWORD dwError = GetLastError();
 		ReportOwnError(lpszReportFile, "MPQDraft could not set up the patch.\n\n" + describeSystemError(dwError, SystemMessage(dwError)));
