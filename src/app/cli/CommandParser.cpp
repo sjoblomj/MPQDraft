@@ -332,8 +332,8 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		"Do not inject into child processes")
 		->group("Patching Options");
 
-	sempq->add_option("--shunt-count", m_sempqCommand.shuntCount,
-		"Number of times target restarts before patching activates (default: 0)")
+	auto* sempqShuntCount = sempq->add_option("--shunt-count", m_sempqCommand.shuntCount,
+		"Number of times target restarts before patching activates (default: 0, or the game's own with --game)")
 		->default_val(0)
 		->check(CLI::NonNegativeNumber)
 		->group("Patching Options");
@@ -432,6 +432,10 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 				m_message = "Error: Unknown game alias '" + m_sempqCommand.gameName + "'\n\n" + buildGameList();
 				return false;
 			}
+
+			// The game's own shunt count, unless one was given
+			if (sempqShuntCount->count() == 0)
+				m_sempqCommand.shuntCount = component->shuntCount;
 		} else if (hasRegistry) {
 			m_sempqCommand.mode = SEMPQTargetMode::CustomRegistry;
 

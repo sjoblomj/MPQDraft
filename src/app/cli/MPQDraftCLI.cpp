@@ -399,7 +399,6 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 			params.valueIsFullPath = false;
 			params.spawnFileName = comp->fileName;
 			params.targetFileName = comp->targetFileName;
-			params.shuntCount = comp->shuntCount;
 
 			// Apply component's default flags if not overridden
 			if (comp->extendedRedir && !cmd.extendedRedir)
