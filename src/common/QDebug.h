@@ -7,8 +7,8 @@
 */
 
 // Prevent this header from being included multiple times
-#ifndef QDEBUG_H
-#define QDEBUG_H
+#ifndef MPQDRAFT_QDEBUG_H
+#define MPQDRAFT_QDEBUG_H
 
 #include <windows.h>
 
@@ -35,6 +35,9 @@ inline void QDebugWriteEntry(LPCSTR lpszFormat, ...)
 	va_start(params, lpszFormat);
 
 	QDebugWriteEntryFn(lpszFormat, params);
+	va_end(params);
+#else
+	(void)lpszFormat;
 #endif
 }
 
@@ -73,4 +76,4 @@ inline BOOL QDebugOpenLogFile(
 #define QDebugCloseDeleteLogFile() (TRUE)
 #endif // #ifndef _DEBUG
 
-#endif // #ifndef QDEBUG_H
+#endif // #ifndef MPQDRAFT_QDEBUG_H

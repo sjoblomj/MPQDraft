@@ -155,6 +155,11 @@ add_mpqdraft_test(HookTests
     ../common/QHookAPI.cpp
 )
 
+add_mpqdraft_test(QDebugTests
+    tst_qdebug.cpp
+    ../common/QDebug.cpp
+)
+
 add_mpqdraft_test(DescriptionTests
     tst_description.cpp
     ../core/PluginDescription.cpp
