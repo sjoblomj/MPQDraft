@@ -6,22 +6,48 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// nostormgame.cpp : A stand-in for a game that doesn't use Storm, for testing
-// that plugins still work in it. It ignores its arguments, and only adds
-// "finished=1" to the file named by MPQDRAFT_TEST_REPORT, as the dummy game
-// does when it gets to the end.
+// nostormgame.cpp : A stand-in for a game that doesn't import Storm, for
+// testing that plugins still work in it. It adds "finished=1" to the file named
+// by MPQDRAFT_TEST_REPORT, as the dummy game does when it gets to the end.
+//
+// Its one command, readlate:<name>, loads LateReader.dll with LoadLibraryA and
+// has it read a file, reporting "readlate.<name>=<contents>", "(none)" if
+// there's no such file, or "(no reader)". LateReader.dll imports Storm, so with
+// them beside it, this is a game that loads Storm while it runs. Other
+// arguments are ignored.
 
+#include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
-int main()
+static void report(const char* lpszKey, const char* lpszValue)
 {
 	const char* lpszPath = getenv("MPQDRAFT_TEST_REPORT");
 	FILE* pFile = lpszPath ? fopen(lpszPath, "a") : NULL;
 	if (pFile)
 	{
-		fprintf(pFile, "finished=1\n");
+		fprintf(pFile, "%s=%s\n", lpszKey, lpszValue);
 		fclose(pFile);
 	}
+}
+
+int main(int argc, char** argv)
+{
+	for (int i = 1; i < argc; i++)
+	{
+		if (strncmp(argv[i], "readlate:", 9))
+			continue;
+
+		typedef BOOL (*ReadLatePtr)(const char*, char*, DWORD);
+		HMODULE hReader = LoadLibraryA("LateReader.dll");
+		ReadLatePtr pfnRead = hReader ? (ReadLatePtr)GetProcAddress(hReader, "ReadLate") : NULL;
+		char szContents[256] = "";
+		char szKey[300];
+		snprintf(szKey, sizeof(szKey), "readlate.%s", argv[i] + 9);
+		report(szKey, !pfnRead ? "(no reader)" : pfnRead(argv[i] + 9, szContents, sizeof(szContents)) ? szContents : "(none)");
+	}
+
+	report("finished", "1");
 	return 0;
 }

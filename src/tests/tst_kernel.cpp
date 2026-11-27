@@ -2079,12 +2079,29 @@ private slots:
 		QCOMPARE(run.value("plugin.init.open.count"), QString("0"));
 	}
 
-	// Without Storm, there's nowhere to open them
-	void patchMPQsInAGameWithoutStormStillStopTheGame()
+	// It may still load Storm, so it isn't stopped; that it never did is reported once it has ended
+	void aGameWithoutStormIsLeftToRunWithPatchMPQs()
 	{
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
 		const GameRun run = runGame("nostorm", {}, {mod}, {}, 0, 8000);
-		QVERIFY(!run.bFinished);
+		QVERIFY(run.bFinished);
+	}
+
+	// As a game might that loads Storm with LoadLibrary, or with a DLL of its own
+	void patchMPQsAreLoadedWhenTheGameLoadsStormLater_data()
+	{
+		QTest::addColumn<DWORD>("flags");
+		QTest::newRow("plain") << (DWORD)0;
+		QTest::newRow("extended redirection") << (DWORD)MPQD_EXTENDED_REDIR;
+	}
+
+	void patchMPQsAreLoadedWhenTheGameLoadsStormLater()
+	{
+		QFETCH(DWORD, flags);
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("latestorm", {"readlate:patch.txt"}, {mod}, {}, flags, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("readlate.patch.txt"), QString("from-mod"));
 	}
 
 	void aPluginCanAskHowManyMPQsAreOpen()
@@ -3227,6 +3244,16 @@ private slots:
 		QVERIFY(!run.bPatcherResult);
 		QVERIFY2(ownErrors(run).contains("does not appear to use MPQs"), qPrintable(ownErrors(run)));
 		QVERIFY2(!ownErrors(run).contains("will now close"), qPrintable(ownErrors(run)));
+	}
+
+	void aGameThatLoadsStormLaterIsPatchedWithoutErrors()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("latestorm", {"readlate:patch.txt"}, {mod});
+		QVERIFY(!run.bHung);
+		QVERIFY2(run.bPatcherResult, qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).isEmpty(), qPrintable(ownErrors(run)));
+		QCOMPARE(run.value("readlate.patch.txt"), QString("from-mod"));
 	}
 
 	void aPatchMPQThatCantBeLoadedIsReportedRatherThanShownInTheGame()

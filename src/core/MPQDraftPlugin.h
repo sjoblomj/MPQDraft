@@ -904,7 +904,10 @@ struct MPQDRAFTSERVER2
 
 		The patch MPQs are open from before InitializePlugin until the game
 		exits, and OnGameExit can still read them. At InitializePlugin, only
-		they are open. If the game closes all of its own MPQs, MPQDraft closes
+		they are open. The exception is a game that loads Storm only once it
+		runs, with LoadLibrary: there, no MPQs are open at InitializePlugin,
+		and the patch MPQs open when Storm is loaded, which OnMPQChange
+		tells of. If the game closes all of its own MPQs, MPQDraft closes
 		the patch MPQs too, and opens them again when the game opens one.
 
 		Each MPQ has an ID, which MPQDraft gives it when it's opened, and

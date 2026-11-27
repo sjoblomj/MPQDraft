@@ -65,7 +65,9 @@ static BOOL bIsThisPatchTarget = FALSE;
 BOOL bLoadMPQs = FALSE; // *Constant
 BOOL bLoadPlugins = FALSE; // *Constant
 // Whether Storm's archive functions are hooked: always when loading MPQs, and when loading plugins if the host has Storm, so that new-style plugins can be told which MPQs are open
-BOOL bWatchStorm = FALSE; // *Constant
+BOOL bWatchStorm = FALSE; // *Set once, when Storm is found
+// Whether Storm still has to be found, as it wasn't loaded when the game started, and the game may still load it with LoadLibrary
+static BOOL bStormPending = FALSE; // Protected by g_csDataLock
 // Whether reads that name an archive are sent through the priority chain instead. Only when loading MPQs, as it's there so that ours win.
 BOOL bRedirectReads = FALSE; // *Constant
 
@@ -85,6 +87,7 @@ static LPCSTR BaseName(IN LPCSTR lpszPath)
 static void ReportOwnError(IN LPCSTR lpszFile, IN const std::string &message);
 static void FatalGameError(IN const std::string &message);
 static void WriteGameNote(IN const char *lpszNote);
+static void ReportStormNeverLoaded();
 static std::string SystemMessage(IN DWORD dwError);
 // Why LoadPlugins failed, if it wasn't a plugin that stopped the game
 static std::string pluginLoadError;
@@ -804,6 +807,8 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
 	NotifyPluginsOfGameExit();
 
+	ReportStormNeverLoaded();
+
 	// Now there may be other threads still running, so we have to execute the shutdown atomically
 	EnterCriticalSection(&g_csDataLock);
 
@@ -818,11 +823,69 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 	ExitProcess(nExitCode);
 }
 
+// A game that didn't have Storm when it started may load it with LoadLibrary, itself or as a DLL another one imports. Once it's there, it's watched as if it had been there from the start, and our MPQs are loaded, at the latest before the DLL that loaded it gets to run any of its code.
+static void LocateLateStorm()
+{
+	EnterCriticalSection(&g_csDataLock);
+	if (!bStormPending || !LocateStorm())
+	{
+		LeaveCriticalSection(&g_csDataLock);
+		return;
+	}
+	bStormPending = FALSE;
+
+	BOOL bRetVal = GetFunctionPointers();
+	QDebugWriteEntry("LocateLateStorm : GetFunctionPointers returned %d", bRetVal);
+	if (!bRetVal)
+	{
+		LeaveCriticalSection(&g_csDataLock);
+		if (bLoadMPQs)
+		{
+			FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod can't be loaded in it.");
+			MPQDraftAbort();
+		}
+		return;
+	}
+
+	// The function pointers first, as the hooks only go by bWatchStorm
+	bWatchStorm = TRUE;
+
+	if (bLoadMPQs)
+	{
+		bRetVal = LoadPatchMPQs();
+		QDebugWriteEntry("LocateLateStorm : LoadPatchMPQs returned %d", bRetVal);
+		if (!bRetVal)
+		{
+			ShowPatchMPQError();
+			MPQDraftAbort();
+		}
+	}
+	LeaveCriticalSection(&g_csDataLock);
+	TellMPQChanges();
+
+	if (bLoadMPQs && bIsThisPatchTarget)
+		WriteGameNote(GAME_NOTE_PATCHED);
+}
+
+// Whether the game ended without ever loading Storm, so our MPQs never were. Reported as the game exits.
+static void ReportStormNeverLoaded()
+{
+	EnterCriticalSection(&g_csDataLock);
+	const BOOL bNeverLoaded = bStormPending && bLoadMPQs;
+	LeaveCriticalSection(&g_csDataLock);
+
+	if (bNeverLoaded)
+		FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod couldn't be loaded in it.");
+}
+
 // Patches a DLL the game or a plugin has just loaded, so that it goes through our hooked MPQ functions too, as do the DLLs it imports
 static void PatchLoadedModule(IN HMODULE hModule)
 {
 	if (!hModule)
 		return;
+
+	// It may be Storm, or import it, so Storm is watched before the DLL is patched
+	LocateLateStorm();
 
 	BOOL bRetVal = PatchModuleFunctions(hModule);
 	QDebugWriteEntry("PatchLoadedModule : PatchModuleFunctions returned %d", bRetVal);
@@ -1042,8 +1105,8 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		return FALSE;
 	}
 
-	// Load our MPQs now, before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now.
-	if (bLoadMPQs)
+	// Load our MPQs now, before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now. Without Storm, they're loaded when the game loads it.
+	if (bLoadMPQs && bWatchStorm)
 	{
 		EnterCriticalSection(&g_csDataLock);
 		bRetVal = LoadPatchMPQs();
@@ -1093,8 +1156,8 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		WatchForGameWindow();
 	}
 
-	// Whoever started the game is told that it got this far, rather than left to guess from how long the game ran
-	if (bIsThisPatchTarget)
+	// Whoever started the game is told that it got this far, rather than left to guess from how long the game ran. MPQs that wait for Storm aren't loaded yet, so that's told when they are.
+	if (bIsThisPatchTarget && !(bLoadMPQs && !bWatchStorm))
 		WriteGameNote(GAME_NOTE_PATCHED);
 
 	return TRUE;
@@ -1189,10 +1252,12 @@ BOOL PatchFunctions()
 			QDebugWriteEntry("PatchFunctions : GetFunctionPointers returned %d", bRetVal);
 		}
 
-		// Our MPQs need Storm. Plugins can do without it, and are then told no MPQs are open.
-		if (!bRetVal && bLoadMPQs)
+		// A Storm without the functions we need can't load our MPQs. Plugins can do without it, and are then told no MPQs are open.
+		if (!bRetVal && hStormDLL && bLoadMPQs)
 			return FALSE;
 
+		// Without Storm, the game may still load it later, which LocateLateStorm watches for
+		bStormPending = !hStormDLL;
 		bWatchStorm = bRetVal;
 		bRedirectReads = bLoadMPQs && (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR);
 	}
