@@ -173,6 +173,69 @@ else()
     endif()
 endif()
 
+# What MPQDraft's own program is made of besides its GUI, which needs no Qt:
+# the command line, and what it shares with the GUI
+set(CORE_SOURCES
+    sempq/SEMPQCreator.cpp
+    core/ModuleNames.cpp
+    core/PluginManager.cpp
+    core/PluginLoader.cpp
+    core/PluginDescription.cpp
+    core/CoreMessage.cpp
+    core/ProgramVersion.cpp
+    core/PluginSettings.cpp
+    core/TextEncoding.cpp
+    core/GameData.cpp
+    core/GameDetection.cpp
+    core/GameReports.cpp
+)
+
+if(WIN32 OR MINGW)
+    set(CLI_SOURCES
+        app/MPQDraft.cpp
+        app/cli/main_cli.cpp
+        app/cli/Console.cpp
+        app/cli/AnsiArgs.cpp
+        app/cli/MPQDraftCLI.cpp
+        app/cli/CommandParser.cpp
+        core/PatchLimits.cpp
+        core/LaunchPaths.cpp
+        sempq/IconFile.cpp
+        common/QDebug.cpp
+        common/QResource.cpp
+        MPQDraft.rc
+        ${CORE_SOURCES}
+    )
+endif()
+
+# What MPQDraft's program needs on Windows, with or without its GUI
+function(configure_mpqdraft_program target)
+    target_include_directories(${target} PRIVATE
+        ${COMMON_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/app
+        ${CMAKE_CURRENT_SOURCE_DIR}/app/cli
+    )
+    target_compile_definitions(${target} PRIVATE MPQDRAFT_INTEGRATED_BUILD ${COMMON_DEFINITIONS})
+    target_link_libraries(${target} PRIVATE shlwapi psapi version)
+    add_dependencies(${target} MPQDraftDLL MPQStub)
+    # MPQDraft.rc embeds the patcher DLL and the SEMPQ stub, so it must be
+    # compiled again when either changes. Otherwise MPQDraft keeps old copies.
+    # Makefiles don't expand generator expressions here, so these are the
+    # paths the two are built to (see configure_windows_target).
+    set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
+    # MPQDraft.rc names them without a folder. MinGW's resource compiler
+    # runs in the build directory; MSVC's searches the include directories.
+    target_include_directories(${target} PRIVATE ${EMBEDDED_BINARIES_DIR})
+    set_source_files_properties(MPQDraft.rc PROPERTIES
+        OBJECT_DEPENDS "${EMBEDDED_BINARIES_DIR}/MPQDraftDLL.dll;${EMBEDDED_BINARIES_DIR}/MPQStub.exe")
+    if(MINGW)
+        set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME "MPQDraft-${MPQDRAFT_VERSION}")
+    mpqdraft_warnings(${target})
+    install(TARGETS ${target} RUNTIME DESTINATION bin)
+endfunction()
+
 if(BUILD_GUI)
     set(GUI_SOURCES
         app/gui/main_gui.cpp
@@ -189,44 +252,19 @@ if(BUILD_GUI)
         app/gui/helpers/qttranslations.cpp
     )
 
-    set(CORE_SOURCES
-        sempq/SEMPQCreator.cpp
-        core/ModuleNames.cpp
-        core/PluginManager.cpp
-        core/PluginLoader.cpp
-        core/PluginDescription.cpp
-        core/CoreMessage.cpp
-        core/ProgramVersion.cpp
-        core/PluginSettings.cpp
-        core/TextEncoding.cpp
-        core/GameData.cpp
-        core/GameDetection.cpp
-        core/GameReports.cpp
-    )
 
     if(WIN32 OR MINGW)
-        set(MAIN_SOURCES
-            app/MPQDraft.cpp
-            ${GUI_SOURCES}
-            ${CORE_SOURCES}
-            app/cli/main_cli.cpp
-            app/cli/Console.cpp
-            app/cli/AnsiArgs.cpp
-            app/cli/MPQDraftCLI.cpp
-            app/cli/CommandParser.cpp
-            core/PatchLimits.cpp
-            core/LaunchPaths.cpp
-            sempq/IconFile.cpp
-            common/QDebug.cpp
-            common/QResource.cpp
-            MPQDraft.rc
-        )
+        set(MAIN_SOURCES ${GUI_SOURCES} ${CLI_SOURCES})
     else()
         set(MAIN_SOURCES ${GUI_SOURCES} ${CORE_SOURCES})
     endif()
 
     add_executable(MPQDraft WIN32 ${MAIN_SOURCES} app/gui/resources/mpqdraft.qrc)
-    mpqdraft_warnings(MPQDraft)
+    if(WIN32 OR MINGW)
+        configure_mpqdraft_program(MPQDraft)
+    else()
+        mpqdraft_warnings(MPQDraft)
+    endif()
 
     # Translation files (automatically detect all .ts files)
     file(GLOB TS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/app/gui/translations/*.ts")
@@ -305,7 +343,6 @@ if(BUILD_GUI)
         ${CMAKE_CURRENT_SOURCE_DIR}/app
         ${CMAKE_CURRENT_SOURCE_DIR}/app/gui
         ${CMAKE_CURRENT_SOURCE_DIR}/app/gui/helpers
-        ${CMAKE_CURRENT_SOURCE_DIR}/app/cli
     )
 
     target_link_libraries(MPQDraft PRIVATE
@@ -314,29 +351,15 @@ if(BUILD_GUI)
         Qt${QT_VERSION_MAJOR}::Svg
     )
 
-    set_target_properties(MPQDraft PROPERTIES OUTPUT_NAME "MPQDraft-${MPQDRAFT_VERSION}")
-
-    if(WIN32 OR MINGW)
-        target_compile_definitions(MPQDraft PRIVATE MPQDRAFT_INTEGRATED_BUILD ${COMMON_DEFINITIONS})
-        target_link_libraries(MPQDraft PRIVATE shlwapi psapi version)
-        add_dependencies(MPQDraft MPQDraftDLL MPQStub)
-        # MPQDraft.rc embeds the patcher DLL and the SEMPQ stub, so it must be
-        # compiled again when either changes. Otherwise MPQDraft keeps old copies.
-        # Makefiles don't expand generator expressions here, so these are the
-        # paths the two are built to (see configure_windows_target).
-        set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
-        # MPQDraft.rc names them without a folder. MinGW's resource compiler
-        # runs in the build directory; MSVC's searches the include directories.
-        target_include_directories(MPQDraft PRIVATE ${EMBEDDED_BINARIES_DIR})
-        set_source_files_properties(MPQDraft.rc PROPERTIES
-            OBJECT_DEPENDS "${EMBEDDED_BINARIES_DIR}/MPQDraftDLL.dll;${EMBEDDED_BINARIES_DIR}/MPQStub.exe")
+    if(NOT (WIN32 OR MINGW))
+        set_target_properties(MPQDraft PROPERTIES OUTPUT_NAME "MPQDraft-${MPQDRAFT_VERSION}")
+        install(TARGETS MPQDraft RUNTIME DESTINATION bin)
     endif()
-
-    if(MINGW)
-        set_target_properties(MPQDraft PROPERTIES WIN32_EXECUTABLE TRUE)
-    endif()
-
-    install(TARGETS MPQDraft RUNTIME DESTINATION bin)
+elseif(WIN32 OR MINGW)
+    # Without Qt, MPQDraft is only its command line
+    add_executable(MPQDraft WIN32 ${CLI_SOURCES})
+    target_compile_definitions(MPQDraft PRIVATE MPQDRAFT_NO_GUI)
+    configure_mpqdraft_program(MPQDraft)
 endif()
 
 #############################################################################

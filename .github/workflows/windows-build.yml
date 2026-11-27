@@ -56,6 +56,13 @@ jobs:
           i686-w64-mingw32.static-cmake --build build --parallel "$(nproc)"
           i686-w64-mingw32.static-cmake --build build --target MPQDraftAllTests --parallel "$(nproc)"
 
+      # Without Qt, MPQDraft is only its command line, which has to keep building
+      - name: Build without the GUI
+        shell: bash
+        run: |
+          i686-w64-mingw32.static-cmake -S src -B build-cli -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DMPQDRAFT_WARNINGS_AS_ERRORS=ON
+          i686-w64-mingw32.static-cmake --build build-cli --target MPQDraft --parallel "$(nproc)"
+
       # The exe, and the plugin SDK for plugin authors, which are what's released
       - name: Upload the exe
         uses: actions/upload-artifact@v4

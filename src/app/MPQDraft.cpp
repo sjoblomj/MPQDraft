@@ -10,17 +10,21 @@
 //
 // This file contains the main entry point that dispatches to either:
 // - CLI mode (when command line arguments are provided)
-// - GUI mode (when no arguments are provided)
+// - GUI mode (when no arguments are provided), unless MPQDraft is built
+//   without Qt, with MPQDRAFT_NO_GUI
 
 #include <windows.h>
 #include <shellapi.h>
+#include <stdio.h>
 #include <vector>
 #include <string>
 #include "../common/QResource.h"
 #include "cli/main_cli.h"
 #include "cli/CommandParser.h"
 #include "cli/Console.h"
+#ifndef MPQDRAFT_NO_GUI
 #include "gui/main_gui.h"
+#endif
 
 /////////////////////////////////////////////////////////////////////////////
 // Convert Windows command line to argc/argv format
@@ -108,8 +112,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	}
 	else
 	{
+#ifdef MPQDRAFT_NO_GUI
+		// Built without Qt, so there's only the command line
+		attachToParentConsole();
+		printf("This MPQDraft has no windows, only its command line. Run it with --help to see how.\n");
+		detachFromParentConsole();
+		result = 1;
+#else
 		// GUI mode - run Qt GUI
 		result = runQtGui(argc, argv.data());
+#endif
 	}
 
 	// Clean up

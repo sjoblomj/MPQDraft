@@ -154,9 +154,9 @@ Arch:
 sudo pacman -S mingw-w64-gcc
 ```
 
-#### Building without Qt (DLL and Stub only)
+#### Building without Qt (no GUI)
 
-To build just the DLL and Stub (no GUI):
+To build without the GUI, which needs Qt:
 
 ```bash
 ./tools/build-mingw32.sh
@@ -165,6 +165,9 @@ To build just the DLL and Stub (no GUI):
 Output files will be in `build-mingw32/`:
 - `MPQDraftDLL.dll` - The injection DLL
 - `MPQStub.exe` - The SEMPQ stub executable
+- `MPQDraft-<date>.exe` - MPQDraft with only its command line, which says so if it's started without a command
+
+The same happens with `-DBUILD_GUI=OFF` in any build. The tests need Qt, so they aren't built then.
 
 #### Building with Qt GUI (using MXE)
 

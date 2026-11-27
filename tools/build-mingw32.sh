@@ -123,7 +123,7 @@ else
     echo ""
     echo "  2. Set QT_MINGW32_PREFIX to your Qt installation path"
     echo ""
-    echo "Building without Qt (DLL and Stub only)..."
+    echo "Building without Qt (DLL, Stub and MPQDraft's command line only)..."
     echo ""
     QT_PREFIX=""
 fi
@@ -183,7 +183,7 @@ fi
 if [ -f "$BUILD_DIR/MPQStub.exe" ]; then
     echo "  - $BUILD_DIR/MPQStub.exe"
 fi
-# MPQDraft GUI exe is named MPQDraft-<date>.exe
+# MPQDraft's exe is named MPQDraft-<date>.exe, with or without its GUI
 MPQDRAFT_EXE=$(ls -t "$BUILD_DIR"/MPQDraft-*.exe 2>/dev/null | head -1)
 if [ -n "$MPQDRAFT_EXE" ]; then
     echo "  - $MPQDRAFT_EXE"
