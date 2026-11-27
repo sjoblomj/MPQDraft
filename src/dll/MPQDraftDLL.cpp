@@ -434,13 +434,23 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 			InitializeCriticalSection(&g_csDataLock);
 			InitializeCriticalSection(&g_csHookLock);
 
+			// Nothing here needs to know of threads, and each notice would be a call under the loader lock
+			DisableThreadLibraryCalls((HMODULE)hInstDLL);
+
 			break;
 		}
 
 		case DLL_PROCESS_DETACH:
 			QDebugWriteEntry("DllMain : DLL_PROCESS_DETACH, process %d", GetCurrentProcessId());
 
-			MPQDraftTerminate();
+			// When the process exits, Storm may have been unloaded already, and Windows has ended the other threads wherever they were, maybe holding our lock. So nothing is closed, and no lock taken: the patch MPQs stay open for the game's own DLLs that are unloaded after this one, and Windows frees everything. From now on, the hooks only pass the game's calls on to Storm. See PatchExitProcess.
+			if (lpvReserved)
+			{
+				bLoadMPQs = FALSE;
+				bTellMPQChanges = FALSE;
+			}
+			else
+				MPQDraftTerminate();
 
 			QDebugCloseLogFile();
 
@@ -451,13 +461,6 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 				DeleteCriticalSection(&g_csHookLock);
 			}
 
-			break;
-
-		case DLL_THREAD_ATTACH:
-			QDebugWriteEntry("DllMain() : DLL_THREAD_ATTACH, thread %d", GetCurrentThreadId());
-			break;
-		case DLL_THREAD_DETACH:
-			QDebugWriteEntry("DllMain() : DLL_THREAD_DETACH, thread %d", GetCurrentThreadId());
 			break;
 	}
 
@@ -807,14 +810,10 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 
 	ReportStormNeverLoaded();
 
-	// Now there may be other threads still running, so we have to execute the shutdown atomically
+	// The plugins have been told the game is exiting, so they aren't told of MPQs closing now. The patch MPQs stay open: other threads may still be reading from them, until Windows ends those, and so may the game's own DLLs as they're unloaded. Windows frees them with the process.
 	EnterCriticalSection(&g_csDataLock);
-
-	// The plugins have been told the game is exiting, so they aren't told of MPQs closing now
 	bTellMPQChanges = FALSE;
 	pendingNotices.clear();
-	UnloadPatchMPQs();
-
 	LeaveCriticalSection(&g_csDataLock);
 
 	// Goodnight, world
@@ -2669,12 +2668,12 @@ static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpsz
 	return bRetVal;
 }
 
-// Close everything down so that the process may close cleanly. Note that this is called by DLL_PROCESS_DETACH, so this is the last call before lights out.
+// Closes everything down, when MPQDraft's DLL is unloaded while the process goes on, or after a fatal error. Not when the process exits: see DllMain.
 BOOL MPQDraftTerminate()
 {
 	QDebugWriteEntry("MPQDraftTerminate()");
 
-	// If PatchExitProcess hasn't been called, clean up the MPQs here. We can't clean up the plugins here due to various evilness involving DLL unload order.
+	// The plugins aren't cleaned up, due to various evilness involving DLL unload order. See PatchExitProcess.
 	EnterCriticalSection(&g_csDataLock);
 	UnloadPatchMPQs();
 	// The patch context closes below, so the hooks can't load the patch MPQs again from it. From now on they only pass the game's calls on to Storm.

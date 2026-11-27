@@ -57,6 +57,9 @@
 //   closeatexit:<path>  Has ExitCloser.dll, which the game imports, close the
 //                    last archive opened and open this one while it's
 //                    unloaded, after MPQDraft's DLL, when the game exits
+//   readatexit:<name>  Has ExitCloser.dll read a file from whichever archive
+//                    Storm chooses while it's unloaded, after MPQDraft's DLL,
+//                    when the game exits, and report "exitread.<name>"
 //   exit             Reports "exiting=1", then ends the game with ExitProcess,
 //                    without running any later commands
 //   window:<title>   Creates a hidden top-level window with that title, keeping
@@ -92,6 +95,7 @@ BOOL WINAPI SFileCloseFile(HANDLE hFile);
 
 extern "C" __declspec(dllimport) void ArmExitCloser(BOOL (WINAPI *pfnClose)(HANDLE), BOOL (WINAPI *pfnOpen)(LPCSTR, DWORD, DWORD, HANDLE*),
 	HANDLE hMPQ, const char* lpszOpenPath);
+extern "C" __declspec(dllimport) void ArmExitReader(const char* (*pfnRead)(const char*), const char* lpszName);
 
 static void report(const std::string& key, const std::string& value)
 {
@@ -126,6 +130,14 @@ static FARPROC lookUp(HMODULE hModule, const std::string& function)
 	if (!function.empty() && function[0] == '#')
 		return GetProcAddress(hModule, MAKEINTRESOURCEA(atoi(function.c_str() + 1)));
 	return GetProcAddress(hModule, function.c_str());
+}
+
+// For ExitCloser.dll, which reads through the game's imports, so through MPQDraft's hooks
+static const char* readFileForExit(const char* lpszName)
+{
+	static std::string contents;
+	contents = readFile(NULL, lpszName);
+	return contents.c_str();
 }
 
 static HMODULE moduleNamed(const std::string& name)
@@ -401,6 +413,8 @@ int main(int argc, char** argv)
 			}
 			break;
 		}
+		else if (name == "readatexit")
+			ArmExitReader(readFileForExit, argument.c_str());
 		else if (name == "closeatexit")
 			ArmExitCloser(SFileCloseArchive, SFileOpenArchive, hLastMPQ, argument.c_str());
 		else if (name == "exit")

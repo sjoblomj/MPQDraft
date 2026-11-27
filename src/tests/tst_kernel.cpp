@@ -802,6 +802,23 @@ private slots:
 		QCOMPARE(run.value("exitopen"), QString("1"));
 	}
 
+	// Other threads, and the game's own DLLs as they're unloaded, can still
+	// be reading from the mod as the game exits. Its MPQs used to be closed as
+	// soon as the game called ExitProcess, and again as MPQDraft's DLL was
+	// unloaded, which also called Storm under the loader lock.
+	void theModCanStillBeReadAsTheGameExits()
+	{
+		const QString patch = writeArchive("patch.mpq", {{"patch.txt", "from-patch"}});
+		for (const char* lpszEnd : {"exit", "return"})
+		{
+			QStringList commands = {"open:" + writeBaseArchive(), "readatexit:patch.txt"};
+			if (QString(lpszEnd) == "exit")
+				commands << "exit";
+			const GameRun run = runGame("full", commands, {patch});
+			QCOMPARE(run.value("exitread.patch.txt"), QString("from-patch"));
+		}
+	}
+
 	// A plugin without PrepareGame is still loaded to find that out, and unloaded again
 	void aNewStylePluginIsUnloadedAgainWhereTheGameIsStartedFrom()
 	{

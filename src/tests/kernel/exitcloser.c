@@ -10,7 +10,8 @@
 // own. It's loaded before MPQDraft's DLL, so it's unloaded after it when the
 // game exits. When asked, it then closes an archive and opens another, as a
 // game's DLL might while it's unloaded, and reports "exitclose" and
-// "exitopen" as the dummy game does.
+// "exitopen" as the dummy game does. It can also read a file then, which it
+// reports as "exitread.<name>=<contents>".
 //
 // It calls the Storm functions the game gives it, which go through the game's
 // imports, and so through MPQDraft's hooks, rather than importing Storm
@@ -39,6 +40,17 @@ static void report(const char* lpszKey, BOOL bResult)
 	}
 }
 
+typedef const char* (*ReadPtr)(const char* lpszName);
+static ReadPtr pfnRead = NULL;
+static char szReadName[MAX_PATH] = "";
+
+// Reads lpszName with pfnReadFile when the game exits
+__declspec(dllexport) void ArmExitReader(ReadPtr pfnReadFile, const char* lpszName)
+{
+	pfnRead = pfnReadFile;
+	lstrcpynA(szReadName, lpszName, sizeof(szReadName));
+}
+
 // Closes hMPQ, then opens lpszOpenPath, when the game exits
 __declspec(dllexport) void ArmExitCloser(CloseArchivePtr pfnCloseArchive, OpenArchivePtr pfnOpenArchive, HANDLE hMPQ, const char* lpszOpenPath)
 {
@@ -51,6 +63,16 @@ __declspec(dllexport) void ArmExitCloser(CloseArchivePtr pfnCloseArchive, OpenAr
 BOOL WINAPI DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID lpReserved)
 {
 	(void)hInstance;
+	if (dwReason == DLL_PROCESS_DETACH && lpReserved && pfnRead)
+	{
+		const char* lpszPath = getenv("MPQDRAFT_TEST_REPORT");
+		FILE* pFile = lpszPath ? fopen(lpszPath, "a") : NULL;
+		if (pFile)
+		{
+			fprintf(pFile, "exitread.%s=%s\n", szReadName, pfnRead(szReadName));
+			fclose(pFile);
+		}
+	}
 	if (dwReason == DLL_PROCESS_DETACH && lpReserved && pfnClose)
 	{
 		HANDLE hOpened = NULL;

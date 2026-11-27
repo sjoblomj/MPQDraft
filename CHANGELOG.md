@@ -32,6 +32,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- A mod's files can now still be read while the game is closing. MPQDraft used to close the mod as soon as the game began to exit, so a game still busy then could get its own files instead, or crash.
 - The SEMPQ wizard no longer redraws its list of steps hundreds of times while it copies a large MPQ.
 - A game that loads Storm only once it's running can now be patched. It used to be closed straight away, as if it didn't use MPQs. A game that really doesn't use them now runs as normal, and MPQDraft says so when it has ended.
 - A mod now also reaches the parts of a game that it loads in less common ways, which used to read the game's own files instead of the mod's.
