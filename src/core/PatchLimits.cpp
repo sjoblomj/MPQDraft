@@ -15,6 +15,30 @@
 #include "../dll/PatcherLimits.h"
 #include "PatcherFlags.h"
 
+const char* checkPatchArguments(LPCSTR lpszMPQDraftDir, LPCSTR lpszTargetPath, const void* lpStartupInfo,
+	DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules)
+{
+	if (!lpszTargetPath)
+		return "No program to patch was given.";
+	if (!lpszMPQDraftDir)
+		return "No MPQDraft folder was given.";
+	if (!lpStartupInfo)
+		return "No startup information was given for the program.";
+
+	if (nPatchMPQs && !lplpszMPQNames)
+		return "No list of MPQs was given.";
+	for (DWORD iMPQ = 0; iMPQ < nPatchMPQs; iMPQ++)
+	{
+		if (!lplpszMPQNames[iMPQ])
+			return "An MPQ was given without a path.";
+	}
+
+	if (nModules && !lpModules)
+		return "No list of plugin files was given.";
+
+	return NULL;
+}
+
 const char* checkPatchLimits(DWORD nPatchMPQs, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules)
 {
 	if (nPatchMPQs > MAX_PATCH_MPQS)

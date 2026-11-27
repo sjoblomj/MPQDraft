@@ -110,6 +110,9 @@ struct MPQDRAFTPATCHERDATA
 	char szParentPath[MPQDRAFT_MAX_PATH];
 };
 
+// Whether the patcher was given data it can use in a new process: an MPQDRAFTPATCHERDATA of this DLL's size, with a patch section. Release builds have no asserts, so this is checked for real.
+BOOL IsValidPatcherData(IN LPCVOID lpData, IN DWORD nDataSize);
+
 // The common function called to patch a process by either of the two paths. As the two methods only differ by how the patch context is created, creation of the patch context must be done before this function is called to actually do the patching, either through CreatePatchContext or the patch context for the current process.
 // A process of a 64-bit program that a patched game starts, such as a helper of its own, can't be patched, and is left to run as it is, which counts as success.
 BOOL CreateAndPatchProcess(

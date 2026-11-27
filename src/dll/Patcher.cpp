@@ -98,7 +98,7 @@ BOOL CreatePatchContext(
 	OUT MPQDRAFTPATCHCONTEXT **ppContext
 )
 {
-	// Assert that we're having fun
+	// MPQDraftPatcherStart has checked these with checkPatchArguments; the asserts only catch new callers in debug builds
 	assert(lpszMPQDraftDir);
 
 	assert(lpszTargetPath);
@@ -203,6 +203,14 @@ BOOL CreatePatchContext(
 	}
 
 	return FALSE;
+}
+
+BOOL IsValidPatcherData(IN LPCVOID lpData, IN DWORD nDataSize)
+{
+	if (!lpData || nDataSize != sizeof(MPQDRAFTPATCHERDATA))
+		return FALSE;
+
+	return ((const MPQDRAFTPATCHERDATA *)lpData)->hPatchContext != NULL;
 }
 
 BOOL DuplicatePatchContextInChild(

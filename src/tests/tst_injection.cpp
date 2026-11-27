@@ -115,6 +115,35 @@ private slots:
 		QCOMPARE((quint32)after.Eip, (quint32)before.Eip);
 		QCOMPARE((quint32)after.Esp, (quint32)before.Esp);
 	}
+
+	// --- The data the patcher is started with in the new process ----------------
+
+	void patcherDataOfTheRightSizeWithASectionIsValid()
+	{
+		MPQDRAFTPATCHERDATA data = {};
+		data.hPatchContext = (HANDLE)0x40;
+		QVERIFY(IsValidPatcherData(&data, sizeof(data)));
+	}
+
+	void noPatcherDataIsInvalid()
+	{
+		QVERIFY(!IsValidPatcherData(NULL, sizeof(MPQDRAFTPATCHERDATA)));
+	}
+
+	// Such as from another version of MPQDraft's DLL
+	void patcherDataOfAnotherSizeIsInvalid()
+	{
+		MPQDRAFTPATCHERDATA data[2] = {};
+		data[0].hPatchContext = (HANDLE)0x40;
+		QVERIFY(!IsValidPatcherData(data, sizeof(data[0]) - 1));
+		QVERIFY(!IsValidPatcherData(data, sizeof(data[0]) + 1));
+	}
+
+	void patcherDataWithoutASectionIsInvalid()
+	{
+		MPQDRAFTPATCHERDATA data = {};
+		QVERIFY(!IsValidPatcherData(&data, sizeof(data)));
+	}
 };
 
 QTEST_GUILESS_MAIN(InjectionTests)

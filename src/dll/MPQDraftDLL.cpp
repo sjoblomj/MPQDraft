@@ -924,8 +924,9 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 // Initializes the MPQDraft patch for this process. This function will be called directly from the injection code after DLL_PROCESS_ATTACH has already been called.
 extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWORD nDataSize)
 {
-	assert(pData);
-	assert(nDataSize == sizeof(*pData));
+	// The data comes from whoever injected us, which may be another version of MPQDraft. Release builds have no asserts, so this is checked for real; FALSE makes the loader end the process.
+	if (!IsValidPatcherData(pData, nDataSize))
+		return FALSE;
 
 	SetUnhandledExceptionFilter((LPTOP_LEVEL_EXCEPTION_FILTER)MyUnhandledExceptionFilter);
 
@@ -2578,8 +2579,11 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules
 )
 {
+	// Every pointer has to be there before anything reads them. Release builds have no asserts, so this is checked for real.
+	const char* lpszLimitError = checkPatchArguments(lpszMPQDraftDir, lpszTargetPath, lpStartupInfo, nPatchMPQs, lplpszMPQNames, nAuxModules, lpAuxModules);
 	// The arrays in the game process have a fixed size, so don't let a patch that overflows them get that far
-	const char* lpszLimitError = checkPatchLimits(nPatchMPQs, nAuxModules, lpAuxModules);
+	if (!lpszLimitError)
+		lpszLimitError = checkPatchLimits(nPatchMPQs, nAuxModules, lpAuxModules);
 	if (!lpszLimitError)
 		lpszLimitError = checkPatchPaths(lpszTargetPath, nPatchMPQs, lplpszMPQNames);
 	// Nor one that would patch nothing, without saying so
@@ -2595,7 +2599,7 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 		return FALSE;
 	}
 
-	// Create a new context from parameters. Let the function assert if any of the parameters are invalid (so we don't have to).
+	// Create a new context from parameters, which have been checked above
 	MPQDRAFTPATCHCONTEXT *pPatchContext;
 	HANDLE hPatchContext;
 

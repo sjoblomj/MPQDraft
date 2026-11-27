@@ -14,6 +14,12 @@
 #include <string>
 #include "MPQDraftPlugin.h"
 
+// Returns NULL if every pointer the patcher needs was given, and otherwise a
+// description of what's missing. The MPQ names and the modules are only needed
+// when their counts aren't 0. The other checks below assume this one passed.
+const char* checkPatchArguments(LPCSTR lpszMPQDraftDir, LPCSTR lpszTargetPath, const void* lpStartupInfo,
+	DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules);
+
 // Returns NULL if the patch fits the fixed-size arrays that the patching kernel
 // uses in the game process, and otherwise a description of the problem.
 //
