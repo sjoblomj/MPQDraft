@@ -32,6 +32,11 @@ bool isPathShortEnough(const std::string& path);
 // as a path.
 bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut, size_t outSize);
 
+// The path, if it's a full one, or else the path taken from the folder, as a
+// SEMPQ's target is taken from the SEMPQ's own folder. ".." and "." are
+// resolved. An empty path gives the folder.
+std::string pathFromFolder(const std::string& path, const std::string& folder);
+
 // Whether the path's file name ends in ".exe", in any letter case, with a name
 // before it, as Windows needs to run the file as a program
 bool hasExeExtension(const std::string& path);

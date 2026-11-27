@@ -1767,6 +1767,63 @@ private slots:
 	}
 
 	// As Diablo needs, whose first process only starts the game again
+	// Copies the dummy game into a folder of the temporary one
+	void copyGameTo(const QString& folder)
+	{
+		QDir().mkpath(inTemp(folder));
+		for (const char* lpszFile : {"DummyGame.exe", "Storm.dll", "ExitCloser.dll"})
+			QVERIFY(QFile::copy(besideTests(QString("kernel/full/") + lpszFile), inTemp(folder + "/" + lpszFile)));
+	}
+
+	// A relative path is taken from the SEMPQ's own folder, so a mod can be
+	// put in the game's folder and name the game alone. It used to be taken
+	// from whatever folder the SEMPQ was started in, which runSEMPQ makes
+	// another one.
+	void aSEMPQFindsAProgramByAPathRelativeToItsOwnFolder()
+	{
+		copyGameTo("game");
+		adjustSEMPQ = [&](SEMPQCreationParams& params) {
+			params.outputPath = inTemp("game/mod.exe").toStdString();
+			params.targetPath = "DummyGame.exe";
+		};
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
+		QVERIFY(run.bFinished);
+	}
+
+	void aSEMPQFindsAProgramInAnotherFolderByARelativePath()
+	{
+		copyGameTo("game");
+		QDir().mkpath(inTemp("mods"));
+		adjustSEMPQ = [&](SEMPQCreationParams& params) {
+			params.outputPath = inTemp("mods/mod.exe").toStdString();
+			params.targetPath = "..\\game\\DummyGame.exe";
+		};
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
+		QVERIFY(run.bFinished);
+	}
+
+	// The SEMPQ would be saved over the program it starts, if the path were
+	// taken from the folder MPQDraft was started in
+	void aSEMPQIsntSavedOverTheProgramItStartsByARelativePath()
+	{
+		copyGameTo("game");
+		const QByteArray before = [&]() { QFile f(inTemp("game/DummyGame.exe")); f.open(QIODevice::ReadOnly); return f.readAll(); }();
+		SEMPQCreationParams params;
+		params.outputPath = inTemp("game/DummyGame.exe").toStdString();
+		params.sempqName = "Mod";
+		params.useRegistry = false;
+		params.valueIsFullPath = false;
+		params.targetPath = "DummyGame.exe";
+		params.shuntCount = 0;
+		params.flags = 0;
+		std::string error;
+		QVERIFY(!SEMPQCreator().createSEMPQ(params, nullptr, nullptr, error));
+		QVERIFY2(QString::fromStdString(error).contains("the program it starts"), error.c_str());
+		QFile after(inTemp("game/DummyGame.exe"));
+		QVERIFY(after.open(QIODevice::ReadOnly));
+		QCOMPARE(after.readAll(), before);
+	}
+
 	void aSEMPQForAProgramByItsPathKeepsItsShuntCount()
 	{
 		adjustSEMPQ = [](SEMPQCreationParams& params) { params.shuntCount = 1; };

@@ -101,8 +101,10 @@ static bool IsSameFile(const std::string& first, const std::string& second)
 // If the SEMPQ would be saved over one of the files it's made from, or the program it starts, says which. That file would be emptied before it's read.
 static bool IsOutputAnInput(const SEMPQCreationParams& params, std::string& errorMessage)
 {
+	// A relative path to the program is taken from the SEMPQ's folder, as the SEMPQ takes it
+	const std::string target = params.targetPath.empty() ? std::string() : pathFromFolder(params.targetPath, parentDirectory(FullPath(params.outputPath)));
 	std::vector<std::pair<const char*, std::string>> inputs = {
-		{"its MPQ", params.mpqPath}, {"its icon", params.iconPath}, {"the program it starts", params.targetPath}};
+		{"its MPQ", params.mpqPath}, {"its icon", params.iconPath}, {"the program it starts", target}};
 	for (const MPQDRAFTPLUGINMODULE& module : params.pluginModules)
 		inputs.push_back({"a plugin file it contains", module.szModuleFileName});
 

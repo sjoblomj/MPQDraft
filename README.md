@@ -86,6 +86,8 @@ Example:
 MPQDraft.exe sempq --output starwars_tc.exe --name "Star Wars TC" --icon starwars.ico --mpq sctc.mpq --plugin "C:\Mod\my_plugin_1.qdp" --target "C:\SomeGame.exe"
 ```
 
+A relative `--target`, such as `SomeGame.exe` or `..\SomeGame\SomeGame.exe`, is taken from the folder the SEMPQ is in when it's run, so a SEMPQ to put in the game's folder can name the game alone.
+
 The output file's name has to end in `.exe`, as Windows won't run it otherwise.
 
 #### Replacing a file

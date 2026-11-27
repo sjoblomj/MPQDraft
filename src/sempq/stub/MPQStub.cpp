@@ -106,11 +106,18 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	}
 	else
 	{
-		// It doesn't use the registry. All we can do is take the patch target and spawn path as relative paths.
+		// It doesn't use the registry, so the program is in the folder given. One given as a relative path is taken from the SEMPQ's own folder, rather than whichever folder it was started in, so a mod can be put in the game's folder and name the game alone.
 		LPCSTR lpszTargetFile = patchTarget.lpszTargetFileName ? patchTarget.lpszTargetFileName : patchTarget.lpszSpawnFileName;	// If it's NULL, it's same as spawn
 
-		if (!joinPath(patchTarget.lpszTargetPath, patchTarget.lpszSpawnFileName, szSpawnPath, sizeof(szSpawnPath)) ||
-			!joinPath(patchTarget.lpszTargetPath, lpszTargetFile, szTargetPath, sizeof(szTargetPath)))
+		char szOwnFolder[MAX_PATH + 1] = "";
+		const DWORD nOwnPath = GetModuleFileNameA(NULL, szOwnFolder, MAX_PATH);
+		if (!nOwnPath || nOwnPath >= MAX_PATH)
+			return FALSE;
+		PathRemoveFileSpecA(szOwnFolder);
+		const std::string folder = pathFromFolder(patchTarget.lpszTargetPath, szOwnFolder);
+
+		if (!joinPath(folder.c_str(), patchTarget.lpszSpawnFileName, szSpawnPath, sizeof(szSpawnPath)) ||
+			!joinPath(folder.c_str(), lpszTargetFile, szTargetPath, sizeof(szTargetPath)))
 			return FALSE;
 	}
 

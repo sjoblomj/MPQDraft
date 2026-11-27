@@ -163,6 +163,21 @@ private slots:
 
 	// --- Folders ------------------------------------------------------------
 
+	// A SEMPQ's relative target is taken from the SEMPQ's folder
+	void aRelativePathIsTakenFromTheFolder()
+	{
+		QCOMPARE(pathFromFolder("Game.exe", "C:\\Games\\SC"), std::string("C:\\Games\\SC\\Game.exe"));
+		QCOMPARE(pathFromFolder("..\\SC\\Game.exe", "C:\\Games\\Mods"), std::string("C:\\Games\\SC\\Game.exe"));
+		QCOMPARE(pathFromFolder(".\\Game.exe", "C:\\Games\\SC\\"), std::string("C:\\Games\\SC\\Game.exe"));
+		QCOMPARE(pathFromFolder("", "C:\\Games\\SC"), std::string("C:\\Games\\SC"));
+	}
+
+	void aFullPathIsKept()
+	{
+		QCOMPARE(pathFromFolder("D:\\SC\\Game.exe", "C:\\Games"), std::string("D:\\SC\\Game.exe"));
+		QCOMPARE(pathFromFolder("\\\\server\\SC\\Game.exe", "C:\\Games"), std::string("\\\\server\\SC\\Game.exe"));
+	}
+
 	void parentDirectoryRemovesTheFileName()
 	{
 		QCOMPARE(parentDirectory("C:\\Games\\SC\\Game.exe"), std::string("C:\\Games\\SC"));

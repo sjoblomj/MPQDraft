@@ -32,6 +32,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- A SEMPQ given the program it starts by a relative path, such as just the game's file name, now looks for it beside the SEMPQ, so a mod put in the game's folder works wherever it's started from. It used to look in whatever folder it happened to be started in.
 - An old plugin that crashes MPQDraft as it's loaded no longer crashes it every time the plugin page opens after that. It's listed as having crashed, without being loaded, until it's removed or added again.
 - The plugin page no longer runs new plugins only to show them, even those ticked last time. They're asked whether they can be used with the game once Launch or Create SEMPQ is pressed.
 - MPQDraft no longer keeps waiting, with its files left behind, while another program the game started, such as a helper, runs on after the game has closed.
