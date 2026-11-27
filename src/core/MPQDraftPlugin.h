@@ -31,53 +31,77 @@
 	globally unique ID of the plugin; the module ID is the plugin-specific ID
 	of the module.
 
-	[FURTHER TEXT TO BE ADDED HERE]
+	The plugin's own DLL is always module 0, and is the only module that's
+	run. The plugin lists its other files with IMPQDraftPlugin::GetModules
+	on the setup side, and finds them in the game with
+	IMPQDraftServer::GetPluginModule:
+	- When the game is patched from MPQDraft, the modules stay where they
+	are, and GetPluginModule gives the paths the plugin listed.
+	- When a SEMPQ is made, each module is packed into it. When the SEMPQ is
+	run, it unpacks each plugin's modules into a temporary folder of the
+	plugin's own, under their own file names, so a DLL the plugin needs can
+	be found beside it. GetPluginModule then gives that path. The folder is
+	deleted once the game has ended. Before 2026, the files were unpacked
+	as Embedded*.tmp, without their names.
+	A plugin can't rely on its modules being where they were on the setup
+	side, and should always ask GetPluginModule for them in the game. All
+	plugins together may have up to 256 modules besides their DLLs.
 
 	- SETUP SIDE -
 	There are two halves to each plugin: a setup side and a patching side. The
 	setup side is when the plugin gets loaded in MPQDraft, and displayed in
-	the plugin list, in either the patching wizard or SEMPQ wizard.
-	Specifically, MPQDraft loads all plugins when the plugins page in the
-	wizard first gets activated. The plugins will remain loaded until the
-	wizard is closed. If a patch is performed, the plugins will remain loaded
-	until the patch is completed. This allows plugins to get the opportunity
-	to delete any temporary files that were created for the patch.
+	the plugin list, in either the patching wizard or SEMPQ wizard, or used
+	from MPQDraft's command line. An old-style plugin is loaded when it's
+	added, or when the plugin page of a wizard first opens, for each plugin
+	added earlier, as it has to be run to learn its name. It stays loaded
+	until the wizard is closed, or, if a patch is performed, until the game
+	has ended. This allows plugins to get the opportunity to delete any
+	temporary files that were created for the patch.
 
 	Order and timing of calls to setup-side plugin functions:
 
-	When the plugins wizard page is first activated, and MPQDraft is building
-	its plugin database:
-	1. The plugin gets loaded with LoadLibrary.
+	When the plugin is loaded:
+	1. The plugin gets loaded with LoadLibraryEx and
+	LOAD_WITH_ALTERED_SEARCH_PATH, so the DLLs it imports are looked for in
+	its own folder first.
 	2. The plugin's GetMPQDraftPlugin function gets called to obtain the
 	plugin's IMPQDraftPlugin interface.
 	3. IMPQDraftPlugin::Identify gets called.
 	4. IMPQDraftPlugin::GetPluginName gets called.
+	If MPQDraft crashes while a plugin is loaded, it remembers the plugin,
+	and lists it as having crashed, without loading it, until it's added
+	again.
 
-	Each time the plugins page is switched to, MPQDraft determines which
-	plugins to display in the plugin list:
+	When the patch wizard's plugin page is shown, or its game changes:
 	- IMPQDraftPlugin::CanPatchExecutable gets called for the currently
-	selected executable. If the plugin can patch the executable, it will
-	appear in the plugin list if it can't, then it won't appear. NOTE: this
-	step does not occur when selecting plugins for use in an SEMPQ. In this
-	case, ALL plugins will be available to select.
+	selected executable. A plugin that can't patch it is shown greyed out,
+	and can't be ticked. The SEMPQ wizard doesn't ask, as the player may
+	have another version of the game. The command line asks, and refuses a
+	plugin that can't patch the program. MPQDraft's first wizards hid such
+	plugins instead, and its Qt wizards didn't ask until 2026.
 
 	If the "Configure" button is clicked while a plugin is selected:
 	- IMPQDraftPlugin::Configure is called, with the HWND to the wizard in
 	use. This allows the plugin to create a modal dialog with various plugin
-	settings.
+	settings. The command line never calls it.
 
-	If the "Finish" button is clicked to initiate a patch:
+	When "Launch" or "Create SEMPQ" is pressed, or the command line patches
+	or makes a SEMPQ, for each ticked plugin:
 	1. IMPQDraftPlugin::ReadyForPatch is called to discern whether the plugin
-	is properly configured, and ready to perform the patch.
+	is properly configured, and ready to perform the patch. If it isn't,
+	MPQDraft says so, and suggests configuring it, and nothing is started.
 	2. IMPQDraftPlugin::GetModules is called to obtain the number of plugin
 	modules the plugin will require.
-	3. IMPQDraftPlugin::GetModule is called again to get the plugin's modules.
+	3. IMPQDraftPlugin::GetModules is called again to get the plugin's
+	modules. If either call fails, MPQDraft says so, and stops.
 
 	Either after the patch is completed or the wizard is cancelled:
 	- FreeLibrary is called to unload the plugin. The plugin is responsible
 	for cleaning up any data files it created temporarily.
 
-	NOTE: Plugins will not be loaded in setup-side when an SEMPQ is executed.
+	NOTE: Old-style plugins are not loaded on the setup side when a SEMPQ is
+	run, only in the game. New-style plugins are; see
+	MPQDRAFTPLUGIN2::PrepareGame.
 
 	- PATCHING SIDE -
 	The patching side is when a plugin gets loaded by the MPQDraft patching
@@ -295,7 +319,10 @@ struct IMPQDraftPlugin
 		Parameters:
 			lpszPluginName [out] - A pointer to a buffer which will receive
 			the name of the plugin. This buffer will by provided by MPQDraft,
-			and will usually be MPQDRAFT_MAX_PLUGIN_NAME chars long.
+			and is 256 chars long. Before 2026, it was usually
+			MPQDRAFT_MAX_PLUGIN_NAME chars long, so a name that should also
+			work with older versions should fit in that. A name that doesn't
+			end within the buffer is cut off.
 			nNameBufferLength [in] - The length of the buffer pointed to by
 			lpszPluginName, including space for the final NULL.
 
@@ -313,10 +340,11 @@ struct IMPQDraftPlugin
 		IMPQDraftPlugin::CanPatchExecutable
 
 		Called by MPQDraft in the plugins page of the patch wizard (but not on
-		the SEMPQ wizard). Its return value determines whether or not the
-		plugin will appear in the list of available plugins, as MPQDraft will
-		only list plugins which are compatible with the currently selected
-		patch target.
+		the SEMPQ wizard), and by the command line when it patches. Its return
+		value determines whether or not the plugin can be ticked in the list
+		of available plugins, as MPQDraft greys out plugins which aren't
+		compatible with the currently selected patch target. See SETUP SIDE
+		above.
 
 		Returns TRUE if the plugin can patch the selected executable, and
 		FALSE if it cannot.
@@ -366,10 +394,13 @@ struct IMPQDraftPlugin
 	/*
 		IMPQDraftPlugin::ReadyForPatch
 
-		Called by MPQDraft right before a patch, to determine whether all
-		plugins are properly configured, and ready to patch.
+		Called by MPQDraft right before a patch, or before a SEMPQ is made,
+		to determine whether all plugins are properly configured, and ready
+		to patch.
 
 		Returns TRUE if the plugin is configured properly, FALSE if it isn't.
+		MPQDraft then tells the user the plugin isn't set up, and suggests
+		configuring it. The plugin can't give a reason of its own.
 	*/
 	virtual BOOL WINAPI ReadyForPatch() = 0;
 
@@ -392,7 +423,10 @@ struct IMPQDraftPlugin
 			module it will require in the patching process. When MPQDraft
 			first calls GetModules, lpPluginModules will be NULL.
 			lpnNumModules [out] - A pointer to the number of plugin modules
-			the plugin will need. This number ought not to exceed 4.
+			the plugin will need. All plugins together may have up to 256.
+			Before 2026, it was 32. On the second call, it holds the number
+			the first call gave. A plugin that gives more modules the second
+			time than the first is refused.
 
 		Behavior:
 			- If lpnNumModules is NULL, GetModules will assert.
@@ -413,13 +447,14 @@ struct IMPQDraftPlugin
 		IMPQDraftPlugin::InitializePlugin
 
 		Called by MPQDraft from inside the patch target, to allow the plugin
-		to perform its patch. Any patches the plugin makes should be stored,
-		and undone upon TerminatePlugin.
+		to perform its patch. It's the only call an old-style plugin gets in
+		the game.
 
 		A return value of TRUE indicates that MPQDraft should continue with
 		the patch. FALSE indicates that MPQDraft should abort the patch. The
-		plugin should report any errors BEFORE it returns FALSE, as MPQDraft
-		will terminate the patch silently.
+		plugin should report any errors BEFORE it returns FALSE. MPQDraft
+		ends the game, and once it has ended, only says the plugin couldn't
+		be started, without the reason.
 
 		Parameters:
 			lpMPQDraftServer [in] - A pointer to an IMPQDraftServer interface,

@@ -27,6 +27,23 @@ There is built in-support for the following games. Other 32-bit games that use M
 MPQDraft comes with a GUI written in Qt. To start it, simply run the MPQDraft executable. It runs in CLI mode when the first argument is a command (`patch`, `sempq` or `list-games`) or an option starting with `-`, such as `--help`. Other arguments, such as files dropped on the executable, open the GUI. Dropped MPQs (`.mpq`, or `.d2m` from the Diablo II Mod Manager) and plugins (`.qdp`) open the patch wizard with them already added and ticked.
 
 
+## MPQs and plugins
+
+### Which MPQ wins
+When several MPQs have the same file, the game gets it from the one with the highest priority. A mod's MPQs always come before the game's own.
+- In the wizards, MPQs higher up in the list have higher priority.
+- On the command line, the last `--mpq` has the highest priority.
+- A SEMPQ carries one MPQ.
+
+Plugins are started in the order they're listed in, or given on the command line, except that a plugin that says it has to start after another, or needs it, is started after it.
+
+### Limits
+Up to 64 MPQs and 32 plugins can be used at once, and the plugins can bring up to 256 files of their own between them. Before 2026, it was 8 MPQs, 8 plugins and 32 files.
+
+### File names
+The games and the old plugins can only open files whose paths fit Windows' language for non-Unicode programs (the system code page). So the paths of the game, the MPQs, the plugins and the files plugins use can only have letters of that language, such as Western European letters on an English or Swedish Windows, besides English letters. MPQDraft refuses other paths, in the wizards and on the command line, and says which.
+
+
 ## Command Line Usage
 
 ### Patch Command

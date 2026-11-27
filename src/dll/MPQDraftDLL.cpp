@@ -2760,7 +2760,7 @@ static HANDLE hStartedProcess = NULL;
 
 // Exported. The first half of MPQDraftPatcher: everything up to the game running, patched. The plugins that prepare the game are called here, on the caller's thread. MPQDraft's wizard calls this and then MPQDraftPatcherWait on a thread of its own, so its windows aren't stuck while the game runs.
 extern "C" BOOL WINAPI MPQDraftPatcherStart(
-	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
+	// These first 9 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
 	IN LPCSTR lpszApplicationName,
 	IN OUT LPSTR lpszCommandLine,
 
@@ -2922,7 +2922,7 @@ extern "C" BOOL WINAPI MPQDraftPatcherWait()
 
 // Finally, the patcher function that is the border between MPQDraft and the MPQDraftDLL, the latter performing all patching itself: starts the game, and waits for it to end
 extern "C" BOOL WINAPI MPQDraftPatcher(
-	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
+	// These first 9 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
 	IN LPCSTR lpszApplicationName,
 	IN OUT LPSTR lpszCommandLine,
 

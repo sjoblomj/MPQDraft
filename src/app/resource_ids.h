@@ -9,12 +9,10 @@
 /*
 	Shared resource IDs for MPQDraft
 
-	These are Win32 resource IDs for embedded binaries that are used by
-	multiple components (CLI, GUI). GUI-specific resources (dialogs, bitmaps,
-	icons, strings) are defined in gui/resource.h.
-
-	IMPORTANT: If you change these values, also update gui/resource.h to keep
-	them in sync (Visual Studio's resource editor manages that file).
+	These are Win32 resource IDs for the icon and the embedded binaries,
+	which are used by multiple components (CLI, GUI, SEMPQ creator, tests),
+	and by MPQDraft.rc. The GUI's own pictures and icons are Qt resources,
+	not Win32 ones.
 */
 
 #pragma once

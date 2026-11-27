@@ -53,26 +53,23 @@ typedef STARTUPINFO* LPSTARTUPINFO;
 #include "PatcherFlags.h"
 #include "MPQDraftPlugin.h"
 
-/* 
-	* CreateAndPatchProcess *
-	This is the function that interfaces the high level (the GUI or the SEMPQ)
-    with the low level (the patcher system and patcher DLL). Specifically,
-    this is the only portion of the patching kernel that is directly exposed
-    to the GUI and SEMPQ; all the stuff below this is internal to the DLL.
-    This function itself is in the DLL, and must be called through a pointer
-    obtained with GetProcAddress.
+/*
+	* MPQDraftPatcher *
+	This is the function that interfaces the high level (the GUI, the command
+	line or the SEMPQ) with the low level (the patcher system and patcher
+	DLL). This function itself is in the DLL, and must be called through a
+	pointer obtained with GetProcAddress. MPQDraftPatcherStart and
+	MPQDraftPatcherWait below do the same in two halves.
 
-    Creates the process according the specs provided in the NEWPROCESSINFO,
-    then performs injection of the MPQDraft system, and returns output info
-    to the caller in NEWPROCESSINFO. Any cleanup of the NEWPROCESSINFO
-    (e.g. the handles in lpProcessInformation) must be done by the caller.
-    If FALSE is returned, the patching was unsuccessful, and the process
-    should be terminated.
+	Creates the process with the CreateProcess parameters given, injects the
+	MPQDraft system into it, and waits until the game and every process it
+	started have ended. If FALSE is returned, the patching was unsuccessful;
+	see below for why.
 */
 
 // Function pointer type for the patcher DLL
 typedef BOOL (WINAPI *MPQDraftPatcherPtr)(
-	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
+	// These first 9 parameters are nothing other than the parameters passed to CreateProcess, and used for just that. The process information isn't given back.
 	IN LPCSTR lpszApplicationName,
 	IN OUT LPSTR lpszCommandLine,
 

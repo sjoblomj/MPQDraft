@@ -1,11 +1,12 @@
 /*
     SEMPQWizard - Wizard for creating Self-Executing MPQ files
 
-    This wizard has 4 pages:
+    This wizard has 5 pages:
     0. Introduction
     1. SEMPQ settings (name, output, MPQ, icon)
     2. Select target executable
     3. Select plugins
+    4. Progress, while the SEMPQ is made
 */
 
 #include "sempqwizard.h"

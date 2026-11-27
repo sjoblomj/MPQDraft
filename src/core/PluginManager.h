@@ -112,7 +112,7 @@ public:
               selected (validateSelection), asked whether it's ready, or for its
               modules. A plugin that fails then says why in those. An old-style
               plugin's DLL is loaded and validated now.
-            - On other platforms, it creates a dummy entry for UI testing
+            - On other platforms, it fails, as plugins are Windows DLLs
             - Failed plugins are tracked in failedPlugins set */
     bool addPlugin(const std::string &path, CoreMessage &errorMessage);
 
