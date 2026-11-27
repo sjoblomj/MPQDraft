@@ -2421,12 +2421,24 @@ private slots:
 	}
 
 	// The one error a crash is reported as: the plugin, the call, the
-	// exception, and where in which file it happened
+	// exception, where in which file it happened, and the log with the
+	// details, which has to be there. The game's own crash is under no plugin,
+	// and one in a plugin outside a call of ours names no call.
 	static bool isCrashReport(const QStringList& reports, const QString& plugin, const QString& call, const QString& file)
 	{
-		const QRegularExpression expected("^" + QRegularExpression::escape("error|" + plugin + "|Crashed in " + call + " (exception 0xC0000005 at " + file + "+0x") + "[0-9A-F]+\\)$");
-		if (reports.size() == 1 && expected.match(reports.first()).hasMatch())
-			return true;
+		const QString start = plugin.isEmpty() ? "error||The game crashed" : call.isEmpty() ? "error|" + plugin + "|Crashed" : "error|" + plugin + "|Crashed in " + call;
+		const QRegularExpression expected("^" + QRegularExpression::escape(start + " (exception 0xC0000005 at " + file + "+0x") + "[0-9A-F]+\\)\\. The details are in (.+\\.txt)\\.$");
+		const QRegularExpressionMatch match = reports.size() == 1 ? expected.match(reports.first()) : QRegularExpressionMatch();
+		if (match.hasMatch())
+		{
+			QFile log(match.captured(1));
+			const bool bLogged = log.open(QIODevice::ReadOnly) && log.readAll().contains("EXCEPTION_ACCESS_VIOLATION");
+			log.close();
+			QFile::remove(match.captured(1));
+			if (bLogged)
+				return true;
+			qWarning() << "No crash log at" << match.captured(1);
+		}
 		qWarning() << "Reports:" << reports;
 		return false;
 	}
@@ -2521,6 +2533,38 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
 		QVERIFY(!run.bHung);
 		QVERIFY(!run.bFinished);
+	}
+
+	// A crash in a plugin's own thread has no call of ours around it, so it's
+	// told by the address it happened at
+	void aPluginThatCrashesInItsOwnThreadIsNamed()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("thread", {"open:" + writeBaseArchive(), "sleep:5000"}, {"TestPlugin2.dll"}, &run);
+		QCOMPARE(run.value("plugin.thread"), QString("1"));
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY(isCrashReport(reports, "Test plugin 2", "", "TestPlugin2.dll"));
+	}
+
+	void anOldStylePluginThatCrashesInItsOwnThreadIsNamedByItsFile()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("thread", {"open:" + writeBaseArchive(), "sleep:5000"}, {"TestPlugin.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(isCrashReport(reports, "TestPlugin.dll", "", "TestPlugin.dll"));
+	}
+
+	// It used to be shown in a window in the game, which held the game up,
+	// with a log in the game's folder, which may not be writable
+	void theGamesOwnCrashIsReported()
+	{
+		GameRun run;
+		const QStringList reports = runWithACrash("none", {"open:" + writeBaseArchive(), "crash"}, {"TestPlugin2.dll"}, &run);
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QCOMPARE(run.value("crashing"), QString("1"));
+		QVERIFY(isCrashReport(reports, "", "", "DummyGame.exe"));
 	}
 
 	// --- Hooks plugins make through MPQDraft -----------------------------------

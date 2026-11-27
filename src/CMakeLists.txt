@@ -103,7 +103,7 @@ if(WIN32 OR MINGW)
         core/ProgramVersion.cpp
         core/PluginSettings.cpp
         core/TextEncoding.cpp
-        dll/ExceptionHandlers.cpp
+        dll/CrashLog.cpp
         core/PatchLimits.cpp
         common/QDebug.cpp
         common/QHookAPI.cpp

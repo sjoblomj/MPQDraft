@@ -133,7 +133,7 @@ Attach the debugger to the game's process. The game then stops in the debugger, 
 
 The functions called outside the game run in MPQDraft's own process, which a debugger can start as any other program.
 
-If the plugin crashes in the game during one of MPQDraft's calls to it, MPQDraft ends the game and reports which plugin, which call and where. A crash in one of the plugin's hooks or threads isn't caught.
+If the plugin crashes in the game during one of MPQDraft's calls to it, MPQDraft ends the game and reports which plugin, which call and where. A crash in one of the plugin's hooks or threads is reported too, by where it happened, unless the game has its own crash handling. Each report names a crash log in the temporary folder, with the registers, the call stack and the memory around them.
 
 ## Working with older versions of MPQDraft
 

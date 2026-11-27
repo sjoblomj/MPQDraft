@@ -607,8 +607,12 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	happened as an error, as if the plugin had with MPQDRAFTSERVER2::Report.
 	The same goes for an old-style plugin's GetMPQDraftPlugin and
 	InitializePlugin. Exceptions a plugin handles inside the call are its
-	own business. A crash in a plugin's own hooks or threads isn't covered,
-	as MPQDraft isn't the one calling then.
+	own business. A crash nothing handles elsewhere in the game, such as in
+	a plugin's own hooks or threads, is reported too, under the plugin whose
+	DLL it happened in, if it's one, and ends the game, unless the game has
+	set an unhandled exception filter of its own. The details of each crash,
+	with the registers and the call stack, are kept in a log in the
+	temporary folder, which the report names.
 
 	- DEBUGGING A PLUGIN IN THE GAME -
 	The game is started by MPQDraft, so a debugger can't start it, and by
@@ -1005,7 +1009,8 @@ struct MPQDRAFTSERVER2
 	// A hook can't be removed, and can be called from any thread, and
 	// while or after OnGameExit, so it must keep working until the process
 	// ends. It can be made from any thread, from InitializePlugin on.
-	// MPQDraft can't tell which plugin crashed if it's in a hook.
+	// A crash in a hook is reported under the plugin whose DLL it was in,
+	// not the plugin whose hook called it.
 	// Returns FALSE on failure, with GetLastError giving:
 	//   ERROR_INVALID_PARAMETER - A NULL parameter, a server that isn't the
 	//   plugin's, or lpHook already hooks another function

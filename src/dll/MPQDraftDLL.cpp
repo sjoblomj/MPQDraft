@@ -16,6 +16,7 @@
 #include "../common/QDebug.h"
 #include "../common/FunctionCast.h"
 #include "MPQDraftDLL.h"
+#include "CrashLog.h"
 #include "PatchLimits.h"
 #include "PluginLoader.h"
 #include "TextEncoding.h"
@@ -24,6 +25,7 @@
 #include "PluginSettings.h"
 #include "ProgramVersion.h"
 #include "GameReports.h"
+#include "CrashLog.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
@@ -41,7 +43,6 @@ typedef BOOL (WINAPI *SFileOpenFileAsArchivePtr)(IN HANDLE hMPQ, IN LPCSTR lpszF
 typedef BOOL (WINAPI *SFileOpenPathAsArchivePtr)(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN DWORD nArchivePriority, IN DWORD dwUnused, OUT HANDLE *lphChildArchive);
 
 // Skywing's function to gather debug information when a crash occurs
-int HandleException(IN DWORD dwExceptionCode, IN LPEXCEPTION_POINTERS lpExceptionPointers, IN LPVOID lpCallerAddress, IN bool bFatal);
 
 // Bootstrap variables
 HMODULE hMPQDraftDLL = NULL; // The MPQDraft DLL itself, constant
@@ -407,11 +408,8 @@ SFileLoadFileEx2Ptr SFileLoadFileEx2 = NULL; // Constant
 SFileOpenFileAsArchivePtr SFileOpenFileAsArchive = NULL; // Constant
 SFileOpenPathAsArchivePtr SFileOpenPathAsArchive = NULL; // Constant
 
-// This is just a stub to call Skywing's exception dump code
-LONG WINAPI MyUnhandledExceptionFilter(IN _EXCEPTION_POINTERS *ExceptionInfo)
-{
-	return HandleException(ExceptionInfo->ExceptionRecord->ExceptionCode, ExceptionInfo, (LPVOID)MyUnhandledExceptionFilter, TRUE);
-}
+static LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers);
+static LPTOP_LEVEL_EXCEPTION_FILTER pfnPreviousCrashFilter = NULL;
 
 BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReserved)
 {
@@ -1048,8 +1046,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	if (!IsValidPatcherData(pData, nDataSize))
 		return FALSE;
 
-	SetUnhandledExceptionFilter((LPTOP_LEVEL_EXCEPTION_FILTER)MyUnhandledExceptionFilter);
-
 	// Open and write the header for the debug log
 	// Without a log file, nothing is logged, which mustn't stop the game
 	QDebugOpenLogFile("MPQDraft Patcher", NULL, 0);
@@ -1092,6 +1088,10 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 	if (!bRetVal)
 		return FALSE;
+
+	// Only in the game: a launcher or another program it starts keeps its own crash handling. See GameCrashFilter.
+	if (bIsThisPatchTarget)
+		pfnPreviousCrashFilter = SetUnhandledExceptionFilter(GameCrashFilter);
 
 	// Patch any functions we need to intercept, including the Storm functions and some Windows function
 	bRetVal = PatchFunctions();
@@ -2193,37 +2193,88 @@ static void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dw
 	SetLastError(dwError);
 }
 
-// Reports that a plugin crashed in a call from us, as an error in its name, and adds the details to the exception log. See CPluginCall.
+/*
+	Crashes outside the calls we make into plugins. A crash nothing in the game handles reaches the filter Windows calls last, which we set in the game before any of its code runs. We report it like a plugin's crash in a call of ours: under the plugin whose DLL it happened in, if it's one, such as in a plugin's own thread or hook, or else as the game's. The details go to a crash log of their own in the temporary folder, which the report names.
+
+	The filter that was set before ours, if any, is asked first, and can still handle the crash. Otherwise, if something collects the reports, we end the game with the exception as its exit code, as Windows does for a crash, as the report is shown once the game has ended, and a crash window from Windows as well would say the same twice. Under Wine, that window is a debugger that holds the game open. If nothing collects the reports, the crash goes on to Windows, so the user is told of it. A debugger that's attached sees the crash before any of this. A game that sets a filter of its own replaces ours, which leaves crashes to the game, as without MPQDraft.
+
+	Only the game gets the filter, not a launcher or another program it starts, as their crashes aren't the game's.
+*/
+
+// The name a plugin is reported under: its own, or for old-style plugins, which have none here, its file's
+static std::string PluginReportName(IN DWORD iPlugin)
+{
+	std::string name;
+	if (iPlugin < pluginTexts.size())
+		name = pluginTexts[iPlugin].name;
+
+	char szFile[MPQDRAFT_MAX_PATH];
+	if (name.empty() && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin]
+		&& GetModuleFileNameA(hPluginModules[iPlugin], szFile, sizeof(szFile)))
+		name = ansiToUtf8(BaseName(szFile));
+	return name;
+}
+
+// Writes the crash log, and returns the report's text: the start given, then the exception, where it happened, as a place in a file if it's in one, as a plugin's author can look that up, and where the log is
+static std::string ReportCrashDetails(IN const std::string &start, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext)
+{
+	char szException[32];
+	wsprintfA(szException, " (exception 0x%08X at ", lpRecord->ExceptionCode);
+	const std::string message = start + szException + crashDescribeAddress(lpRecord->ExceptionAddress) + ")";
+
+	const std::string logPath = crashWriteLog(crashFormatLog(*lpRecord, *lpContext, message));
+	QDebugWriteEntry("ReportCrashDetails : \"%s\", log \"%s\"", message.c_str(), logPath.c_str());
+	return logPath.empty() ? message + "." : message + ". The details are in " + logPath + ".";
+}
+
+// Reports that a plugin crashed in a call from us, as an error in its name, with the details in a crash log. See CPluginCall.
 static void ReportPluginCrash(IN DWORD iPlugin, IN LPCSTR lpszCall, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext)
 {
-	// Where it happened, as a place in a file if it's in one, as a plugin's author can look that up
-	char szWhere[MPQDRAFT_MAX_PATH + 32], szFile[MPQDRAFT_MAX_PATH] = "";
-	MEMORY_BASIC_INFORMATION mbi;
-	if (VirtualQuery(lpRecord->ExceptionAddress, &mbi, sizeof(mbi)) && mbi.AllocationBase
-		&& GetModuleFileNameA((HMODULE)mbi.AllocationBase, szFile, sizeof(szFile)))
-		wsprintfA(szWhere, "%s+0x%X", BaseName(szFile), (DWORD)((LPBYTE)lpRecord->ExceptionAddress - (LPBYTE)mbi.AllocationBase));
-	else
-		wsprintfA(szWhere, "0x%08X", (DWORD)(UINT_PTR)lpRecord->ExceptionAddress);
-
-	char szMessage[sizeof(szWhere) + 128];
-	wsprintfA(szMessage, "Crashed in %s (exception 0x%08X at %s)", lpszCall, lpRecord->ExceptionCode, szWhere);
-
-	// Old-style plugins have no name here, so they go by their file's
 	GameReport report;
 	report.severity = MPQDRAFT_REPORT_ERROR;
-	if (iPlugin < pluginTexts.size())
-		report.plugin = pluginTexts[iPlugin].name;
-	if (report.plugin.empty() && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin]
-		&& GetModuleFileNameA(hPluginModules[iPlugin], szFile, sizeof(szFile)))
-		report.plugin = ansiToUtf8(BaseName(szFile));
-	report.message = szMessage;
+	report.plugin = PluginReportName(iPlugin);
+	report.message = ansiToUtf8(ReportCrashDetails(std::string("Crashed in ") + lpszCall, lpRecord, lpContext));
 	WriteGameReport(report);
+}
 
-	QDebugWriteEntry("ReportPluginCrash : Plugin slot %d, \"%s\"", iPlugin, szMessage);
+// The plugin whose DLL an address is in, or MAX_MPQDRAFT_PLUGINS if none
+static DWORD PluginAt(IN const void *lpAddress)
+{
+	HMODULE hModule = NULL;
+	if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)lpAddress, &hModule))
+		return MAX_MPQDRAFT_PLUGINS;
 
-	// The registers and the stack, without the window that shows them, as the report says what happened
-	EXCEPTION_POINTERS pointers = { lpRecord, lpContext };
-	HandleException(lpRecord->ExceptionCode, &pointers, (LPVOID)ReportPluginCrash, FALSE);
+	for (DWORD iPlugin = 0; iPlugin < MAX_MPQDRAFT_PLUGINS; iPlugin++)
+	{
+		if (hPluginModules[iPlugin] && hPluginModules[iPlugin] == hModule)
+			return iPlugin;
+	}
+	return MAX_MPQDRAFT_PLUGINS;
+}
+
+static LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers)
+{
+	// Only the first crash is reported: if reporting it crashes too, or another thread crashes meanwhile, it just goes on
+	static LONG nReporting = 0;
+	if (szReportFile[0] && !InterlockedExchange(&nReporting, 1))
+	{
+		EXCEPTION_RECORD *lpRecord = lpPointers->ExceptionRecord;
+		const DWORD iPlugin = PluginAt(lpRecord->ExceptionAddress);
+
+		GameReport report;
+		report.severity = MPQDRAFT_REPORT_ERROR;
+		if (iPlugin < MAX_MPQDRAFT_PLUGINS)
+			report.plugin = PluginReportName(iPlugin);
+		report.message = ansiToUtf8(ReportCrashDetails(iPlugin < MAX_MPQDRAFT_PLUGINS ? "Crashed" : "The game crashed", lpRecord, lpPointers->ContextRecord));
+		WriteGameReport(report);
+	}
+
+	const LONG nPrevious = pfnPreviousCrashFilter ? pfnPreviousCrashFilter(lpPointers) : EXCEPTION_CONTINUE_SEARCH;
+	if (nPrevious == EXCEPTION_CONTINUE_EXECUTION || !szReportFile[0])
+		return nPrevious;
+
+	TerminateProcess(GetCurrentProcess(), lpPointers->ExceptionRecord->ExceptionCode);
+	return EXCEPTION_EXECUTE_HANDLER;
 }
 
 // The values of each new-style plugin's settings, by its place in the list of plugins. Set up by LoadPlugins, then constant. The strings mustn't move once pointed to.

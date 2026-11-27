@@ -120,7 +120,8 @@
 // InitializePlugin, and for the new-style plugin, which then has the function,
 // "mpq" for OnMPQChange, "window" for OnGameWindow and "exit" for OnGameExit.
 // "handled" makes InitializePlugin cause an exception that's handled inside the
-// call, by IsBadReadPtr, and report "plugin.handled=1" after it.
+// call, by IsBadReadPtr, and report "plugin.handled=1" after it. "thread"
+// makes InitializePlugin start a thread of the plugin's own, which crashes.
 // MPQDRAFT_TEST_CRASH_ONLY names the file of the only plugin that's to crash,
 // such as "TestPlugin.dll", when several are loaded.
 //
@@ -260,6 +261,15 @@ static void crashIfAskedIn(const char* lpszCall)
 	*lpNoAccess = 1;
 }
 
+// A thread of the plugin's own, which no call of MPQDraft's is around
+static DWORD WINAPI crashingThread(LPVOID)
+{
+	Sleep(200);
+	report("plugin.thread=1");
+	crashIfAskedIn("thread");
+	return 0;
+}
+
 static void getModuleCounts(DWORD& count, DWORD& returned)
 {
 	char szValue[64] = "";
@@ -340,6 +350,8 @@ static BOOL initialize()
 	report("plugin.initialized=1");
 	g_dwInitThreadID = GetCurrentThreadId();
 	crashIfAskedIn("init");
+	if (crashesIn("thread"))
+		CloseHandle(CreateThread(NULL, 0, crashingThread, NULL, 0, NULL));
 	if (crashesIn("handled"))
 	{
 		IsBadReadPtr(NULL, 1);

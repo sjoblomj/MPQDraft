@@ -25,6 +25,7 @@
 //                    imports SFileOpenPathAsArchive, make the call
 //   close            Closes the last archive opened
 //   read:<name>      Reads a file from whichever archive Storm chooses
+//   crash            Crashes, in the game's own code
 //   readfrom:<name>  Reads a file, asking for the last archive opened
 //   readvia:<name>   Reads a file, opening it with a pointer from GetProcAddress
 //   readlate:<name>  Loads LateReader.dll, which imports Storm, with
@@ -411,6 +412,13 @@ int main(int argc, char** argv)
 			report("writableexec", std::to_string(countWritableExecutableMemory()));
 		else if (name == "sleep")
 			Sleep(atoi(argument.c_str()));
+		else if (name == "crash")
+		{
+			report("crashing", "1");
+			// Address 0 can't be relied on to fail: Wine can leave it writable
+			int* volatile lpNoAccess = (int*)VirtualAlloc(NULL, 4096, MEM_COMMIT, PAGE_NOACCESS);
+			*lpNoAccess = 1;
+		}
 		else if (name == "cwd")
 		{
 			char szDirectory[MAX_PATH] = "";
