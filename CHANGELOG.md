@@ -5,6 +5,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 ## Unreleased
 
 ### Added
+- Releases now come with the licenses of Qt and CLI11, which MPQDraft is built with, beside the exe.
 - MPQDraft can be built without Qt, as its command line alone, which is a much smaller program.
 - MPQs, plugins (.qdp) and folders of MPQs dropped on MPQDraft, or opened with it, are added to the patch wizard, which opens straight away.
 - Automated tests, which run with every build on GitHub. These include running a stand-in game through the patcher.
