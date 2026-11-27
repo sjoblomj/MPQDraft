@@ -13,7 +13,7 @@
 #include "PluginSettings.h"
 #include "GameData.h"
 #include <fstream>
-#include "../dll/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
+#include "PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
 #include <cctype>
 

@@ -21,7 +21,7 @@
 #include "core/PatchLimits.h"
 #include "core/PatcherApi.h"
 #include "core/PatcherFlags.h"
-#include "dll/PatcherLimits.h"
+#include "core/PatcherLimits.h"
 #include "sempq/SEMPQCreator.h"
 
 static MPQDRAFTPLUGINMODULE makeModule(BOOL bExecute)

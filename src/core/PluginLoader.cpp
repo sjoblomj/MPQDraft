@@ -11,7 +11,7 @@
 #include "PluginLoader.h"
 #include "../common/FunctionCast.h"
 #include "PatcherApi.h"
-#include "dll/PatcherLimits.h"
+#include "PatcherLimits.h"
 #include "version_rc.h"
 #include "TextEncoding.h"
 #include <string.h>

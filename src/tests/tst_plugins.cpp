@@ -23,7 +23,7 @@
 #include "core/PluginManager.h"
 #include "core/PluginDescription.h"
 #include "core/PluginSettings.h"
-#include "dll/PatcherLimits.h"
+#include "core/PatcherLimits.h"
 #include "version_rc.h"
 #include <QFile>
 #include <QTemporaryDir>

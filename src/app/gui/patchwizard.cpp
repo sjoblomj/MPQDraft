@@ -11,7 +11,7 @@
 #include "patchwizard.h"
 #include "../../common/FunctionCast.h"
 #include "pluginpage.h"
-#include "../../dll/PatcherLimits.h"
+#include "../../core/PatcherLimits.h"
 #include "../../core/GameData.h"
 #include "../../core/GameDetection.h"
 #include "../../core/PluginLoader.h"

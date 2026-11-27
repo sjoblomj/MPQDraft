@@ -20,7 +20,7 @@
 #include <QTemporaryDir>
 #include <QWizard>
 #include "app/gui/mpqpage.h"
-#include "dll/PatcherLimits.h"
+#include "core/PatcherLimits.h"
 
 class MPQPageTests : public QObject
 {

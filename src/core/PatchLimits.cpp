@@ -12,7 +12,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "PatchLimits.h"
-#include "../dll/PatcherLimits.h"
+#include "PatcherLimits.h"
 #include "PatcherFlags.h"
 
 const char* checkPatchArguments(LPCSTR lpszMPQDraftDir, LPCSTR lpszTargetPath, const void* lpStartupInfo,

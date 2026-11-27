@@ -12,7 +12,7 @@
 #include "pluginsettingsdialog.h"
 #include "helpers/ansitext.h"
 #include "helpers/samepath.h"
-#include "../../dll/PatcherLimits.h"
+#include "../../core/PatcherLimits.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>

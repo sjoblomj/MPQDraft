@@ -13,7 +13,7 @@
 #include "version.h"
 #include "../../core/GameData.h"
 #include "../../core/LaunchPaths.h"
-#include "../../dll/PatcherLimits.h"
+#include "../../core/PatcherLimits.h"
 #include <sstream>
 
 // The commands. Anything else that doesn't start with a dash opens the GUI.

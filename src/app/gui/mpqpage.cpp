@@ -3,7 +3,7 @@
 */
 
 #include "mpqpage.h"
-#include "../../dll/PatcherLimits.h"
+#include "../../core/PatcherLimits.h"
 #include "helpers/mpqfiles.h"
 #include "helpers/samepath.h"
 #include <QVBoxLayout>
