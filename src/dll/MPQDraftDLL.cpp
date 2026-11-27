@@ -418,7 +418,7 @@ static LPTOP_LEVEL_EXCEPTION_FILTER pfnPreviousCrashFilter = NULL;
 
 BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReserved)
 {
-	QDebugWriteEntry("DllMain(0x%X, 0x%X, %d)", hInstDLL, fdwReason, lpvReserved);
+	QDebugWriteEntry("DllMain(%p, 0x%lX, %p)", hInstDLL, fdwReason, lpvReserved);
 
 	switch (fdwReason)
 	{
@@ -446,7 +446,7 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 		}
 
 		case DLL_PROCESS_DETACH:
-			QDebugWriteEntry("DllMain : DLL_PROCESS_DETACH, process %d", GetCurrentProcessId());
+			QDebugWriteEntry("DllMain : DLL_PROCESS_DETACH, process %lu", GetCurrentProcessId());
 
 			// When the process exits, Storm may have been unloaded already, and Windows has ended the other threads wherever they were, maybe holding our lock. So nothing is closed, and no lock taken: the patch MPQs stay open for the game's own DLLs that are unloaded after this one, and Windows frees everything. From now on, the hooks only pass the game's calls on to Storm. See PatchExitProcess.
 			if (lpvReserved)
@@ -472,10 +472,17 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 	return TRUE;
 }
 
+// For the log: what a Storm call put in one of its output parameters. After a failed call it may have written nothing, and the game may have passed NULL for one it doesn't want.
+template <typename T>
+static T OutputIfSet(BOOL bCallSucceeded, const T* lpOutput)
+{
+	return (bCallSucceeded && lpOutput) ? *lpOutput : T();
+}
+
 // SFileOpenArchive: the first of the Storm MPQ functions we need to patch. Really, we're not interested in changing the way this function operates, as opening MPQs (or closing them, for that matter), doesn't affect how MPQDraft works. We hook it to reload our MPQs if the host closed all of its MPQs, which unloaded ours, and then opens one again. Our MPQs are first loaded in MPQDraftInitialize. They used to wait for the host's first SFileOpenArchive, because on Windows 9x, MPQDraftInitialize could run before Storm's DllMain had been called, and MPQDraft no longer supports Windows 9x.
 BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ)
 {
-	QDebugWriteEntry("PatchOpenArchive(\"%s\", %d, 0x%X, x)", lpFileName, dwMPQPriority, dwFlags);
+	QDebugWriteEntry("PatchOpenArchive(\"%s\", %lu, 0x%lX, x)", lpFileName, dwMPQPriority, dwFlags);
 
 	BOOL bRetVal;
 
@@ -500,7 +507,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 
 	if (bRetVal)
 		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_FILE, dwMPQPriority, lpFileName);
-	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
+	QDebugWriteEntry("PatchOpenArchive : SFileOpenArchive returned %d, handle %p; %d MPQs open", bRetVal, OutputIfSet(bRetVal, lphMPQ), (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
@@ -511,7 +518,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 // SFileCloseArchive. This is hooked for exactly the same reason as SFileOpenArchive: so that we know when to close our MPQs.
 BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 {
-	QDebugWriteEntry("PatchCloseArchive(0x%X)", hMPQ);
+	QDebugWriteEntry("PatchCloseArchive(%p)", hMPQ);
 
 	// Closed under the lock, so a plugin can't be reading from it through the server meanwhile
 	EnterCriticalSection(&g_csDataLock);
@@ -532,12 +539,12 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 // Our SFileOpenArchiveEx hook. As most of the work in MPQDraft is handled by Storm itself (we're kind of viral that way), we don't exactly need to do much here. However, this function optionally takes a handle to an MPQ; if there is one, it will only load the file from that archive, which would bypass our patch MPQs. Thus we need to make sure it doesn't do that.
 BOOL WINAPI PatchOpenFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, IN DWORD dwSearchScope, OUT HANDLE *lphFile)
 {
-	QDebugWriteEntry("PatchOpenFileEx(0x%X, \"%s\", 0x%X, x)", hMPQ, lpFileName, dwSearchScope);
+	QDebugWriteEntry("PatchOpenFileEx(%p, \"%s\", 0x%lX, x)", hMPQ, lpFileName, dwSearchScope);
 
 	// Force it to use the priority chain
 	BOOL bRetVal = SFileOpenFileEx(NULL, lpFileName, dwSearchScope, lphFile);
 
-	QDebugWriteEntry("PatchOpenFileEx : SFileOpenFileEx returned %d, handle at 0x%X", bRetVal, *lphFile);
+	QDebugWriteEntry("PatchOpenFileEx : SFileOpenFileEx returned %d, handle %p", bRetVal, OutputIfSet(bRetVal, lphFile));
 
 	return bRetVal;
 }
@@ -545,13 +552,13 @@ BOOL WINAPI PatchOpenFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, IN DW
 // SFileLoadFileEx hook. This is exactly the same thing we saw in SFileOpenFileEx.
 BOOL WINAPI PatchLoadFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7)
 {
-	QDebugWriteEntry("PatchLoadFileEx(0x%X, \"%s\", 0x%X, 0x%X, 0x%X, %d, 0x%X)", hMPQ, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7);
+	QDebugWriteEntry("PatchLoadFileEx(%p, \"%s\", %p, %p, 0x%lX, %lu, 0x%lX)", hMPQ, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7);
 
 	BOOL bRetVal = SFileLoadFileEx(NULL, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7);
 
 	QDebugWriteEntry("PatchLoadFileEx : SFileLoadFileEx returned %d", bRetVal);
 	if (bRetVal)
-		QDebugWriteEntry("PatchLoadFileEx : File loaded at 0x%X, file size %d", *lplpFileData, *lpFileSize);
+		QDebugWriteEntry("PatchLoadFileEx : File loaded at %p, file size %lu", OutputIfSet(bRetVal, lplpFileData), OutputIfSet(bRetVal, lpFileSize));
 
 	return bRetVal;
 }
@@ -559,13 +566,13 @@ BOOL WINAPI PatchLoadFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT L
 // And one more time, in SFileLoadFileEx2
 BOOL WINAPI PatchLoadFileEx2(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7, DWORD dwParam8)
 {
-	QDebugWriteEntry("PatchLoadFileEx2(0x%X, \"%s\", 0x%X, 0x%X, 0x%X, %d, 0x%X, 0x%X)", hMPQ, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7, dwParam8);
+	QDebugWriteEntry("PatchLoadFileEx2(%p, \"%s\", %p, %p, 0x%lX, %lu, 0x%lX, 0x%lX)", hMPQ, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7, dwParam8);
 
 	BOOL bRetVal = SFileLoadFileEx2(NULL, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7, dwParam8);
 
 	QDebugWriteEntry("PatchLoadFileEx2 : SFileLoadFileEx2 returned %d", bRetVal);
 	if (bRetVal)
-		QDebugWriteEntry("PatchLoadFileEx2 : File loaded at 0x%X, file size %d", *lplpFileData, *lpFileSize);
+		QDebugWriteEntry("PatchLoadFileEx2 : File loaded at %p, file size %lu", OutputIfSet(bRetVal, lplpFileData), OutputIfSet(bRetVal, lpFileSize));
 
 	return bRetVal;
 }
@@ -573,7 +580,7 @@ BOOL WINAPI PatchLoadFileEx2(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT 
 // SFileOpenFileAsArchive. This one is like a cross between SFileOpenArchive and SFileOpenFileEx. If we're in MPQD_EXTENDED_REDIR mode, we need to make sure it uses the priority chain. But we also need to check if we're opening the first archive, so that we can open our patch archives.
 BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ)
 {
-	QDebugWriteEntry("PatchOpenFileAsArchive(0x%X, \"%s\", %d, 0x%X, x)", hMPQ, lpszFileName, dwPriority, dwFlags);
+	QDebugWriteEntry("PatchOpenFileAsArchive(%p, \"%s\", %lu, 0x%lX, x)", hMPQ, lpszFileName, dwPriority, dwFlags);
 
 	BOOL bRetVal;
 
@@ -598,7 +605,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 
 	if (bRetVal)
 		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_IN_MPQ, dwPriority, lpszFileName);
-	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphMPQ, (int)hostMPQs.size());
+	QDebugWriteEntry("PatchOpenFileAsArchive : SFileOpenFileAsArchive returned %d, handle %p; %d MPQs open", bRetVal, OutputIfSet(bRetVal, lphMPQ), (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
@@ -609,7 +616,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 // SFileOpenPathAsArchive hook. Like PatchOpenFileAsArchive, it's always hooked, to see the archive open, and only uses the priority chain in MPQD_EXTENDED_REDIR mode. We don't need to deal with loading our MPQs, because this can't be the first archive open in a process - an archive has to be opened with one of the other two functions first.
 BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN DWORD nArchivePriority, DWORD dwUnused, OUT HANDLE *lphChildArchive)
 {
-	QDebugWriteEntry("PatchOpenPathAsArchive(0x%X, \"%s\", %d, 0x%X, x)", hParentMPQ, lpszPath, nArchivePriority, dwUnused);
+	QDebugWriteEntry("PatchOpenPathAsArchive(%p, \"%s\", %lu, 0x%lX, x)", hParentMPQ, lpszPath, nArchivePriority, dwUnused);
 
 	if (bRedirectReads)
 		hParentMPQ = NULL;	// Search open MPQs
@@ -619,7 +626,7 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 
 	if (bRetVal)
 		AddHostMPQ(*lphChildArchive, MPQDRAFT_MPQ_PATH, nArchivePriority, lpszPath);
-	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle 0x%X; %d MPQs open", bRetVal, *lphChildArchive, (int)hostMPQs.size());
+	QDebugWriteEntry("PatchOpenPathAsArchive : SFileOpenPathAsArchive returned %d, handle %p; %d MPQs open", bRetVal, OutputIfSet(bRetVal, lphChildArchive), (int)hostMPQs.size());
 
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
@@ -641,7 +648,7 @@ BOOL WINAPI PatchCreateProcessA(
   LPPROCESS_INFORMATION lpProcessInformation // process information
 )
 {
-	QDebugWriteEntry("PatchCreateProcessA(\"%s\", \"%s\", x, x, %d, x, 0x%X, \"%s\", x, x)",
+	QDebugWriteEntry("PatchCreateProcessA(\"%s\", \"%s\", x, x, %d, x, 0x%lX, \"%s\", x, x)",
 		(lpApplicationName ? lpApplicationName : "NULL"),
 		(lpszCommandLine ? lpszCommandLine : "NULL"),
 		bInheritHandles, dwCreationFlags,
@@ -656,7 +663,7 @@ BOOL WINAPI PatchCreateProcessA(
 	const DWORD nChildShunts = bIsTargetProgram && nShuntRemaining > 0 ? nShuntRemaining - 1 : nShuntRemaining;
 	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hRunning, nChildShunts, nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
-	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %d, thread ID %d", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
+	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %lu, thread ID %lu", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
 
 	if (bRetVal)
 	{
@@ -687,7 +694,7 @@ static void NoteWindowShown(IN HWND hWnd)
 	if (InterlockedExchange(&nGameWindowTold, 1))
 		return;
 
-	QDebugWriteEntry("NoteWindowShown : The game's first window is 0x%X", hWnd);
+	QDebugWriteEntry("NoteWindowShown : The game's first window is %p", hWnd);
 	for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
 	{
 		CPluginCall call(iCurPlugin, "OnGameWindow");
@@ -759,7 +766,7 @@ static void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN
 	{
 		ModuleSet modules;
 		DWORD dwPatchCount = PatchImportEntries(hModule, list.hooks, list.nHooks, &modules, TRUE);
-		QDebugWriteEntry("%s : PatchImportEntries returned 0x%X for %d functions in %d modules", lpszCaller, dwPatchCount, list.nHooks, (int)modules.size());
+		QDebugWriteEntry("%s : PatchImportEntries returned 0x%lX for %lu functions in %d modules", lpszCaller, dwPatchCount, list.nHooks, (int)modules.size());
 	}
 	catch (...)
 	{
@@ -767,7 +774,7 @@ static void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN
 	}
 
 	for (DWORD i = 0; i < list.nHooks; i++)
-		QDebugWriteEntry("%s : %s patched %d times", lpszCaller, list.lpszNames[i], list.hooks[i].nPatched);
+		QDebugWriteEntry("%s : %s patched %lu times", lpszCaller, list.lpszNames[i], list.hooks[i].nPatched);
 }
 
 // Adds the functions that show windows to the hooks
@@ -799,7 +806,7 @@ static BOOL FindWindowFunctions()
 		return FALSE;
 
 	FARPROC fnA = GetProcAddress(hFound, "CreateWindowExA"), fnW = GetProcAddress(hFound, "CreateWindowExW"), fnShow = GetProcAddress(hFound, "ShowWindow");
-	QDebugWriteEntry("FindWindowFunctions : User32 at 0x%X, functions at 0x%X, 0x%X, 0x%X", hFound, fnA, fnW, fnShow);
+	QDebugWriteEntry("FindWindowFunctions : User32 at %p, functions at %p, %p, %p", hFound, fnA, fnW, fnShow);
 	if (!fnA || !fnW || !fnShow)
 		return FALSE;
 
@@ -839,7 +846,7 @@ static void NotifyPluginsOfGameExit()
 	// In the opposite order they were loaded, as plugins loaded later may depend on earlier ones
 	for (long iCurPlugin = (long)nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
 	{
-		QDebugWriteEntry("NotifyPluginsOfGameExit : Plugin slot %d", iCurPlugin);
+		QDebugWriteEntry("NotifyPluginsOfGameExit : Plugin slot %ld", iCurPlugin);
 		CPluginCall call((DWORD)iCurPlugin, "OnGameExit");
 		pPlugins[iCurPlugin]->OnGameExit();
 	}
@@ -857,7 +864,7 @@ static void NotifyPluginsOfGameExit()
 */
 void WINAPI PatchExitProcess(IN DWORD nExitCode)
 {
-	QDebugWriteEntry("PatchExitProcess(%d)", nExitCode);
+	QDebugWriteEntry("PatchExitProcess(%lu)", nExitCode);
 
 	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
 	NotifyPluginsOfGameExit();
@@ -952,7 +959,7 @@ HMODULE WINAPI PatchLoadLibraryA(IN LPCSTR lpFileName)
 
 	HMODULE hModule = LoadLibraryA(lpFileName);
 	const DWORD dwError = GetLastError();
-	QDebugWriteEntry("PatchLoadLibraryA : LoadLibraryA returned 0x%X", hModule);
+	QDebugWriteEntry("PatchLoadLibraryA : LoadLibraryA returned %p", hModule);
 
 	PatchLoadedModule(hModule);
 	SetLastError(dwError);
@@ -965,7 +972,7 @@ HMODULE WINAPI PatchLoadLibraryW(IN LPCWSTR lpFileName)
 
 	HMODULE hModule = LoadLibraryW(lpFileName);
 	const DWORD dwError = GetLastError();
-	QDebugWriteEntry("PatchLoadLibraryW : LoadLibraryW returned 0x%X", hModule);
+	QDebugWriteEntry("PatchLoadLibraryW : LoadLibraryW returned %p", hModule);
 
 	PatchLoadedModule(hModule);
 	SetLastError(dwError);
@@ -974,11 +981,11 @@ HMODULE WINAPI PatchLoadLibraryW(IN LPCWSTR lpFileName)
 
 HMODULE WINAPI PatchLoadLibraryExA(IN LPCSTR lpFileName, HANDLE hFile, IN DWORD dwFlags)
 {
-	QDebugWriteEntry("PatchLoadLibraryExA(\"%s\", 0x%X)", lpFileName, dwFlags);
+	QDebugWriteEntry("PatchLoadLibraryExA(\"%s\", 0x%lX)", lpFileName, dwFlags);
 
 	HMODULE hModule = LoadLibraryExA(lpFileName, hFile, dwFlags);
 	const DWORD dwError = GetLastError();
-	QDebugWriteEntry("PatchLoadLibraryExA : LoadLibraryExA returned 0x%X", hModule);
+	QDebugWriteEntry("PatchLoadLibraryExA : LoadLibraryExA returned %p", hModule);
 
 	if (!(dwFlags & dwLoadAsDataFlags))
 		PatchLoadedModule(hModule);
@@ -988,11 +995,11 @@ HMODULE WINAPI PatchLoadLibraryExA(IN LPCSTR lpFileName, HANDLE hFile, IN DWORD 
 
 HMODULE WINAPI PatchLoadLibraryExW(IN LPCWSTR lpFileName, HANDLE hFile, IN DWORD dwFlags)
 {
-	QDebugWriteEntry("PatchLoadLibraryExW(0x%X)", dwFlags);
+	QDebugWriteEntry("PatchLoadLibraryExW(0x%lX)", dwFlags);
 
 	HMODULE hModule = LoadLibraryExW(lpFileName, hFile, dwFlags);
 	const DWORD dwError = GetLastError();
-	QDebugWriteEntry("PatchLoadLibraryExW : LoadLibraryExW returned 0x%X", hModule);
+	QDebugWriteEntry("PatchLoadLibraryExW : LoadLibraryExW returned %p", hModule);
 
 	if (!(dwFlags & dwLoadAsDataFlags))
 		PatchLoadedModule(hModule);
@@ -1087,7 +1094,6 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 
 	// Answer E: none of the above
 	FARPROC pfnProc = GetProcAddress(hModule, lpProcName);
-	//QDebugWriteEntry("PatchLoadLibrary : GetProcAddress returned 0x%X", pfnProc);
 
 	return pfnProc;
 }
@@ -1103,7 +1109,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	// Without a log file, nothing is logged, which mustn't stop the game
 	QDebugOpenLogFile("MPQDraft Patcher", NULL, 0);
 
-	QDebugWriteEntry("MPQDraftInitialize(0x%X (0x%X), %d)", pData, pData->hPatchContext, nDataSize);
+	QDebugWriteEntry("MPQDraftInitialize(%p (%p), %lu)", pData, pData->hPatchContext, nDataSize);
 
 #ifdef _DEBUG
 	// This is a feature I've used plenty to debug the patching system. If you hold down shift and control while this process is starting up, it will ask you if you want to break into the debugger. If you attach to the process with a debugger then, it will throw a breakpoint exception before most of the patching code gets executed.
@@ -1122,7 +1128,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 	// Map the patch context so that we can begin patching
 	lpPatchContext = OpenContextHandle(pData->hPatchContext);
-	QDebugWriteEntry("MPQDraftInitialize : OpenContextHandle returned 0x%X", lpPatchContext);
+	QDebugWriteEntry("MPQDraftInitialize : OpenContextHandle returned %p", lpPatchContext);
 
 	if (!lpPatchContext)
 		return FALSE;
@@ -1234,7 +1240,7 @@ BOOL LoadContext()
 	QDebugWriteEntry("LoadContext()");
 
 	// Log the general stuff
-	QDebugWriteEntry("LoadContext : Context flags 0x%X, %d MPQs, %d modules",
+	QDebugWriteEntry("LoadContext : Context flags 0x%lX, %lu MPQs, %lu modules",
 		lpPatchContext->dwFlags, lpPatchContext->nPatchMPQs, lpPatchContext->nModules);
 	QDebugWriteEntry("LoadContext : Patch target path \"%s\", MPQDraft directory \"%s\"", lpPatchContext->szTargetPath, lpPatchContext->szMPQDraftDir);
 
@@ -1243,7 +1249,7 @@ BOOL LoadContext()
 	{
 		LPCSTR lpszPatchMPQ = (LPCSTR)lpPatchContext +
 			lpPatchContext->dwMPQNamesOffset + iCurMPQ * MPQDRAFT_MAX_PATH;
-		QDebugWriteEntry("LoadContext : MPQ slot %d path \"%s\"", iCurMPQ, lpszPatchMPQ);
+		QDebugWriteEntry("LoadContext : MPQ slot %lu path \"%s\"", iCurMPQ, lpszPatchMPQ);
 	}
 
 	// Log the plugins to load
@@ -1251,7 +1257,7 @@ BOOL LoadContext()
 		((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
 	for (DWORD iCurModule = 0; iCurModule < lpPatchContext->nModules; iCurModule++)
 	{
-		QDebugWriteEntry("LoadContext : Module slot %d plugin ID 0x%X, module ID 0x%X, path \"%s\", execute %d",
+		QDebugWriteEntry("LoadContext : Module slot %lu plugin ID 0x%lX, module ID 0x%lX, path \"%s\", execute %d",
 			iCurModule, pModules[iCurModule].dwComponentID,
 			pModules[iCurModule].dwModuleID,
 			pModules[iCurModule].szModuleFileName,
@@ -1295,7 +1301,7 @@ BOOL IsPatchTarget()
 		return FALSE;
 
 	// This is the correct executable. However, we still don't want to activate if we still need to shunt. Only activate if shunt count or shunts remaining is 0
-	QDebugWriteEntry("IsPatchTarget : Shunt count: %d, shunts remaining: %d",
+	QDebugWriteEntry("IsPatchTarget : Shunt count: %lu, shunts remaining: %lu",
 		lpPatchContext->nShuntCount, nShuntRemaining);
 
 	return (lpPatchContext->nShuntCount == 0 || nShuntRemaining == 0);
@@ -1332,7 +1338,7 @@ BOOL PatchFunctions()
 
 	// Get the module handle for the executable and patch the imports of everything beneath it recursively
 	HMODULE hHostProcess = GetModuleHandle(NULL);
-	QDebugWriteEntry("PatchFunctions : GetModuleHandle returned 0x%X", hHostProcess);
+	QDebugWriteEntry("PatchFunctions : GetModuleHandle returned %p", hHostProcess);
 
 	bRetVal = PatchModuleFunctions(hHostProcess);
 	QDebugWriteEntry("PatchFunctions : PatchModuleFunctions returned %d", bRetVal);
@@ -1348,7 +1354,7 @@ BOOL LocateStorm()
 	for (DWORD iCurName = 0; lpszStormNames[iCurName]; iCurName++)
 	{
 		hStormDLL = GetModuleHandle(lpszStormNames[iCurName]);
-		QDebugWriteEntry("LocateStorm : GetModuleHandle returned 0x%X for \"%s\"", hStormDLL, lpszStormNames[iCurName]);
+		QDebugWriteEntry("LocateStorm : GetModuleHandle returned %p for \"%s\"", hStormDLL, lpszStormNames[iCurName]);
 
 		if (hStormDLL)
 		{
@@ -1376,7 +1382,7 @@ BOOL GetStormVersion()
 
 	assert(pNTHeader);
 
-	QDebugWriteEntry("GetStormVersion : Storm base address 0x%X", pNTHeader->OptionalHeader.ImageBase);
+	QDebugWriteEntry("GetStormVersion : Storm base address 0x%lX", pNTHeader->OptionalHeader.ImageBase);
 
 	if (pNTHeader->OptionalHeader.ImageBase != 0x15000000)
 	{
@@ -1407,17 +1413,17 @@ BOOL GetFunctionPointers()
 	SFileOpenFileAsArchive = FunctionCast<SFileOpenFileAsArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenFileAsArchiveOrd));
 	SFileOpenPathAsArchive = FunctionCast<SFileOpenPathAsArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenPathAsArchiveOrd));
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileOpenArchive);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileCloseArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileCloseArchive);
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileOpenFileEx);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X, 0x%X, 0x%X for reading files", SFileGetFileSize, SFileReadFile, SFileCloseFile);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenFileEx);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p, %p, %p for reading files", SFileGetFileSize, SFileReadFile, SFileCloseFile);
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileLoadFileEx);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileLoadFileEx2);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileLoadFileEx);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileLoadFileEx2);
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileOpenFileAsArchive);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned 0x%X", SFileOpenPathAsArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenFileAsArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenPathAsArchive);
 
 	// Fail if we couldn't get the mandatory functions
 	if (!SFileOpenArchive || !SFileCloseArchive || !SFileOpenFileEx)
@@ -1429,13 +1435,13 @@ BOOL GetFunctionPointers()
 // Patches all the functions we want in a given module and modules it imports
 BOOL PatchModuleFunctions(IN HMODULE hModule)
 {
-	QDebugWriteEntry("PatchModuleFunctions(0x%X)", hModule);
+	QDebugWriteEntry("PatchModuleFunctions(%p)", hModule);
 
 	assert(hModule);
 
 	// Get the addresses of the Kernel32 functions we're going to patch. We have to use GetProcAddress because simply referencing the functions would give us the address of the functions in our own import table, not the true addresses of the functions, which is what we need.
 	hKernel32 = GetModuleHandle("Kernel32");
-	QDebugWriteEntry("PatchModuleFunctions : GetModuleHandle returned 0x%X", hKernel32);
+	QDebugWriteEntry("PatchModuleFunctions : GetModuleHandle returned %p", hKernel32);
 	if (hKernel32 == NULL)
 		return FALSE;
 
@@ -1534,13 +1540,13 @@ BOOL LoadPatchMPQs()
 
 		// Load the MPQ. What makes MPQDraft so elegant is the fact that we can preempt other MPQs simply by setting a high priority for the MPQ. That way, Storm will automatically read from our MPQs before looking at the game's own MPQs. Notice that we're giving highest priority to the ones last in the list of MPQs to load; this is more or less arbitrary.
 		BOOL bRetVal = OpenPatchMPQ(lpszMPQName, PatchMPQPriority(dwCurMPQ), &hMPQ);
-		QDebugWriteEntry("LoadPatchMPQs : SFileOpenArchive returned %d for \"%s\", handle 0x%X", bRetVal, lpszMPQName, hMPQ);
+		QDebugWriteEntry("LoadPatchMPQs : SFileOpenArchive returned %d for \"%s\", handle %p", bRetVal, lpszMPQName, hMPQ);
 
 		if (!bRetVal)
 		{
 			dwFailedPatchMPQError = GetLastError();
 			lpszFailedPatchMPQ = lpszMPQName;
-			QDebugWriteEntry("LoadPatchMPQs : \"%s\" could not be loaded, error %d", lpszMPQName, dwFailedPatchMPQError);
+			QDebugWriteEntry("LoadPatchMPQs : \"%s\" could not be loaded, error %lu", lpszMPQName, dwFailedPatchMPQError);
 			return FALSE;
 		}
 
@@ -1702,7 +1708,7 @@ static BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWO
 
 	LeaveCriticalSection(&g_csDataLock);
 
-	QDebugWriteEntry("Server2ReadMPQFile : MPQ ID %d, \"%s\", error %d", dwMPQID, ansiName.c_str(), dwError);
+	QDebugWriteEntry("Server2ReadMPQFile : MPQ ID %lu, \"%s\", error %lu", dwMPQID, ansiName.c_str(), dwError);
 	SetLastError(dwError);
 	return dwError == ERROR_SUCCESS;
 }
@@ -2046,7 +2052,7 @@ static BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LP
 			InterlockedIncrement(&nHookedFunctions);
 		InterlockedIncrement(&nHookVersion);
 
-		QDebugWriteEntry("Server2HookFunction : Plugin slot %d hooked 0x%X in module 0x%X with 0x%X, above 0x%X", iPlugin, pfnReal, hExporter, lpHook, hook.pfnOriginal);
+		QDebugWriteEntry("Server2HookFunction : Plugin slot %lu hooked %p in module %p with %p, above %p", iPlugin, pfnReal, hExporter, lpHook, hook.pfnOriginal);
 		ApplyPluginHooks();
 	}
 
@@ -2120,7 +2126,7 @@ static BOOL WINAPI Server2ProvideInterface(IN const MPQDRAFTSERVER2 *lpServer, I
 
 	LeaveCriticalSection(&g_csDataLock);
 
-	QDebugWriteEntry("Server2ProvideInterface : Plugin slot %d, version %d, interface 0x%X, error %d", iPlugin, dwVersion, lpInterface, dwError);
+	QDebugWriteEntry("Server2ProvideInterface : Plugin slot %lu, version %lu, interface %p, error %lu", iPlugin, dwVersion, lpInterface, dwError);
 
 	SetLastError(dwError);
 	return dwError == ERROR_SUCCESS;
@@ -2235,7 +2241,7 @@ static void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dw
 
 	const DWORD dwError = GetLastError();
 	WriteGameReport(report);
-	QDebugWriteEntry("Server2Report : Severity %d, \"%s\"", dwSeverity, lpszMessage);
+	QDebugWriteEntry("Server2Report : Severity %lu, \"%s\"", dwSeverity, lpszMessage);
 	SetLastError(dwError);
 }
 
@@ -2386,7 +2392,7 @@ static bool IsBeingDebugged()
 // For plugin authors, with MPQD_WAIT_FOR_DEBUGGER: waits for a debugger to attach to this process, for as long as it takes, and then stops in it, on the thread that's about to load the plugins. From there the author can set breakpoints in a plugin before any of it has run.
 static void WaitForDebugger()
 {
-	QDebugWriteEntry("WaitForDebugger : Waiting for a debugger to attach to process %d", GetCurrentProcessId());
+	QDebugWriteEntry("WaitForDebugger : Waiting for a debugger to attach to process %lu", GetCurrentProcessId());
 	while (!IsBeingDebugged())
 		Sleep(100);
 
@@ -2423,13 +2429,13 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 
 	for (DWORD iCurAuxModule = 0; iCurAuxModule < lpPatchContext->nModules; iCurAuxModule++)
 	{
-		QDebugWriteEntry("LoadPlugins : Module slot %d, execute %d", iCurAuxModule, lpModules[iCurAuxModule].bExecute);
+		QDebugWriteEntry("LoadPlugins : Module slot %lu, execute %d", iCurAuxModule, lpModules[iCurAuxModule].bExecute);
 
 		if (lpModules[iCurAuxModule].bExecute)
 		{
 			// First of all, load the DLL containing the plugin. The DLLs it imports are looked for beside it first, as it may ship some of its own.
 			HMODULE hDLLModule = LoadLibraryExA(lpModules[iCurAuxModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-			QDebugWriteEntry("LoadPlugins : LoadLibrary returned 0x%X on \"%s\"", hDLLModule, lpModules[iCurAuxModule].szModuleFileName);
+			QDebugWriteEntry("LoadPlugins : LoadLibrary returned %p on \"%s\"", hDLLModule, lpModules[iCurAuxModule].szModuleFileName);
 
 			if (!hDLLModule)
 			{
@@ -2474,7 +2480,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 				CPluginCall call(nNumPlugins, HasNewStyleEntryPoint(hDLLModule) ? "GetMPQDraftPlugin2" : "GetMPQDraftPlugin");
 				pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
 			}
-			QDebugWriteEntry("LoadPlugins : LoadPlugin returned 0x%X, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
+			QDebugWriteEntry("LoadPlugins : LoadPlugin returned %p, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
 
 			if (!pPlugin)
 			{
@@ -2554,7 +2560,7 @@ static void WINAPI LaunchReport(IN const MPQDRAFTLAUNCH2 *lpLaunch, IN DWORD dwS
 	report.plugin = lpEntry->pluginName;
 	report.message = lpszMessage;
 	WriteReportTo(lpEntry->lpszReportFile, report);
-	QDebugWriteEntry("LaunchReport : Severity %d, \"%s\"", dwSeverity, lpszMessage);
+	QDebugWriteEntry("LaunchReport : Severity %lu, \"%s\"", dwSeverity, lpszMessage);
 }
 
 // A new-style plugin loaded in the process that's about to start the game
@@ -2640,7 +2646,7 @@ static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpsz
 
 		LAUNCHPLUGIN plugin = { NULL, NULL, iModule, iText };
 		plugin.hDLLModule = LoadLibraryExA(lpModules[iModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-		QDebugWriteEntry("PrepareGame : LoadLibrary returned 0x%X on \"%s\"", plugin.hDLLModule, lpModules[iModule].szModuleFileName);
+		QDebugWriteEntry("PrepareGame : LoadLibrary returned %p on \"%s\"", plugin.hDLLModule, lpModules[iModule].szModuleFileName);
 		if (!plugin.hDLLModule)
 			continue;
 
@@ -2746,12 +2752,12 @@ BOOL UnloadPatchMPQs()
 {
 	QDebugWriteEntry("UnloadPatchMPQs()");
 
-	// Unload the MPQs in reverse order, in case there's any need for that symmetry
-	for (DWORD dwCurMPQ = 0; dwCurMPQ < nOpenPatchMPQs; dwCurMPQ++)
+	// Unload the MPQs in the reverse of the order they were loaded in
+	for (DWORD dwCurMPQ = nOpenPatchMPQs; dwCurMPQ-- > 0; )
 	{
 		assert(hOpenPatchMPQs[dwCurMPQ]);
 
-		QDebugWriteEntry("UnloadPatchMPQs : Unloading MPQ slot %d, HANDLE 0x%X", dwCurMPQ, hOpenPatchMPQs[dwCurMPQ]);
+		QDebugWriteEntry("UnloadPatchMPQs : Unloading MPQ slot %lu, HANDLE %p", dwCurMPQ, hOpenPatchMPQs[dwCurMPQ]);
 
 		const OPENMPQ mpq = DescribePatchMPQ(dwCurMPQ);
 		SFileCloseArchive(hOpenPatchMPQs[dwCurMPQ]);
@@ -2827,7 +2833,7 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	LPCSTR lpszReportFile = GetLaunchReportFile();
 	if (lpszLimitError)
 	{
-		QDebugWriteEntry("MPQDraftPatcher : %s", lpszLimitError);
+		QDebugWriteEntry("MPQDraftPatcherStart : %s", lpszLimitError);
 		ReportOwnError(lpszReportFile, lpszLimitError);
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;

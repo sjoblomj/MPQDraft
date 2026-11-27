@@ -115,7 +115,7 @@ BOOL CreatePatchContext(
 		{
 			assert(lplpszMPQNames[i]);
 
-			QDebugWriteEntry("CreatePatchContext() : MPQ #%d: %s", i, lplpszMPQNames[i]);
+			QDebugWriteEntry("CreatePatchContext() : MPQ #%lu: %s", i, lplpszMPQNames[i]);
 		}
 	}	
 

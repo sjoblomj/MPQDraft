@@ -20,13 +20,21 @@ BOOL WINAPI QDebugCloseDeleteLogFileFn();
 
 BOOL __cdecl QDebugWriteEntryFn(LPCSTR lpszFormat, va_list params);
 
-void WINAPIV QDebugOut(const TCHAR* fmt, ...);
+// Lets the compiler check the arguments against the format, as for printf
+#ifdef __GNUC__
+#define QDEBUG_PRINTF_FORMAT(nFormat, nFirstArg) __attribute__((format(printf, nFormat, nFirstArg)))
+#else
+#define QDEBUG_PRINTF_FORMAT(nFormat, nFirstArg)
+#endif
+
+void WINAPIV QDebugOut(const TCHAR* fmt, ...) QDEBUG_PRINTF_FORMAT(1, 2);
 
 /*
 	* QDebugWriteEntry *
 	Writes a log entry to the currently open log. Entry will be on a line of its own, and will have a time and date stamp. Log entries use sprintf, so any sprintf format specification is valid. Function fails if a log file is not open, but does not assert.
 	This function is inlined to make the function be optimized out for release build.
 */
+inline void QDebugWriteEntry(LPCSTR lpszFormat, ...) QDEBUG_PRINTF_FORMAT(1, 2);
 inline void QDebugWriteEntry(LPCSTR lpszFormat, ...)
 {
 #ifdef _DEBUG

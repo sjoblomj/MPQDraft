@@ -2354,6 +2354,24 @@ private slots:
 			QString("opened:file:1000:base.mpq:-=from-base|closed:file:1000:base.mpq:-=invalid|closed:patch:10000:mod.mpq:0=invalid"));
 	}
 
+	// The patch MPQs close in the reverse of the order they opened in
+	void thePatchMPQsCloseLastOpenedFirst()
+	{
+		const QStringList mods = {
+			writeArchive("first.mpq", {{"patch.txt", "from-first"}}),
+			writeArchive("second.mpq", {{"patch.txt", "from-second"}})};
+		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "close", "open:" + writeBaseArchive()}, mods);
+		QVERIFY(!run.bHung);
+		const QString changes = run.value("plugin.mpqchanges");
+		const int nSecondClosed = changes.indexOf("closed:patch:10001:second.mpq");
+		const int nFirstClosed = changes.indexOf("closed:patch:10000:first.mpq");
+		const int nFirstOpened = changes.indexOf("opened:patch:10000:first.mpq");
+		const int nSecondOpened = changes.indexOf("opened:patch:10001:second.mpq");
+		QVERIFY2(nSecondClosed >= 0 && nFirstClosed >= 0 && nFirstOpened >= 0 && nSecondOpened >= 0, qPrintable(changes));
+		QVERIFY2(nSecondClosed < nFirstClosed, qPrintable(changes));
+		QVERIFY2(nFirstOpened < nSecondOpened, qPrintable(changes));
+	}
+
 	void thePatchMPQsReopeningAreToldBeforeTheGamesMPQ()
 	{
 		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "close", "open:" + writeBaseArchive()}, writeMod());

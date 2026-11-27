@@ -22,7 +22,7 @@ CPluginServer::CPluginServer()
 
 BOOL CPluginServer::SetModules(IN MPQDRAFTPLUGINMODULE *pModules, IN DWORD nModules)
 {
-	QDebugWriteEntry("CPluginServer(0x%X)::SetModules(0x%X, %d)", this, pModules, nModules);
+	QDebugWriteEntry("CPluginServer(%p)::SetModules(%p, %lu)", this, pModules, nModules);
 
 	assert(pModules);
 	assert(nModules);
@@ -33,7 +33,7 @@ BOOL CPluginServer::SetModules(IN MPQDRAFTPLUGINMODULE *pModules, IN DWORD nModu
 
 	// For debugging, list all modules present
 	for (DWORD iCurModule = 0; iCurModule < m_nModules; iCurModule++)
-		QDebugWriteEntry("CPluginServer(0x%X)::SetModules : Module slot %d has plugin ID 0x%X, module ID 0x%X, filename \"%s\"", 
+		QDebugWriteEntry("CPluginServer(%p)::SetModules : Module slot %lu has plugin ID 0x%lX, module ID 0x%lX, filename \"%s\"", 
 			this, iCurModule, m_pModules[iCurModule].dwComponentID, m_pModules[iCurModule].dwModuleID, m_pModules[iCurModule].szModuleFileName);
 
 	m_bReady = TRUE;
@@ -44,7 +44,7 @@ BOOL CPluginServer::SetModules(IN MPQDRAFTPLUGINMODULE *pModules, IN DWORD nModu
 // Assumes that the buffer pointed to by lpszFileName is large enough to hold the file name
 BOOL CPluginServer::GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OUT LPSTR lpszFileName)
 {
-	QDebugWriteEntry("CPluginServer(0x%X)::GetPluginModule(0x%X, 0x%X, 0x%X)", this, dwPluginID, dwModuleID, lpszFileName);
+	QDebugWriteEntry("CPluginServer(%p)::GetPluginModule(0x%lX, 0x%lX, %p)", this, dwPluginID, dwModuleID, lpszFileName);
 
 	if (!lpszFileName)
 		return FALSE;
@@ -58,7 +58,7 @@ BOOL CPluginServer::GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OU
 		if ((m_pModules[iCurModule].dwComponentID == dwPluginID) &&
 			(m_pModules[iCurModule].dwModuleID == dwModuleID))
 		{
-			QDebugWriteEntry("CPluginServer(0x%X)::GetPluginModule : Module found at slot %d, \"%s\"", this, iCurModule, m_pModules[iCurModule].szModuleFileName);
+			QDebugWriteEntry("CPluginServer(%p)::GetPluginModule : Module found at slot %lu, \"%s\"", this, iCurModule, m_pModules[iCurModule].szModuleFileName);
 
 			strcpy(lpszFileName, m_pModules[iCurModule].szModuleFileName);
 
@@ -66,7 +66,7 @@ BOOL CPluginServer::GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OU
 		}
 	}
 
-	QDebugWriteEntry("CPluginServer(0x%X)::GetPluginModule : Module not found", this);
+	QDebugWriteEntry("CPluginServer(%p)::GetPluginModule : Module not found", this);
 
 	return FALSE;
 }
