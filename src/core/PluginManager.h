@@ -233,9 +233,11 @@ public:
               two versions of the same plugin
             - Checks that every plugin has the plugins it needs, and none it
               conflicts with, as orderSelection does
-            - On Windows, calls GetModules() to count auxiliary modules
+            - On Windows, calls GetModules() to count auxiliary modules, which
+              loads new-style plugins, unless loadPlugins is false, when only
+              the modules of plugins that are loaded already are counted
             - On other platforms, we can only count plugins (not auxiliary modules) */
-    ValidationResult validateSelection(const std::vector<std::string> &selectedPaths) const;
+    ValidationResult validateSelection(const std::vector<std::string> &selectedPaths, bool loadPlugins = true) const;
 
     /*	orderSelection
         Puts the selected plugins in the order they're to be loaded in, which

@@ -32,6 +32,8 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- An old plugin that crashes MPQDraft as it's loaded no longer crashes it every time the plugin page opens after that. It's listed as having crashed, without being loaded, until it's removed or added again.
+- The plugin page no longer runs new plugins only to show them, even those ticked last time. They're asked whether they can be used with the game once Launch or Create SEMPQ is pressed.
 - MPQDraft no longer keeps waiting, with its files left behind, while another program the game started, such as a helper, runs on after the game has closed.
 - A game started by a launcher with a shunt count is now patched once it has started itself again, as for a game started directly, rather than as soon as the launcher starts it and again after that.
 - A mod's files can now still be read while the game is closing. MPQDraft used to close the mod as soon as the game began to exit, so a game still busy then could get its own files instead, or crash.

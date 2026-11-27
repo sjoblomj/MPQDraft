@@ -878,7 +878,7 @@ bool PluginManager::isPluginFailed(const std::string &path) const {
 }
 
 PluginManager::ValidationResult PluginManager::validateSelection(
-        const std::vector<std::string> &selectedPaths) const {
+        const std::vector<std::string> &selectedPaths, bool loadPlugins) const {
 
     ValidationResult result;
     result.valid = true;
@@ -903,13 +903,15 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         result.totalModules++;
 
         // Get the plugin info to count auxiliary modules. This loads a
-        // new-style plugin, if it isn't already.
+        // new-style plugin, if it isn't already and loadPlugins is set.
         PluginInfo *info = it->second;
-        if (!ensureLoaded(info) && result.valid) {
+        if ((loadPlugins || info->pPlugin) && !ensureLoaded(info) && result.valid) {
             result.valid = false;
             result.errorMessage = info->strLoadError;
         }
-        result.totalModules += getAuxiliaryModuleCount(info);
+        if (loadPlugins || info->pPlugin) {
+            result.totalModules += getAuxiliaryModuleCount(info);
+        }
 
         auto sameID = info->description.id.empty() ? byID.end() : byID.find(info->description.id);
         if (sameID != byID.end() && result.valid) {

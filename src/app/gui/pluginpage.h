@@ -73,11 +73,15 @@ private:
     bool addPlugin(const QString &path, bool showMessages = true);
     // Lists a plugin whose file isn't there now, so it isn't forgotten
     void addMissingPlugin(const QString &path, bool checked);
+    // Lists a plugin that crashed MPQDraft as it was loaded, without loading it
+    void addCrashedPlugin(const QString &path, bool checked);
     void validatePluginSelection();
     void updateSettingsSummary();
     // Greys out the plugins that can't be used with what the wizard is set to,
-    // and gives back the ticks of those that can again
-    void updateCompatibility();
+    // and gives back the ticks of those that can again. Only plugins that are
+    // loaded are asked about the program, unless askPlugins is set, when the
+    // ticked ones are loaded to be asked.
+    void updateCompatibility(bool askPlugins = false);
     void saveSettings();
     void loadSettings();
 

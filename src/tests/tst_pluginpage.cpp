@@ -19,6 +19,9 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QMessageBox>
+#include <QTimer>
+#include <windows.h>
 #include "app/gui/pluginpage.h"
 
 class PluginPageTests : public QObject
@@ -49,6 +52,40 @@ private:
 	static QString besideTests(const QString& name)
 	{
 		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + name);
+	}
+
+	// The text of the last message box closed by closeMessageBoxes
+	QString shownMessage;
+
+	// Closes each message box the page shows from now on, as the user would,
+	// keeping its text in shownMessage
+	void closeMessageBoxes()
+	{
+		shownMessage.clear();
+		QTimer* timer = new QTimer(this);
+		connect(timer, &QTimer::timeout, this, [this, timer]() {
+			if (QMessageBox* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+				shownMessage = box->text();
+				box->reject();
+			}
+			if (!QApplication::activeModalWidget() && !shownMessage.isEmpty())
+				timer->deleteLater();
+		});
+		timer->start(50);
+	}
+
+	static bool isLoaded(const char* lpszName)
+	{
+		return GetModuleHandleA(lpszName) != NULL;
+	}
+
+	// Leaves the mark MPQDraft makes while it loads a plugin, as if it had
+	// crashed then
+	static void crashWhileLoading(const QString& name)
+	{
+		QSettings settings;
+		settings.setValue("PluginCrashes/loading", besideTests(name));
+		settings.sync();
 	}
 
 private slots:
@@ -215,24 +252,26 @@ private slots:
 		QVERIFY(!(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable));
 	}
 
-	// New-style plugins are only asked once they're ticked, as that's when they're loaded
-	void aNewStylePluginRefusingTheProgramIsUntickedWhenTicked()
+	// New-style plugins are only asked once they're used, as that's when
+	// they're run. The page used to run them as it opened, if they were
+	// ticked, and when they were ticked.
+	void aNewStylePluginRefusingTheProgramIsUntickedWhenUsed()
 	{
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
-		QSettings settings;
-		settings.setValue("PatchWizard/Plugin/plugins/0/path", besideTests("TestPlugin2.dll"));
-		settings.setValue("PatchWizard/Plugin/plugins/0/checked", false);
-		settings.sync();
+		rememberPlugins({"TestPlugin2.dll"});
 		Wizard w(PluginPage::Mode::Patch, "Anything");
 		w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.targetPath = "C:\\Games\\StarCraft.exe"; return input; });
 		w.page->initializePage();
 		QListWidgetItem* item = list(w)->item(0);
-		QVERIFY(item->flags() & Qt::ItemIsUserCheckable);
+		QCOMPARE(item->checkState(), Qt::Checked);
 
-		item->setCheckState(Qt::Checked);
+		closeMessageBoxes();
+		const bool bWentOn = w.page->validatePage();
 		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		QVERIFY(!bWentOn);
 		QCOMPARE(item->checkState(), Qt::Unchecked);
 		QVERIFY(!(item->flags() & Qt::ItemIsUserCheckable));
+		QVERIFY2(shownMessage.contains("Test plugin 2"), qPrintable(shownMessage));
 	}
 
 	// Players may have another version of the game, which may not be installed here
@@ -311,6 +350,99 @@ private slots:
 		list(w)->item(1)->setCheckState(Qt::Unchecked);  // Which saves the list
 		QCOMPARE(rememberedPluginPaths(), QStringList({away, besideTests("TestPlugin2.dll")}));
 		QVERIFY(rememberedTick(0));
+	}
+
+	// --- What runs as the page opens -------------------------------------------
+
+	// A new-style plugin's description says all the page shows
+	void aTickedNewStylePluginIsntRunUntilItsUsed()
+	{
+		QVERIFY(!isLoaded("TestPlugin2.dll"));
+		rememberPlugins({"TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.targetPath = "C:\\Games\\StarCraft.exe"; return input; });
+		w.page->initializePage();
+		QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
+		QVERIFY(!isLoaded("TestPlugin2.dll"));
+
+		list(w)->item(0)->setCheckState(Qt::Unchecked);
+		list(w)->item(0)->setCheckState(Qt::Checked);
+		QVERIFY(!isLoaded("TestPlugin2.dll"));
+	}
+
+	// An old-style plugin is run to learn its name. One that crashed MPQDraft
+	// as it was, would crash it each time the page opened, and it could only
+	// be taken off the list in the registry.
+	void anOldStylePluginThatCrashedAsItWasLoadedIsntLoadedAgain()
+	{
+		QVERIFY(!isLoaded("TestPlugin.dll"));
+		rememberPlugins({"TestPlugin.dll", "TestPlugin2.dll"});
+		crashWhileLoading("TestPlugin.dll");
+		for (int i = 0; i < 2; i++)
+		{
+			Wizard w(PluginPage::Mode::Patch, "Anything");
+			QVERIFY(!isLoaded("TestPlugin.dll"));
+			QCOMPARE(list(w)->count(), 2);
+			QListWidgetItem* crashed = list(w)->item(0);
+			QVERIFY2(crashed->text().contains("TestPlugin.dll") && crashed->text().contains("crashed"), qPrintable(crashed->text()));
+			QVERIFY(!(crashed->flags() & Qt::ItemIsUserCheckable));
+			QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+
+			// Its tick is kept, for when it's tried again
+			list(w)->item(1)->setCheckState(Qt::Unchecked);
+			list(w)->item(1)->setCheckState(Qt::Checked);
+			QVERIFY(rememberedTick(0));
+		}
+
+		// Nor in the other wizard
+		QSettings settings;
+		settings.setValue("SEMPQWizard/Plugin/plugins/0/path", besideTests("TestPlugin.dll"));
+		settings.sync();
+		Wizard sempq(PluginPage::Mode::SEMPQ, "Anything");
+		QVERIFY(!isLoaded("TestPlugin.dll"));
+	}
+
+	// The user adding it again is taken as wanting to try it again
+	void aPluginThatCrashedIsLoadedWhenItsAddedAgain()
+	{
+		rememberPlugins({"TestPlugin.dll"});
+		crashWhileLoading("TestPlugin.dll");
+		{
+			Wizard w(PluginPage::Mode::Patch, "Anything");
+			w.page->addPlugins({besideTests("TestPlugin.dll")});
+			QCOMPARE(list(w)->count(), 1);
+			QCOMPARE(list(w)->item(0)->text(), QString("Test plugin (TestPlugin.dll)"));
+			QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
+		}
+		Wizard again(PluginPage::Mode::Patch, "Anything");
+		QCOMPARE(list(again)->item(0)->text(), QString("Test plugin (TestPlugin.dll)"));
+		QCOMPARE(list(again)->item(0)->checkState(), Qt::Checked);
+	}
+
+	// Or removing it, after which it's like any other
+	void aPluginThatCrashedIsForgottenWhenItsRemoved()
+	{
+		rememberPlugins({"TestPlugin.dll"});
+		crashWhileLoading("TestPlugin.dll");
+		{
+			Wizard w(PluginPage::Mode::Patch, "Anything");
+			list(w)->item(0)->setSelected(true);
+			QMetaObject::invokeMethod(w.page, "onRemoveClicked");
+			QCOMPARE(list(w)->count(), 0);
+		}
+		QVERIFY(QSettings().value("PluginCrashes/crashed").toStringList().isEmpty());
+	}
+
+	// A plugin that loads leaves no mark
+	void aPluginThatLoadsIsntTakenForOneThatCrashed()
+	{
+		rememberPlugins({"TestPlugin.dll"});
+		{
+			Wizard w(PluginPage::Mode::Patch, "Anything");
+			QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
+		}
+		QVERIFY(!QSettings().contains("PluginCrashes/loading"));
+		QVERIFY(QSettings().value("PluginCrashes/crashed").toStringList().isEmpty());
 	}
 
 	// The SEMPQ wizard needs a plugin when it has no MPQ
