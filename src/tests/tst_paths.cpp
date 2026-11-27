@@ -647,6 +647,45 @@ private slots:
 		QVERIFY(missing.empty());
 	}
 
+	// Sets a value under a key of this run's own, as other runs may be going at
+	// the same time, and returns the key's name
+	static std::string setTestRegistryValue(DWORD dwType, const void* lpData, DWORD cbData)
+	{
+		const std::string key = "Software\\MPQDraftTests" + std::to_string(GetCurrentProcessId());
+		HKEY hKey;
+		if (RegCreateKeyExA(HKEY_CURRENT_USER, key.c_str(), 0, NULL, 0, KEY_WRITE, NULL, &hKey, NULL) != ERROR_SUCCESS)
+			qFatal("Could not create a test registry key");
+		RegSetValueExW(hKey, L"Path", 0, dwType, (const BYTE*)lpData, cbData);
+		RegCloseKey(hKey);
+		return key;
+	}
+
+	// Registry values don't have to end in a null
+	void gameDetectionReadsAFolderWithoutAnEndingNull()
+	{
+		const QString gameFile = createFile("unended/Game.exe");
+		const std::wstring folder = inTemp("unended").toStdWString();
+		const std::string key = setTestRegistryValue(REG_SZ, folder.c_str(), (DWORD)(folder.length() * sizeof(wchar_t)));
+
+		const std::string found = locateComponent(key, "Path", "Game.exe");
+		RegDeleteKeyA(HKEY_CURRENT_USER, key.c_str());
+
+		QCOMPARE(QString::fromStdString(found), gameFile);
+	}
+
+	// A number isn't a folder, even if its bytes happen to read as one
+	void gameDetectionIgnoresAValueThatIsNotText()
+	{
+		createFile("A/Game.exe");
+		const std::wstring folder = inTemp("A").toStdWString();
+		const std::string key = setTestRegistryValue(REG_BINARY, folder.c_str(), (DWORD)((folder.length() + 1) * sizeof(wchar_t)));
+
+		const std::string found = locateComponent(key, "Path", "Game.exe");
+		RegDeleteKeyA(HKEY_CURRENT_USER, key.c_str());
+
+		QVERIFY2(found.empty(), found.c_str());
+	}
+
 	// The patch wizard starts the game itself, so the game's own restart
 	// can't be relied on. The shunt counts in the game table are for SEMPQs.
 	void supportedGamesArePatchedWithoutShunting()

@@ -39,99 +39,57 @@ static bool fileExists(const std::string& path) {
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-// Determines whether a game is installed by checking for its registry entries
-// On Windows: checks both HKEY_LOCAL_MACHINE and HKEY_CURRENT_USER
-// On other platforms: always returns false
-static bool isGameInstalled(const std::string& registryKey, const std::string& registryValue) {
-    // Convert std::string to wide string for Windows API
-    std::wstring wideKey = stringToWString(registryKey);
-    std::wstring wideValue = stringToWString(registryValue);
+// Reads a text value from the registry, looking in HKEY_CURRENT_USER and then
+// HKEY_LOCAL_MACHINE, and calls found with each one there is, in that order,
+// until it returns true. A value that isn't text is passed over, and one
+// that doesn't end in a null is read as if it did.
+template <typename Found>
+static bool forEachRegistryString(const std::string& registryKey, const std::string& registryValue, Found found) {
+    const std::wstring wideKey = stringToWString(registryKey);
+    const std::wstring wideValue = stringToWString(registryValue);
 
-    HKEY hKey;
-    DWORD dwValueType;
-    wchar_t szValue[MAX_PATH + 1];
-    DWORD dwValueSize = sizeof(szValue);
+    for (HKEY hRoot : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+        HKEY hKey;
+        if (RegOpenKeyExW(hRoot, wideKey.c_str(), 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+            continue;
 
-    // Try HKEY_CURRENT_USER first
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, wideKey.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        bool found = (RegQueryValueExW(hKey, wideValue.c_str(), NULL, &dwValueType,
-                                       (LPBYTE)szValue, &dwValueSize) == ERROR_SUCCESS);
+        wchar_t szValue[MAX_PATH + 1];
+        DWORD dwValueType = 0;
+        DWORD dwValueSize = sizeof(szValue) - sizeof(wchar_t);
+        const LONG nResult = RegQueryValueExW(hKey, wideValue.c_str(), NULL, &dwValueType,
+                                              (LPBYTE)szValue, &dwValueSize);
         RegCloseKey(hKey);
-        if (found) return true;
-    }
 
-    // Try HKEY_LOCAL_MACHINE
-    dwValueSize = sizeof(szValue);
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, wideKey.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        bool found = (RegQueryValueExW(hKey, wideValue.c_str(), NULL, &dwValueType,
-                                       (LPBYTE)szValue, &dwValueSize) == ERROR_SUCCESS);
-        RegCloseKey(hKey);
-        if (found) return true;
+        if (nResult != ERROR_SUCCESS || (dwValueType != REG_SZ && dwValueType != REG_EXPAND_SZ))
+            continue;
+
+        szValue[dwValueSize / sizeof(wchar_t)] = L'\0';
+        if (found(wstringToString(szValue)))
+            return true;
     }
 
     return false;
 }
 
+// Determines whether a game is installed by checking for its registry entries
+// On Windows: checks both HKEY_LOCAL_MACHINE and HKEY_CURRENT_USER
+// On other platforms: always returns false
+static bool isGameInstalled(const std::string& registryKey, const std::string& registryValue) {
+    return forEachRegistryString(registryKey, registryValue, [](const std::string&) { return true; });
+}
+
 // Locates an installed game component file path through the game's registry entry
 // Returns the full path to the component if found, empty string otherwise
 std::string locateComponent(const std::string& registryKey, const std::string& registryValue, const std::string& fileName) {
-    // Convert std::string to wide string for Windows API
-    std::wstring wideKey = stringToWString(registryKey);
-    std::wstring wideValue = stringToWString(registryValue);
-
-    HKEY hKey;
-    DWORD dwValueType;
-    wchar_t szValue[MAX_PATH + 1];
-    DWORD dwValueSize = sizeof(szValue);
-
-    // Try HKEY_CURRENT_USER first
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, wideKey.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        if (RegQueryValueExW(hKey, wideValue.c_str(), NULL, &dwValueType,
-                            (LPBYTE)szValue, &dwValueSize) == ERROR_SUCCESS) {
-            RegCloseKey(hKey);
-            std::wstring installPathW(szValue);
-            std::string installPath = wstringToString(installPathW);
-
-            // Combine path with filename
-            std::string fullPath = installPath;
-            if (!fullPath.empty() && fullPath.back() != '\\' && fullPath.back() != '/') {
-                fullPath += '\\';
-            }
-            fullPath += fileName;
-
-            if (fileExists(fullPath)) {
-                return fullPath;
-            }
-        } else {
-            RegCloseKey(hKey);
-        }
-    }
-
-    // Try HKEY_LOCAL_MACHINE
-    dwValueSize = sizeof(szValue);
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, wideKey.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        if (RegQueryValueExW(hKey, wideValue.c_str(), NULL, &dwValueType,
-                            (LPBYTE)szValue, &dwValueSize) == ERROR_SUCCESS) {
-            RegCloseKey(hKey);
-            std::wstring installPathW(szValue);
-            std::string installPath = wstringToString(installPathW);
-
-            // Combine path with filename
-            std::string fullPath = installPath;
-            if (!fullPath.empty() && fullPath.back() != '\\' && fullPath.back() != '/') {
-                fullPath += '\\';
-            }
-            fullPath += fileName;
-
-            if (fileExists(fullPath)) {
-                return fullPath;
-            }
-        } else {
-            RegCloseKey(hKey);
-        }
-    }
-
-    return std::string();
+    std::string fullPath;
+    const bool found = forEachRegistryString(registryKey, registryValue, [&](const std::string& installPath) {
+        fullPath = installPath;
+        if (!fullPath.empty() && fullPath.back() != '\\' && fullPath.back() != '/')
+            fullPath += '\\';
+        fullPath += fileName;
+        return fileExists(fullPath);
+    });
+    return found ? fullPath : std::string();
 }
 
 #else
