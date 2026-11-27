@@ -210,6 +210,12 @@ if(WIN32 OR MINGW)
 endif()
 
 # What MPQDraft's program needs on Windows, with or without its GUI
+# Where the patcher DLL and the SEMPQ stub are built to (see
+# configure_windows_target). Makefiles don't expand generator expressions in
+# OBJECT_DEPENDS, so it's a plain path. The tests embed the two as well, so it's
+# set here, outside the function below, for them to see too.
+set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
+
 function(configure_mpqdraft_program target)
     target_include_directories(${target} PRIVATE
         ${COMMON_INCLUDE_DIRS}
@@ -221,9 +227,7 @@ function(configure_mpqdraft_program target)
     add_dependencies(${target} MPQDraftDLL MPQStub)
     # MPQDraft.rc embeds the patcher DLL and the SEMPQ stub, so it must be
     # compiled again when either changes. Otherwise MPQDraft keeps old copies.
-    # Makefiles don't expand generator expressions here, so these are the
-    # paths the two are built to (see configure_windows_target).
-    set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
+    # EMBEDDED_BINARIES_DIR is set above this function.
     # MPQDraft.rc names them without a folder. MinGW's resource compiler
     # runs in the build directory; MSVC's searches the include directories.
     target_include_directories(${target} PRIVATE ${EMBEDDED_BINARIES_DIR})
