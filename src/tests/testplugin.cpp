@@ -318,7 +318,7 @@ static BOOL WINAPI getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumMod
 		lpModules[i].dwModuleID = i == 0 && isSet("MPQDRAFT_TEST_MODULE_ID_ZERO") ? 0 : i + 1;
 		if (isSet("MPQDRAFT_TEST_SAME_MODULE_IDS"))
 			lpModules[i].dwModuleID = 1;
-		lpModules[i].bExecute = FALSE;
+		lpModules[i].bExecute = isSet("MPQDRAFT_TEST_EXECUTE_MODULES") ? TRUE : FALSE;
 		if (bUnterminated)
 			memset(lpModules[i].szModuleFileName, 'x', sizeof(lpModules[i].szModuleFileName));
 		else

@@ -122,6 +122,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_MODULES");
 		qunsetenv("MPQDRAFT_TEST_UNTERMINATED");
 		qunsetenv("MPQDRAFT_TEST_COUNT_FAILS");
+		qunsetenv("MPQDRAFT_TEST_EXECUTE_MODULES");
 		qunsetenv("MPQDRAFT_TEST_STRUCT_SIZE");
 		qunsetenv("MPQDRAFT_TEST_NO_INIT");
 		qunsetenv("MPQDRAFT_TEST_REPORT");
@@ -770,6 +771,21 @@ private slots:
 		QCOMPARE((int)modules.size(), 3);
 		QVERIFY(modulesOrError(pluginPath(), modules, error));
 		QCOMPARE((int)modules.size(), 6);
+	}
+
+	// Only the plugin's own file is run in the game. A data file run as a plugin
+	// would fail to load, and the game would close.
+	void anOldStylePluginsModulesAreNeverRun()
+	{
+		qputenv("MPQDRAFT_TEST_EXECUTE_MODULES", "1");
+		setModuleCounts(2, 2);
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		std::string error;
+		QVERIFY2(modulesOrError(pluginPath(), modules, error), error.c_str());
+		QCOMPARE((int)modules.size(), 3);
+		QVERIFY(modules[0].bExecute);
+		QVERIFY(!modules[1].bExecute);
+		QVERIFY(!modules[2].bExecute);
 	}
 
 	// The plugin would be missing its files in the game

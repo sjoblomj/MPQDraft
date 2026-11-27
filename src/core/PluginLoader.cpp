@@ -97,9 +97,11 @@ public:
 		if (!m_pPlugin->GetModules(buffer.data(), &nReturned) || nReturned > nPromised)
 			return false;
 
+		// Only the plugin's own file is run in the game. The interface says plugins must leave bExecute FALSE, and one that doesn't set it would have a data file loaded as a plugin, which closes the game.
 		for (DWORD i = 0; i < nReturned; i++)
 		{
 			buffer[i].dwComponentID = m_dwID;
+			buffer[i].bExecute = FALSE;
 			buffer[i].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
 			modules.push_back(buffer[i]);
 		}
