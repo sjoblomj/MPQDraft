@@ -298,7 +298,7 @@ bool SEMPQCreator::createSEMPQ(
 	}
 
 	// Step 1: Write stub to SEMPQ
-	if (!writeStubToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
+	if (!writeStubToSEMPQ(params, unfinished.path, progressCallback, errorMessage))
 		return false;
 
 	// Step 1.5: Write custom icon to SEMPQ (if specified)
@@ -389,7 +389,6 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	const SEMPQCreationParams& params,
 	const std::string& filePath,
 	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
 	CoreMessage& errorMessage)
 {
 	if (progressCallback)
@@ -1133,12 +1132,10 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	const SEMPQCreationParams& params,
 	const std::string&,
 	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
 	CoreMessage& errorMessage)
 {
     (void)params;            // Suppress unused parameter warning
     (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
 	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
 }

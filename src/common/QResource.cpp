@@ -430,6 +430,7 @@ EFSHANDLEFORWRITE WINAPI OpenEFSFileForWrite(
 {
 	assert(lpszFileName);
 	assert(!dwUnused);
+	(void)dwUnused;	// Only checked in debug builds
 
 	// First, open the file on disk
 	HANDLE hEFSFile;

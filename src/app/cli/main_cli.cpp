@@ -24,6 +24,10 @@
 
 static BOOL GetPatcherDLLPath(char* szPatcherPath, DWORD dwBufferSize)
 {
+	// ExtractTempResource writes up to MAX_PATH characters
+	if (dwBufferSize < MAX_PATH)
+		return FALSE;
+
 	// Extract the patcher DLL to a temporary location
 	BOOL bSuccess = ExtractTempResource(NULL, MAKEINTRESOURCE(IDR_PATCHERDLL),
 		"DLL", szPatcherPath);

@@ -67,7 +67,7 @@ public:
 		return out.str();
 	}
 
-	std::string make_option(const CLI::Option* opt, bool is_positional) const override {
+	std::string make_option(const CLI::Option* opt, bool /*is_positional*/) const override {
 		std::stringstream out;
 
 		// Get short and long option names

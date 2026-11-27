@@ -60,12 +60,13 @@ if(MINGW)
     add_link_options($<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-s>)
 endif()
 
-# The compiler's usual warnings, for MPQDraft's own programs. They build without
-# any, so a new one stands out. CI makes them errors, so one can't be missed.
+# The compiler's usual warnings and its extra ones, for MPQDraft's own programs.
+# They build without any, so a new one stands out. CI makes them errors, so one
+# can't be missed.
 option(MPQDRAFT_WARNINGS_AS_ERRORS "Fail the build on a compiler warning" OFF)
 function(mpqdraft_warnings target)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall>)
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
         if(MPQDRAFT_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Werror>)
         endif()

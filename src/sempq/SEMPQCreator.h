@@ -102,12 +102,11 @@ private:
 	// Each step writes to filePath, the name the SEMPQ is written under until
 	// it's complete. Errors name params.outputPath, which the user asked for.
 
-	// Step 1: Write executable code (0% - 5%)
+	// Step 1: Write executable code (0% - 5%), which is quick, so it can't be cancelled
 	bool writeStubToSEMPQ(
 		const SEMPQCreationParams& params,
 		const std::string& filePath,
 		ProgressCallback progressCallback,
-		CancellationCheck cancellationCheck,
 		CoreMessage& errorMessage
 	);
 

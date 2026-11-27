@@ -96,7 +96,8 @@ Done:
 }
 #else
 // GCC version with AT&T syntax inline assembly
-void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOADERFUNCTIONPARAMS *lpParams)
+// The assembly reads lpParams from the stack itself
+void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOADERFUNCTIONPARAMS *lpParams __attribute__((unused)))
 {
 	__asm__ __volatile__ (
 		"pushl %%ebp\n\t"

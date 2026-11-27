@@ -315,10 +315,10 @@ static void ShowPatchProblem(IN const std::vector<GameReport> &reports, IN BOOL 
 	MessageBoxW(NULL, text.c_str(), title.c_str(), MB_OK | MB_ICONEXCLAMATION);
 }
 
-int APIENTRY WinMain(HINSTANCE hInstance,
-                     HINSTANCE hPrevInstance,
-                     LPSTR     lpCmdLine,
-                     int       nCmdShow)
+int APIENTRY WinMain(HINSTANCE /*hInstance*/,
+                     HINSTANCE /*hPrevInstance*/,
+                     LPSTR     /*lpCmdLine*/,
+                     int       /*nCmdShow*/)
 {
 	QResourceInitialize();
 
