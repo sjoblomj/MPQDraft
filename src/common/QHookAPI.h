@@ -64,6 +64,57 @@ DWORD WINAPI PatchImportEntry(
 	IN OPTIONAL BOOL bRecurse = FALSE
 );
 
+// One function to redirect, for PatchImportEntries
+struct IMPORTHOOK
+{
+	// The module exporting the function
+	HMODULE hExportModule;
+	// The function which is to be replaced in import tables
+	FARPROC pfnOldFunction;
+	// The function which is to replace it
+	FARPROC pfnNewFunction;
+	// Set to the number of import table entries replaced for this function
+	DWORD nPatched;
+};
+
+/*
+	* PatchImportEntries *
+
+	Does what PatchImportEntry does for several functions at once, walking the
+	modules only once. Returns the number of patches made for all of them, or
+	-1 on failure, in which case some may have been made. A hook whose module
+	isn't loaded is skipped, rather than failing the others.
+*/
+DWORD WINAPI PatchImportEntries(
+	IN HMODULE hHostProgram,
+	IN OUT IMPORTHOOK *lpHooks,
+	IN DWORD nHooks,
+	IN OUT ModuleSet *lpModuleSet,
+	IN BOOL bRecurse);
+
+// Decides what PatchImportTable replaces. Both functions are given lpContext.
+struct IMPORTVISITOR
+{
+	// Whether to look at the functions a module imports from hExportModule.
+	// hExportModule is NULL for a name GetModuleHandle doesn't know, such as
+	// some API set names.
+	BOOL (*WantsModule)(void *lpContext, HMODULE hExportModule);
+	// Whether to replace an entry holding pfnCurrent, and with what, in
+	// *lppfnNew
+	BOOL (*Replace)(void *lpContext, HMODULE hExportModule, FARPROC pfnCurrent, FARPROC *lppfnNew);
+	void *lpContext;
+};
+
+// Replaces entries in one module's import table, as the visitor decides,
+// without going on to the modules it imports. It reads the tables as
+// PatchImportEntry does. Returns the number of entries replaced, or -1 on
+// failure, in which case some may have been replaced.
+DWORD WINAPI PatchImportTable(IN HMODULE hModule, IN const IMPORTVISITOR *lpVisitor);
+
+// Writes one import table entry, keeping its page's protection as it was,
+// and keeping it executable meanwhile if it was. Returns FALSE on failure.
+BOOL WriteImportEntry(IN FARPROC *lpEntry, IN FARPROC pfnNewFunction);
+
 // This version of PatchImportEntry is identical to the previous one, but 
 // allocates the ModuleSet internally. This version should NOT be used when
 // the calling application expects to be able to manage the list of patched

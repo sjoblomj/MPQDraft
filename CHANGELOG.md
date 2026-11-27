@@ -18,6 +18,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- Games start a little faster with MPQDraft, as it sets itself up in the game with far fewer steps.
 - The README now says which of several MPQs the game takes a file from, how many MPQs and plugins can be used, and which file names MPQDraft can use. The description of old plugins for plugin authors now says what MPQDraft really does with them.
 - When the game crashes, MPQDraft or the SEMPQ now says so once the game has ended, and names the plugin if the crash was in one, even when it's in the plugin's own code rather than while MPQDraft called it. Each crash's details are kept in a log in the temporary folder, which the message names. The game used to show the details in a window of its own, and write the log in whatever folder it was in. Other programs the game starts now keep their own crash handling.
 - A release's files, and the version Windows shows for them, now carry the release's own date, rather than the day they happened to be built.
@@ -36,6 +37,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Messages about plugins and SEMPQs, such as why a plugin can't be loaded or used with another, why a setting's value is wrong, or why a SEMPQ can't be made, are now in Swedish, Korean and Chinese too, as is the message that a SEMPQ was made. Some details are still in English: those from the plugins themselves and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 
 ### Fixed
+- A game whose files are packed or built in an unusual way could miss some of MPQDraft's changes, or, rarely, crash while MPQDraft set itself up, if the game was running something else at the same time.
 - A SEMPQ given the program it starts by a relative path, such as just the game's file name, now looks for it beside the SEMPQ, so a mod put in the game's folder works wherever it's started from. It used to look in whatever folder it happened to be started in.
 - An old plugin that crashes MPQDraft as it's loaded no longer crashes it every time the plugin page opens after that. It's listed as having crashed, without being loaded, until it's removed or added again.
 - The plugin page no longer runs new plugins only to show them, even those ticked last time. They're asked whether they can be used with the game once Launch or Create SEMPQ is pressed.

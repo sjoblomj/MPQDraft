@@ -101,62 +101,110 @@ DWORD FindDataDirectoryEntry(
 	return ERROR_SUCCESS;
 }
 
-// Does the actual patching. The public functions merely set up some of the more peculiar parameters to this function before calling it. Also, this function may execute recursively, depending on whether we want to patch the import entry in all modules, or just a specific one. In the case of the former, we expect to have this function called for the EXE itself, and any DLLs that get loaded; this should account for all modules in the process. Returns the number of import table entries replaced, or (DWORD)-1 on failure.
-DWORD PatchImportCore(
-	// The module whose imports we are patching
-	IN HMODULE hHostProgram,
-	// The module exporting the function we are replacing in the import table. The reason this is needed is that there are many forms the module name may appear as in the import table, and we want to catch all of them that refer to the module exporting the function we're going to patch. So I figured why not just call GetModuleHandle on the string in the import table, and let Windows do the comparison for us?
-	IN HMODULE hExportModule,
-	// The function we're going to patch in the import table
-	IN FARPROC pfnOldFunction,
-	// The new function we're going to redirect the target to
-	IN FARPROC pfnNewFunction,
-	// Whether or not this function should call itself recursively to patch all modules imported by the one it was originally supposed to patch
-	IN BOOL bRecurse,
-	// A set of modules to exclude from patching. If the target module is in this list, this function immediately returns success. If not, the module is added to this list. If this is NULL (not recommended), all modules are patched.
-	IN OUT OPTIONAL ModuleSet *pModules
-	)
+// The most descriptors read from one import table. The Windows loader reads up to the empty descriptor, so this only stops a corrupted table from being read for ever.
+static const DWORD MAX_IMPORT_DESCRIPTORS = 10000;
+
+// The most entries read from one module's table of functions imported from one module, for the same reason
+static const DWORD MAX_IMPORT_THUNKS = 10000;
+
+static BOOL IsExecutableProtection(IN DWORD dwProtection)
 {
-	assert(hHostProgram);
-	assert(hExportModule);
-	assert(pfnOldFunction);
-	assert(pfnNewFunction);
+	return (dwProtection & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+}
 
-	// First we need to make sure we're not getting called to patch a
-	// module we've already done. So check the list of modules already patched.
-	// If we haven't already patched it, add it to the module list and patch it.
-	if (pModules)
+static BOOL IsWritableProtection(IN DWORD dwProtection)
+{
+	return (dwProtection & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+}
+
+BOOL WriteImportEntry(IN FARPROC *lpEntry, IN FARPROC pfnNewFunction)
+{
+	assert(lpEntry);
+
+	MEMORY_BASIC_INFORMATION mbi;
+	if (!VirtualQuery(lpEntry, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
+		return FALSE;
+
+	// Usually the import table is write-protected. It may share a page with code that another thread is running, so the page stays executable while it's written, if it was.
+	const BOOL bProtect = !IsWritableProtection(mbi.Protect) || (mbi.Protect & PAGE_GUARD);
+	DWORD dwOldProtection = 0, dwUnused;
+	if (bProtect && !VirtualProtect(lpEntry, sizeof(*lpEntry),
+			IsExecutableProtection(mbi.Protect) ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE, &dwOldProtection))
+		return FALSE;
+
+	SIZE_T nWritten = 0;
+	const BOOL bWritten = WriteProcessMemory(GetCurrentProcess(), lpEntry,
+		&pfnNewFunction, sizeof(pfnNewFunction), &nWritten)
+		&& nWritten == sizeof(pfnNewFunction);
+
+	if (bProtect)
+		VirtualProtect(lpEntry, sizeof(*lpEntry), dwOldProtection, &dwUnused);
+
+	return bWritten;
+}
+
+// Replaces what the visitor asks for in one table of imported functions, those imported from hExportModule. Returns the number of entries replaced, or (DWORD)-1 on failure.
+static DWORD ReplaceThunks(IN FARPROC *pThunk, IN HMODULE hExportModule, IN const IMPORTVISITOR &visitor)
+{
+	const UINT_PTR nPageSize = 0x1000;
+	FARPROC buffer[nPageSize / sizeof(FARPROC)];
+	DWORD nPatchCount = 0;
+
+	// The table is read a page at a time, as reading it an entry at a time takes a system call for each. A table may end just before memory that can't be read, so no read goes past the page it starts in.
+	for (DWORD iThunkIndex = 0; iThunkIndex < MAX_IMPORT_THUNKS; )
 	{
-		ModuleSet::iterator itModule = pModules->find(hHostProgram);
-		if (itModule != pModules->end())
-			return 0;	// Been there, done that
+		const UINT_PTR nAddress = (UINT_PTR)&pThunk[iThunkIndex];
+		DWORD nChunk = (DWORD)((nPageSize - nAddress % nPageSize) / sizeof(FARPROC));
+		if (nChunk == 0)
+			nChunk = 1;	// An entry that isn't aligned, and crosses into the next page
+		if (nChunk > MAX_IMPORT_THUNKS - iThunkIndex)
+			nChunk = MAX_IMPORT_THUNKS - iThunkIndex;
 
-		try
-		{ pModules->insert(hHostProgram); }
-		catch (...)
-		{ return (DWORD)-1; }
+		if (!SafeRead(&pThunk[iThunkIndex], buffer, nChunk * sizeof(FARPROC)))
+			return (DWORD)-1;
+
+		for (DWORD i = 0; i < nChunk; i++, iThunkIndex++)
+		{
+			// The table ends with an empty entry
+			if (!buffer[i])
+				return nPatchCount;
+
+			FARPROC pfnNew = NULL;
+			if (!visitor.Replace(visitor.lpContext, hExportModule, buffer[i], &pfnNew) || pfnNew == buffer[i])
+				continue;
+
+			if (!WriteImportEntry(&pThunk[iThunkIndex], pfnNew))
+				return (DWORD)-1;
+
+			nPatchCount++;
+		}
 	}
 
+	return nPatchCount;
+}
+
+// Called for each module a module imports from, before its table is patched, if it's loaded. Returns the number of entries it replaced, or (DWORD)-1 on failure.
+typedef DWORD (*IMPORTEDMODULECALLBACK)(void *lpContext, HMODULE hImportedModule);
+
+// Patches one module's import table, with what the visitor asks for, calling lpfnImported first for each module it imports from. Returns the number of entries replaced, or (DWORD)-1 on failure.
+static DWORD WalkImportTable(IN HMODULE hModule, IN const IMPORTVISITOR &visitor,
+	IN OPTIONAL IMPORTEDMODULECALLBACK lpfnImported, IN OPTIONAL void *lpImportedContext)
+{
 	// Find the import table for the module
 	PIMAGE_IMPORT_DESCRIPTOR pImportDesc;
-	DWORD nImportSize;
-	DWORD dwFindResult = FindDataDirectoryEntry(hHostProgram, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, &nImportSize);
+	DWORD dwFindResult = FindDataDirectoryEntry(hModule, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, NULL);
 	if (dwFindResult == ERROR_NOT_FOUND)
 		return 0;
 	if (dwFindResult != ERROR_SUCCESS)
 		return (DWORD)-1;
 
 	// The import table entries will be arranged according to the module that
-	// they're imported from. So first we need to find the right module in the
-	// import table.
-	DWORD nPatchCount = 0;	// Number of patches made in this module and children
+	// they're imported from.
+	DWORD nPatchCount = 0;
 
-	for (DWORD iDescIndex = 0; ; iDescIndex++)
+	// The table's size in the header isn't used, as the Windows loader doesn't use it either: it reads up to the empty descriptor. Some linkers and packers give a size that's too small, which would leave modules unpatched.
+	for (DWORD iDescIndex = 0; iDescIndex < MAX_IMPORT_DESCRIPTORS; iDescIndex++)
 	{
-		// Validate we're still within the import table bounds
-		if ((iDescIndex + 1) * sizeof(IMAGE_IMPORT_DESCRIPTOR) > nImportSize)
-			break;
-
 		IMAGE_IMPORT_DESCRIPTOR importDesc;
 		if (!SafeRead(&pImportDesc[iDescIndex], &importDesc, sizeof(importDesc)))
 			return (DWORD)-1;
@@ -166,92 +214,136 @@ DWORD PatchImportCore(
 			break;
 
 		char szImportName[MAX_PATH + 1];
-		if (!SafeReadString((LPCSTR)((LPBYTE)hHostProgram + importDesc.Name),
+		if (!SafeReadString((LPCSTR)((LPBYTE)hModule + importDesc.Name),
 				szImportName, sizeof(szImportName)))
 			return (DWORD)-1;
 
 		if (!szImportName[0])
 			continue;
 
-		HMODULE hChildModule = GetModuleHandle(szImportName);
+		// The reason the module is looked up is that there are many forms its name may appear as in the import table, and we want to catch all of them that refer to the module exporting the function we're going to patch. So I figured why not just call GetModuleHandle on the string in the import table, and let Windows do the comparison for us? It doesn't know some names, such as some API set names, which are then NULL.
+		HMODULE hImportedModule = GetModuleHandle(szImportName);
 
-		// Is this the module we're looking for?
-		if (hChildModule != NULL && hChildModule != hExportModule)
+		if (lpfnImported && hImportedModule)
 		{
-			// No. But if we're supposed to execute recursively, we need to patch
-			// this module, as well.
-			if (bRecurse)
-			{
-				DWORD nPatchesMade = PatchImportCore(hChildModule, hExportModule,
-					pfnOldFunction, pfnNewFunction, bRecurse, pModules);
-				if (nPatchesMade == (DWORD)-1)
-					return (DWORD)-1;
+			DWORD nPatchesMade = lpfnImported(lpImportedContext, hImportedModule);
+			if (nPatchesMade == (DWORD)-1)
+				return (DWORD)-1;
 
-				nPatchCount += nPatchesMade;
-			}
-
-			continue;
+			nPatchCount += nPatchesMade;
 		}
 
-		// Now that we've found the right module, there will be a table of straight
-		// pointers to each of the functions imported from the module.
-		// Technically these are IMAGE_THUNK_DATA entries, but for the purpose
-		// of maintaining a single code branch for both 32-bit and 64-bit address
-		// spaces, considering it a table of FARPROCs works much better.
-		if (!importDesc.FirstThunk)
+		if (!importDesc.FirstThunk || !visitor.WantsModule(visitor.lpContext, hImportedModule))
 			continue;
 
-		FARPROC *pThunk = (FARPROC *)
-			((LPBYTE)hHostProgram + importDesc.FirstThunk);
+		// There will be a table of straight pointers to each of the functions
+		// imported from the module. Technically these are IMAGE_THUNK_DATA
+		// entries, but for the purpose of maintaining a single code branch for
+		// both 32-bit and 64-bit address spaces, considering it a table of
+		// FARPROCs works much better.
+		DWORD nPatchesMade = ReplaceThunks((FARPROC *)((LPBYTE)hModule + importDesc.FirstThunk),
+			hImportedModule, visitor);
+		if (nPatchesMade == (DWORD)-1)
+			return (DWORD)-1;
 
-		// Search through the whole table of imported functions
-		for (DWORD iThunkIndex = 0; ; iThunkIndex++)
-		{
-			// Sanity check: don't iterate forever if the table is corrupted
-			if (iThunkIndex > 10000)
-				break;
-
-			FARPROC pfnImport;
-			if (!SafeRead(&pThunk[iThunkIndex], &pfnImport, sizeof(pfnImport)))
-				return (DWORD)-1;
-
-			// The table ends with an empty entry
-			if (!pfnImport)
-				break;
-
-			// See if this is the function we're looking for
-			if (pfnImport != pfnOldFunction)
-				continue;	// Nope
-
-			DWORD dwOldProtection, dwUnused;
-
-			// If it is the one, we'll replace it. Usually the import table
-			// will be write-protected, so we'll have to anull that before we
-			// tweak the table. VirtualProtect is the function we want.
-			if (!VirtualProtect(&pThunk[iThunkIndex], sizeof(pThunk[iThunkIndex]), PAGE_READWRITE, &dwOldProtection))
-				return (DWORD)-1;
-
-			SIZE_T nWritten = 0;
-			BOOL bWritten = WriteProcessMemory(GetCurrentProcess(), &pThunk[iThunkIndex],
-				&pfnNewFunction, sizeof(pfnNewFunction), &nWritten)
-				&& nWritten == sizeof(pfnNewFunction);
-
-			VirtualProtect(&pThunk[iThunkIndex], sizeof(pThunk[iThunkIndex]), dwOldProtection, &dwUnused);
-
-			if (!bWritten)
-				return (DWORD)-1;
-
-			nPatchCount++;
-
-			// While a module cannot link to the same function in an imported
-			// module twice, there are two occasions when we might see the same
-			// function address twice: when two or more exports are aliases to
-			// the same function, and when something else has already hooked
-			// some of the functions. In either case, we can't stop here.
-		}
+		nPatchCount += nPatchesMade;
 	}
 
 	return nPatchCount;
+}
+
+DWORD WINAPI PatchImportTable(IN HMODULE hModule, IN const IMPORTVISITOR *lpVisitor)
+{
+	if (!hModule || !lpVisitor || !lpVisitor->WantsModule || !lpVisitor->Replace)
+		return (DWORD)-1;
+
+	return WalkImportTable(hModule, *lpVisitor, NULL, NULL);
+}
+
+// What PatchImportCore works with, as the context of its visitor and callback
+struct HOOKWALK
+{
+	IMPORTHOOK *lpHooks;
+	DWORD nHooks;
+	BOOL bRecurse;
+	ModuleSet *pModules;
+};
+
+// Whether any hook is for a function of the module. A module GetModuleHandle doesn't know may be any of them.
+static BOOL HooksWantModule(IN void *lpContext, IN HMODULE hExportModule)
+{
+	const HOOKWALK &walk = *(const HOOKWALK *)lpContext;
+	for (DWORD iHook = 0; iHook < walk.nHooks; iHook++)
+	{
+		if (!hExportModule || walk.lpHooks[iHook].hExportModule == hExportModule)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static BOOL HooksReplace(IN void *lpContext, IN HMODULE hExportModule, IN FARPROC pfnCurrent, OUT FARPROC *lppfnNew)
+{
+	const HOOKWALK &walk = *(const HOOKWALK *)lpContext;
+	for (DWORD iHook = 0; iHook < walk.nHooks; iHook++)
+	{
+		IMPORTHOOK &hook = walk.lpHooks[iHook];
+		if ((hExportModule && hook.hExportModule != hExportModule) || pfnCurrent != hook.pfnOldFunction)
+			continue;
+
+		// While a module cannot link to the same function in an imported module twice, there are two occasions when we might see the same function address twice: when two or more exports are aliases to the same function, and when something else has already hooked some of the functions. In either case, every entry is replaced, but each only once.
+		*lppfnNew = hook.pfnNewFunction;
+		hook.nPatched++;
+		return TRUE;
+	}
+	return FALSE;
+}
+
+static DWORD PatchImportCore(IN HMODULE hHostProgram, IN HOOKWALK &walk);
+
+static DWORD PatchImportedModule(IN void *lpContext, IN HMODULE hImportedModule)
+{
+	return PatchImportCore(hImportedModule, *(HOOKWALK *)lpContext);
+}
+
+// Does the actual patching. The public functions merely set up some of the more peculiar parameters to this function before calling it. Also, this function may execute recursively, depending on whether we want to patch the import entries in all modules, or just a specific one. In the case of the former, we expect to have this function called for the EXE itself, and any DLLs that get loaded; this should account for all modules in the process. The modules imported from are patched too, including those exporting the functions: they may import the other hooks' functions. Returns the number of import table entries replaced, or (DWORD)-1 on failure.
+static DWORD PatchImportCore(IN HMODULE hHostProgram, IN HOOKWALK &walk)
+{
+	assert(hHostProgram);
+
+	// First we need to make sure we're not getting called to patch a
+	// module we've already done. So check the list of modules already patched.
+	// If we haven't already patched it, add it to the module list and patch it.
+	if (walk.pModules->find(hHostProgram) != walk.pModules->end())
+		return 0;	// Been there, done that
+
+	try
+	{ walk.pModules->insert(hHostProgram); }
+	catch (...)
+	{ return (DWORD)-1; }
+
+	const IMPORTVISITOR visitor = { HooksWantModule, HooksReplace, &walk };
+	return WalkImportTable(hHostProgram, visitor, walk.bRecurse ? PatchImportedModule : NULL, &walk);
+}
+
+DWORD WINAPI PatchImportEntries(
+	IN HMODULE hHostProgram,
+	IN OUT IMPORTHOOK *lpHooks,
+	IN DWORD nHooks,
+	IN OUT ModuleSet *lpModuleSet,
+	IN BOOL bRecurse)
+{
+	if (!hHostProgram || (nHooks && !lpHooks) || !lpModuleSet)
+		return (DWORD)-1;
+
+	for (DWORD iHook = 0; iHook < nHooks; iHook++)
+	{
+		if (!lpHooks[iHook].pfnOldFunction || !lpHooks[iHook].pfnNewFunction)
+			return (DWORD)-1;
+		lpHooks[iHook].nPatched = 0;
+	}
+
+	HOOKWALK walk = { lpHooks, nHooks, bRecurse, lpModuleSet };
+	return PatchImportCore(hHostProgram, walk);
 }
 
 // This is actually just a thin wrapper around PatchImportCore. All it does is
@@ -284,6 +376,7 @@ DWORD WINAPI PatchImportEntry(
 		return (DWORD)-1;
 
 	// Do the patching itself
-	return PatchImportCore(hHostProgram, hExportModule,
-		pfnOldFunction, pfnNewFunction, bRecurse, lpModuleSet);
+	IMPORTHOOK hook = { hExportModule, pfnOldFunction, pfnNewFunction, 0 };
+	return PatchImportEntries(hHostProgram, &hook, 1, lpModuleSet, bRecurse);
 }
+

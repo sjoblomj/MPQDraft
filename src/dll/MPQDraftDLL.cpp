@@ -729,15 +729,62 @@ BOOL WINAPI PatchShowWindow(HWND hWnd, int nCmdShow)
 	return bRetVal;
 }
 
+// The most hooks PatchModuleFunctions puts in: 7 in Kernel32, 7 in Storm and 3 in User32
+#define MAX_IMPORT_HOOKS 17
+
+// The hooks to put in import tables in one pass, with their names for the log
+struct IMPORTHOOKLIST
+{
+	IMPORTHOOK hooks[MAX_IMPORT_HOOKS];
+	LPCSTR lpszNames[MAX_IMPORT_HOOKS];
+	DWORD nHooks;
+};
+
+static void AddImportHook(IN OUT IMPORTHOOKLIST &list, IN HMODULE hExportModule, IN LPCSTR lpszName, IN FARPROC pfnOldFunction, IN FARPROC pfnNewFunction)
+{
+	assert(list.nHooks < MAX_IMPORT_HOOKS);
+	if (!hExportModule || !pfnOldFunction || list.nHooks >= MAX_IMPORT_HOOKS)
+		return;
+
+	IMPORTHOOK hook = { hExportModule, pfnOldFunction, pfnNewFunction, 0 };
+	list.hooks[list.nHooks] = hook;
+	list.lpszNames[list.nHooks] = lpszName;
+	list.nHooks++;
+}
+
+// Puts the hooks in a module and the modules it imports, walking them once for all the hooks
+static void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN LPCSTR lpszCaller)
+{
+	try
+	{
+		ModuleSet modules;
+		DWORD dwPatchCount = PatchImportEntries(hModule, list.hooks, list.nHooks, &modules, TRUE);
+		QDebugWriteEntry("%s : PatchImportEntries returned 0x%X for %d functions in %d modules", lpszCaller, dwPatchCount, list.nHooks, (int)modules.size());
+	}
+	catch (...)
+	{
+		QDebugWriteEntry("%s : PatchImportEntries ran out of memory", lpszCaller);
+	}
+
+	for (DWORD i = 0; i < list.nHooks; i++)
+		QDebugWriteEntry("%s : %s patched %d times", lpszCaller, list.lpszNames[i], list.hooks[i].nPatched);
+}
+
+// Adds the functions that show windows to the hooks
+static void AddWindowHooks(IN OUT IMPORTHOOKLIST &list)
+{
+	HMODULE hUser32 = GetModuleHandle("User32.dll");
+	AddImportHook(list, hUser32, "CreateWindowExA", fnCreateWindowExA, FunctionCast<FARPROC>(PatchCreateWindowExA));
+	AddImportHook(list, hUser32, "CreateWindowExW", fnCreateWindowExW, FunctionCast<FARPROC>(PatchCreateWindowExW));
+	AddImportHook(list, hUser32, "ShowWindow", fnShowWindow, FunctionCast<FARPROC>(PatchShowWindow));
+}
+
 // Hooks the functions that show windows, in a module and the modules it imports
 static void PatchWindowFunctions(IN HMODULE hModule)
 {
-	DWORD dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExA, FunctionCast<FARPROC>(PatchCreateWindowExA), TRUE);
-	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnCreateWindowExW, FunctionCast<FARPROC>(PatchCreateWindowExW), TRUE);
-	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "User32.dll", fnShowWindow, FunctionCast<FARPROC>(PatchShowWindow), TRUE);
-	QDebugWriteEntry("PatchWindowFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+	IMPORTHOOKLIST list = {};
+	AddWindowHooks(list);
+	PatchImportHooks(hModule, list, "PatchWindowFunctions");
 }
 
 // Starts watching for the game's first window, if a plugin asks to be told of it. Called once every plugin has loaded, so that a window a plugin shows while it starts isn't taken for the game's. The plugins' own DLLs aren't hooked, only the game's and those loaded from now on, as it's the game's window we're after.
@@ -1403,57 +1450,42 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	if (!fnLoadLibraryA || !fnLoadLibraryW || !fnLoadLibraryExA || !fnLoadLibraryExW || !fnGetProcAddress || !fnCreateProcessA || !fnExitProcess)
 		return FALSE;
 
-	// We'll always patch the functions in Kernel32, because we need to handle those functions regardless of whether we are loading any MPQs or plugins in this context; e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain.
-	DWORD dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryA), FunctionCast<FARPROC>(PatchLoadLibraryA), TRUE);
-	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryW), FunctionCast<FARPROC>(PatchLoadLibraryW), TRUE);
-	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryExA), FunctionCast<FARPROC>(PatchLoadLibraryExA), TRUE);
-	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryExW), FunctionCast<FARPROC>(PatchLoadLibraryExW), TRUE);
-	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnGetProcAddress), FunctionCast<FARPROC>(PatchGetProcAddress), TRUE);
-	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnExitProcess), FunctionCast<FARPROC>(PatchExitProcess), TRUE);
-	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+	// We'll always patch the functions in Kernel32, because we need to handle those functions regardless of whether we are loading any MPQs or plugins in this context; e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain. All of them go in in one pass over the modules, as each pass reads every import table of every module in the process.
+	IMPORTHOOKLIST list = {};
+	AddImportHook(list, hKernel32, "LoadLibraryA", fnLoadLibraryA, FunctionCast<FARPROC>(PatchLoadLibraryA));
+	AddImportHook(list, hKernel32, "LoadLibraryW", fnLoadLibraryW, FunctionCast<FARPROC>(PatchLoadLibraryW));
+	AddImportHook(list, hKernel32, "LoadLibraryExA", fnLoadLibraryExA, FunctionCast<FARPROC>(PatchLoadLibraryExA));
+	AddImportHook(list, hKernel32, "LoadLibraryExW", fnLoadLibraryExW, FunctionCast<FARPROC>(PatchLoadLibraryExW));
+	AddImportHook(list, hKernel32, "GetProcAddress", fnGetProcAddress, FunctionCast<FARPROC>(PatchGetProcAddress));
+	AddImportHook(list, hKernel32, "ExitProcess", fnExitProcess, FunctionCast<FARPROC>(PatchExitProcess));
 
 	if (!(lpPatchContext->dwFlags & MPQD_NO_SPAWNING))
-	{
-		dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnCreateProcessA), FunctionCast<FARPROC>(PatchCreateProcessA), TRUE);
-		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-	}
+		AddImportHook(list, hKernel32, "CreateProcessA", fnCreateProcessA, FunctionCast<FARPROC>(PatchCreateProcessA));
 
 	if (bWatchStorm)
 	{
 		// If we're watching Storm in this process, patch the Storm functions
-		dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive), TRUE);
-		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-		dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive), TRUE);
-		QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+		AddImportHook(list, hStormDLL, "SFileOpenArchive", FunctionCast<FARPROC>(SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive));
+		AddImportHook(list, hStormDLL, "SFileCloseArchive", FunctionCast<FARPROC>(SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive));
 
 		// Patch extended redirect functions if that's what the caller wants to do
 		if (bRedirectReads)
 		{
-			dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx), TRUE);
-			QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
-
-			if (SFileLoadFileEx)
-				dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx), TRUE);
-			if (SFileLoadFileEx2)
-				dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2), TRUE);
+			AddImportHook(list, hStormDLL, "SFileOpenFileEx", FunctionCast<FARPROC>(SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx));
+			AddImportHook(list, hStormDLL, "SFileLoadFileEx", FunctionCast<FARPROC>(SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx));
+			AddImportHook(list, hStormDLL, "SFileLoadFileEx2", FunctionCast<FARPROC>(SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2));
 		}
 
 		// These two are hooked either way, as they open archives. Their hooks only redirect with extended redirection.
-		if (SFileOpenPathAsArchive)
-			dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive), TRUE);
-
-		if (SFileOpenFileAsArchive)
-			dwPatchCount = PatchImportEntry(hModule, lpszStormName, FunctionCast<FARPROC>(SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive), TRUE);
+		AddImportHook(list, hStormDLL, "SFileOpenPathAsArchive", FunctionCast<FARPROC>(SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive));
+		AddImportHook(list, hStormDLL, "SFileOpenFileAsArchive", FunctionCast<FARPROC>(SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive));
 	}
 
 	// A DLL loaded after the plugins may be the one that shows the game's window
 	if (bWatchWindows)
-		PatchWindowFunctions(hModule);
+		AddWindowHooks(list);
+
+	PatchImportHooks(hModule, list, "PatchModuleFunctions");
 
 	// And the hooks plugins have made, which go above ours
 	ApplyPluginHooks();
@@ -1861,53 +1893,46 @@ static FARPROC FindPluginHook(IN HMODULE hExporter, IN FARPROC pfnReal, IN void 
 	return NULL;
 }
 
+// What ApplyPluginHooksToModule's visitor works with
+struct PLUGINHOOKWALK
+{
+	HMODULE hModule;	// The module whose import table it is
+	LONG nFunctions;	// How many of hookedFunctions to go by
+};
+
+// Most DLLs a module imports have no hooked functions
+static BOOL PluginHooksWantModule(IN void *lpContext, IN HMODULE hExporter)
+{
+	const PLUGINHOOKWALK &walk = *(const PLUGINHOOKWALK *)lpContext;
+	for (LONG i = 0; i < walk.nFunctions; i++)
+	{
+		if (hExporter && hookedFunctions[i].hExporter == hExporter)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static BOOL PluginHooksReplace(IN void *lpContext, IN HMODULE hExporter, IN FARPROC pfnCurrent, OUT FARPROC *lppfnNew)
+{
+	const PLUGINHOOKWALK &walk = *(const PLUGINHOOKWALK *)lpContext;
+	for (LONG i = 0; i < walk.nFunctions; i++)
+	{
+		const HOOKEDFUNCTION &function = hookedFunctions[i];
+		if (function.hExporter != hExporter || !IsInHookChain(function, pfnCurrent))
+			continue;
+
+		*lppfnNew = HookForModule(function, walk.hModule);
+		return TRUE;
+	}
+	return FALSE;
+}
+
 // Puts the hooks into one module's import table
 static void ApplyPluginHooksToModule(IN HMODULE hModule)
 {
-	PIMAGE_IMPORT_DESCRIPTOR pImportDesc = NULL;
-	DWORD nImportSize = 0;
-	MEMORY_BASIC_INFORMATION mbi;
-	if (FindDataDirectoryEntry(hModule, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, &nImportSize) != ERROR_SUCCESS
-		|| !VirtualQuery(pImportDesc, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
-		return;
-
-	const LONG nFunctions = nHookedFunctions;
-	for (DWORD iDesc = 0; (iDesc + 1) * sizeof(IMAGE_IMPORT_DESCRIPTOR) <= nImportSize && pImportDesc[iDesc].Name; iDesc++)
-	{
-		if (!pImportDesc[iDesc].FirstThunk)
-			continue;
-
-		// Most DLLs a module imports have no hooked functions
-		HMODULE hExporter = GetModuleHandleA((LPCSTR)hModule + pImportDesc[iDesc].Name);
-		BOOL bHooked = FALSE;
-		for (LONG i = 0; i < nFunctions && !bHooked; i++)
-			bHooked = hExporter && hookedFunctions[i].hExporter == hExporter;
-		if (!bHooked)
-			continue;
-
-		FARPROC *pThunk = (FARPROC *)((LPBYTE)hModule + pImportDesc[iDesc].FirstThunk);
-		if (!VirtualQuery(pThunk, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
-			continue;
-
-		for (DWORD iThunk = 0; iThunk < 10000 && pThunk[iThunk]; iThunk++)
-		{
-			for (LONG i = 0; i < nFunctions; i++)
-			{
-				const HOOKEDFUNCTION &function = hookedFunctions[i];
-				if (function.hExporter != hExporter || !IsInHookChain(function, pThunk[iThunk]))
-					continue;
-
-				FARPROC pfnWanted = HookForModule(function, hModule);
-				DWORD dwOldProtection, dwUnused;
-				if (pThunk[iThunk] != pfnWanted && VirtualProtect(&pThunk[iThunk], sizeof(pThunk[iThunk]), PAGE_READWRITE, &dwOldProtection))
-				{
-					pThunk[iThunk] = pfnWanted;
-					VirtualProtect(&pThunk[iThunk], sizeof(pThunk[iThunk]), dwOldProtection, &dwUnused);
-				}
-				break;
-			}
-		}
-	}
+	PLUGINHOOKWALK walk = { hModule, nHookedFunctions };
+	const IMPORTVISITOR visitor = { PluginHooksWantModule, PluginHooksReplace, &walk };
+	PatchImportTable(hModule, &visitor);
 }
 
 static void ApplyPluginHooks()
