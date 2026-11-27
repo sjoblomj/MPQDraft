@@ -356,6 +356,16 @@ if(BUILD_GUI)
         Qt${QT_VERSION_MAJOR}::Svg
     )
 
+    # A static Qt links in every image format plugin it has, and each brings
+    # libraries with it, whose licenses then have to come with the exe
+    # (THIRD-PARTY-NOTICES.txt). MPQDraft's own images are .ico, .svg and .png,
+    # which Qt reads without a plugin. BinaryTests checks what's in the exe.
+    if(QT_VERSION_MAJOR EQUAL 6)
+        qt_import_plugins(MPQDraft INCLUDE_BY_TYPE imageformats Qt6::QICOPlugin Qt6::QSvgPlugin)
+    else()
+        qt5_import_plugins(MPQDraft INCLUDE_BY_TYPE imageformats Qt5::QICOPlugin Qt5::QSvgPlugin)
+    endif()
+
     if(NOT (WIN32 OR MINGW))
         set_target_properties(MPQDraft PROPERTIES OUTPUT_NAME "MPQDraft-${MPQDRAFT_VERSION}")
         install(TARGETS MPQDraft RUNTIME DESTINATION bin)

@@ -157,6 +157,40 @@ private slots:
 		for (const QString& section : sections)
 			QVERIFY2(!section.startsWith(".debug"), qPrintable(fileName + " has " + section));
 	}
+
+	// Qt's plugins are linked into MPQDraft, and each brings libraries, and
+	// their licenses, with it. MPQDraft's own images are .ico, .png and .svg,
+	// and Qt reads .png without a plugin.
+	void mpqDraftHasOnlyTheQtPluginsItNeeds_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::addColumn<bool>("bNeeded");
+
+		QTest::newRow("Windows") << "QWindowsIntegrationPlugin" << true;
+		QTest::newRow("Windows style") << "QWindowsVistaStylePlugin" << true;
+		QTest::newRow("ico") << "QICOPlugin" << true;
+		QTest::newRow("svg") << "QSvgPlugin" << true;
+		QTest::newRow("svg icons") << "QSvgIconPlugin" << true;
+		for (const char* lpszUnneeded : {"QGifPlugin", "QICNSPlugin", "QJp2Plugin", "QJpegPlugin", "QMngPlugin",
+			"QTgaPlugin", "QTiffPlugin", "QWbmpPlugin", "QWebpPlugin"})
+			QTest::newRow(lpszUnneeded) << lpszUnneeded << false;
+	}
+
+	void mpqDraftHasOnlyTheQtPluginsItNeeds()
+	{
+		QFETCH(QString, plugin);
+		QFETCH(bool, bNeeded);
+
+		QFile file(besideTests("MPQDraft.exe"));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const QByteArray program = file.readAll();
+		// Built without the GUI, it has no Qt at all
+		if (!program.contains("QWindowsIntegrationPlugin"))
+			QSKIP("MPQDraft was built without Qt");
+
+		// Each plugin's description carries its class name
+		QCOMPARE(program.contains(plugin.toLatin1()), bNeeded);
+	}
 };
 
 QTEST_GUILESS_MAIN(BinaryTests)

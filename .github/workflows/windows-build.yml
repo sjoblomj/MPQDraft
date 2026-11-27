@@ -63,7 +63,9 @@ jobs:
           i686-w64-mingw32.static-cmake -S src -B build-cli -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DMPQDRAFT_WARNINGS_AS_ERRORS=ON
           i686-w64-mingw32.static-cmake --build build-cli --target MPQDraft --parallel "$(nproc)"
 
-      # Qt's license asks for its notice beside the exe that includes it
+      # Qt's license asks for its notice beside the exe that includes it, and so
+      # do the libraries Qt brings in. The notices name the versions that the
+      # MXE commit in tools/mxe/Dockerfile builds, so check them when it changes.
       - name: Put the license notices beside the exe
         shell: bash
         run: cp THIRD-PARTY-NOTICES.txt build/
