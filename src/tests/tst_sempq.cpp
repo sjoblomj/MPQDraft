@@ -737,6 +737,24 @@ private slots:
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq", "plugin.qdp"}));
 	}
 
+	// The wizard redraws its whole log for each report, so a large MPQ, written
+	// 256 KB at a time, mustn't report the same percentage over and over
+	void aLargeMPQReportsEachPercentageOnce()
+	{
+		const QString mpq = writeFile("mod.mpq", QByteArray("MPQ\x1a") + QByteArray(30 * 1024 * 1024, 'm'));
+		std::vector<int> mpqProgress;
+		std::string errorMessage;
+		SEMPQCreator creator;
+		QVERIFY2(creator.createSEMPQ(paramsFor(inTemp("mod.exe"), mpq),
+			[&](int progress, const std::string& text) { if (text.find("MPQ Data") != std::string::npos) mpqProgress.push_back(progress); },
+			nullptr, errorMessage), errorMessage.c_str());
+
+		QVERIFY(mpqProgress.size() > 1);
+		for (size_t i = 1; i < mpqProgress.size(); i++)
+			QVERIFY2(mpqProgress[i] > mpqProgress[i - 1], qPrintable(QString("%1 after %2").arg(mpqProgress[i]).arg(mpqProgress[i - 1])));
+		QCOMPARE(mpqProgress.back(), (int)SEMPQCreator::WRITE_FINISHED);
+	}
+
 	// Such as a SEMPQ that's running. Found out before anything is written.
 	void aFileThatCannotBeReplacedGivesAnErrorNamingIt()
 	{

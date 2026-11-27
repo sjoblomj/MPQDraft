@@ -1901,6 +1901,7 @@ void SEMPQProgressPage::initializePage()
     percentLabel->setText("0%");
     statusLabel ->setText(tr("Initializing..."));
     progressLog ->clear();
+    lastLoggedProgress = -1;
     pluginNames.clear();
     currentPluginIndex = -1;
 
@@ -2098,13 +2099,7 @@ void SEMPQProgressPage::rebuildProgressLog(int progress)
     progressLog->setHtml(html);
 }
 
-void SEMPQProgressPage::updateProgressLog(const QString& text, int progress)
-{
-    // Just rebuild the entire log based on current progress
-    rebuildProgressLog(progress);
-}
-
-void SEMPQProgressPage::onProgressUpdate(int progress, const QString& statusText)
+void SEMPQProgressPage::onProgressUpdate(int progress, const QString& /*statusText*/)
 {
     progressBar ->setValue(progress);
     percentLabel->setText(QString("%1%").arg(progress));
@@ -2112,7 +2107,11 @@ void SEMPQProgressPage::onProgressUpdate(int progress, const QString& statusText
     // Update window title with percentage
     wizard()->setWindowTitle(tr("MPQDraft SEMPQ Wizard [%1%]").arg(progress));
 
-    updateProgressLog(statusText, progress);
+    // The log only shows which steps are done, so it's redrawn only when that can have changed
+    if (progress != lastLoggedProgress) {
+        lastLoggedProgress = progress;
+        rebuildProgressLog(progress);
+    }
 }
 
 void SEMPQProgressPage::onCreationComplete(bool success, const QString& message)

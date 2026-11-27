@@ -223,8 +223,8 @@ private:
     QStringList pluginNames;
     int currentPluginIndex;
     bool hasMPQ;  // Whether an MPQ file was specified
+    int lastLoggedProgress = -1;  // The progress the log was last drawn for
 
-    void updateProgressLog(const QString& text, int progress);
     void rebuildProgressLog(int progress);
 };
 

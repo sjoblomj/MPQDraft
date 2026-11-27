@@ -639,6 +639,8 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	SetFilePointer(hMPQ, 0, NULL, FILE_BEGIN);
 
 	bool bRetVal = false, bCancel = false;
+	// Only a new percentage is reported, as each report redraws the wizard's log
+	int lastProgress = WRITE_MPQ_INITIAL_PROGRESS;
 	while (dwRemaining)
 	{
 		DWORD dwBlockSize = (dwRemaining < dwBufferSize) ? dwRemaining : dwBufferSize;
@@ -665,8 +667,9 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		int progress = (int)(((float)dwTransferred
 			* WRITE_MPQ_PROGRESS_SIZE
 			/ (float)dwMPQSize) + WRITE_MPQ_INITIAL_PROGRESS);
-		if (progressCallback)
+		if (progressCallback && progress != lastProgress)
 			progressCallback(progress, "Writing MPQ Data...\n");
+		lastProgress = progress;
 	}
 
 	// Did we finish, or was there an error?
@@ -681,7 +684,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 
 	delete [] lpbyReadBuffer;
 
-	if (bRetVal && progressCallback)
+	if (bRetVal && progressCallback && lastProgress != WRITE_FINISHED)
 		progressCallback(WRITE_FINISHED, "Writing MPQ Data...\n");
 
 	CloseHandle(hMPQ);
