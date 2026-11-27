@@ -2579,6 +2579,33 @@ private slots:
 		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt"}));
 	}
 
+	// Each way a game can load a DLL, which then gets the hooks too
+	void aHookAppliesToDLLsLoadedInOtherWays_data()
+	{
+		QTest::addColumn<QString>("command");
+		QTest::newRow("LoadLibraryW") << "readlatew";
+		QTest::newRow("LoadLibraryExA") << "readlateex";
+		QTest::newRow("LoadLibraryExW") << "readlateexw";
+		QTest::newRow("LoadLibraryExW from GetProcAddress") << "readlateexwvia";
+	}
+
+	void aHookAppliesToDLLsLoadedInOtherWays()
+	{
+		QFETCH(QString, command);
+		const GameRun run = runWithHooks("openfile", {"open:" + writeBaseArchive(), command + ":patch.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value(command + ".patch.txt"), QString("from-base"));
+		QCOMPARE(hookCalls(run), QStringList({"TestPlugin2.dll:patch.txt"}));
+	}
+
+	// A DLL loaded only to read its resources has no imports to hook
+	void aDLLLoadedAsDataIsLeftAlone()
+	{
+		const GameRun run = runWithHooks("openfile", {"loaddata:" + besideTests("kernel/full/LateReader.dll"), "read:x.txt"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("loaddata"), QString("1"));
+	}
+
 	// Not only in InitializePlugin: here it's made when the first MPQ opens
 	void aHookCanBeMadeWhileTheGameRuns()
 	{

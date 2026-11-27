@@ -30,6 +30,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
 
 ### Fixed
+- A mod now also reaches the parts of a game that it loads in less common ways, which used to read the game's own files instead of the mod's.
 - An old plugin that doesn't fill in all of its file details no longer makes the game close, by having one of its data files started as a plugin.
 - A program that starts MPQDraft's patcher without everything it needs, such as without a game to patch, now gets an error instead of crashing.
 - MPQDraft no longer keeps a copy of a SEMPQ's icon in memory each time it makes a SEMPQ with one.

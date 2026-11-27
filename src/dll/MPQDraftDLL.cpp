@@ -818,20 +818,71 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 	ExitProcess(nExitCode);
 }
 
-// Function that replaces LoadLibraryA. We need to patch this to make sure than any DLLs loaded by the game or one of the plugins gets patched to go through our hooked MPQ functions.
-HMODULE WINAPI PatchLoadLibraryA(IN LPCSTR lpFileName)
+// Patches a DLL the game or a plugin has just loaded, so that it goes through our hooked MPQ functions too, as do the DLLs it imports
+static void PatchLoadedModule(IN HMODULE hModule)
 {
-	QDebugWriteEntry("PatchLoadLibrary(\"%s\")", lpFileName);
-
-	HMODULE hModule = LoadLibraryA(lpFileName);
-	QDebugWriteEntry("PatchLoadLibrary : LoadLibrary returned 0x%X", hModule);
-
 	if (!hModule)
-		return NULL;
+		return;
 
 	BOOL bRetVal = PatchModuleFunctions(hModule);
-	QDebugWriteEntry("PatchLoadLibrary : PatchModuleFunctions returned %d", bRetVal);
+	QDebugWriteEntry("PatchLoadedModule : PatchModuleFunctions returned %d", bRetVal);
+}
 
+// The flags of LoadLibraryEx that load a DLL only to read it, so it has no import table of its own to patch, and its handle isn't the module's address
+static const DWORD dwLoadAsDataFlags = LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE;
+
+// Functions that replace LoadLibraryA, LoadLibraryW, LoadLibraryExA and LoadLibraryExW. Every DLL loaded by the game or one of the plugins has to be patched. The last error is kept as the real function left it.
+HMODULE WINAPI PatchLoadLibraryA(IN LPCSTR lpFileName)
+{
+	QDebugWriteEntry("PatchLoadLibraryA(\"%s\")", lpFileName);
+
+	HMODULE hModule = LoadLibraryA(lpFileName);
+	const DWORD dwError = GetLastError();
+	QDebugWriteEntry("PatchLoadLibraryA : LoadLibraryA returned 0x%X", hModule);
+
+	PatchLoadedModule(hModule);
+	SetLastError(dwError);
+	return hModule;
+}
+
+HMODULE WINAPI PatchLoadLibraryW(IN LPCWSTR lpFileName)
+{
+	QDebugWriteEntry("PatchLoadLibraryW()");
+
+	HMODULE hModule = LoadLibraryW(lpFileName);
+	const DWORD dwError = GetLastError();
+	QDebugWriteEntry("PatchLoadLibraryW : LoadLibraryW returned 0x%X", hModule);
+
+	PatchLoadedModule(hModule);
+	SetLastError(dwError);
+	return hModule;
+}
+
+HMODULE WINAPI PatchLoadLibraryExA(IN LPCSTR lpFileName, HANDLE hFile, IN DWORD dwFlags)
+{
+	QDebugWriteEntry("PatchLoadLibraryExA(\"%s\", 0x%X)", lpFileName, dwFlags);
+
+	HMODULE hModule = LoadLibraryExA(lpFileName, hFile, dwFlags);
+	const DWORD dwError = GetLastError();
+	QDebugWriteEntry("PatchLoadLibraryExA : LoadLibraryExA returned 0x%X", hModule);
+
+	if (!(dwFlags & dwLoadAsDataFlags))
+		PatchLoadedModule(hModule);
+	SetLastError(dwError);
+	return hModule;
+}
+
+HMODULE WINAPI PatchLoadLibraryExW(IN LPCWSTR lpFileName, HANDLE hFile, IN DWORD dwFlags)
+{
+	QDebugWriteEntry("PatchLoadLibraryExW(0x%X)", dwFlags);
+
+	HMODULE hModule = LoadLibraryExW(lpFileName, hFile, dwFlags);
+	const DWORD dwError = GetLastError();
+	QDebugWriteEntry("PatchLoadLibraryExW : LoadLibraryExW returned 0x%X", hModule);
+
+	if (!(dwFlags & dwLoadAsDataFlags))
+		PatchLoadedModule(hModule);
+	SetLastError(dwError);
 	return hModule;
 }
 
@@ -899,6 +950,12 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 			return FunctionCast<FARPROC>(PatchExitProcess);
 		if (!_stricmp(lpProcName, "LoadLibraryA"))
 			return FunctionCast<FARPROC>(PatchLoadLibraryA);
+		if (!_stricmp(lpProcName, "LoadLibraryW"))
+			return FunctionCast<FARPROC>(PatchLoadLibraryW);
+		if (!_stricmp(lpProcName, "LoadLibraryExA"))
+			return FunctionCast<FARPROC>(PatchLoadLibraryExA);
+		if (!_stricmp(lpProcName, "LoadLibraryExW"))
+			return FunctionCast<FARPROC>(PatchLoadLibraryExW);
 		if (!_stricmp(lpProcName, "GetProcAddress"))
 			return FunctionCast<FARPROC>(PatchGetProcAddress);
 	}
@@ -1250,15 +1307,24 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 		return FALSE;
 
 	FARPROC fnLoadLibraryA = GetProcAddress(hKernel32, "LoadLibraryA"),
+		fnLoadLibraryW = GetProcAddress(hKernel32, "LoadLibraryW"),
+		fnLoadLibraryExA = GetProcAddress(hKernel32, "LoadLibraryExA"),
+		fnLoadLibraryExW = GetProcAddress(hKernel32, "LoadLibraryExW"),
 		fnGetProcAddress = GetProcAddress(hKernel32, "GetProcAddress"),
 		fnCreateProcessA = GetProcAddress(hKernel32, "CreateProcessA"),
 		fnExitProcess = GetProcAddress(hKernel32, "ExitProcess");
 
-	if (!fnLoadLibraryA || !fnGetProcAddress || !fnCreateProcessA || !fnExitProcess)
+	if (!fnLoadLibraryA || !fnLoadLibraryW || !fnLoadLibraryExA || !fnLoadLibraryExW || !fnGetProcAddress || !fnCreateProcessA || !fnExitProcess)
 		return FALSE;
 
 	// We'll always patch the functions in Kernel32, because we need to handle those functions regardless of whether we are loading any MPQs or plugins in this context; e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain.
 	DWORD dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryA), FunctionCast<FARPROC>(PatchLoadLibraryA), TRUE);
+	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryW), FunctionCast<FARPROC>(PatchLoadLibraryW), TRUE);
+	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryExA), FunctionCast<FARPROC>(PatchLoadLibraryExA), TRUE);
+	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
+	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnLoadLibraryExW), FunctionCast<FARPROC>(PatchLoadLibraryExW), TRUE);
 	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
 	dwPatchCount = PatchImportEntry(hModule, "Kernel32.dll", FunctionCast<FARPROC>(fnGetProcAddress), FunctionCast<FARPROC>(PatchGetProcAddress), TRUE);
 	QDebugWriteEntry("PatchModuleFunctions : PatchImportEntry returned 0x%X", dwPatchCount);
@@ -1617,6 +1683,12 @@ static FARPROC OwnHookFor(IN FARPROC pfnReal)
 	{
 		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryA"))
 			return FunctionCast<FARPROC>(PatchLoadLibraryA);
+		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryW"))
+			return FunctionCast<FARPROC>(PatchLoadLibraryW);
+		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryExA"))
+			return FunctionCast<FARPROC>(PatchLoadLibraryExA);
+		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryExW"))
+			return FunctionCast<FARPROC>(PatchLoadLibraryExW);
 		if (pfnReal == GetProcAddress(hKernel32, "GetProcAddress"))
 			return FunctionCast<FARPROC>(PatchGetProcAddress);
 		if (pfnReal == GetProcAddress(hKernel32, "ExitProcess"))

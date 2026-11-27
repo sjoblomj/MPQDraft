@@ -595,8 +595,8 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	nEarlierGameProcesses and lpszParentPath.
 
 	MPQDraft only follows processes started with CreateProcessA. One
-	started another way isn't followed, so the plugins aren't loaded in it,
-	nor in what it starts. When MPQDraft is set not to follow processes at
+	started another way, such as with CreateProcessW or ShellExecute, isn't
+	followed, so the plugins aren't loaded in it, nor in what it starts. When MPQDraft is set not to follow processes at
 	all, the plugins are loaded in the one it starts, whichever program
 	that is.
 
@@ -984,7 +984,8 @@ struct MPQDRAFTSERVER2
 	//     DLL in the process, except MPQDraft's own
 	//   - Functions looked up with GetProcAddress from then on, if the
 	//     caller's own GetProcAddress is one of those calls
-	//   - DLLs the game loads later with LoadLibraryA
+	//   - DLLs the game loads later with LoadLibraryA, LoadLibraryW,
+	//     LoadLibraryExA or LoadLibraryExW, unless only as a data file
 	//   A function reached in other ways isn't hooked, such as through a
 	//   pointer the game already looked up, or a call Storm makes to itself.
 	// The order, when several hook the same function: the plugin that

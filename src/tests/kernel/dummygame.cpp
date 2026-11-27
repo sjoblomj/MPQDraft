@@ -29,6 +29,13 @@
 //   readvia:<name>   Reads a file, opening it with a pointer from GetProcAddress
 //   readlate:<name>  Loads LateReader.dll, which imports Storm, with
 //                    LoadLibraryA, and has it read a file
+//   readlatew:<name>, readlateex:<name>, readlateexw:<name>  As readlate,
+//                    loading it with LoadLibraryW, LoadLibraryExA or
+//                    LoadLibraryExW
+//   readlateexwvia:<name>  As readlateexw, using a pointer from GetProcAddress
+//   loaddata:<file>  Loads a DLL as a data file with LoadLibraryExA, as a
+//                    game might to read its resources, and reports whether
+//                    that worked
 //   sleep:<ms>       Waits, to outlast the patcher's check for an early exit
 //   proc:<module>:<function>  Looks up a function with GetProcAddress, by name or
 //                    as #<ordinal>. The module is storm or kernel32. Reports
@@ -280,6 +287,28 @@ int main(int argc, char** argv)
 			char szContents[256] = "";
 			report("readlate." + argument, !pfnRead ? "(no reader)" : pfnRead(argument.c_str(), szContents, sizeof(szContents)) ? szContents : "(none)");
 		}
+		else if (name == "readlatew" || name == "readlateex" || name == "readlateexw" || name == "readlateexwvia")
+		{
+			typedef BOOL (*ReadLatePtr)(const char*, char*, DWORD);
+			typedef HMODULE (WINAPI *LoadLibraryExWPtr)(LPCWSTR, HANDLE, DWORD);
+			HMODULE hReader = NULL;
+			if (name == "readlatew")
+				hReader = LoadLibraryW(L"LateReader.dll");
+			else if (name == "readlateex")
+				hReader = LoadLibraryExA("LateReader.dll", NULL, 0);
+			else if (name == "readlateexw")
+				hReader = LoadLibraryExW(L"LateReader.dll", NULL, 0);
+			else
+			{
+				LoadLibraryExWPtr pfnLoad = (LoadLibraryExWPtr)lookUp(moduleNamed("kernel32"), "LoadLibraryExW");
+				hReader = pfnLoad ? pfnLoad(L"LateReader.dll", NULL, 0) : NULL;
+			}
+			ReadLatePtr pfnRead = hReader ? (ReadLatePtr)GetProcAddress(hReader, "ReadLate") : NULL;
+			char szContents[256] = "";
+			report(name + "." + argument, !pfnRead ? "(no reader)" : pfnRead(argument.c_str(), szContents, sizeof(szContents)) ? szContents : "(none)");
+		}
+		else if (name == "loaddata")
+			report("loaddata", LoadLibraryExA(argument.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE) ? "1" : "0");
 		else if (name == "proc")
 		{
 			const size_t separator = argument.find(':');
