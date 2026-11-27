@@ -61,6 +61,11 @@ static DWORD nProcessDepth = 0;
 static DWORD nEarlierTargets = 0;
 static char szParentPath[MPQDRAFT_MAX_PATH] = "";
 static BOOL bIsThisPatchTarget = FALSE;
+// Whether this process runs the game's program, patched or not yet, as with a shunt count. Set up as the process starts, then constant.
+static BOOL bIsTargetProgram = FALSE;
+// The event that keeps MPQDraft waiting while the game runs, or NULL if this process doesn't keep it waiting. See WaitForContextClose. Set up as the process starts, then constant.
+static HANDLE hRunning = NULL;
+static BOOL IsTargetProgram();
 
 // What operations should be done in this process
 BOOL bLoadMPQs = FALSE; // *Constant
@@ -647,7 +652,9 @@ BOOL WINAPI PatchCreateProcessA(
 	GetModuleFileNameA(NULL, szOwnPath, sizeof(szOwnPath));
 	szOwnPath[sizeof(szOwnPath) - 1] = '\0';
 
-	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, (nShuntRemaining > 0 ? nShuntRemaining - 1 : 0), nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	// The shunt count is how often the game's own program starts again before it's patched, so other programs, such as a launcher, pass it on as it is
+	const DWORD nChildShunts = bIsTargetProgram && nShuntRemaining > 0 ? nShuntRemaining - 1 : nShuntRemaining;
+	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hRunning, nChildShunts, nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
 	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %d, thread ID %d", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
 
@@ -1075,6 +1082,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 	hPatchContext = pData->hPatchContext;
 
+	hRunning = pData->hRunning;
 	nShuntRemaining = pData->nShuntRemaining;
 	nProcessDepth = pData->nProcessDepth;
 	nEarlierTargets = pData->nEarlierTargets;
@@ -1087,6 +1095,17 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 	if (!bRetVal)
 		return FALSE;
+
+	// MPQDraft waits for the game's processes, and those started before the game, such as a launcher, which hasn't started it yet. Not for other programs the game starts, such as a helper that may run on after the game. Such a helper doesn't pass the event on, so if it starts the game again, the game takes it up by name, while MPQDraft is still waiting.
+	if (!bIsTargetProgram && nEarlierTargets > 0)
+	{
+		if (hRunning)
+			CloseHandle(hRunning);
+		hRunning = NULL;
+	}
+	else if (!hRunning && lpPatchContext->szRunningName[0])
+		hRunning = OpenEventA(SYNCHRONIZE, FALSE, lpPatchContext->szRunningName);
+	QDebugWriteEntry("MPQDraftInitialize : Game's program %d, keeps MPQDraft waiting %d", bIsTargetProgram, hRunning != NULL);
 
 	// Only in the game: a launcher or another program it starts keeps its own crash handling. See GameCrashFilter.
 	if (bIsThisPatchTarget)
@@ -1196,6 +1215,7 @@ BOOL LoadContext()
 	szReportFile[sizeof(szReportFile) - 1] = '\0';
 
 	// Determine whether this is the desired patch target, as well as whether we should load MPQs or plugins in this process
+	bIsTargetProgram = IsTargetProgram();
 	BOOL bIsPatchTarget = IsPatchTarget();
 	bIsThisPatchTarget = bIsPatchTarget;
 	QDebugWriteEntry("LoadContext : IsPatchTarget returned %d", bIsPatchTarget);
@@ -1209,6 +1229,12 @@ BOOL LoadContext()
 	return TRUE;
 }
 
+// Whether this process runs the game's program. Get the handle of the executable module and compare it to the module of the one we want. Usually if they're not the same the target module won't even be loaded, but perhaps in some rare circumstances it will be, so it's best to get both and compare the two.
+static BOOL IsTargetProgram()
+{
+	return GetModuleHandle(NULL) == GetModuleHandle(lpPatchContext->szTargetPath);
+}
+
 // Determines whether this is the process we want to patch, based on several different settings
 BOOL IsPatchTarget()
 {
@@ -1218,11 +1244,7 @@ BOOL IsPatchTarget()
 	if (lpPatchContext->dwFlags & MPQD_NO_SPAWNING)
 		return TRUE;
 
-	// Get the handle of the executable module and compare it to the module of the one we want. Usually if they're not the same the target module won't even be loaded, but perhaps in some rare circumstances it will be, so it's best to get both and compare the two.
-	HMODULE hHostModule = GetModuleHandle(NULL),
-		hTargetModule = GetModuleHandle(lpPatchContext->szTargetPath);
-
-	if (hHostModule != hTargetModule)
+	if (!bIsTargetProgram)
 		return FALSE;
 
 	// This is the correct executable. However, we still don't want to activate if we still need to shunt. Only activate if shunt count or shunts remaining is 0
@@ -2790,7 +2812,8 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	MPQDRAFTPATCHCONTEXT *pPatchContext;
 	HANDLE hPatchContext;
 
-	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext))
+	HANDLE hGameRunning = NULL;
+	if (!CreatePatchContext(dwFlags, lpszMPQDraftDir, lpszTargetPath, nShuntCount, nPatchMPQs, nAuxModules, lplpszMPQNames, lpAuxModules, hPatchContext, &pPatchContext, hGameRunning))
 	{
 		const DWORD dwError = GetLastError();
 		ReportOwnError(lpszReportFile, "MPQDraft could not set up the patch.\n\n" + describeSystemError(dwError, SystemMessage(dwError)));
@@ -2802,6 +2825,7 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	if (!PrepareGame(pPatchContext, lpszTargetPath, nPatchMPQs, lplpszMPQNames))
 	{
 		CloseContext(hPatchContext, pPatchContext);
+		CloseHandle(hGameRunning);
 		SetLastError(ERROR_CANCELLED);
 		return FALSE;
 	}
@@ -2813,11 +2837,12 @@ extern "C" BOOL WINAPI MPQDraftPatcherStart(
 	dwPatcherStartTick = GetTickCount();
 	DWORD dwFailedAt = 0;
 
-	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
+	BOOL bRetVal = CreateAndPatchProcess(lpszApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, &processInfo, hPatchContext, hGameRunning, nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
 	const DWORD dwError = bRetVal ? ERROR_SUCCESS : GetLastError();
 
 	// We're going to close the handles here because if injecting it into the process succeeded, that process will now have a reference to the context, so it will stay put. If injection failed, we need to close the context anyway, as part of clean-up.
 	CloseContext(hPatchContext, pPatchContext);
+	CloseHandle(hGameRunning);
 
 	const std::string program = lpszApplicationName ? lpszApplicationName : lpszTargetPath;
 	if (!bRetVal)

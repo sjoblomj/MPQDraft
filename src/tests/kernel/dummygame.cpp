@@ -54,6 +54,8 @@
 //                    one, as a game that restarts itself does, waits for it,
 //                    and runs no more commands itself
 //   spawnexe:<path>  As spawn, but starts another program, as a launcher does
+//   startexe:<path>  As spawnexe, but doesn't wait for it, so the game can end
+//                    while the other program runs on
 //   closeatexit:<path>  Has ExitCloser.dll, which the game imports, close the
 //                    last archive opened and open this one while it's
 //                    unloaded, after MPQDraft's DLL, when the game exits
@@ -390,11 +392,12 @@ int main(int argc, char** argv)
 			SetWindowPos(hLastWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
 		}
-		else if (name == "spawn" || name == "spawnexe")
+		else if (name == "spawn" || name == "spawnexe" || name == "startexe")
 		{
 			char szSelf[MAX_PATH] = "";
 			GetModuleFileNameA(NULL, szSelf, sizeof(szSelf));
 			const std::string program = name == "spawn" ? szSelf : argument;
+			const bool bWait = name != "startexe";
 			std::string commandLine = "\"" + program + "\"";
 			for (int j = i + 1; j < argc; j++)
 				commandLine += " \"" + std::string(argv[j]) + "\"";
@@ -407,7 +410,8 @@ int main(int argc, char** argv)
 			report(name, bStarted ? "1" : "0");
 			if (bStarted)
 			{
-				WaitForSingleObject(pi.hProcess, INFINITE);
+				if (bWait)
+					WaitForSingleObject(pi.hProcess, INFINITE);
 				CloseHandle(pi.hThread);
 				CloseHandle(pi.hProcess);
 			}

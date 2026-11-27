@@ -623,6 +623,58 @@ private slots:
 		QCOMPARE(run.value("game.parent"), QString("DummyGame.exe"));
 	}
 
+	// The shunt count is how often the game's own program starts again before
+	// it's patched. A launcher used to take one off it too, so the game was
+	// patched as soon as the launcher started it, and again when it started
+	// itself again.
+	void aLauncherDoesntUseUpTheShuntCount()
+	{
+		shuntCount = 1;
+		gameName = "StarCraft.exe";
+		launcherName = "DummyGame.exe";
+		const GameRun run = runGame("full", {"spawn", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value("game.depth"), QString("2"));
+		QCOMPARE(run.value("game.earlier"), QString("0"));
+		QCOMPARE(run.value("game.parent"), QString("StarCraft.exe"));
+	}
+
+	// A program the game starts, which isn't the game, such as a helper that
+	// runs on after it, used to keep MPQDraft waiting until it ended
+	void aProgramTheGameStartsDoesntKeepMPQDraftWaiting()
+	{
+		QDir().mkpath(inTemp("helper"));
+		for (const char* lpszFile : {"Storm.dll", "ExitCloser.dll"})
+			QVERIFY(QFile::copy(besideTests(QString("kernel/full/") + lpszFile), inTemp(QString("helper/") + lpszFile)));
+		QVERIFY(QFile::copy(besideTests("kernel/full/DummyGame.exe"), inTemp("helper/Helper.exe")));
+
+		QElapsedTimer timer;
+		timer.start();
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "startexe:" + inTemp("helper/Helper.exe"), "sleep:6000"}, {}, {besideTests("TestPlugin2.dll")});
+		const qint64 elapsed = timer.elapsed();
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("startexe"), QString("1"));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QVERIFY2(elapsed < 4500, qPrintable(QString::number(elapsed)));
+
+		// The helper ends on its own, after the game
+		QTRY_COMPARE_WITH_TIMEOUT(readReport().count("finished"), 2, 10000);
+	}
+
+	// A launcher, though, is waited for, as it hasn't started the game yet
+	void aLauncherKeepsMPQDraftWaiting()
+	{
+		gameName = "StarCraft.exe";
+		launcherName = "DummyGame.exe";
+		launcherSkipsGame = true;
+		QElapsedTimer timer;
+		timer.start();
+		const GameRun run = runGame("full", {"sleep:3000"}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QVERIFY2(timer.elapsed() >= 3000, qPrintable(QString::number(timer.elapsed())));
+	}
+
 	// --- Before the game starts -----------------------------------------------
 
 	void aPluginPreparesTheGameInTheProcessThatStartsIt()

@@ -49,6 +49,9 @@ struct MPQDRAFTPATCHCONTEXT
 
 	// The file that collects what plugins report in the game, as given to MPQDraftSetReportFile, or empty if nothing collects it. Constant.
 	char szReportFile[MPQDRAFT_MAX_PATH];
+
+	// The name of the event that MPQDraft waits for, which the game's processes hold. See WaitForContextClose. Constant.
+	char szRunningName[64];
 };
 
 // Creates a patch context for a new patching session. This function is not to be used when creating a new process in an existing patching session (e.g. from inside a patched process).
@@ -73,7 +76,9 @@ BOOL CreatePatchContext(
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,
 	// The patch context itself
-	OUT MPQDRAFTPATCHCONTEXT **ppContext
+	OUT MPQDRAFTPATCHCONTEXT **ppContext,
+	// The event the game's processes hold while they run, to pass to the first one. See WaitForContextClose.
+	OUT HANDLE &rhRunning
 );
 
 // This is a little bit misleading of a name. All it does is inject the patch context handle into the child process, so that it can access it.
@@ -90,7 +95,7 @@ BOOL DuplicatePatchContextInChild(
 MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext);
 // Closes everything associated with the patch context - the HANDLE to the context mapping, and the mapping itself.
 void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext);
-// Wait for all processes that began with us to close, so that we can return to the caller (MPQDraft itself)
+// Waits for the game to end: for every process of the game's program, and every one started before the game, such as a launcher, that began with us to close, so that we can return to the caller (MPQDraft itself). Other programs the game starts, such as a helper that runs on after it, aren't waited for. Each process that's waited for holds the event CreatePatchContext made, and the caller must have closed its own handle to it.
 void WaitForContextClose();
 
 // Data and functions relating to the patching operation itself
@@ -99,6 +104,8 @@ void WaitForContextClose();
 struct MPQDRAFTPATCHERDATA
 {
 	HANDLE hPatchContext;
+	// The event that keeps MPQDraft waiting, or NULL if the process that started this one doesn't hold it. See WaitForContextClose.
+	HANDLE hRunning;
 
 	DWORD nShuntRemaining;
 
@@ -133,6 +140,8 @@ BOOL CreateAndPatchProcess(
 
 	// The patch context to use
 	IN HANDLE hPatchContext,
+	// The event that keeps MPQDraft waiting, to pass on, or NULL
+	IN OPTIONAL HANDLE hRunning,
 
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,

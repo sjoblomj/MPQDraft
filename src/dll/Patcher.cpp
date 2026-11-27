@@ -95,7 +95,8 @@ BOOL CreatePatchContext(
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,
 	// The patch context itself
-	OUT MPQDRAFTPATCHCONTEXT **ppContext
+	OUT MPQDRAFTPATCHCONTEXT **ppContext,
+	OUT HANDLE &rhRunning
 )
 {
 	// MPQDraftPatcherStart has checked these with checkPatchArguments; the asserts only catch new callers in debug builds
@@ -144,6 +145,16 @@ BOOL CreatePatchContext(
 			PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
 	}
 
+	// Its name is new, as the section's is, as every process that holds it also holds the section
+	char szRunningName[sizeof(((MPQDRAFTPATCHCONTEXT *)NULL)->szRunningName)] = "";
+	sprintf(szRunningName, "%s_RUNNING", szContextName);
+	rhRunning = rhContext ? CreateEventA(NULL, TRUE, FALSE, szRunningName) : NULL;
+	if (rhContext && !rhRunning)
+	{
+		CloseHandle(rhContext);
+		rhContext = NULL;
+	}
+
 	if (rhContext)
 	{
 		strcpy(szOwnContextName, szContextName);
@@ -171,6 +182,7 @@ BOOL CreatePatchContext(
 			pContext->nShuntCount = /*pContext->nShuntRemaining =*/ nShuntCount;
 			strcpy(pContext->szLanguage, szLaunchLanguage);
 			strcpy(pContext->szReportFile, szLaunchReportFile);
+			strcpy(pContext->szRunningName, szRunningName);
 
 			// Compute offsets for the MPQs and modules from array sizes
 			pContext->dwMPQNamesOffset = sizeof(MPQDRAFTPATCHCONTEXT);
@@ -200,6 +212,8 @@ BOOL CreatePatchContext(
 
 		// Clean up on failure
 		CloseHandle(rhContext);
+		CloseHandle(rhRunning);
+		rhRunning = NULL;
 	}
 
 	return FALSE;
@@ -245,20 +259,19 @@ void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext)
 
 void WaitForContextClose()
 {
-	// This is an evil but effective hack to wait for patching completion. Note that we inject a HANDLE to the section into every single process, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the context reference count reaches 0, at which point we won't be able to open it anymore. This implies that this will be called from the MPQDraft (master patching) process, and that the context must be closed in this process before calling this function.
-	// The name of the context we created earlier
-	char szContextName[CONTEXT_NAME_LENGTH] = "";
-	strcpy(szContextName, szOwnContextName);
+	// This is an evil but effective hack to wait for patching completion. We give a HANDLE to the event to every process that's waited for, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the reference count reaches 0, at which point we won't be able to open it by its name anymore. It used to be the section's, which every process the game starts holds, so a helper of the game's that ran on after it kept MPQDraft waiting.
+	char szRunningName[CONTEXT_NAME_LENGTH + 16] = "";
+	sprintf(szRunningName, "%s_RUNNING", szOwnContextName);
 
-	HANDLE hContext = OpenFileMapping(FILE_MAP_READ, FALSE, szContextName);
-	while (hContext)
+	HANDLE hRunning = OpenEventA(SYNCHRONIZE, FALSE, szRunningName);
+	while (hRunning)
 	{
 		// It's still there. The patch is still going. Close the handle and wait a bit before trying again.
-		CloseHandle(hContext);
+		CloseHandle(hRunning);
 
 		Sleep(1000);
 
-		hContext = OpenFileMapping(FILE_MAP_READ, FALSE, szContextName);
+		hRunning = OpenEventA(SYNCHRONIZE, FALSE, szRunningName);
 	}
 
 	// It's not there. The patching process is finished.
@@ -292,6 +305,7 @@ BOOL CreateAndPatchProcess(
 
 	// The patch context to use
 	IN HANDLE hPatchContext,
+	IN OPTIONAL HANDLE hRunning,
 
 	// Shunt counting remaining, or 0 if not using shunting
 	IN OPTIONAL DWORD nShuntRemaining,
@@ -342,12 +356,16 @@ BOOL CreateAndPatchProcess(
 	// Next, inject the context into the process
 	HANDLE hChildContext;
 
-	if (dwFailedAt != PATCH_FAILED_64_BIT && DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hChildContext))
+	HANDLE hChildRunning = NULL;
+
+	if (dwFailedAt != PATCH_FAILED_64_BIT && DuplicatePatchContextInChild(lpProcessInformation->hProcess, hPatchContext, hChildContext)
+		&& (!hRunning || DuplicateHandle(GetCurrentProcess(), hRunning, lpProcessInformation->hProcess, &hChildRunning, 0, FALSE, DUPLICATE_SAME_ACCESS)))
 	{
 		// Set up the data to pass to the patcher
 		MPQDRAFTPATCHERDATA patcherData;
 
 		patcherData.hPatchContext = hChildContext;
+		patcherData.hRunning = hChildRunning;
 		patcherData.nShuntRemaining = nShuntRemaining;
 		patcherData.nProcessDepth = nProcessDepth;
 		patcherData.nEarlierTargets = nEarlierTargets;
