@@ -9,6 +9,333 @@
     </message>
 </context>
 <context>
+    <name>CoreMessages</name>
+    <message>
+        <source>Internal error: %1</source>
+        <translation>内部错误：%1</translation>
+    </message>
+    <message>
+        <source>Operation cancelled by user</source>
+        <translation>操作已被用户取消</translation>
+    </message>
+    <message>
+        <source>Plugins can only be used on Windows.</source>
+        <translation>插件只能在 Windows 上使用。</translation>
+    </message>
+    <message>
+        <source>SEMPQ creation is only supported on Windows</source>
+        <translation>只能在 Windows 上创建 SEMPQ</translation>
+    </message>
+    <message>
+        <source>The plugin hasn&apos;t been added.</source>
+        <translation>尚未添加该插件。</translation>
+    </message>
+    <message>
+        <source>(The plugin gave a message that isn&apos;t valid UTF-8 text.)</source>
+        <translation>（插件给出的消息不是有效的 UTF-8 文本。）</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; could not be loaded.</source>
+        <translation>无法加载插件“%1”。</translation>
+    </message>
+    <message>
+        <source>The file may not be a valid MPQDraft plugin, or it may be missing required dependencies.</source>
+        <translation>该文件可能不是有效的 MPQDraft 插件，或者缺少所需的依赖项。</translation>
+    </message>
+    <message>
+        <source>Failed to load plugin &apos;%1&apos;.</source>
+        <translation>加载插件“%1”失败。</translation>
+    </message>
+    <message>
+        <source>The plugin couldn&apos;t give the files it needs in the game.</source>
+        <translation>插件无法给出它在游戏中需要的文件。</translation>
+    </message>
+    <message>
+        <source>The plugin&apos;s files can&apos;t be told apart in the game.</source>
+        <translation>在游戏中无法区分该插件的文件。</translation>
+    </message>
+    <message>
+        <source>One of the plugin&apos;s files has the number 0, which is the plugin&apos;s own.</source>
+        <translation>插件的一个文件编号为 0，而这是插件本身的编号。</translation>
+    </message>
+    <message>
+        <source>Two of the plugin&apos;s files have the same number (%1).</source>
+        <translation>插件的两个文件编号相同（%1）。</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together, as they&apos;re the same plugin. Choose only one of them.</source>
+        <translation>插件“%1”和“%2”是同一个插件，不能一起使用。请只选择其中一个。</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together, as they have the same ID. They may be two copies of the same plugin.</source>
+        <translation>插件“%1”和“%2”的 ID 相同，不能一起使用。它们可能是同一插件的两个副本。</translation>
+    </message>
+    <message>
+        <source>Too many plugins selected. Maximum allowed: %1</source>
+        <translation>选择的插件过多。最多允许：%1</translation>
+    </message>
+    <message>
+        <source>Too many plugin modules. Plugins and their auxiliary modules exceed the limit. Maximum allowed: %1</source>
+        <translation>插件模块过多。插件及其辅助模块超出了限制。最多允许：%1</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together: &apos;%1&apos; doesn&apos;t work with the other. Choose only one of them.</source>
+        <translation>插件“%1”和“%2”不能一起使用：“%1”无法与另一个配合工作。请只选择其中一个。</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t selected. Select that one too.</source>
+        <translation>插件“%1”需要插件“%2”，但后者未被选中。请同时选择它。</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t in the list. Add that one too.</source>
+        <translation>插件“%1”需要插件“%2”，但后者不在列表中。请同时添加它。</translation>
+    </message>
+    <message>
+        <source>The plugins %1 can&apos;t be used together: each has to be loaded after another of them.</source>
+        <translation>插件 %1 不能一起使用：每个插件都必须在其中另一个之后加载。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file&apos;s path is too long.</source>
+        <translation>“%1”：文件路径过长。</translation>
+    </message>
+    <message>
+        <source>The folder for temporary files has too long a path.</source>
+        <translation>临时文件夹的路径过长。</translation>
+    </message>
+    <message>
+        <source>The plugin&apos;s settings couldn&apos;t be written to %1.</source>
+        <translation>无法将插件设置写入 %1。</translation>
+    </message>
+    <message>
+        <source>The plugin option &apos;%1&apos; has no &apos;=&apos;, as in name=value.</source>
+        <translation>插件选项“%1”缺少“=”，应为 name=value 的形式。</translation>
+    </message>
+    <message>
+        <source>No selected plugin has the ID &apos;%1&apos;, given in the plugin option &apos;%2&apos;.</source>
+        <translation>没有选中的插件具有插件选项“%2”中给出的 ID“%1”。</translation>
+    </message>
+    <message>
+        <source>No selected plugin has the setting &apos;%1&apos;, given in the plugin option &apos;%2&apos;.</source>
+        <translation>没有选中的插件具有插件选项“%2”中给出的设置“%1”。</translation>
+    </message>
+    <message>
+        <source>Several selected plugins have the setting &apos;%1&apos;. Give the plugin&apos;s ID with it, as one of %2.</source>
+        <translation>多个选中的插件都有设置“%1”。请同时给出插件的 ID，形式为以下之一：%2。</translation>
+    </message>
+    <message>
+        <source>The setting &apos;%1&apos; is given more than once.</source>
+        <translation>设置“%1”被给出了不止一次。</translation>
+    </message>
+    <message>
+        <source>The plugin has no setting &apos;%1&apos;.</source>
+        <translation>该插件没有设置“%1”。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be yes or no, not &apos;%2&apos;.</source>
+        <translation>“%1”必须为是或否，而不是“%2”。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be one of %2, not &apos;%3&apos;.</source>
+        <translation>“%1”必须是 %2 之一，而不是“%3”。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be on one line.</source>
+        <translation>“%1”必须在一行之内。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; isn&apos;t valid UTF-8 text.</source>
+        <translation>“%1”不是有效的 UTF-8 文本。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; needs a value.</source>
+        <translation>“%1”需要一个值。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file&apos;s path, %2, isn&apos;t a full path.</source>
+        <translation>“%1”：文件路径 %2 不是完整路径。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: there&apos;s no file %2.</source>
+        <translation>“%1”：文件 %2 不存在。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file %2 has a name that can&apos;t be used with this computer&apos;s language settings.</source>
+        <translation>“%1”：文件 %2 的名称无法在此计算机的语言设置下使用。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file must be a %2 file.</source>
+        <translation>“%1”：文件必须是 %2 文件。</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over its MPQ: %1</source>
+        <translation>不能用 SEMPQ 覆盖它自己的 MPQ：%1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over its icon: %1</source>
+        <translation>不能用 SEMPQ 覆盖它自己的图标：%1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over the program it starts: %1</source>
+        <translation>不能用 SEMPQ 覆盖它要启动的程序：%1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over a plugin file it contains: %1</source>
+        <translation>不能用 SEMPQ 覆盖它包含的插件文件：%1</translation>
+    </message>
+    <message>
+        <source>Output path is empty</source>
+        <translation>输出路径为空</translation>
+    </message>
+    <message>
+        <source>SEMPQ name is empty</source>
+        <translation>SEMPQ 名称为空</translation>
+    </message>
+    <message>
+        <source>Path is too long: %1</source>
+        <translation>路径过长：%1</translation>
+    </message>
+    <message>
+        <source>Two of the plugins&apos; files have the same numbers (plugin %1, file %2), so the SEMPQ couldn&apos;t tell them apart: %3 and %4</source>
+        <translation>两个插件文件的编号相同（插件 %1，文件 %2），SEMPQ 无法区分它们：%3 和 %4</translation>
+    </message>
+    <message>
+        <source>The MPQ file does not exist: %1</source>
+        <translation>MPQ 文件不存在：%1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ&apos;s file name has to end in .exe, or Windows won&apos;t run it: %1</source>
+        <translation>SEMPQ 的文件名必须以 .exe 结尾，否则 Windows 不会运行它：%1</translation>
+    </message>
+    <message>
+        <source>Unable to replace file, which may be in use or read-only: %1</source>
+        <translation>无法替换文件，它可能正在使用或为只读：%1</translation>
+    </message>
+    <message>
+        <source>Unable to create file: %1</source>
+        <translation>无法创建文件：%1</translation>
+    </message>
+    <message>
+        <source>Unable to open file: %1</source>
+        <translation>无法打开文件：%1</translation>
+    </message>
+    <message>
+        <source>Unable to write to file: %1</source>
+        <translation>无法写入文件：%1</translation>
+    </message>
+    <message>
+        <source>Unable to extract patcher DLL from resources</source>
+        <translation>无法从资源中提取补丁程序 DLL</translation>
+    </message>
+    <message>
+        <source>Unable to open EFS file for writing</source>
+        <translation>无法打开 EFS 文件进行写入</translation>
+    </message>
+    <message>
+        <source>Unable to write patcher DLL to EFS file</source>
+        <translation>无法将补丁程序 DLL 写入 EFS 文件</translation>
+    </message>
+    <message>
+        <source>Unable to write plugins to file: %1</source>
+        <translation>无法将插件写入文件：%1</translation>
+    </message>
+    <message>
+        <source>Unable to write the list of plugins to file: %1</source>
+        <translation>无法将插件列表写入文件：%1</translation>
+    </message>
+    <message>
+        <source>Unable to open MPQ: %1</source>
+        <translation>无法打开 MPQ：%1</translation>
+    </message>
+    <message>
+        <source>Invalid MPQ file (too small): %1</source>
+        <translation>无效的 MPQ 文件（过小）：%1</translation>
+    </message>
+    <message>
+        <source>Unable to allocate memory (%1 bytes)</source>
+        <translation>无法分配内存（%1 字节）</translation>
+    </message>
+    <message>
+        <source>Either registry parameters or target path must be specified</source>
+        <translation>必须指定注册表参数或目标路径</translation>
+    </message>
+    <message>
+        <source>Cannot specify both registry parameters and target path</source>
+        <translation>不能同时指定注册表参数和目标路径</translation>
+    </message>
+    <message>
+        <source>Target filename and spawn filename are required for registry-based games</source>
+        <translation>通过注册表查找的游戏需要目标文件名和启动文件名</translation>
+    </message>
+    <message>
+        <source>Invalid target path: cannot extract filename</source>
+        <translation>无效的目标路径：无法提取文件名</translation>
+    </message>
+    <message>
+        <source>The icon file does not exist: %1</source>
+        <translation>图标文件不存在：%1</translation>
+    </message>
+    <message>
+        <source>Unable to open icon file: %1</source>
+        <translation>无法打开图标文件：%1</translation>
+    </message>
+    <message>
+        <source>Unable to read icon file: %1</source>
+        <translation>无法读取图标文件：%1</translation>
+    </message>
+    <message>
+        <source>Invalid icon file: %1. %2.</source>
+        <translation>无效的图标文件：%1。%2。</translation>
+    </message>
+    <message>
+        <source>Unable to read the resources of: %1</source>
+        <translation>无法读取以下文件的资源：%1</translation>
+    </message>
+    <message>
+        <source>Unable to begin resource update on: %1</source>
+        <translation>无法开始更新以下文件的资源：%1</translation>
+    </message>
+    <message>
+        <source>Unable to remove the stub&apos;s own icon</source>
+        <translation>无法删除存根程序自身的图标</translation>
+    </message>
+    <message>
+        <source>Unable to update icon resource #%1</source>
+        <translation>无法更新图标资源 #%1</translation>
+    </message>
+    <message>
+        <source>Unable to update group icon resource</source>
+        <translation>无法更新组图标资源</translation>
+    </message>
+    <message>
+        <source>Unable to commit resource updates to: %1</source>
+        <translation>无法将资源更新保存到：%1</translation>
+    </message>
+    <message>
+        <source>No game component selected</source>
+        <translation>未选择游戏组件</translation>
+    </message>
+    <message>
+        <source>Custom registry key is empty</source>
+        <translation>自定义注册表项为空</translation>
+    </message>
+    <message>
+        <source>Custom registry value is empty</source>
+        <translation>自定义注册表值为空</translation>
+    </message>
+    <message>
+        <source>Executable filename is empty</source>
+        <translation>可执行文件名为空</translation>
+    </message>
+    <message>
+        <source>Target filename is empty</source>
+        <translation>目标文件名为空</translation>
+    </message>
+    <message>
+        <source>Custom target path is empty</source>
+        <translation>自定义目标路径为空</translation>
+    </message>
+</context>
+<context>
     <name>MPQSelectionPage</name>
     <message>
         <source>Select MPQ Files</source>
@@ -69,6 +396,10 @@
     <message>
         <source>Select Folder Containing MPQ Files</source>
         <translation>选择包含 MPQ 文件的文件夹</translation>
+    </message>
+    <message>
+        <source>Folder does not exist</source>
+        <translation>文件夹不存在</translation>
     </message>
 </context>
 <context>
@@ -343,6 +674,26 @@ File: %1</source>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
         <translation>未指定 MPQ。必须至少选择一个 MPQ 或插件。</translation>
     </message>
+    <message>
+        <source>Warning:</source>
+        <translation>警告：</translation>
+    </message>
+    <message>
+        <source>Plugins Can&apos;t Be Used</source>
+        <translation>插件无法使用</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
+        <translation>以下插件无法用于此程序，已取消勾选：</translation>
+    </message>
+    <message>
+        <source>%1 (crashed MPQDraft when it was loaded)</source>
+        <translation>%1（加载时导致 MPQDraft 崩溃）</translation>
+    </message>
+    <message>
+        <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
+        <translation>除非重新添加，否则不会再次加载。</translation>
+    </message>
 </context>
 <context>
     <name>PluginSettingsDialog</name>
@@ -385,6 +736,13 @@ File: %1</source>
     <message>
         <source>Settings Not Valid</source>
         <translation>设置无效</translation>
+    </message>
+</context>
+<context>
+    <name>SEMPQCreationWorker</name>
+    <message>
+        <source>SEMPQ file &apos;%1&apos; created successfully!</source>
+        <translation>已成功创建 SEMPQ 文件“%1”！</translation>
     </message>
 </context>
 <context>
@@ -592,6 +950,10 @@ File: %1</source>
     <message>
         <source>Do you want to overwrite it?</source>
         <translation>是否覆盖？</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>错误</translation>
     </message>
 </context>
 <context>

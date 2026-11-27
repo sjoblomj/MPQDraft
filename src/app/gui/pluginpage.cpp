@@ -12,6 +12,7 @@
 #include "pluginsettingsdialog.h"
 #include "helpers/ansitext.h"
 #include "helpers/samepath.h"
+#include "helpers/coremessagetext.h"
 #include "../../core/PatcherLimits.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -111,6 +112,12 @@ enum {
 static const char *const LOADING_PLUGIN_KEY = "PluginCrashes/loading";
 static const char *const CRASHED_PLUGINS_KEY = "PluginCrashes/crashed";
 
+// A warning under the list, in red. The text is shown as it is, not as HTML.
+static QString warningHtml(const QString &text)
+{
+    return QString("<font color='#d32f2f'><b>%1</b> %2</font>").arg(PluginPage::tr("Warning:"), text.toHtmlEscaped());
+}
+
 // The plugins that crashed MPQDraft as they were loaded, including one being loaded when it last ended
 static QStringList crashedPlugins()
 {
@@ -187,7 +194,7 @@ std::vector<std::string> PluginPage::getSelectedPluginPaths() const
     // together, validating the selection says why, and they stay as listed.
     // Only plugins the manager has are ordered, so the rest keep their places.
     std::vector<std::string> ordered;
-    std::string error;
+    CoreMessage error;
     if (pluginManager->orderSelection(selectedPaths, ordered, error) && ordered.size() == selectedPaths.size()) {
         return ordered;
     }
@@ -206,12 +213,12 @@ bool PluginPage::getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &mod
     for (const std::string &pathStr : getSelectedPluginPaths()) {
         // Get all modules for this plugin (plugin DLL + any auxiliary data files), and those carrying its settings
         std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
-        std::string modulesError;
+        CoreMessage modulesError;
         if (!pluginManager->getPluginModules(pathStr, pluginModules, modulesError)
             || !pluginManager->getSettingModules(pathStr, getSettingValues(pathStr), folder, pluginModules, modulesError)) {
             const PluginInfo *info = pluginManager->getPluginInfo(pathStr);
             error = tr("Plugin '%1': %2").arg(info ? QString::fromStdString(info->strPluginName) : fromAnsi(pathStr),
-                                               QString::fromStdString(modulesError));
+                                               coreMessageText(modulesError));
             return false;
         }
 
@@ -454,7 +461,7 @@ bool PluginPage::validatePage()
     const PluginManager::ValidationResult validation = pluginManager->validateSelection(selected);
     if (!validation.valid) {
         validatePluginSelection();
-        warningText->setText(QString("<font color='#d32f2f'><b>Warning:</b> %1</font>").arg(QString::fromStdString(validation.errorMessage).toHtmlEscaped()));
+        warningText->setText(warningHtml(coreMessageText(validation.errorMessage)));
         warningText->show();
         emit completeChanged();
         return false;
@@ -480,7 +487,7 @@ bool PluginPage::validatePage()
             list += QString("<li><b>%1</b> (%2): %3</li>")
                 .arg(QString::fromStdString(message.pluginName).toHtmlEscaped(),
                      message.error ? tr("error") : tr("warning"),
-                     QString::fromStdString(message.text).toHtmlEscaped());
+                     coreMessageText(message.text).toHtmlEscaped());
         }
     }
     list = "<ul>" + list + "</ul>";
@@ -504,18 +511,14 @@ void PluginPage::validatePluginSelection()
 
     // Update UI based on validation result
     if (!result.valid) {
-        QString errorMsg = QString("<font color='#d32f2f'><b>Warning:</b> %1</font>")
-                              .arg(QString::fromStdString(result.errorMessage));
-        warningText->setText(errorMsg);
+        warningText->setText(warningHtml(coreMessageText(result.errorMessage)));
         warningText->show();
         return;
     }
 
     // Such as for a SEMPQ without an MPQ
     if (pluginRequired && pluginRequired() && getSelectedPluginPaths().empty()) {
-        QString errorMsg = QString("<font color='#d32f2f'><b>Warning:</b> %1</font>")
-                              .arg(tr("No MPQ specified. At least one MPQ or one plugin must be selected."));
-        warningText->setText(errorMsg);
+        warningText->setText(warningHtml(tr("No MPQ specified. At least one MPQ or one plugin must be selected.")));
         warningText->show();
         return;
     }
@@ -607,11 +610,11 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     QString errorText;
     bool success = toAnsiPath(path, stdPath);
     if (success) {
-        std::string errorMessage;
+        CoreMessage errorMessage;
         noteLoading(path);
         success = pluginManager->addPlugin(stdPath, errorMessage);
         noteLoading(QString());
-        errorText = fromAnsi(errorMessage);
+        errorText = coreMessageText(errorMessage);
     } else {
         errorText = unsupportedTextMessage(path);
     }
@@ -800,7 +803,7 @@ void PluginPage::onConfigureClicked()
                 QStringList problems;
                 if (!manager->resolveSettings(key, values, resolved, messages)) {
                     for (const PluginManager::ReadinessMessage &message : messages) {
-                        problems << QString::fromStdString(message.text);
+                        problems << coreMessageText(message.text);
                     }
                 }
                 return problems.join("\n");

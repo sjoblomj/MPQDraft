@@ -24,6 +24,13 @@
 #include <stdio.h>
 #include <shlwapi.h>
 #include <utility>
+#include "../core/TextEncoding.h"
+
+// A path in the system code page, in UTF-8, for a message
+static std::string utf8Path(const std::string& path)
+{
+	return ansiToUtf8(path);
+}
 
 std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 {
@@ -53,7 +60,7 @@ std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 // Forward declarations
 /////////////////////////////////////////////////////////////////////////////
 
-static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std::string& errorMessage);
+static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage);
 
 /////////////////////////////////////////////////////////////////////////////
 // The file the SEMPQ is saved as
@@ -99,20 +106,20 @@ static bool IsSameFile(const std::string& first, const std::string& second)
 }
 
 // If the SEMPQ would be saved over one of the files it's made from, or the program it starts, says which. That file would be emptied before it's read.
-static bool IsOutputAnInput(const SEMPQCreationParams& params, std::string& errorMessage)
+static bool IsOutputAnInput(const SEMPQCreationParams& params, CoreMessage& errorMessage)
 {
 	// A relative path to the program is taken from the SEMPQ's folder, as the SEMPQ takes it
 	const std::string target = params.targetPath.empty() ? std::string() : pathFromFolder(params.targetPath, parentDirectory(FullPath(params.outputPath)));
-	std::vector<std::pair<const char*, std::string>> inputs = {
-		{"its MPQ", params.mpqPath}, {"its icon", params.iconPath}, {"the program it starts", target}};
+	std::vector<std::pair<CoreMessageCode, std::string>> inputs = {
+		{CoreMessageCode::SEMPQOverItsMPQ, params.mpqPath}, {CoreMessageCode::SEMPQOverItsIcon, params.iconPath}, {CoreMessageCode::SEMPQOverItsProgram, target}};
 	for (const MPQDRAFTPLUGINMODULE& module : params.pluginModules)
-		inputs.push_back({"a plugin file it contains", module.szModuleFileName});
+		inputs.push_back({CoreMessageCode::SEMPQOverAPluginFile, module.szModuleFileName});
 
 	for (const auto& input : inputs)
 	{
 		if (IsSameFile(params.outputPath, input.second))
 		{
-			errorMessage = std::string("The SEMPQ can't be saved over ") + input.first + ": " + input.second;
+			errorMessage = CoreMessage(input.first, {utf8Path(input.second)});
 			return true;
 		}
 	}
@@ -190,18 +197,18 @@ bool SEMPQCreator::createSEMPQ(
 	const SEMPQCreationParams& params,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
 	// Validate parameters
 	if (params.outputPath.empty())
 	{
-		errorMessage = "Output path is empty";
+		errorMessage = CoreMessage(CoreMessageCode::OutputPathEmpty);
 		return false;
 	}
 
 	if (params.sempqName.empty())
 	{
-		errorMessage = "SEMPQ name is empty";
+		errorMessage = CoreMessage(CoreMessageCode::SEMPQNameEmpty);
 		return false;
 	}
 
@@ -209,14 +216,19 @@ bool SEMPQCreator::createSEMPQ(
 	{
 		if (!isPathShortEnough(*path))
 		{
-			errorMessage = "Path is too long: " + *path;
+			errorMessage = CoreMessage(CoreMessageCode::PathTooLong, {utf8Path(*path)});
 			return false;
 		}
 	}
 
 	// Check the icon now, so that a bad one doesn't leave a partly written SEMPQ behind
-	if (!params.iconPath.empty() && !validateIconFile(params.iconPath, errorMessage))
+	// Its text is in English only, as IconFile's
+	std::string iconError;
+	if (!params.iconPath.empty() && !validateIconFile(params.iconPath, iconError))
+	{
+		errorMessage = CoreMessage::plain(iconError);
 		return false;
+	}
 
 	// MPQ is optional - but if specified, it must exist
 	bool hasMPQ = !params.mpqPath.empty();
@@ -226,7 +238,7 @@ bool SEMPQCreator::createSEMPQ(
 		limitError = checkPatchFlags(params.flags, params.shuntCount);
 	if (limitError)
 	{
-		errorMessage = limitError;
+		errorMessage = CoreMessage::plain(limitError);
 		return false;
 	}
 
@@ -241,10 +253,10 @@ bool SEMPQCreator::createSEMPQ(
 			if (earlier.dwComponentID == module.dwComponentID && earlier.dwModuleID == module.dwModuleID
 				&& _stricmp(earlier.szModuleFileName, module.szModuleFileName) != 0)
 			{
-				char szNumbers[64];
-				sprintf(szNumbers, "plugin 0x%08lX, file %lu", (unsigned long)module.dwComponentID, (unsigned long)module.dwModuleID);
-				errorMessage = std::string("Two of the plugins' files have the same numbers (") + szNumbers + "), so the SEMPQ couldn't tell them apart: "
-					+ earlier.szModuleFileName + " and " + module.szModuleFileName;
+				char szPlugin[16];
+				sprintf(szPlugin, "0x%08lX", (unsigned long)module.dwComponentID);
+				errorMessage = CoreMessage(CoreMessageCode::PluginFilesSameNumbers, {szPlugin, std::to_string((unsigned long)module.dwModuleID),
+					utf8Path(earlier.szModuleFileName), utf8Path(module.szModuleFileName)});
 				return false;
 			}
 		}
@@ -256,7 +268,7 @@ bool SEMPQCreator::createSEMPQ(
 		DWORD dwAttrib = GetFileAttributes(params.mpqPath.c_str());
 		if (dwAttrib == INVALID_FILE_ATTRIBUTES || (dwAttrib & FILE_ATTRIBUTE_DIRECTORY))
 		{
-			errorMessage = "The MPQ file does not exist: " + params.mpqPath;
+			errorMessage = CoreMessage(CoreMessageCode::MPQMissing, {utf8Path(params.mpqPath)});
 			return false;
 		}
 	}
@@ -267,21 +279,21 @@ bool SEMPQCreator::createSEMPQ(
 	// A SEMPQ is a program, and Windows only runs it as one if its name says so
 	if (!hasExeExtension(params.outputPath))
 	{
-		errorMessage = "The SEMPQ's file name has to end in .exe, or Windows won't run it: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::OutputNotExe, {utf8Path(params.outputPath)});
 		return false;
 	}
 
 	// Found out now, rather than once everything has been written
 	if (!CanBeReplaced(params.outputPath))
 	{
-		errorMessage = "Unable to replace file, which may be in use or read-only: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantReplaceFile, {utf8Path(params.outputPath)});
 		return false;
 	}
 
 	UnfinishedSEMPQ unfinished;
 	if (!unfinished.create(params.outputPath))
 	{
-		errorMessage = "Unable to create file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantCreateFile, {utf8Path(params.outputPath)});
 		return false;
 	}
 
@@ -315,7 +327,7 @@ bool SEMPQCreator::createSEMPQ(
 
 	if (!unfinished.finish(params.outputPath))
 	{
-		errorMessage = "Unable to replace file, which may be in use or read-only: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantReplaceFile, {utf8Path(params.outputPath)});
 		return false;
 	}
 
@@ -378,7 +390,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
 	if (progressCallback)
 		progressCallback(WRITE_STUB_INITIAL_PROGRESS, "Writing Executable Code...\n");
@@ -392,7 +404,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	// file and write the unmodified version of the stub.
 	if (!ExtractResource(NULL, MAKEINTRESOURCE(IDR_SEMPQSTUB), "EXE", filePath.c_str()))
 	{
-		errorMessage = "Unable to create file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantCreateFile, {utf8Path(params.outputPath)});
 		delete [] (BYTE*)pStubData;
 		return false;
 	}
@@ -401,7 +413,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	DWORD dwStubDataOffset = GetStubDataWriteOffset(filePath);
 	if (!dwStubDataOffset)
 	{
-		errorMessage = "Internal error: unable to locate stub data offset";
+		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"unable to locate stub data offset"});
 		delete [] (BYTE*)pStubData;
 		return false;
 	}
@@ -411,7 +423,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
 	if (hSEMPQ == INVALID_HANDLE_VALUE)
 	{
-		errorMessage = "Unable to open file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantOpenFile, {utf8Path(params.outputPath)});
 		delete [] (BYTE*)pStubData;
 		return false;
 	}
@@ -425,7 +437,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 		bRetVal = true;	// Success
 	else
 	{
-		errorMessage = "Unable to write to file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantWriteFile, {utf8Path(params.outputPath)});
 	}
 
 	CloseHandle(hSEMPQ);
@@ -439,7 +451,7 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
 	if (progressCallback)
 		progressCallback(WRITE_PLUGINS_INITIAL_PROGRESS, "Writing Plugins...\n");
@@ -450,7 +462,7 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	char szPatcherDLLPath[MAX_PATH + 1];
 	if (!ExtractTempResource(NULL, MAKEINTRESOURCE(IDR_PATCHERDLL), "DLL", szPatcherDLLPath))
 	{
-		errorMessage = "Unable to extract patcher DLL from resources";
+		errorMessage = CoreMessage(CoreMessageCode::CantExtractPatcher);
 		return false;
 	}
 
@@ -460,7 +472,7 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	if (!hEFSFile)
 	{
 		DeleteFileA(szPatcherDLLPath);
-		errorMessage = "Unable to open EFS file for writing";
+		errorMessage = CoreMessage(CoreMessageCode::CantOpenEFS);
 		return false;
 	}
 
@@ -478,7 +490,7 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	DeleteFileA(szPatcherDLLPath);
 	if (!bAddedDLL)
 	{
-		errorMessage = "Unable to write patcher DLL to EFS file";
+		errorMessage = CoreMessage(CoreMessageCode::CantWritePatcher);
 		CloseEFSFileForWrite(hEFSFile);
 		return false;
 	}
@@ -544,15 +556,15 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	if (iCurModule == params.pluginModules.size() && bNamesWritten) {
 		bRetVal = true;
 	} else if (!bCancel) {
-		errorMessage = "Unable to write plugins to file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantWritePlugins, {utf8Path(params.outputPath)});
 	} else {
-		errorMessage = "Operation cancelled by user";
+		errorMessage = CoreMessage(CoreMessageCode::Cancelled);
 	}
 
 	// Closing writes the list of the files, without which the SEMPQ can't find them
 	if (!CloseEFSFileForWrite(hEFSFile) && bRetVal)
 	{
-		errorMessage = "Unable to write the list of plugins to file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantWritePluginList, {utf8Path(params.outputPath)});
 		bRetVal = false;
 	}
 
@@ -564,7 +576,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
 	if (progressCallback)
 		progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "Writing MPQ Data...\n");
@@ -574,7 +586,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
 	if (hSEMPQ == INVALID_HANDLE_VALUE)
 	{
-		errorMessage = "Unable to open file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantOpenFile, {utf8Path(params.outputPath)});
 		return false;
 	}
 
@@ -583,7 +595,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 
 	if (hMPQ == INVALID_HANDLE_VALUE) {
-		errorMessage = "Unable to open MPQ: " + params.mpqPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantOpenMPQ, {utf8Path(params.mpqPath)});
 		CloseHandle(hSEMPQ);
 		return false;
 	}
@@ -600,7 +612,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	// bytes, and the EFS code is also smart enough to ensure this.
 	if ((dwMPQOffset % 512) != 0)
 	{
-		errorMessage = "Internal error: MPQ offset is not sector-aligned";
+		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"MPQ offset is not sector-aligned"});
 		CloseHandle(hMPQ);
 		CloseHandle(hSEMPQ);
 		return false;
@@ -611,7 +623,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
     // head.
 	if (dwMPQSize < 96)
 	{
-		errorMessage = "Invalid MPQ file (too small): " + params.mpqPath;
+		errorMessage = CoreMessage(CoreMessageCode::MPQTooSmall, {utf8Path(params.mpqPath)});
 		CloseHandle(hMPQ);
 		CloseHandle(hSEMPQ);
 		return false;
@@ -629,7 +641,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 
 	if (!lpbyReadBuffer)
 	{
-		errorMessage = "Unable to allocate memory (" + std::to_string(dwBufferSize) + " bytes)";
+		errorMessage = CoreMessage(CoreMessageCode::OutOfMemory, {std::to_string(dwBufferSize)});
 		CloseHandle(hMPQ);
 		CloseHandle(hSEMPQ);
 		return false;
@@ -679,9 +691,9 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		SetEndOfFile(hSEMPQ);
 		bRetVal = true;
 	} else if (!bCancel) {
-		errorMessage = "Unable to write to file: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantWriteFile, {utf8Path(params.outputPath)});
 	} else {
-		errorMessage = "Operation cancelled by user";
+		errorMessage = CoreMessage(CoreMessageCode::Cancelled);
 	}
 
 	delete [] lpbyReadBuffer;
@@ -696,12 +708,12 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 }
 
 // Helper: Create STUBDATA structure from parameters
-static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std::string& errorMessage)
+static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
 {
 	// Validate parameters
 	if (params.sempqName.empty())
 	{
-		errorMessage = "Invalid parameters: sempqName is required";
+		errorMessage = CoreMessage(CoreMessageCode::SEMPQNameEmpty);
 		return nullptr;
 	}
 
@@ -711,13 +723,13 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 
 	if (!bUseRegistry && !bUseCustomPath)
 	{
-		errorMessage = "Either registry parameters or target path must be specified";
+		errorMessage = CoreMessage(CoreMessageCode::NoTarget);
 		return nullptr;
 	}
 
 	if (bUseRegistry && bUseCustomPath)
 	{
-		errorMessage = "Cannot specify both registry parameters and target path";
+		errorMessage = CoreMessage(CoreMessageCode::BothTargets);
 		return nullptr;
 	}
 
@@ -737,7 +749,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 		// The file names are added to the folder in the registry. When the registry has the program itself, there are none.
 		if (!params.valueIsFullPath && (params.targetFileName.empty() || params.spawnFileName.empty()))
 		{
-			errorMessage = "Target filename and spawn filename are required for registry-based games";
+			errorMessage = CoreMessage(CoreMessageCode::RegistryFileNamesMissing);
 			return nullptr;
 		}
 
@@ -756,7 +768,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 
 		if (!lpszFileName || !*lpszFileName)
 		{
-			errorMessage = "Invalid target path: cannot extract filename";
+			errorMessage = CoreMessage(CoreMessageCode::TargetWithoutFileName);
 			return nullptr;
 		}
 
@@ -780,7 +792,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, std
 	// It shouldn't be possible for this to happen, but who knows
 	if (nStubSize > STUBDATASIZE)
 	{
-		errorMessage = "Stub data size (" + std::to_string(nStubSize) + ") exceeds maximum (" + std::to_string(STUBDATASIZE) + ")";
+		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"Stub data size (" + std::to_string(nStubSize) + ") exceeds maximum (" + std::to_string(STUBDATASIZE) + ")"});
 		return nullptr;
 	}
 
@@ -918,11 +930,11 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	const std::string& filePath,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
 	if (cancellationCheck && cancellationCheck())
 	{
-		errorMessage = "Operation cancelled";
+		errorMessage = CoreMessage(CoreMessageCode::Cancelled);
 		return false;
 	}
 
@@ -933,7 +945,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	DWORD dwAttrib = GetFileAttributes(params.iconPath.c_str());
 	if (dwAttrib == INVALID_FILE_ATTRIBUTES || (dwAttrib & FILE_ATTRIBUTE_DIRECTORY))
 	{
-		errorMessage = "The icon file does not exist: " + params.iconPath;
+		errorMessage = CoreMessage(CoreMessageCode::IconMissing, {utf8Path(params.iconPath)});
 		return false;
 	}
 
@@ -942,7 +954,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hIconFile == INVALID_HANDLE_VALUE)
 	{
-		errorMessage = "Unable to open icon file: " + params.iconPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantOpenIcon, {utf8Path(params.iconPath)});
 		return false;
 	}
 
@@ -956,7 +968,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		dwBytesRead != dwIconFileSize)
 	{
 		CloseHandle(hIconFile);
-		errorMessage = "Unable to read icon file: " + params.iconPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantReadIcon, {utf8Path(params.iconPath)});
 		return false;
 	}
 	CloseHandle(hIconFile);
@@ -965,7 +977,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	std::string iconError;
 	if (!validateIconData(lpIconData, dwIconFileSize, iconError))
 	{
-		errorMessage = "Invalid icon file: " + params.iconPath + ". " + iconError + ".";
+		errorMessage = CoreMessage(CoreMessageCode::InvalidIcon, {utf8Path(params.iconPath), iconError});
 		return false;
 	}
 
@@ -977,7 +989,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	std::vector<ExistingResource> stubIcons;
 	if (!FindIconResources(filePath, stubIcons))
 	{
-		errorMessage = "Unable to read the resources of: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantReadResources, {utf8Path(params.outputPath)});
 		return false;
 	}
 
@@ -985,7 +997,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	HANDLE hUpdate = BeginUpdateResource(filePath.c_str(), FALSE);
 	if (hUpdate == NULL)
 	{
-		errorMessage = "Unable to begin resource update on: " + params.outputPath;
+		errorMessage = CoreMessage(CoreMessageCode::CantBeginResourceUpdate, {utf8Path(params.outputPath)});
 		return false;
 	}
 
@@ -1016,7 +1028,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		if (!UpdateResource(hUpdate, resource.lpszType, lpszName, resource.wLanguage, NULL, 0))
 		{
 			bSuccess = false;
-			errorMessage = "Unable to remove the stub's own icon";
+			errorMessage = CoreMessage(CoreMessageCode::CantRemoveStubIcon);
 			break;
 		}
 	}
@@ -1050,7 +1062,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 			lpImageData, dwImageSize))
 		{
 			bSuccess = false;
-			errorMessage = "Unable to update icon resource #" + std::to_string(nIconId);
+			errorMessage = CoreMessage(CoreMessageCode::CantUpdateIcon, {std::to_string(nIconId)});
 		}
 
 		// Fill in the GRPICONDIRENTRY
@@ -1072,7 +1084,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 			lpGrpIconData, dwGrpIconSize))
 		{
 			bSuccess = false;
-			errorMessage = "Unable to update group icon resource";
+			errorMessage = CoreMessage(CoreMessageCode::CantUpdateGroupIcon);
 		}
 	}
 
@@ -1080,7 +1092,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	{
 		if (bSuccess)
 		{
-			errorMessage = "Unable to commit resource updates to: " + params.outputPath;
+			errorMessage = CoreMessage(CoreMessageCode::CantCommitResources, {utf8Path(params.outputPath)});
 			bSuccess = false;
 		}
 	}
@@ -1108,12 +1120,12 @@ bool SEMPQCreator::createSEMPQ(
 	const SEMPQCreationParams& params,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
     (void)params;            // Suppress unused parameter warning
     (void)progressCallback;  // Suppress unused parameter warning
     (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = "SEMPQ creation is only supported on Windows";
+	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
 }
 
@@ -1122,12 +1134,12 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
     (void)params;            // Suppress unused parameter warning
     (void)progressCallback;  // Suppress unused parameter warning
     (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = "SEMPQ creation is only supported on Windows";
+	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
 }
 
@@ -1136,12 +1148,12 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
     (void)params;            // Suppress unused parameter warning
     (void)progressCallback;  // Suppress unused parameter warning
     (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = "SEMPQ creation is only supported on Windows";
+	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
 }
 
@@ -1150,12 +1162,12 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
     (void)params;            // Suppress unused parameter warning
     (void)progressCallback;  // Suppress unused parameter warning
     (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = "SEMPQ creation is only supported on Windows";
+	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
 }
 
@@ -1164,12 +1176,12 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	const std::string&,
 	ProgressCallback progressCallback,
 	CancellationCheck cancellationCheck,
-	std::string& errorMessage)
+	CoreMessage& errorMessage)
 {
     (void)params;            // Suppress unused parameter warning
     (void)progressCallback;  // Suppress unused parameter warning
     (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = "SEMPQ creation is only supported on Windows";
+	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
 }
 

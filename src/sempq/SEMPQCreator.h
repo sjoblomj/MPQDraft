@@ -13,6 +13,7 @@
 #ifndef SEMPQCREATOR_H
 #define SEMPQCREATOR_H
 
+#include "../core/CoreMessage.h"
 #include <string>
 #include <vector>
 #include <functional>
@@ -94,7 +95,7 @@ public:
 		const SEMPQCreationParams& params,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
-		std::string& errorMessage
+		CoreMessage& errorMessage
 	);
 
 private:
@@ -107,7 +108,7 @@ private:
 		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
-		std::string& errorMessage
+		CoreMessage& errorMessage
 	);
 
 	// Step 2: Write plugins (5% - 20%)
@@ -116,7 +117,7 @@ private:
 		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
-		std::string& errorMessage
+		CoreMessage& errorMessage
 	);
 
 	// Step 3: Write MPQ data (20% - 100%)
@@ -125,7 +126,7 @@ private:
 		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
-		std::string& errorMessage
+		CoreMessage& errorMessage
 	);
 
 	// Optional: Write custom icon to SEMPQ (called after writeStubToSEMPQ if iconPath is set)
@@ -134,7 +135,7 @@ private:
 		const std::string& filePath,
 		ProgressCallback progressCallback,
 		CancellationCheck cancellationCheck,
-		std::string& errorMessage
+		CoreMessage& errorMessage
 	);
 };
 

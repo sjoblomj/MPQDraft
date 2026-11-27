@@ -18,7 +18,7 @@ bool SEMPQParamsBuilder::buildParams(
     const SEMPQTargetSettings& targetSettings,
     const std::vector<MPQDRAFTPLUGINMODULE>& pluginModules,
     SEMPQCreationParams& outParams,
-    std::string& errorMessage)
+    CoreMessage& errorMessage)
 {
     // Copy basic settings
     outParams.sempqName = basicSettings.sempqName;
@@ -42,7 +42,7 @@ bool SEMPQParamsBuilder::buildParams(
             return buildCustomPathParams(targetSettings, outParams, errorMessage);
 
         default:
-            errorMessage = "Internal error: unknown target mode";
+            errorMessage = CoreMessage(CoreMessageCode::InternalError, {"unknown target mode"});
             return false;
     }
 }
@@ -50,11 +50,11 @@ bool SEMPQParamsBuilder::buildParams(
 bool SEMPQParamsBuilder::buildSupportedGameParams(
     const SEMPQTargetSettings& targetSettings,
     SEMPQCreationParams& params,
-    std::string& errorMessage)
+    CoreMessage& errorMessage)
 {
     // Validate that we have a selected component
     if (!targetSettings.selectedComponent) {
-        errorMessage = "No game component selected";
+        errorMessage = CoreMessage(CoreMessageCode::NoGameComponent);
         return false;
     }
 
@@ -85,7 +85,7 @@ bool SEMPQParamsBuilder::buildSupportedGameParams(
     }
 
     if (!foundGame) {
-        errorMessage = "Internal error: could not find parent game for selected component";
+        errorMessage = CoreMessage(CoreMessageCode::InternalError, {"could not find parent game for selected component"});
         return false;
     }
 
@@ -107,16 +107,16 @@ bool SEMPQParamsBuilder::buildSupportedGameParams(
 bool SEMPQParamsBuilder::buildCustomRegistryParams(
     const SEMPQTargetSettings& targetSettings,
     SEMPQCreationParams& params,
-    std::string& errorMessage)
+    CoreMessage& errorMessage)
 {
     // Validate required fields
     if (targetSettings.customRegistryKey.empty()) {
-        errorMessage = "Custom registry key is empty";
+        errorMessage = CoreMessage(CoreMessageCode::RegistryKeyEmpty);
         return false;
     }
 
     if (targetSettings.customRegistryValue.empty()) {
-        errorMessage = "Custom registry value is empty";
+        errorMessage = CoreMessage(CoreMessageCode::RegistryValueEmpty);
         return false;
     }
 
@@ -124,12 +124,12 @@ bool SEMPQParamsBuilder::buildCustomRegistryParams(
     // When valueIsFullPath is true, the filenames are derived from the registry value at runtime.
     if (!targetSettings.customRegistryIsFullPath) {
         if (targetSettings.customRegistryExe.empty()) {
-            errorMessage = "Executable filename is empty";
+            errorMessage = CoreMessage(CoreMessageCode::ExeFileNameEmpty);
             return false;
         }
 
         if (targetSettings.customRegistryTargetFile.empty()) {
-            errorMessage = "Target filename is empty";
+            errorMessage = CoreMessage(CoreMessageCode::TargetFileNameEmpty);
             return false;
         }
     }
@@ -152,11 +152,11 @@ bool SEMPQParamsBuilder::buildCustomRegistryParams(
 bool SEMPQParamsBuilder::buildCustomPathParams(
     const SEMPQTargetSettings& targetSettings,
     SEMPQCreationParams& params,
-    std::string& errorMessage)
+    CoreMessage& errorMessage)
 {
     // Validate required fields
     if (targetSettings.customTargetPath.empty()) {
-        errorMessage = "Custom target path is empty";
+        errorMessage = CoreMessage(CoreMessageCode::CustomTargetEmpty);
         return false;
     }
 

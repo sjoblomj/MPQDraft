@@ -480,9 +480,9 @@ private slots:
 		params.pluginModules.assign(MAX_MPQDRAFT_PLUGINS + 1, makeModule(TRUE));
 
 		SEMPQCreator creator;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("Too many plugins"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("Too many plugins"), errorMessage.text().c_str());
 		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
 	}
 
@@ -528,9 +528,9 @@ private slots:
 		params.pluginModules.assign(1, makeModule(TRUE));
 
 		SEMPQCreator creator;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("shunt count"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("shunt count"), errorMessage.text().c_str());
 		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
 	}
 };

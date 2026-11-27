@@ -100,6 +100,7 @@ if(WIN32 OR MINGW)
         dll/PluginServer.cpp
         core/PluginLoader.cpp
         core/PluginDescription.cpp
+        core/CoreMessage.cpp
         core/ProgramVersion.cpp
         core/PluginSettings.cpp
         core/TextEncoding.cpp
@@ -182,6 +183,7 @@ if(BUILD_GUI)
         app/gui/mpqpage.cpp
         app/gui/pluginsettingsdialog.cpp
         app/gui/helpers/sempqparamsbuilder.cpp
+        app/gui/helpers/coremessagetext.cpp
         app/gui/helpers/droppedfiles.cpp
         app/gui/helpers/mpqfiles.cpp
         app/gui/helpers/qttranslations.cpp
@@ -193,6 +195,7 @@ if(BUILD_GUI)
         core/PluginManager.cpp
         core/PluginLoader.cpp
         core/PluginDescription.cpp
+        core/CoreMessage.cpp
         core/ProgramVersion.cpp
         core/PluginSettings.cpp
         core/TextEncoding.cpp

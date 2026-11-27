@@ -640,7 +640,7 @@ static std::string quoted(const std::string &name)
 	return "'" + name + "'";
 }
 
-bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::vector<size_t> &order, std::string &error,
+bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::vector<size_t> &order, CoreMessage &error,
 	const std::map<std::string, std::string> &knownNames)
 {
 	const size_t nPlugins = plugins.size();
@@ -669,8 +669,7 @@ bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::ve
 			std::map<std::string, size_t>::const_iterator other = placeOf.find(plugin.conflicts[j]);
 			if (other != placeOf.end() && other->second != i)
 			{
-				error = "The plugins " + quoted(plugin.name) + " and " + quoted(plugins[other->second]->name) + " can't be used together: "
-					+ quoted(plugin.name) + " doesn't work with the other. Choose only one of them.";
+				error = CoreMessage(CoreMessageCode::PluginsConflict, {plugin.name, plugins[other->second]->name});
 				return false;
 			}
 		}
@@ -681,8 +680,8 @@ bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::ve
 			if (other == placeOf.end())
 			{
 				std::map<std::string, std::string>::const_iterator known = knownNames.find(plugin.needs[j]);
-				error = "The plugin " + quoted(plugin.name) + " needs the plugin " + quoted(known != knownNames.end() ? known->second : plugin.needs[j])
-					+ (known != knownNames.end() ? ", which isn't selected. Select that one too." : ", which isn't in the list. Add that one too.");
+				error = known != knownNames.end() ? CoreMessage(CoreMessageCode::PluginNeedsUnselected, {plugin.name, known->second})
+					: CoreMessage(CoreMessageCode::PluginNeedsMissing, {plugin.name, plugin.needs[j]});
 				return false;
 			}
 			if (other->second != i)
@@ -751,9 +750,9 @@ bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::ve
 		if (stuck[i])
 			names.push_back(quoted(plugins[i]->name));
 	}
-	error = "The plugins ";
+	std::string list;
 	for (size_t i = 0; i < names.size(); i++)
-		error += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
-	error += " can't be used together: each has to be loaded after another of them.";
+		list += (i == 0 ? "" : ", ") + names[i];
+	error = CoreMessage(CoreMessageCode::PluginsInACircle, {list});
 	return false;
 }

@@ -565,11 +565,11 @@ private slots:
 			pointers.insert(pointers.begin() + place, NULL);
 
 		std::vector<size_t> order;
-		std::string error;
+		CoreMessage error;
 		if (!OrderPlugins(pointers, order, error, knownNames))
-			return "error: " + QString::fromStdString(error);
+			return "error: " + QString::fromStdString(error.text());
 		if (!error.empty())
-			return "ordered, yet with the error: " + QString::fromStdString(error);
+			return "ordered, yet with the error: " + QString::fromStdString(error.text());
 
 		QStringList ids;
 		for (size_t place : order)

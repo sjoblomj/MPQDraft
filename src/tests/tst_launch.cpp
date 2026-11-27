@@ -78,9 +78,9 @@ private:
 	void verifySempqRejected(const SEMPQCreationParams& params)
 	{
 		SEMPQCreator creator;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("too long"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("too long"), errorMessage.text().c_str());
 		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
 	}
 
@@ -382,9 +382,9 @@ private slots:
 		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod").toStdString();
 
 		SEMPQCreator creator;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
-		QVERIFY2(QString::fromStdString(errorMessage).contains(".exe"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains(".exe"), errorMessage.text().c_str());
 		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
 	}
 

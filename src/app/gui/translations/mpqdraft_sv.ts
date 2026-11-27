@@ -9,6 +9,333 @@
     </message>
 </context>
 <context>
+    <name>CoreMessages</name>
+    <message>
+        <source>Internal error: %1</source>
+        <translation>Internt fel: %1</translation>
+    </message>
+    <message>
+        <source>Operation cancelled by user</source>
+        <translation>Åtgärden avbröts av användaren</translation>
+    </message>
+    <message>
+        <source>Plugins can only be used on Windows.</source>
+        <translation>Insticksmoduler kan bara användas i Windows.</translation>
+    </message>
+    <message>
+        <source>SEMPQ creation is only supported on Windows</source>
+        <translation>SEMPQs kan bara skapas i Windows</translation>
+    </message>
+    <message>
+        <source>The plugin hasn&apos;t been added.</source>
+        <translation>Insticksmodulen har inte lagts till.</translation>
+    </message>
+    <message>
+        <source>(The plugin gave a message that isn&apos;t valid UTF-8 text.)</source>
+        <translation>(Insticksmodulen gav ett meddelande som inte är giltig UTF-8-text.)</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; could not be loaded.</source>
+        <translation>Insticksmodulen &apos;%1&apos; kunde inte laddas.</translation>
+    </message>
+    <message>
+        <source>The file may not be a valid MPQDraft plugin, or it may be missing required dependencies.</source>
+        <translation>Filen är kanske inte en giltig insticksmodul för MPQDraft, eller så saknas filer som den behöver.</translation>
+    </message>
+    <message>
+        <source>Failed to load plugin &apos;%1&apos;.</source>
+        <translation>Misslyckades med att ladda insticksmodulen &apos;%1&apos;.</translation>
+    </message>
+    <message>
+        <source>The plugin couldn&apos;t give the files it needs in the game.</source>
+        <translation>Insticksmodulen kunde inte ange de filer den behöver i spelet.</translation>
+    </message>
+    <message>
+        <source>The plugin&apos;s files can&apos;t be told apart in the game.</source>
+        <translation>Insticksmodulens filer går inte att skilja åt i spelet.</translation>
+    </message>
+    <message>
+        <source>One of the plugin&apos;s files has the number 0, which is the plugin&apos;s own.</source>
+        <translation>En av insticksmodulens filer har numret 0, som är insticksmodulens eget.</translation>
+    </message>
+    <message>
+        <source>Two of the plugin&apos;s files have the same number (%1).</source>
+        <translation>Två av insticksmodulens filer har samma nummer (%1).</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together, as they&apos;re the same plugin. Choose only one of them.</source>
+        <translation>Insticksmodulerna &apos;%1&apos; och &apos;%2&apos; kan inte användas tillsammans, eftersom de är samma insticksmodul. Välj bara en av dem.</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together, as they have the same ID. They may be two copies of the same plugin.</source>
+        <translation>Insticksmodulerna &apos;%1&apos; och &apos;%2&apos; kan inte användas tillsammans, eftersom de har samma ID. De kan vara två kopior av samma insticksmodul.</translation>
+    </message>
+    <message>
+        <source>Too many plugins selected. Maximum allowed: %1</source>
+        <translation>För många insticksmoduler valda. Högst %1 tillåts.</translation>
+    </message>
+    <message>
+        <source>Too many plugin modules. Plugins and their auxiliary modules exceed the limit. Maximum allowed: %1</source>
+        <translation>För många filer från insticksmoduler. Insticksmodulerna och deras filer är fler än gränsen. Högst %1 tillåts.</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together: &apos;%1&apos; doesn&apos;t work with the other. Choose only one of them.</source>
+        <translation>Insticksmodulerna &apos;%1&apos; och &apos;%2&apos; kan inte användas tillsammans: &apos;%1&apos; fungerar inte med den andra. Välj bara en av dem.</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t selected. Select that one too.</source>
+        <translation>Insticksmodulen &apos;%1&apos; behöver insticksmodulen &apos;%2&apos;, som inte är vald. Välj den också.</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t in the list. Add that one too.</source>
+        <translation>Insticksmodulen &apos;%1&apos; behöver insticksmodulen &apos;%2&apos;, som inte finns i listan. Lägg till den också.</translation>
+    </message>
+    <message>
+        <source>The plugins %1 can&apos;t be used together: each has to be loaded after another of them.</source>
+        <translation>Insticksmodulerna %1 kan inte användas tillsammans: var och en måste laddas efter en annan av dem.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file&apos;s path is too long.</source>
+        <translation>&apos;%1&apos;: filens sökväg är för lång.</translation>
+    </message>
+    <message>
+        <source>The folder for temporary files has too long a path.</source>
+        <translation>Mappen för tillfälliga filer har för lång sökväg.</translation>
+    </message>
+    <message>
+        <source>The plugin&apos;s settings couldn&apos;t be written to %1.</source>
+        <translation>Insticksmodulens inställningar kunde inte skrivas till %1.</translation>
+    </message>
+    <message>
+        <source>The plugin option &apos;%1&apos; has no &apos;=&apos;, as in name=value.</source>
+        <translation>Insticksmodulsinställningen &apos;%1&apos; saknar &apos;=&apos;, som i namn=värde.</translation>
+    </message>
+    <message>
+        <source>No selected plugin has the ID &apos;%1&apos;, given in the plugin option &apos;%2&apos;.</source>
+        <translation>Ingen vald insticksmodul har ID:t &apos;%1&apos;, som anges i insticksmodulsinställningen &apos;%2&apos;.</translation>
+    </message>
+    <message>
+        <source>No selected plugin has the setting &apos;%1&apos;, given in the plugin option &apos;%2&apos;.</source>
+        <translation>Ingen vald insticksmodul har inställningen &apos;%1&apos;, som anges i insticksmodulsinställningen &apos;%2&apos;.</translation>
+    </message>
+    <message>
+        <source>Several selected plugins have the setting &apos;%1&apos;. Give the plugin&apos;s ID with it, as one of %2.</source>
+        <translation>Flera valda insticksmoduler har inställningen &apos;%1&apos;. Ange insticksmodulens ID med den, som en av %2.</translation>
+    </message>
+    <message>
+        <source>The setting &apos;%1&apos; is given more than once.</source>
+        <translation>Inställningen &apos;%1&apos; anges mer än en gång.</translation>
+    </message>
+    <message>
+        <source>The plugin has no setting &apos;%1&apos;.</source>
+        <translation>Insticksmodulen har ingen inställning &apos;%1&apos;.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be yes or no, not &apos;%2&apos;.</source>
+        <translation>&apos;%1&apos; måste vara ja eller nej, inte &apos;%2&apos;.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be one of %2, not &apos;%3&apos;.</source>
+        <translation>&apos;%1&apos; måste vara en av %2, inte &apos;%3&apos;.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be on one line.</source>
+        <translation>&apos;%1&apos; måste stå på en rad.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; isn&apos;t valid UTF-8 text.</source>
+        <translation>&apos;%1&apos; är inte giltig UTF-8-text.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; needs a value.</source>
+        <translation>&apos;%1&apos; behöver ett värde.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file&apos;s path, %2, isn&apos;t a full path.</source>
+        <translation>&apos;%1&apos;: filens sökväg, %2, är inte en fullständig sökväg.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: there&apos;s no file %2.</source>
+        <translation>&apos;%1&apos;: det finns ingen fil %2.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file %2 has a name that can&apos;t be used with this computer&apos;s language settings.</source>
+        <translation>&apos;%1&apos;: filen %2 har ett namn som inte kan användas med datorns språkinställningar.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file must be a %2 file.</source>
+        <translation>&apos;%1&apos;: filen måste vara en %2-fil.</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over its MPQ: %1</source>
+        <translation>SEMPQ:n kan inte sparas över sin egen MPQ: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over its icon: %1</source>
+        <translation>SEMPQ:n kan inte sparas över sin egen ikon: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over the program it starts: %1</source>
+        <translation>SEMPQ:n kan inte sparas över programmet den startar: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over a plugin file it contains: %1</source>
+        <translation>SEMPQ:n kan inte sparas över en fil från en insticksmodul som den innehåller: %1</translation>
+    </message>
+    <message>
+        <source>Output path is empty</source>
+        <translation>Utdatabanan är tom</translation>
+    </message>
+    <message>
+        <source>SEMPQ name is empty</source>
+        <translation>SEMPQ-namnet är tomt</translation>
+    </message>
+    <message>
+        <source>Path is too long: %1</source>
+        <translation>Sökvägen är för lång: %1</translation>
+    </message>
+    <message>
+        <source>Two of the plugins&apos; files have the same numbers (plugin %1, file %2), so the SEMPQ couldn&apos;t tell them apart: %3 and %4</source>
+        <translation>Två av insticksmodulernas filer har samma nummer (insticksmodul %1, fil %2), så SEMPQ:n skulle inte kunna skilja dem åt: %3 och %4</translation>
+    </message>
+    <message>
+        <source>The MPQ file does not exist: %1</source>
+        <translation>MPQ-filen finns inte: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ&apos;s file name has to end in .exe, or Windows won&apos;t run it: %1</source>
+        <translation>SEMPQ:ns filnamn måste sluta på .exe, annars kör Windows den inte: %1</translation>
+    </message>
+    <message>
+        <source>Unable to replace file, which may be in use or read-only: %1</source>
+        <translation>Kunde inte ersätta filen, som kanske används eller är skrivskyddad: %1</translation>
+    </message>
+    <message>
+        <source>Unable to create file: %1</source>
+        <translation>Kunde inte skapa filen: %1</translation>
+    </message>
+    <message>
+        <source>Unable to open file: %1</source>
+        <translation>Kunde inte öppna filen: %1</translation>
+    </message>
+    <message>
+        <source>Unable to write to file: %1</source>
+        <translation>Kunde inte skriva till filen: %1</translation>
+    </message>
+    <message>
+        <source>Unable to extract patcher DLL from resources</source>
+        <translation>Kunde inte packa upp patcherns DLL från resurserna</translation>
+    </message>
+    <message>
+        <source>Unable to open EFS file for writing</source>
+        <translation>Kunde inte öppna EFS-filen för skrivning</translation>
+    </message>
+    <message>
+        <source>Unable to write patcher DLL to EFS file</source>
+        <translation>Kunde inte skriva patcherns DLL till EFS-filen</translation>
+    </message>
+    <message>
+        <source>Unable to write plugins to file: %1</source>
+        <translation>Kunde inte skriva insticksmodulerna till filen: %1</translation>
+    </message>
+    <message>
+        <source>Unable to write the list of plugins to file: %1</source>
+        <translation>Kunde inte skriva listan över insticksmoduler till filen: %1</translation>
+    </message>
+    <message>
+        <source>Unable to open MPQ: %1</source>
+        <translation>Kunde inte öppna MPQ:n: %1</translation>
+    </message>
+    <message>
+        <source>Invalid MPQ file (too small): %1</source>
+        <translation>Ogiltig MPQ-fil (för liten): %1</translation>
+    </message>
+    <message>
+        <source>Unable to allocate memory (%1 bytes)</source>
+        <translation>Kunde inte reservera minne (%1 byte)</translation>
+    </message>
+    <message>
+        <source>Either registry parameters or target path must be specified</source>
+        <translation>Antingen registerinställningar eller en sökväg till målet måste anges</translation>
+    </message>
+    <message>
+        <source>Cannot specify both registry parameters and target path</source>
+        <translation>Både registerinställningar och en sökväg till målet kan inte anges</translation>
+    </message>
+    <message>
+        <source>Target filename and spawn filename are required for registry-based games</source>
+        <translation>Målets filnamn och det startade programmets filnamn behövs för spel som hittas i registret</translation>
+    </message>
+    <message>
+        <source>Invalid target path: cannot extract filename</source>
+        <translation>Ogiltig sökväg till målet: filnamnet kan inte tas fram</translation>
+    </message>
+    <message>
+        <source>The icon file does not exist: %1</source>
+        <translation>Ikonfilen finns inte: %1</translation>
+    </message>
+    <message>
+        <source>Unable to open icon file: %1</source>
+        <translation>Kunde inte öppna ikonfilen: %1</translation>
+    </message>
+    <message>
+        <source>Unable to read icon file: %1</source>
+        <translation>Kunde inte läsa ikonfilen: %1</translation>
+    </message>
+    <message>
+        <source>Invalid icon file: %1. %2.</source>
+        <translation>Ogiltig ikonfil: %1. %2.</translation>
+    </message>
+    <message>
+        <source>Unable to read the resources of: %1</source>
+        <translation>Kunde inte läsa resurserna i: %1</translation>
+    </message>
+    <message>
+        <source>Unable to begin resource update on: %1</source>
+        <translation>Kunde inte börja uppdatera resurserna i: %1</translation>
+    </message>
+    <message>
+        <source>Unable to remove the stub&apos;s own icon</source>
+        <translation>Kunde inte ta bort startprogrammets egen ikon</translation>
+    </message>
+    <message>
+        <source>Unable to update icon resource #%1</source>
+        <translation>Kunde inte uppdatera ikonresurs nr %1</translation>
+    </message>
+    <message>
+        <source>Unable to update group icon resource</source>
+        <translation>Kunde inte uppdatera ikongruppsresursen</translation>
+    </message>
+    <message>
+        <source>Unable to commit resource updates to: %1</source>
+        <translation>Kunde inte spara resursuppdateringarna i: %1</translation>
+    </message>
+    <message>
+        <source>No game component selected</source>
+        <translation>Ingen spelkomponent vald</translation>
+    </message>
+    <message>
+        <source>Custom registry key is empty</source>
+        <translation>Den egna registernyckeln är tom</translation>
+    </message>
+    <message>
+        <source>Custom registry value is empty</source>
+        <translation>Det egna registervärdet är tomt</translation>
+    </message>
+    <message>
+        <source>Executable filename is empty</source>
+        <translation>Programmets filnamn är tomt</translation>
+    </message>
+    <message>
+        <source>Target filename is empty</source>
+        <translation>Målets filnamn är tomt</translation>
+    </message>
+    <message>
+        <source>Custom target path is empty</source>
+        <translation>Den egna sökvägen till målet är tom</translation>
+    </message>
+</context>
+<context>
     <name>MPQSelectionPage</name>
     <message>
         <source>Select MPQ Files</source>
@@ -69,6 +396,10 @@
     <message>
         <source>Select Folder Containing MPQ Files</source>
         <translation>Välj mapp som innehåller MPQ-filer</translation>
+    </message>
+    <message>
+        <source>Folder does not exist</source>
+        <translation>Mappen finns inte</translation>
     </message>
 </context>
 <context>
@@ -343,6 +674,26 @@ Fil: %1</translation>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
         <translation>Ingen MPQ angiven. Minst en MPQ eller en insticksmodul måste väljas.</translation>
     </message>
+    <message>
+        <source>Warning:</source>
+        <translation>Varning:</translation>
+    </message>
+    <message>
+        <source>Plugins Can&apos;t Be Used</source>
+        <translation>Insticksmoduler kan inte användas</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
+        <translation>De här insticksmodulerna kan inte användas med det här programmet och har avmarkerats:</translation>
+    </message>
+    <message>
+        <source>%1 (crashed MPQDraft when it was loaded)</source>
+        <translation>%1 (kraschade MPQDraft när den laddades)</translation>
+    </message>
+    <message>
+        <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
+        <translation>Den laddas inte igen om den inte läggs till igen.</translation>
+    </message>
 </context>
 <context>
     <name>PluginSettingsDialog</name>
@@ -385,6 +736,13 @@ Fil: %1</translation>
     <message>
         <source>Settings Not Valid</source>
         <translation>Ogiltiga inställningar</translation>
+    </message>
+</context>
+<context>
+    <name>SEMPQCreationWorker</name>
+    <message>
+        <source>SEMPQ file &apos;%1&apos; created successfully!</source>
+        <translation>SEMPQ-filen &apos;%1&apos; skapades!</translation>
     </message>
 </context>
 <context>
@@ -594,6 +952,10 @@ Fil: %1</translation>
     <message>
         <source>Do you want to overwrite it?</source>
         <translation>Vill du skriva över den?</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Fel</translation>
     </message>
 </context>
 <context>

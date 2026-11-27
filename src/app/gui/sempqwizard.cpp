@@ -19,6 +19,7 @@
 #include "helpers/gamedata_qt.h"
 #include "../../sempq/SEMPQCreator.h"
 #include "helpers/sempqparamsbuilder.h"
+#include "helpers/coremessagetext.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -2238,9 +2239,9 @@ bool SEMPQWizard::buildCreationParams(SEMPQCreationParams &params, QString &erro
     }
 
     // Build SEMPQ creation parameters
-    std::string builderError;
+    CoreMessage builderError;
     if (!SEMPQParamsBuilder::buildParams(basicSettings, targetSettings, pluginModules, params, builderError)) {
-        errorMessage = QString::fromStdString(builderError);
+        errorMessage = coreMessageText(builderError);
         return false;
     }
 
@@ -2266,12 +2267,12 @@ void SEMPQCreationWorker::run()
         return cancelRequested.load();
     };
 
-    std::string errorMessage;
+    CoreMessage errorMessage;
     bool success = false;
 #ifdef _WIN32
     success = creator.createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
 #else
-    errorMessage = "SEMPQ creation is not supported on this platform.";
+    errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 
     // Actual SEMPQ creation is not supported on non-Windows platforms.
     // One could here use the mock implementation for testing purposes,
@@ -2307,9 +2308,9 @@ void SEMPQCreationWorker::run()
 #endif
 
     if (success) {
-        emit creationComplete(true, QString("SEMPQ file '%1' created successfully!").arg(fromAnsi(params.outputPath)));
+        emit creationComplete(true, tr("SEMPQ file '%1' created successfully!").arg(fromAnsi(params.outputPath)));
     } else {
-        emit creationComplete(false, fromAnsi(errorMessage));
+        emit creationComplete(false, coreMessageText(errorMessage));
     }
 }
 

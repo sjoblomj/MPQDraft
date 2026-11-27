@@ -81,7 +81,10 @@ private:
 		params.flags = 0;
 
 		SEMPQCreator creator;
-		return creator.createSEMPQ(params, nullptr, nullptr, errorMessage);
+		CoreMessage error;
+		const bool bCreated = creator.createSEMPQ(params, nullptr, nullptr, error);
+		errorMessage = error.text();
+		return bCreated;
 	}
 
 private slots:

@@ -1649,10 +1649,10 @@ private slots:
 
 		GameRun run;
 		SEMPQCreator creator;
-		std::string error;
+		CoreMessage error;
 		if (!creator.createSEMPQ(params, nullptr, nullptr, error))
 		{
-			qWarning("Could not make the SEMPQ: %s", error.c_str());
+			qWarning("Could not make the SEMPQ: %s", error.text().c_str());
 			return run;
 		}
 
@@ -1816,9 +1816,9 @@ private slots:
 		params.targetPath = "DummyGame.exe";
 		params.shuntCount = 0;
 		params.flags = 0;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!SEMPQCreator().createSEMPQ(params, nullptr, nullptr, error));
-		QVERIFY2(QString::fromStdString(error).contains("the program it starts"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("the program it starts"), error.text().c_str());
 		QFile after(inTemp("game/DummyGame.exe"));
 		QVERIFY(after.open(QIODevice::ReadOnly));
 		QCOMPARE(after.readAll(), before);

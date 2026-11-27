@@ -16,6 +16,18 @@
 #include "PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
 #include <cctype>
+#ifdef _WIN32
+#include "TextEncoding.h"
+#endif
+
+// A path in the system code page, in UTF-8, for a message
+static std::string utf8Path(const std::string &path) {
+#ifdef _WIN32
+    return ansiToUtf8(path);
+#else
+    return path;
+#endif
+}
 
 // Whether two file names are the same, whatever the case of their letters
 static bool isSameFileName(const char *first, const char *second) {
@@ -33,22 +45,22 @@ static bool isSameFileName(const char *first, const char *second) {
 // first, and one with ID 0 for the plugin's own file. The same file given
 // twice is kept once, as it can't be taken for another. Returns why they can't
 // be told apart, or an empty text if they can.
-static std::string removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modules) {
+static CoreMessage removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modules) {
     for (size_t i = 1; i < modules.size(); i++) {
         for (size_t earlier = 0; earlier < i; earlier++) {
             if (modules[earlier].dwModuleID != modules[i].dwModuleID) {
                 continue;
             }
             if (!isSameFileName(modules[earlier].szModuleFileName, modules[i].szModuleFileName)) {
-                return modules[i].dwModuleID == 0 ? "One of the plugin's files has the number 0, which is the plugin's own."
-                    : "Two of the plugin's files have the same number (" + std::to_string(modules[i].dwModuleID) + ").";
+                return modules[i].dwModuleID == 0 ? CoreMessage(CoreMessageCode::PluginFileNumberedZero)
+                    : CoreMessage(CoreMessageCode::PluginFilesSameNumber, {std::to_string(modules[i].dwModuleID)});
             }
             modules.erase(modules.begin() + i);
             i--;
             break;
         }
     }
-    return std::string();
+    return CoreMessage();
 }
 
 #ifdef _WIN32
@@ -121,7 +133,7 @@ static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
 }
 
 // Loads a new-style plugin's code the first time it's needed. Returns false if
-// it can't be, now or before, with the reason in strLoadError.
+// it can't be, now or before, with the reason in loadError.
 static bool ensureLoaded(PluginInfo *info) {
 	if (!info) {
 		return false;
@@ -138,9 +150,8 @@ static bool ensureLoaded(PluginInfo *info) {
 		return true;
 	}
 	info->bLoadFailed = true;
-	info->strLoadError = "The plugin '" + info->strPluginName + "' could not be loaded. " + (error.empty()
-		? "The file may not be a valid MPQDraft plugin, or it may be missing required dependencies."
-		: error);
+	info->loadError = CoreMessage(CoreMessageCode::PluginNotLoaded, {info->strPluginName},
+		{error.empty() ? CoreMessage(CoreMessageCode::PluginNotLoadedReason) : CoreMessage::plain(error)});
 	return false;
 }
 
@@ -186,9 +197,11 @@ static void WINAPI reportReadiness(const MPQDRAFTREADINESS2 *lpContext, DWORD dw
     }
     std::string text(lpszMessage, length);
     if (!IsValidUtf8(text)) {
-        text = "(The plugin gave a message that isn't valid UTF-8 text.)";
+        activeReadinessCall->messages->push_back({activeReadinessCall->pluginName, dwSeverity != MPQDRAFT_REPORT_WARNING,
+            CoreMessage(CoreMessageCode::PluginMessageNotUtf8)});
+        return;
     }
-    activeReadinessCall->messages->push_back({activeReadinessCall->pluginName, dwSeverity != MPQDRAFT_REPORT_WARNING, text});
+    activeReadinessCall->messages->push_back({activeReadinessCall->pluginName, dwSeverity != MPQDRAFT_REPORT_WARNING, CoreMessage::plain(text)});
 }
 
 bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const {
@@ -225,11 +238,11 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
     for (size_t i = 0; i < plugins.size(); i++) {
         PluginInfo *info = plugins[i];
         if (!info) {
-            messages.push_back({ansiToUtf8(input.plugins[i]), true, "The plugin hasn't been added."});
+            messages.push_back({ansiToUtf8(input.plugins[i]), true, CoreMessage(CoreMessageCode::PluginNotAdded)});
             continue;
         }
         if (!ensureLoaded(info)) {
-            messages.push_back({info->strPluginName, true, info->strLoadError});
+            messages.push_back({info->strPluginName, true, info->loadError});
             continue;
         }
 
@@ -368,25 +381,25 @@ static std::string toLowerAscii(std::string text) {
 
 // Checks a file setting's value, which isn't empty. Returns an empty string if
 // it's fine, or else what's wrong.
-static std::string checkSettingFile(const PluginSetting &setting, const std::string &value) {
-    const std::string where = "'" + setting.label + "': ";
+static CoreMessage checkSettingFile(const PluginSetting &setting, const std::string &value) {
+    const std::string &where = setting.label;
 #ifdef _WIN32
     const std::wstring wide = utf8ToWide(value);
     if (PathIsRelativeW(wide.c_str())) {
-        return where + "the file's path, " + value + ", isn't a full path.";
+        return CoreMessage(CoreMessageCode::SettingFileNotFullPath, {where, value});
     }
     const DWORD dwAttributes = GetFileAttributesW(wide.c_str());
     if (dwAttributes == INVALID_FILE_ATTRIBUTES || (dwAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-        return where + "there's no file " + value + ".";
+        return CoreMessage(CoreMessageCode::SettingFileMissing, {where, value});
     }
     // The games can only open files named in the system code page
     std::string ansi;
     if (!utf8ToAnsi(value, ansi)) {
-        return where + "the file " + value + " has a name that can't be used with this computer's language settings.";
+        return CoreMessage(CoreMessageCode::SettingFileNameUnusable, {where, value});
     }
 #endif
     if (setting.extensions.empty()) {
-        return std::string();
+        return CoreMessage();
     }
     const size_t dot = value.find_last_of('.');
     const size_t slash = value.find_last_of("\\/");
@@ -395,11 +408,11 @@ static std::string checkSettingFile(const PluginSetting &setting, const std::str
     std::string allowed;
     for (const std::string &candidate : setting.extensions) {
         if (toLowerAscii(candidate) == extension) {
-            return std::string();
+            return CoreMessage();
         }
         allowed += (allowed.empty() ? "" : ", ") + ("." + candidate);
     }
-    return where + "the file must be a " + allowed + " file.";
+    return CoreMessage(CoreMessageCode::SettingFileWrongType, {where, allowed});
 }
 
 // A module of the plugin, or false if its path is too long for one
@@ -484,17 +497,17 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
     return result;
 }
 
-bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const {
+bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) const {
     error.clear();
     auto it = loadedPlugins.find(path);
     if (it == loadedPlugins.end()) {
-        error = "The plugin hasn't been added.";
+        error = CoreMessage(CoreMessageCode::PluginNotAdded);
         return false;
     }
 #ifdef _WIN32
     PluginInfo *info = it->second;
     if (!ensureLoaded(info)) {
-        error = info->strLoadError;
+        error = info->loadError;
         return false;
     }
 
@@ -507,35 +520,36 @@ bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRA
     strncpy(found[0].szModuleFileName, info->strFileName.c_str(), MPQDRAFT_MAX_PATH - 1);
 
     if (!getAuxiliaryModules(info, found)) {
-        error = "The plugin couldn't give the files it needs in the game.";
+        error = CoreMessage(CoreMessageCode::PluginFilesFailed);
         const std::string message = info->pPlugin->GetErrorMessage();
         if (!message.empty()) {
-            error += " " + message;
+            error.details.push_back(CoreMessage::plain(message));
         }
         return false;
     }
-    const std::string repeated = removeRepeatedModules(found);
+    const CoreMessage repeated = removeRepeatedModules(found);
     if (!repeated.empty()) {
-        error = "The plugin's files can't be told apart in the game. " + repeated;
+        error = CoreMessage(CoreMessageCode::PluginFilesNotDistinct, {}, {repeated});
         return false;
     }
     modules.insert(modules.end(), found.begin(), found.end());
     return true;
 #else
     (void)modules;
-    error = "Plugins can only be used on Windows.";
+    error = CoreMessage(CoreMessageCode::PluginsOnlyOnWindows);
     return false;
 #endif
 }
 
 bool PluginManager::getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
-                                      std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const {
+                                      std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) const {
     error.clear();
     std::vector<std::pair<std::string, std::string>> values;
     std::vector<ReadinessMessage> messages;
     if (!resolveSettings(path, given, values, messages)) {
-        for (const ReadinessMessage &message : messages) {
-            error += (error.empty() ? "" : "\n") + message.text;
+        // The first, which is what has to be put right first
+        if (!messages.empty()) {
+            error = messages.front().text;
         }
         return false;
     }
@@ -561,7 +575,7 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
 #endif
         MPQDRAFTPLUGINMODULE module;
         if (!makeModule(info->dwPluginID, settingFileModuleID((uint32_t)i), ansiPath, module)) {
-            error = "'" + settings[i].label + "': the file's path is too long.";
+            error = CoreMessage(CoreMessageCode::SettingFilePathTooLong, {settings[i].label});
             return false;
         }
         settingModules.push_back(module);
@@ -572,7 +586,7 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
     const std::string valuesPath = tempDir + (tempDir.empty() || tempDir.back() == '\\' ? "" : "\\") + szName;
     MPQDRAFTPLUGINMODULE valuesModule;
     if (!makeModule(info->dwPluginID, SETTINGS_VALUES_MODULE_ID, valuesPath, valuesModule)) {
-        error = "The folder for temporary files has too long a path.";
+        error = CoreMessage(CoreMessageCode::TempFolderPathTooLong);
         return false;
     }
     std::ofstream file(valuesPath.c_str(), std::ios::binary | std::ios::trunc);
@@ -580,7 +594,7 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
     file.write(text.data(), (std::streamsize)text.size());
     file.close();
     if (!file) {
-        error = "The plugin's settings couldn't be written to " + valuesPath + ".";
+        error = CoreMessage(CoreMessageCode::SettingsNotWritten, {utf8Path(valuesPath)});
         return false;
     }
 
@@ -613,12 +627,12 @@ static std::string fullPathUtf8(const std::string &path) {
 }
 
 bool PluginManager::assignSettingOptions(const std::vector<std::string> &plugins, const std::vector<std::string> &options,
-                                         std::map<std::string, SettingValues> &settings, std::string &error) const {
+                                         std::map<std::string, SettingValues> &settings, CoreMessage &error) const {
     error.clear();
     for (const std::string &option : options) {
         const size_t equals = option.find('=');
         if (equals == std::string::npos) {
-            error = "The plugin option '" + option + "' has no '=', as in name=value.";
+            error = CoreMessage(CoreMessageCode::OptionWithoutEquals, {option});
             return false;
         }
         const std::string left = option.substr(0, equals);
@@ -647,19 +661,19 @@ bool PluginManager::assignSettingOptions(const std::vector<std::string> &plugins
         }
 
         if (!id.empty() && !bIDFound) {
-            error = "No selected plugin has the ID '" + id + "', given in the plugin option '" + option + "'.";
+            error = CoreMessage(CoreMessageCode::OptionUnknownPlugin, {id, option});
             return false;
         }
         if (candidates.empty()) {
-            error = "No selected plugin has the setting '" + name + "', given in the plugin option '" + option + "'.";
+            error = CoreMessage(CoreMessageCode::OptionUnknownSetting, {name, option});
             return false;
         }
         if (candidates.size() > 1) {
-            error = "Several selected plugins have the setting '" + name + "'. Give the plugin's ID with it, as";
+            std::string examples;
             for (size_t i = 0; i < candidates.size(); i++) {
-                error += std::string(i == 0 ? " " : " or ") + loadedPlugins.find(*candidates[i].first)->second->description.id + ":" + name + "=...";
+                examples += (i == 0 ? "" : ", ") + loadedPlugins.find(*candidates[i].first)->second->description.id + ":" + name + "=...";
             }
-            error += ".";
+            error = CoreMessage(CoreMessageCode::OptionAmbiguousSetting, {name, examples});
             return false;
         }
 
@@ -670,7 +684,7 @@ bool PluginManager::assignSettingOptions(const std::vector<std::string> &plugins
             value = fullPathUtf8(value);
         }
         if (!settings[path].insert({name, value}).second) {
-            error = "The setting '" + name + "' is given more than once.";
+            error = CoreMessage(CoreMessageCode::SettingGivenTwice, {name});
             return false;
         }
     }
@@ -684,16 +698,16 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
     auto it = loadedPlugins.find(path);
     if (it == loadedPlugins.end()) {
 #ifdef _WIN32
-        messages.push_back({ansiToUtf8(path), true, "The plugin hasn't been added."});
+        messages.push_back({ansiToUtf8(path), true, CoreMessage(CoreMessageCode::PluginNotAdded)});
 #else
-        messages.push_back({path, true, "The plugin hasn't been added."});
+        messages.push_back({path, true, CoreMessage(CoreMessageCode::PluginNotAdded)});
 #endif
         return false;
     }
     const PluginInfo *info = it->second;
     const std::vector<PluginSetting> &settings = info->description.settings;
     bool bValid = true;
-    auto fail = [&](const std::string &text) {
+    auto fail = [&](const CoreMessage &text) {
         messages.push_back({info->strPluginName, true, text});
         bValid = false;
     };
@@ -704,14 +718,13 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
             bKnown = bKnown || setting.name == entry.first;
         }
         if (!bKnown) {
-            fail("The plugin has no setting '" + entry.first + "'.");
+            fail(CoreMessage(CoreMessageCode::NoSuchSetting, {entry.first}));
         }
     }
 
     for (const PluginSetting &setting : settings) {
         auto value = given.find(setting.name);
         std::string text = value == given.end() ? setting.defaultValue : value->second;
-        const std::string where = "'" + setting.label + "' ";
 
         switch (setting.type) {
         case PluginSetting::Bool:
@@ -720,7 +733,7 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
             } else if (text == "no" || text == "0") {
                 text = "0";
             } else {
-                fail(where + "must be yes or no, not '" + text + "'.");
+                fail(CoreMessage(CoreMessageCode::SettingNotYesOrNo, {setting.label, text}));
             }
             break;
         case PluginSetting::Choice:
@@ -732,20 +745,20 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
                     choices += (choices.empty() ? "" : ", ") + choice.value;
                 }
                 if (!bFound) {
-                    fail(where + "must be one of " + choices + ", not '" + text + "'.");
+                    fail(CoreMessage(CoreMessageCode::SettingNotAChoice, {setting.label, choices, text}));
                 }
             }
             break;
         case PluginSetting::Text:
             if (text.find_first_of("\r\n") != std::string::npos) {
-                fail(where + "must be on one line.");
+                fail(CoreMessage(CoreMessageCode::SettingNotOneLine, {setting.label}));
             } else if (!IsValidUtf8(text)) {
-                fail(where + "isn't valid UTF-8 text.");
+                fail(CoreMessage(CoreMessageCode::SettingNotUtf8, {setting.label}));
             }
             break;
         case PluginSetting::File:
             if (!text.empty()) {
-                const std::string problem = checkSettingFile(setting, text);
+                const CoreMessage problem = checkSettingFile(setting, text);
                 if (!problem.empty()) {
                     fail(problem);
                 }
@@ -754,7 +767,7 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
         }
 
         if (setting.required && text.empty()) {
-            fail(where + "needs a value.");
+            fail(CoreMessage(CoreMessageCode::SettingNeedsValue, {setting.label}));
         }
         values.push_back({setting.name, text});
     }
@@ -778,7 +791,7 @@ std::string PluginManager::getLanguage() {
     return chosenLanguage;
 }
 
-bool PluginManager::addPlugin(const std::string &path, std::string &errorMessage) {
+bool PluginManager::addPlugin(const std::string &path, CoreMessage &errorMessage) {
     // Don't add duplicates - silently filter them out
     if (loadedPlugins.find(path) != loadedPlugins.end() ||
         failedPlugins.find(path) != failedPlugins.end()) {
@@ -793,9 +806,8 @@ bool PluginManager::addPlugin(const std::string &path, std::string &errorMessage
     if (!loadSuccess) {
         delete info;
         failedPlugins.insert(path);
-        errorMessage = "Failed to load plugin '" + path + "'. " + (reason.empty()
-            ? "The file may not be a valid MPQDraft plugin, or it may be missing required dependencies."
-            : reason);
+        errorMessage = CoreMessage(CoreMessageCode::FailedToLoadPlugin, {utf8Path(path)},
+            {reason.empty() ? CoreMessage(CoreMessageCode::PluginNotLoadedReason) : CoreMessage::plain(reason)});
         return false;
     }
 
@@ -884,7 +896,7 @@ PluginManager::ValidationResult PluginManager::validateSelection(
     result.valid = true;
     result.selectedCount = 0;
     result.totalModules = 0;
-    result.errorMessage = "";
+    result.errorMessage.clear();
 
     // Which plugin has each component number and ID, to find two with the same
     std::map<uint32_t, const PluginInfo*> byNumber;
@@ -907,7 +919,7 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         PluginInfo *info = it->second;
         if ((loadPlugins || info->pPlugin) && !ensureLoaded(info) && result.valid) {
             result.valid = false;
-            result.errorMessage = info->strLoadError;
+            result.errorMessage = info->loadError;
         }
         if (loadPlugins || info->pPlugin) {
             result.totalModules += getAuxiliaryModuleCount(info);
@@ -916,8 +928,7 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         auto sameID = info->description.id.empty() ? byID.end() : byID.find(info->description.id);
         if (sameID != byID.end() && result.valid) {
             result.valid = false;
-            result.errorMessage = "The plugins '" + sameID->second->strPluginName + "' and '" + info->strPluginName +
-                                  "' can't be used together, as they're the same plugin. Choose only one of them.";
+            result.errorMessage = CoreMessage(CoreMessageCode::SamePluginTwice, {sameID->second->strPluginName, info->strPluginName});
         }
         if (!info->description.id.empty()) {
             byID[info->description.id] = info;
@@ -926,15 +937,14 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         auto other = byNumber.find(info->dwPluginID);
         if (other != byNumber.end() && result.valid) {
             result.valid = false;
-            result.errorMessage = "The plugins '" + other->second->strPluginName + "' and '" + info->strPluginName +
-                                  "' can't be used together, as they have the same ID. They may be two copies of the same plugin.";
+            result.errorMessage = CoreMessage(CoreMessageCode::SamePluginNumber, {other->second->strPluginName, info->strPluginName});
         }
         byNumber[info->dwPluginID] = info;
     }
 
     // What the plugins say of each other
     std::vector<std::string> ordered;
-    std::string orderError;
+    CoreMessage orderError;
     if (result.valid && !orderSelection(selectedPaths, ordered, orderError)) {
         result.valid = false;
         result.errorMessage = orderError;
@@ -945,12 +955,10 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         // Two plugins with the same number, as set above
     } else if (result.selectedCount > MAX_MPQDRAFT_PLUGINS) {
         result.valid = false;
-        result.errorMessage = "Too many plugins selected. Maximum allowed: " +
-                              std::to_string(MAX_MPQDRAFT_PLUGINS);
+        result.errorMessage = CoreMessage(CoreMessageCode::TooManyPlugins, {std::to_string(MAX_MPQDRAFT_PLUGINS)});
     } else if (result.totalModules > MAX_AUXILIARY_MODULES) {
         result.valid = false;
-        result.errorMessage = "Too many plugin modules. Plugins and their auxiliary modules exceed the limit. "
-                              "Maximum allowed: " + std::to_string(MAX_AUXILIARY_MODULES);
+        result.errorMessage = CoreMessage(CoreMessageCode::TooManyPluginFiles, {std::to_string(MAX_AUXILIARY_MODULES)});
     }
 
     return result;
@@ -965,7 +973,7 @@ static std::string oldStylePluginID(uint32_t dwPluginID) {
 }
 
 bool PluginManager::orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered,
-                                   std::string &error) const {
+                                   CoreMessage &error) const {
     // Old-style plugins have no description, and say nothing of other plugins,
     // but new-style plugins can name them, by their numbers
     std::vector<std::string> paths;

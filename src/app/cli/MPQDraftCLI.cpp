@@ -227,11 +227,11 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		const std::string& pluginPath = qdpPaths[i];
 
 		// Load the plugin
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		if (!pluginManager.addPlugin(pluginPath, errorMessage))
 		{
 			printf("ERROR: Unable to load plugin: %s\n", pluginPath.c_str());
-			printf("       %s\n", utf8ToAnsiLossy(errorMessage).c_str());
+			printf("       %s\n", utf8ToAnsiLossy(errorMessage.text()).c_str());
 			QDebugOut("ERROR: Unable to load plugin: <%s>", pluginPath.c_str());
 			return FALSE;
 		}
@@ -260,11 +260,11 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	}
 
 	// A plugin is loaded after those it says it needs or comes after. Otherwise the order given is kept.
-	std::string orderError;
+	CoreMessage orderError;
 	if (!pluginManager.orderSelection(givenPaths, qdpPaths, orderError))
 	{
 		std::string text;
-		text = utf8ToAnsiLossy(orderError);
+		text = utf8ToAnsiLossy(orderError.text());
 		printf("ERROR: %s\n", text.c_str());
 		QDebugOut("ERROR: %s", text.c_str());
 		return FALSE;
@@ -295,11 +295,11 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		return FALSE;
 
 	// The plugins' settings, which the plugins are checked with
-	std::string optionError;
+	CoreMessage optionError;
 	if (!pluginManager.assignSettingOptions(qdpPaths, pluginOptions, readiness.settings, optionError))
 	{
 		std::string text;
-		text = utf8ToAnsiLossy(optionError);
+		text = utf8ToAnsiLossy(optionError.text());
 		printf("ERROR: %s\n", text.c_str());
 		QDebugOut("ERROR: %s", text.c_str());
 		return FALSE;
@@ -315,7 +315,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		// Letters the console's code page lacks become question marks
 		std::string pluginName, text;
 		pluginName = utf8ToAnsiLossy(message.pluginName);
-		text = utf8ToAnsiLossy(message.text);
+		text = utf8ToAnsiLossy(message.text.text());
 		printf("%s: Plugin '%s': %s\n", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
 		QDebugOut("%s: Plugin '%s': %s", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
 	}
@@ -329,12 +329,12 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	for (const std::string& pluginPath : qdpPaths)
 	{
 		std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
-		std::string settingsError;
+		CoreMessage settingsError;
 		if (!pluginManager.getPluginModules(pluginPath, pluginModules, settingsError)
 			|| !pluginManager.getSettingModules(pluginPath, readiness.settings[pluginPath], tempDir, pluginModules, settingsError))
 		{
 			std::string text, pluginName;
-			text = utf8ToAnsiLossy(settingsError);
+			text = utf8ToAnsiLossy(settingsError.text());
 			pluginName = utf8ToAnsiLossy(pluginManager.getPluginInfo(pluginPath)->strPluginName);
 			printf("ERROR: Plugin '%s': %s\n", pluginName.c_str(), text.c_str());
 			QDebugOut("ERROR: %s", text.c_str());
@@ -346,8 +346,8 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	PluginManager::ValidationResult validation = pluginManager.validateSelection(qdpPaths);
 	if (!validation.valid)
 	{
-		printf("ERROR: %s\n", utf8ToAnsiLossy(validation.errorMessage).c_str());
-		QDebugOut("ERROR: %s", validation.errorMessage.c_str());
+		printf("ERROR: %s\n", utf8ToAnsiLossy(validation.errorMessage.text()).c_str());
+		QDebugOut("ERROR: %s", validation.errorMessage.text().c_str());
 		return FALSE;
 	}
 
@@ -618,15 +618,16 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 
 	// Create the SEMPQ
 	SEMPQCreator creator;
-	std::string errorMessage;
+	CoreMessage errorMessage;
 
 	printf("\nCreating SEMPQ...\n");
 	bool success = creator.createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
 
 	if (!success)
 	{
-		printf("\nERROR: Failed to create SEMPQ: %s\n", errorMessage.c_str());
-		QDebugOut("Failed to create SEMPQ: %s", errorMessage.c_str());
+		const std::string text = utf8ToAnsiLossy(errorMessage.text());
+		printf("\nERROR: Failed to create SEMPQ: %s\n", text.c_str());
+		QDebugOut("Failed to create SEMPQ: %s", text.c_str());
 		return FALSE;
 	}
 

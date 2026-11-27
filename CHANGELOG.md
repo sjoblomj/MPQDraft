@@ -30,6 +30,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The patch wizard is now wider and less tall, so its welcome text fits without scrolling.
 - Releases are no longer packed with Enigma Virtual Box, which made many antivirus programs flag MPQDraft.
 - The plugin page's new messages, the plugin settings and the warning about missing MPQs are now translated into Swedish, Korean and Chinese.
+- Messages about plugins and SEMPQs, such as why a plugin can't be loaded or used with another, why a setting's value is wrong, or why a SEMPQ can't be made, are now in Swedish, Korean and Chinese too, as is the message that a SEMPQ was made. Some details are still in English: those from the plugins themselves and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 
 ### Fixed
 - A SEMPQ given the program it starts by a relative path, such as just the game's file name, now looks for it beside the SEMPQ, so a mod put in the game's folder works wherever it's started from. It used to look in whatever folder it happened to be started in.

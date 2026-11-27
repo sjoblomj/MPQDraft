@@ -9,6 +9,333 @@
     </message>
 </context>
 <context>
+    <name>CoreMessages</name>
+    <message>
+        <source>Internal error: %1</source>
+        <translation>내부 오류: %1</translation>
+    </message>
+    <message>
+        <source>Operation cancelled by user</source>
+        <translation>사용자가 작업을 취소했습니다</translation>
+    </message>
+    <message>
+        <source>Plugins can only be used on Windows.</source>
+        <translation>플러그인은 Windows에서만 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>SEMPQ creation is only supported on Windows</source>
+        <translation>SEMPQ는 Windows에서만 만들 수 있습니다</translation>
+    </message>
+    <message>
+        <source>The plugin hasn&apos;t been added.</source>
+        <translation>플러그인이 추가되지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>(The plugin gave a message that isn&apos;t valid UTF-8 text.)</source>
+        <translation>(플러그인이 올바른 UTF-8 텍스트가 아닌 메시지를 보냈습니다.)</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; could not be loaded.</source>
+        <translation>플러그인 &apos;%1&apos;을(를) 로드할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The file may not be a valid MPQDraft plugin, or it may be missing required dependencies.</source>
+        <translation>올바른 MPQDraft 플러그인이 아니거나, 필요한 파일이 없을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Failed to load plugin &apos;%1&apos;.</source>
+        <translation>플러그인 &apos;%1&apos;을(를) 로드하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>The plugin couldn&apos;t give the files it needs in the game.</source>
+        <translation>플러그인이 게임에서 필요한 파일을 알려 주지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>The plugin&apos;s files can&apos;t be told apart in the game.</source>
+        <translation>게임에서 플러그인의 파일을 서로 구별할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>One of the plugin&apos;s files has the number 0, which is the plugin&apos;s own.</source>
+        <translation>플러그인 파일 중 하나의 번호가 플러그인 자신의 번호인 0입니다.</translation>
+    </message>
+    <message>
+        <source>Two of the plugin&apos;s files have the same number (%1).</source>
+        <translation>플러그인 파일 두 개의 번호가 같습니다 (%1).</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together, as they&apos;re the same plugin. Choose only one of them.</source>
+        <translation>플러그인 &apos;%1&apos;과(와) &apos;%2&apos;은(는) 같은 플러그인이므로 함께 사용할 수 없습니다. 하나만 선택하십시오.</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together, as they have the same ID. They may be two copies of the same plugin.</source>
+        <translation>플러그인 &apos;%1&apos;과(와) &apos;%2&apos;은(는) ID가 같으므로 함께 사용할 수 없습니다. 같은 플러그인의 사본 두 개일 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Too many plugins selected. Maximum allowed: %1</source>
+        <translation>선택한 플러그인이 너무 많습니다. 최대 허용 수: %1</translation>
+    </message>
+    <message>
+        <source>Too many plugin modules. Plugins and their auxiliary modules exceed the limit. Maximum allowed: %1</source>
+        <translation>플러그인 모듈이 너무 많습니다. 플러그인과 보조 모듈 수가 한도를 넘습니다. 최대 허용 수: %1</translation>
+    </message>
+    <message>
+        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together: &apos;%1&apos; doesn&apos;t work with the other. Choose only one of them.</source>
+        <translation>플러그인 &apos;%1&apos;과(와) &apos;%2&apos;은(는) 함께 사용할 수 없습니다: &apos;%1&apos;은(는) 다른 플러그인과 함께 작동하지 않습니다. 하나만 선택하십시오.</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t selected. Select that one too.</source>
+        <translation>플러그인 &apos;%1&apos;에는 선택되지 않은 플러그인 &apos;%2&apos;이(가) 필요합니다. 그 플러그인도 선택하십시오.</translation>
+    </message>
+    <message>
+        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t in the list. Add that one too.</source>
+        <translation>플러그인 &apos;%1&apos;에는 목록에 없는 플러그인 &apos;%2&apos;이(가) 필요합니다. 그 플러그인도 추가하십시오.</translation>
+    </message>
+    <message>
+        <source>The plugins %1 can&apos;t be used together: each has to be loaded after another of them.</source>
+        <translation>플러그인 %1은(는) 함께 사용할 수 없습니다: 각각 다른 플러그인보다 나중에 로드되어야 합니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file&apos;s path is too long.</source>
+        <translation>&apos;%1&apos;: 파일 경로가 너무 깁니다.</translation>
+    </message>
+    <message>
+        <source>The folder for temporary files has too long a path.</source>
+        <translation>임시 파일 폴더의 경로가 너무 깁니다.</translation>
+    </message>
+    <message>
+        <source>The plugin&apos;s settings couldn&apos;t be written to %1.</source>
+        <translation>플러그인 설정을 %1에 쓸 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The plugin option &apos;%1&apos; has no &apos;=&apos;, as in name=value.</source>
+        <translation>플러그인 옵션 &apos;%1&apos;에 name=value 형식의 &apos;=&apos;가 없습니다.</translation>
+    </message>
+    <message>
+        <source>No selected plugin has the ID &apos;%1&apos;, given in the plugin option &apos;%2&apos;.</source>
+        <translation>플러그인 옵션 &apos;%2&apos;에 지정된 ID &apos;%1&apos;을(를) 가진 선택된 플러그인이 없습니다.</translation>
+    </message>
+    <message>
+        <source>No selected plugin has the setting &apos;%1&apos;, given in the plugin option &apos;%2&apos;.</source>
+        <translation>플러그인 옵션 &apos;%2&apos;에 지정된 설정 &apos;%1&apos;을(를) 가진 선택된 플러그인이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Several selected plugins have the setting &apos;%1&apos;. Give the plugin&apos;s ID with it, as one of %2.</source>
+        <translation>선택된 여러 플러그인에 설정 &apos;%1&apos;이(가) 있습니다. %2 중 하나처럼 플러그인 ID를 함께 지정하십시오.</translation>
+    </message>
+    <message>
+        <source>The setting &apos;%1&apos; is given more than once.</source>
+        <translation>설정 &apos;%1&apos;이(가) 두 번 이상 지정되었습니다.</translation>
+    </message>
+    <message>
+        <source>The plugin has no setting &apos;%1&apos;.</source>
+        <translation>플러그인에 &apos;%1&apos; 설정이 없습니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be yes or no, not &apos;%2&apos;.</source>
+        <translation>&apos;%1&apos;은(는) &apos;%2&apos;이(가) 아니라 yes 또는 no여야 합니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be one of %2, not &apos;%3&apos;.</source>
+        <translation>&apos;%1&apos;은(는) &apos;%3&apos;이(가) 아니라 %2 중 하나여야 합니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; must be on one line.</source>
+        <translation>&apos;%1&apos;은(는) 한 줄이어야 합니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; isn&apos;t valid UTF-8 text.</source>
+        <translation>&apos;%1&apos;은(는) 올바른 UTF-8 텍스트가 아닙니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; needs a value.</source>
+        <translation>&apos;%1&apos;에 값이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file&apos;s path, %2, isn&apos;t a full path.</source>
+        <translation>&apos;%1&apos;: 파일 경로 %2은(는) 전체 경로가 아닙니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: there&apos;s no file %2.</source>
+        <translation>&apos;%1&apos;: 파일 %2이(가) 없습니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file %2 has a name that can&apos;t be used with this computer&apos;s language settings.</source>
+        <translation>&apos;%1&apos;: 파일 %2의 이름은 이 컴퓨터의 언어 설정에서 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos;: the file must be a %2 file.</source>
+        <translation>&apos;%1&apos;: 파일은 %2 파일이어야 합니다.</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over its MPQ: %1</source>
+        <translation>SEMPQ를 자신의 MPQ 위에 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over its icon: %1</source>
+        <translation>SEMPQ를 자신의 아이콘 위에 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over the program it starts: %1</source>
+        <translation>SEMPQ를 자신이 실행하는 프로그램 위에 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ can&apos;t be saved over a plugin file it contains: %1</source>
+        <translation>SEMPQ를 자신에 포함된 플러그인 파일 위에 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Output path is empty</source>
+        <translation>출력 경로가 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>SEMPQ name is empty</source>
+        <translation>SEMPQ 이름이 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>Path is too long: %1</source>
+        <translation>경로가 너무 깁니다: %1</translation>
+    </message>
+    <message>
+        <source>Two of the plugins&apos; files have the same numbers (plugin %1, file %2), so the SEMPQ couldn&apos;t tell them apart: %3 and %4</source>
+        <translation>플러그인 파일 두 개의 번호가 같아(플러그인 %1, 파일 %2) SEMPQ가 둘을 구별할 수 없습니다: %3, %4</translation>
+    </message>
+    <message>
+        <source>The MPQ file does not exist: %1</source>
+        <translation>MPQ 파일이 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>The SEMPQ&apos;s file name has to end in .exe, or Windows won&apos;t run it: %1</source>
+        <translation>SEMPQ 파일 이름은 .exe로 끝나야 하며, 그렇지 않으면 Windows가 실행하지 않습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to replace file, which may be in use or read-only: %1</source>
+        <translation>파일을 바꿀 수 없습니다. 사용 중이거나 읽기 전용일 수 있습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to create file: %1</source>
+        <translation>파일을 만들 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to open file: %1</source>
+        <translation>파일을 열 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to write to file: %1</source>
+        <translation>파일에 쓸 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to extract patcher DLL from resources</source>
+        <translation>리소스에서 패처 DLL을 추출할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Unable to open EFS file for writing</source>
+        <translation>쓰기용으로 EFS 파일을 열 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Unable to write patcher DLL to EFS file</source>
+        <translation>패처 DLL을 EFS 파일에 쓸 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Unable to write plugins to file: %1</source>
+        <translation>플러그인을 파일에 쓸 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to write the list of plugins to file: %1</source>
+        <translation>플러그인 목록을 파일에 쓸 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to open MPQ: %1</source>
+        <translation>MPQ를 열 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Invalid MPQ file (too small): %1</source>
+        <translation>잘못된 MPQ 파일 (너무 작음): %1</translation>
+    </message>
+    <message>
+        <source>Unable to allocate memory (%1 bytes)</source>
+        <translation>메모리를 할당할 수 없습니다 (%1바이트)</translation>
+    </message>
+    <message>
+        <source>Either registry parameters or target path must be specified</source>
+        <translation>레지스트리 매개 변수나 대상 경로 중 하나를 지정해야 합니다</translation>
+    </message>
+    <message>
+        <source>Cannot specify both registry parameters and target path</source>
+        <translation>레지스트리 매개 변수와 대상 경로를 함께 지정할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Target filename and spawn filename are required for registry-based games</source>
+        <translation>레지스트리로 찾는 게임에는 대상 파일 이름과 실행 파일 이름이 필요합니다</translation>
+    </message>
+    <message>
+        <source>Invalid target path: cannot extract filename</source>
+        <translation>잘못된 대상 경로: 파일 이름을 알아낼 수 없습니다</translation>
+    </message>
+    <message>
+        <source>The icon file does not exist: %1</source>
+        <translation>아이콘 파일이 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to open icon file: %1</source>
+        <translation>아이콘 파일을 열 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to read icon file: %1</source>
+        <translation>아이콘 파일을 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Invalid icon file: %1. %2.</source>
+        <translation>잘못된 아이콘 파일: %1. %2.</translation>
+    </message>
+    <message>
+        <source>Unable to read the resources of: %1</source>
+        <translation>다음 파일의 리소스를 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to begin resource update on: %1</source>
+        <translation>다음 파일의 리소스 업데이트를 시작할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Unable to remove the stub&apos;s own icon</source>
+        <translation>스텁 자체의 아이콘을 제거할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Unable to update icon resource #%1</source>
+        <translation>아이콘 리소스 #%1을(를) 업데이트할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Unable to update group icon resource</source>
+        <translation>그룹 아이콘 리소스를 업데이트할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Unable to commit resource updates to: %1</source>
+        <translation>다음 파일에 리소스 업데이트를 저장할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>No game component selected</source>
+        <translation>게임 구성 요소가 선택되지 않았습니다</translation>
+    </message>
+    <message>
+        <source>Custom registry key is empty</source>
+        <translation>사용자 지정 레지스트리 키가 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>Custom registry value is empty</source>
+        <translation>사용자 지정 레지스트리 값이 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>Executable filename is empty</source>
+        <translation>실행 파일 이름이 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>Target filename is empty</source>
+        <translation>대상 파일 이름이 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>Custom target path is empty</source>
+        <translation>사용자 지정 대상 경로가 비어 있습니다</translation>
+    </message>
+</context>
+<context>
     <name>MPQSelectionPage</name>
     <message>
         <source>Select MPQ Files</source>
@@ -69,6 +396,10 @@
     <message>
         <source>Select Folder Containing MPQ Files</source>
         <translation>MPQ 파일이 포함된 폴더 선택</translation>
+    </message>
+    <message>
+        <source>Folder does not exist</source>
+        <translation>폴더가 존재하지 않습니다</translation>
     </message>
 </context>
 <context>
@@ -343,6 +674,26 @@ File: %1</source>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
         <translation>지정된 MPQ가 없습니다. 적어도 하나의 MPQ 또는 플러그인을 선택해야 합니다.</translation>
     </message>
+    <message>
+        <source>Warning:</source>
+        <translation>경고:</translation>
+    </message>
+    <message>
+        <source>Plugins Can&apos;t Be Used</source>
+        <translation>플러그인을 사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
+        <translation>다음 플러그인은 이 프로그램에서 사용할 수 없어 선택이 해제되었습니다:</translation>
+    </message>
+    <message>
+        <source>%1 (crashed MPQDraft when it was loaded)</source>
+        <translation>%1 (로드할 때 MPQDraft를 중단시킴)</translation>
+    </message>
+    <message>
+        <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
+        <translation>다시 추가하지 않으면 다시 로드되지 않습니다.</translation>
+    </message>
 </context>
 <context>
     <name>PluginSettingsDialog</name>
@@ -385,6 +736,13 @@ File: %1</source>
     <message>
         <source>Settings Not Valid</source>
         <translation>잘못된 설정</translation>
+    </message>
+</context>
+<context>
+    <name>SEMPQCreationWorker</name>
+    <message>
+        <source>SEMPQ file &apos;%1&apos; created successfully!</source>
+        <translation>SEMPQ 파일 &apos;%1&apos;을(를) 만들었습니다!</translation>
     </message>
 </context>
 <context>
@@ -592,6 +950,10 @@ File: %1</source>
     <message>
         <source>Do you want to overwrite it?</source>
         <translation>덮어쓰시겠습니까?</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>오류</translation>
     </message>
 </context>
 <context>

@@ -16,7 +16,8 @@ endif()
 add_custom_target(MPQDraftAllTests)
 
 function(add_mpqdraft_test name)
-    add_executable(${name} ${ARGN})
+    # Everything that tells the user something in core needs these
+    add_executable(${name} ${ARGN} ../core/CoreMessage.cpp)
     set_target_properties(${name} PROPERTIES AUTOMOC ON)
     target_include_directories(${name} PRIVATE ${COMMON_INCLUDE_DIRS})
     target_compile_definitions(${name} PRIVATE ${COMMON_DEFINITIONS})
@@ -95,6 +96,7 @@ add_mpqdraft_test(IconTests
     ../core/ModuleNames.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
+    ../core/TextEncoding.cpp
 )
 
 add_mpqdraft_test(EFSTests
@@ -144,6 +146,7 @@ add_mpqdraft_test(GuiTests
     ../sempq/IconFile.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
+    ../app/gui/helpers/coremessagetext.cpp
 )
 set_target_properties(GuiTests PROPERTIES AUTORCC ON)
 target_include_directories(GuiTests PRIVATE ../app ../app/gui ../app/gui/helpers)
@@ -153,6 +156,11 @@ add_dependencies(GuiTests TestPlugin)  # Copied next to the tests by MPQDraftTes
 add_mpqdraft_test(HookTests
     tst_hookapi.cpp
     ../common/QHookAPI.cpp
+)
+
+add_mpqdraft_test(CoreMessageTests
+    tst_coremessages.cpp
+    ../app/gui/helpers/coremessagetext.cpp
 )
 
 add_mpqdraft_test(CrashLogTests
@@ -217,6 +225,7 @@ add_mpqdraft_test(PluginPageTests
     ../core/ProgramVersion.cpp
     ../core/TextEncoding.cpp
     ../core/GameData.cpp
+    ../app/gui/helpers/coremessagetext.cpp
 )
 target_link_libraries(PluginPageTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 
@@ -373,6 +382,7 @@ add_mpqdraft_test(KernelTests
     ../core/PatchLimits.cpp
     ../core/LaunchPaths.cpp
     ../core/GameReports.cpp
+    ../core/TextEncoding.cpp
 )
 add_dependencies(KernelTests MPQDraftDLL MPQStub)
 set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
@@ -389,6 +399,7 @@ add_mpqdraft_test(SEMPQTests
     ../common/QDebug.cpp
     ../core/PatchLimits.cpp
     ../core/LaunchPaths.cpp
+    ../core/TextEncoding.cpp
 )
 add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
 
@@ -416,6 +427,7 @@ add_mpqdraft_test(SEMPQWizardTests
     ../sempq/IconFile.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
+    ../app/gui/helpers/coremessagetext.cpp
 )
 target_link_libraries(SEMPQWizardTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 set_target_properties(SEMPQWizardTests PROPERTIES AUTORCC ON)
@@ -445,6 +457,7 @@ add_mpqdraft_test(PatchWizardTests
     ../core/PatchLimits.cpp
     ../common/QResource.cpp
     ../common/QDebug.cpp
+    ../app/gui/helpers/coremessagetext.cpp
 )
 target_link_libraries(PatchWizardTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 set_target_properties(PatchWizardTests PROPERTIES AUTORCC ON)

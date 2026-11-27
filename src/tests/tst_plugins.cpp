@@ -62,7 +62,7 @@ private:
 	static bool loads(const std::string& path)
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		return manager.addPlugin(path, errorMessage) && manager.validateSelection({path}).valid;
 	}
 
@@ -109,9 +109,9 @@ private:
 		setModuleCounts(count, returned);
 
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		if (!manager.addPlugin(path, errorMessage))
-			qFatal("Could not load the test plugin: %s", errorMessage.c_str());
+			qFatal("Could not load the test plugin: %s", errorMessage.text().c_str());
 
 		return manager.getPluginModules(path);
 	}
@@ -144,7 +144,7 @@ private slots:
 	void newStylePluginsAreLoaded()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
 		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
@@ -164,7 +164,7 @@ private slots:
 
 		setModuleCounts(2, 2);
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(first, errorMessage));
 		QVERIFY(manager.addPlugin(second, errorMessage));
 
@@ -189,7 +189,7 @@ private slots:
 		QVERIFY(QFile::copy(QString::fromStdString(pluginPath()), QString::fromStdString(copy)));
 
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(copy, errorMessage));
 		const PluginManager::ValidationResult result = manager.validateSelection({pluginPath(), copy});
@@ -203,7 +203,7 @@ private slots:
 	void newStylePluginsInCWithoutADefFileAreLoaded()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath("TestPluginC.dll"), errorMessage));
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPluginC.dll"))->strPluginName), QString::fromUtf8("C test plugin \xC3\xA9"));
 	}
@@ -213,7 +213,7 @@ private slots:
 	void newStylePluginsTakeTheirNameAndIDFromTheirDescription()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
 		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Test plugin 2"));
@@ -247,7 +247,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Test plugin 2"));
 		QVERIFY(!report.pluginRan());
@@ -257,7 +257,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
 		QVERIFY(report.pluginRan());
@@ -268,7 +268,7 @@ private slots:
 		Report report;
 		setModuleCounts(2, 2);
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QCOMPARE((int)manager.getPluginModules(newStylePluginPath()).size(), 3);
 		QVERIFY(report.pluginRan());
@@ -278,7 +278,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		std::vector<PluginManager::ReadinessMessage> messages;
 		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
@@ -290,7 +290,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(pluginPath("TestPluginC.dll"), errorMessage));
 		QVERIFY(manager.validateSelection({pluginPath("TestPluginC.dll")}).valid);
@@ -302,18 +302,18 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_STRUCT_SIZE", "8");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
 		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath()});
 		QVERIFY(!result.valid);
-		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
+		QVERIFY(QString::fromStdString(result.errorMessage.text()).contains("Test plugin 2"));
 
 		std::vector<PluginManager::ReadinessMessage> messages;
 		QVERIFY(!manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
 		QCOMPARE((int)messages.size(), 1);
 		QVERIFY(messages[0].error);
-		QVERIFY(QString::fromStdString(messages[0].text).contains("Test plugin 2"));
+		QVERIFY(QString::fromStdString(messages[0].text.text()).contains("Test plugin 2"));
 		QVERIFY(manager.getPluginModules(newStylePluginPath()).empty());
 	}
 
@@ -323,7 +323,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
 		QCOMPARE(report.value("host.language"), windowsLanguage());
@@ -334,7 +334,7 @@ private slots:
 		Report report;
 		QVERIFY(PluginManager::setLanguage("sv"));
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
 		QCOMPARE(report.value("host.language"), QString("sv"));
@@ -347,7 +347,7 @@ private slots:
 		QVERIFY(PluginManager::setLanguage("sv"));
 		setModuleCounts(1, 1);
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
 		QCOMPARE(report.value("host.language.now"), QString("sv"));
@@ -362,7 +362,7 @@ private slots:
 	{
 		QVERIFY(PluginManager::setLanguage("sv"));
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		const PluginInfo* info = manager.getPluginInfo(newStylePluginPath());
 		QVERIFY(info);
@@ -378,7 +378,7 @@ private slots:
 	{
 		QVERIFY(PluginManager::setLanguage("ko"));
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Test plugin 2"));
 	}
@@ -388,7 +388,7 @@ private slots:
 	{
 		QVERIFY(PluginManager::setLanguage("sv"));
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->strPluginName), QString("Testinsticksprogram 2"));
@@ -399,8 +399,8 @@ private slots:
 	void theSamplePluginIsListedWithItsSettings()
 	{
 		PluginManager manager;
-		std::string errorMessage;
-		QVERIFY2(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage), errorMessage.text().c_str());
 		const PluginInfo* info = manager.getPluginInfo(pluginPath("SamplePlugin.dll"));
 		QVERIFY(info);
 		QCOMPARE(QString::fromStdString(info->strPluginName), QString("File log (sample plugin)"));
@@ -414,7 +414,7 @@ private slots:
 	{
 		QVERIFY(PluginManager::setLanguage("sv"));
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage));
 		const PluginInfo* info = manager.getPluginInfo(pluginPath("SamplePlugin.dll"));
 		QCOMPARE(QString::fromStdString(info->strPluginName), QString("Fillogg (exempelinsticksprogram)"));
@@ -430,7 +430,7 @@ private slots:
 
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
 		QCOMPARE(report.value("host.language"), QString("ko"));
@@ -447,9 +447,9 @@ private slots:
 	void newStylePluginsWithoutADescriptionAreRefused()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!manager.addPlugin(pluginPath("TestPlugin2NoDescription.dll"), errorMessage));
-		QVERIFY(QString::fromStdString(errorMessage).contains("description"));
+		QVERIFY(QString::fromStdString(errorMessage.text()).contains("description"));
 	}
 
 	// TestPluginFuture says it needs MPQDraft from 9999-12-31
@@ -459,9 +459,9 @@ private slots:
 		qputenv("MPQDRAFT_TEST_REPORT", QDir::toNativeSeparators(dir.filePath("report.txt")).toLocal8Bit());
 
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!manager.addPlugin(pluginPath("TestPluginFuture.dll"), errorMessage));
-		QVERIFY(QString::fromStdString(errorMessage).contains("9999-12-31"));
+		QVERIFY(QString::fromStdString(errorMessage.text()).contains("9999-12-31"));
 		QVERIFY(!QFile::exists(dir.filePath("report.txt")));
 	}
 
@@ -472,26 +472,26 @@ private slots:
 		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(copy)));
 
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(copy, errorMessage));
 		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), copy});
 		QVERIFY(!result.valid);
-		QVERIFY(QString::fromStdString(result.errorMessage).contains("Test plugin 2"));
+		QVERIFY(QString::fromStdString(result.errorMessage.text()).contains("Test plugin 2"));
 	}
 
 	// TestPluginRelated needs TestPlugin2, and conflicts with TestPluginDiablo
 	void selectedPluginsAreOrderedByWhatTheyNeed()
 	{
 		PluginManager manager;
-		std::string errorMessage, error;
+		CoreMessage errorMessage, error;
 		const std::string related = pluginPath("TestPluginRelated.dll");
 		QVERIFY(manager.addPlugin(related, errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 
 		std::vector<std::string> ordered;
-		QVERIFY2(manager.orderSelection({related, pluginPath(), newStylePluginPath()}, ordered, error), error.c_str());
+		QVERIFY2(manager.orderSelection({related, pluginPath(), newStylePluginPath()}, ordered, error), error.text().c_str());
 		QCOMPARE(ordered, std::vector<std::string>({pluginPath(), newStylePluginPath(), related}));
 		// Without running any of them
 		QVERIFY(!manager.getPluginInfo(related)->hDLLModule);
@@ -503,41 +503,41 @@ private slots:
 	void oldStylePluginsAreNamedByTheirNumbers()
 	{
 		PluginManager manager;
-		std::string errorMessage, error;
+		CoreMessage errorMessage, error;
 		const std::string related = pluginPath("TestPluginRelated.dll");
 		QVERIFY(manager.addPlugin(related, errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 
 		std::vector<std::string> ordered;
-		QVERIFY2(manager.orderSelection({newStylePluginPath(), related, pluginPath()}, ordered, error), error.c_str());
+		QVERIFY2(manager.orderSelection({newStylePluginPath(), related, pluginPath()}, ordered, error), error.text().c_str());
 		QCOMPARE(ordered, std::vector<std::string>({newStylePluginPath(), pluginPath(), related}));
 	}
 
 	void aPluginWithoutTheOneItNeedsCantBeSelected()
 	{
 		PluginManager manager;
-		std::string errorMessage, error;
+		CoreMessage errorMessage, error;
 		const std::string related = pluginPath("TestPluginRelated.dll");
 		QVERIFY(manager.addPlugin(related, errorMessage));
 
 		std::vector<std::string> ordered;
 		QVERIFY(!manager.orderSelection({related}, ordered, error));
-		QVERIFY2(QString::fromStdString(error).contains("org.mpqdraft.test2"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("org.mpqdraft.test2"), error.text().c_str());
 		QCOMPARE(ordered, std::vector<std::string>({related}));
 
 		// Named, once it's in the list
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		const PluginManager::ValidationResult result = manager.validateSelection({related});
 		QVERIFY(!result.valid);
-		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Test plugin 2"), result.errorMessage.c_str());
-		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Related test plugin"), result.errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Test plugin 2"), result.errorMessage.text().c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Related test plugin"), result.errorMessage.text().c_str());
 	}
 
 	void pluginsThatConflictCantBeSelectedTogether()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		const std::string related = pluginPath("TestPluginRelated.dll"), diablo = pluginPath("TestPluginDiablo.dll");
 		QVERIFY(manager.addPlugin(related, errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
@@ -545,15 +545,15 @@ private slots:
 
 		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), diablo, related});
 		QVERIFY(!result.valid);
-		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Test plugin for Diablo II"), result.errorMessage.c_str());
-		QVERIFY2(QString::fromStdString(result.errorMessage).contains("Related test plugin"), result.errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Test plugin for Diablo II"), result.errorMessage.text().c_str());
+		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Related test plugin"), result.errorMessage.text().c_str());
 	}
 
 	// The same, as Visual C++ names it: "_GetMPQDraftPlugin2@8"
 	void newStylePluginsWithVisualCDecorationAreLoaded()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath("TestPlugin2MSVC.dll"), errorMessage));
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPlugin2MSVC.dll"))->strPluginName), QString("Test plugin 2"));
 	}
@@ -570,7 +570,7 @@ private slots:
 	void newStylePluginsWithoutOptionalFunctionsWork()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(manager.configurePlugin(newStylePluginPath(), nullptr));
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
@@ -652,7 +652,7 @@ private slots:
 
 		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		QVERIFY(!manager.validateSelection({newStylePluginPath()}).valid);
 	}
@@ -690,7 +690,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
@@ -714,7 +714,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		std::vector<PluginManager::ReadinessMessage> messages;
 		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
@@ -727,7 +727,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		PluginManager::ReadinessInput input = readinessFor({newStylePluginPath()});
 		input.forSEMPQ = true;
@@ -742,7 +742,7 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		PluginManager::ReadinessInput input = readinessFor({newStylePluginPath()});
 		input.targetPath = pluginPath("MPQDraftDLL.dll");
@@ -753,12 +753,12 @@ private slots:
 
 	// --- Failing to give modules ----------------------------------------------
 
-	static bool modulesOrError(const std::string& path, std::vector<MPQDRAFTPLUGINMODULE>& modules, std::string& error)
+	static bool modulesOrError(const std::string& path, std::vector<MPQDRAFTPLUGINMODULE>& modules, CoreMessage& error)
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		if (!manager.addPlugin(path, errorMessage))
-			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+			qFatal("Could not add the plugin: %s", errorMessage.text().c_str());
 		return manager.getPluginModules(path, modules, error);
 	}
 
@@ -766,8 +766,8 @@ private slots:
 	{
 		setModuleCounts(2, 2);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
-		QVERIFY2(modulesOrError(newStylePluginPath(), modules, error), error.c_str());
+		CoreMessage error;
+		QVERIFY2(modulesOrError(newStylePluginPath(), modules, error), error.text().c_str());
 		QCOMPARE((int)modules.size(), 3);
 		QVERIFY(modulesOrError(pluginPath(), modules, error));
 		QCOMPARE((int)modules.size(), 6);
@@ -780,8 +780,8 @@ private slots:
 		qputenv("MPQDRAFT_TEST_EXECUTE_MODULES", "1");
 		setModuleCounts(2, 2);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
-		QVERIFY2(modulesOrError(pluginPath(), modules, error), error.c_str());
+		CoreMessage error;
+		QVERIFY2(modulesOrError(pluginPath(), modules, error), error.text().c_str());
 		QCOMPARE((int)modules.size(), 3);
 		QVERIFY(modules[0].bExecute);
 		QVERIFY(!modules[1].bExecute);
@@ -793,12 +793,12 @@ private slots:
 	{
 		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!modulesOrError(newStylePluginPath(), modules, error));
 		QVERIFY(modules.empty());
-		QVERIFY2(QString::fromStdString(error).contains("files"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("files"), error.text().c_str());
 		// TestPlugin2's own message
-		QVERIFY2(QString::fromStdString(error).contains("No file chosen"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("No file chosen"), error.text().c_str());
 	}
 
 	// In 2009 this stopped the patch, as the plugin would be missing its files
@@ -807,10 +807,10 @@ private slots:
 		qputenv("MPQDRAFT_TEST_COUNT_FAILS", "1");
 		setModuleCounts(2, 2);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!modulesOrError(pluginPath(), modules, error));
 		QVERIFY(modules.empty());
-		QVERIFY2(QString::fromStdString(error).contains("files"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("files"), error.text().c_str());
 	}
 
 	void unusableModulesAreAnError()
@@ -818,7 +818,7 @@ private slots:
 		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
 		setModuleCounts(1, 0);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!modulesOrError(newStylePluginPath(), modules, error));
 		QVERIFY(!error.empty());
 	}
@@ -838,10 +838,10 @@ private slots:
 		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
 		setModuleCounts(2, 2);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!modulesOrError(plugin.toStdString(), modules, error));
 		QVERIFY(modules.empty());
-		QVERIFY2(QString::fromStdString(error).contains("same number (1)"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("same number (1)"), error.text().c_str());
 	}
 
 	// The same file given twice can't be taken for another, and old-style
@@ -860,8 +860,8 @@ private slots:
 		qputenv("MPQDRAFT_TEST_SAME_MODULE_FILES", "1");
 		setModuleCounts(3, 3);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
-		QVERIFY2(modulesOrError(plugin.toStdString(), modules, error), error.c_str());
+		CoreMessage error;
+		QVERIFY2(modulesOrError(plugin.toStdString(), modules, error), error.text().c_str());
 		QCOMPARE((int)modules.size(), 2);
 		QCOMPARE(modules[1].dwModuleID, (DWORD)1);
 	}
@@ -872,8 +872,8 @@ private slots:
 		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
 		setModuleCounts(1, 1);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
-		QVERIFY2(modulesOrError(pluginPath(), modules, error), error.c_str());
+		CoreMessage error;
+		QVERIFY2(modulesOrError(pluginPath(), modules, error), error.text().c_str());
 		QCOMPARE((int)modules.size(), 2);
 	}
 
@@ -883,10 +883,10 @@ private slots:
 		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
 		setModuleCounts(2, 2);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!modulesOrError(pluginPath(), modules, error));
 		QVERIFY(modules.empty());
-		QVERIFY2(QString::fromStdString(error).contains("number 0"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("number 0"), error.text().c_str());
 	}
 
 	// Without the reason, the plugin's own file is all that's given
@@ -901,9 +901,9 @@ private slots:
 	{
 		setModuleCounts(2, 20);
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!modulesOrError(pluginPath(), modules, error));
-		QVERIFY(QString::fromStdString(error).contains("files"));
+		QVERIFY(QString::fromStdString(error.text()).contains("files"));
 	}
 
 	// A plugin may ship a DLL of its own beside it, which MPQDraft's folder doesn't have
@@ -918,9 +918,9 @@ private slots:
 		const std::string& program = std::string(), bool loadIfNeeded = false)
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		if (!manager.addPlugin(path, errorMessage))
-			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+			qFatal("Could not add the plugin: %s", errorMessage.text().c_str());
 		return manager.checkCompatibility(path, game, program, loadIfNeeded);
 	}
 
@@ -982,9 +982,9 @@ private slots:
 	{
 		Report report;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		if (!manager.addPlugin(path, errorMessage))
-			qFatal("Could not add the plugin: %s", errorMessage.c_str());
+			qFatal("Could not add the plugin: %s", errorMessage.text().c_str());
 		PluginManager::ReadinessInput input = readinessFor({path});
 		input.settings[path] = given;
 		std::vector<PluginManager::ReadinessMessage> messages;
@@ -1059,7 +1059,7 @@ private slots:
 		QCOMPARE((int)messages.size(), 1);
 		QVERIFY(messages[0].error);
 		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin 2"));
-		QVERIFY2(QString::fromStdString(messages[0].text).contains(inError), messages[0].text.c_str());
+		QVERIFY2(QString::fromStdString(messages[0].text.text()).contains(inError), messages[0].text.text().c_str());
 	}
 
 	void aFileMustHaveOneOfTheExtensionsGiven()
@@ -1069,7 +1069,7 @@ private slots:
 		std::vector<PluginManager::ReadinessMessage> messages;
 		settingsToldWith({{"mod_file", existingFile(dir, "mod.txt").toStdString()}}, &bReady, &messages);
 		QVERIFY(!bReady);
-		QVERIFY(QString::fromStdString(messages.at(0).text).contains(".mpq"));
+		QVERIFY(QString::fromStdString(messages.at(0).text.text()).contains(".mpq"));
 
 		// In any case
 		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "MOD.SCX").toStdString()}}).startsWith("("));
@@ -1082,7 +1082,7 @@ private slots:
 		settingsToldWith({}, &bReady, &messages, requiredPluginPath());
 		QVERIFY(!bReady);
 		QCOMPARE((int)messages.size(), 1);
-		QVERIFY(QString::fromStdString(messages[0].text).contains("Mod file"));
+		QVERIFY(QString::fromStdString(messages[0].text.text()).contains("Mod file"));
 
 		QTemporaryDir dir;
 		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "anything.dat").toStdString()}}, &bReady, nullptr, requiredPluginPath()).startsWith("("));
@@ -1101,13 +1101,13 @@ private slots:
 		QTemporaryDir files, temp;
 		const QString modFile = existingFile(files, "mod.mpq");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		const uint32_t dwPluginID = manager.getPluginInfo(newStylePluginPath())->dwPluginID;
 
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
 		QVERIFY2(manager.getSettingModules(newStylePluginPath(), {{"player", "Zeratul"}, {"mod_file", modFile.toStdString()}},
-			QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage), errorMessage.c_str());
+			QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage), errorMessage.text().c_str());
 		QCOMPARE((int)modules.size(), 2);
 
 		QCOMPARE(modules[0].dwComponentID, dwPluginID);
@@ -1126,7 +1126,7 @@ private slots:
 	{
 		QTemporaryDir temp;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
 		QVERIFY(manager.getSettingModules(newStylePluginPath(), {}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
@@ -1137,11 +1137,11 @@ private slots:
 	{
 		QTemporaryDir temp;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
 		QVERIFY(!manager.getSettingModules(newStylePluginPath(), {{"fast", "maybe"}}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
-		QVERIFY(QString::fromStdString(errorMessage).contains("Fast"));
+		QVERIFY(QString::fromStdString(errorMessage.text()).contains("Fast"));
 		QVERIFY(modules.empty());
 	}
 
@@ -1149,7 +1149,7 @@ private slots:
 	{
 		QTemporaryDir temp;
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
 		QVERIFY(manager.getSettingModules(pluginPath(), {}, QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage));
@@ -1158,14 +1158,14 @@ private slots:
 
 	// As on the command line
 	static bool assign(const std::vector<std::string>& plugins, const std::vector<std::string>& options,
-		std::map<std::string, PluginManager::SettingValues>& settings, std::string& error)
+		std::map<std::string, PluginManager::SettingValues>& settings, CoreMessage& error)
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		for (const std::string& plugin : plugins)
 		{
 			if (!manager.addPlugin(plugin, errorMessage))
-				qFatal("Could not add the plugin: %s", errorMessage.c_str());
+				qFatal("Could not add the plugin: %s", errorMessage.text().c_str());
 		}
 		return manager.assignSettingOptions(plugins, options, settings, error);
 	}
@@ -1173,8 +1173,8 @@ private slots:
 	void optionsGoToThePluginWithThatSetting()
 	{
 		std::map<std::string, PluginManager::SettingValues> settings;
-		std::string error;
-		QVERIFY2(assign({pluginPath(), newStylePluginPath()}, {"player=Zeratul", "fast=yes", "quality=a=b"}, settings, error), error.c_str());
+		CoreMessage error;
+		QVERIFY2(assign({pluginPath(), newStylePluginPath()}, {"player=Zeratul", "fast=yes", "quality=a=b"}, settings, error), error.text().c_str());
 		QCOMPARE((int)settings.size(), 1);
 		const PluginManager::SettingValues& values = settings[newStylePluginPath()];
 		QCOMPARE(QString::fromStdString(values.at("player")), QString("Zeratul"));
@@ -1185,8 +1185,8 @@ private slots:
 	void anOptionCanNameItsPlugin()
 	{
 		std::map<std::string, PluginManager::SettingValues> settings;
-		std::string error;
-		QVERIFY2(assign({newStylePluginPath(), requiredPluginPath()}, {"org.mpqdraft.required:mod_file=C:\\mod.mpq"}, settings, error), error.c_str());
+		CoreMessage error;
+		QVERIFY2(assign({newStylePluginPath(), requiredPluginPath()}, {"org.mpqdraft.required:mod_file=C:\\mod.mpq"}, settings, error), error.text().c_str());
 		QCOMPARE(QString::fromStdString(settings[requiredPluginPath()].at("mod_file")), QString("C:\\mod.mpq"));
 		QVERIFY(settings[newStylePluginPath()].empty());
 	}
@@ -1194,42 +1194,42 @@ private slots:
 	void anOptionSeveralPluginsHaveMustNameItsPlugin()
 	{
 		std::map<std::string, PluginManager::SettingValues> settings;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!assign({newStylePluginPath(), requiredPluginPath()}, {"mod_file=C:\\mod.mpq"}, settings, error));
-		QVERIFY2(QString::fromStdString(error).contains("org.mpqdraft.required:mod_file"), error.c_str());
+		QVERIFY2(QString::fromStdString(error.text()).contains("org.mpqdraft.required:mod_file"), error.text().c_str());
 	}
 
 	void optionsNoPluginHasAreRefused()
 	{
 		std::map<std::string, PluginManager::SettingValues> settings;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!assign({newStylePluginPath()}, {"colour=red"}, settings, error));
-		QVERIFY(QString::fromStdString(error).contains("colour"));
+		QVERIFY(QString::fromStdString(error.text()).contains("colour"));
 		QVERIFY(!assign({newStylePluginPath()}, {"org.example.other:player=Zeratul"}, settings, error));
-		QVERIFY(QString::fromStdString(error).contains("org.example.other"));
+		QVERIFY(QString::fromStdString(error.text()).contains("org.example.other"));
 		QVERIFY(!assign({newStylePluginPath()}, {"org.mpqdraft.test2:colour=red"}, settings, error));
 	}
 
 	void optionsNeedAnEqualsSign()
 	{
 		std::map<std::string, PluginManager::SettingValues> settings;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!assign({newStylePluginPath()}, {"player"}, settings, error));
-		QVERIFY(QString::fromStdString(error).contains("player"));
+		QVERIFY(QString::fromStdString(error.text()).contains("player"));
 	}
 
 	void anOptionGivenTwiceIsRefused()
 	{
 		std::map<std::string, PluginManager::SettingValues> settings;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(!assign({newStylePluginPath()}, {"player=A", "org.mpqdraft.test2:player=B"}, settings, error));
-		QVERIFY(QString::fromStdString(error).contains("player"));
+		QVERIFY(QString::fromStdString(error.text()).contains("player"));
 	}
 
 	void relativeFilesAreFromTheCurrentFolder()
 	{
 		std::map<std::string, PluginManager::SettingValues> settings;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(assign({newStylePluginPath()}, {"mod_file=mods/mod.mpq", "player=mods/mod.mpq"}, settings, error));
 		const QString expected = QDir::toNativeSeparators(QDir::current().absoluteFilePath("mods/mod.mpq"));
 		QCOMPARE(QString::fromStdString(settings[newStylePluginPath()].at("mod_file")), expected);
@@ -1239,7 +1239,7 @@ private slots:
 	void oldStylePluginsHaveNoSettings()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		std::vector<std::pair<std::string, std::string>> values;
 		std::vector<PluginManager::ReadinessMessage> messages;
@@ -1253,7 +1253,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
 		std::vector<PluginManager::ReadinessMessage> messages;
@@ -1261,29 +1261,29 @@ private slots:
 		QCOMPARE((int)messages.size(), 1);
 		QVERIFY(messages[0].error);
 		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin 2"));
-		QCOMPARE(QString::fromStdString(messages[0].text), QString("No file chosen"));
+		QCOMPARE(QString::fromStdString(messages[0].text.text()), QString("No file chosen"));
 	}
 
 	void warningsDontStopThePlugin()
 	{
 		qputenv("MPQDRAFT_TEST_WARN", "1");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
 		std::vector<PluginManager::ReadinessMessage> messages;
 		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
 		QCOMPARE((int)messages.size(), 2);
 		QVERIFY(!messages[0].error);
-		QCOMPARE(QString::fromStdString(messages[0].text), QString("Untested game version"));
-		QCOMPARE(QString::fromStdString(messages[1].text), QString::fromUtf8("Caf\xC3\xA9"));
+		QCOMPARE(QString::fromStdString(messages[0].text.text()), QString("Untested game version"));
+		QCOMPARE(QString::fromStdString(messages[1].text.text()), QString::fromUtf8("Caf\xC3\xA9"));
 	}
 
 	void everyPluginIsAsked()
 	{
 		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
@@ -1299,7 +1299,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 
 		std::vector<PluginManager::ReadinessMessage> messages;
@@ -1313,7 +1313,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_NO_CHECK", "1");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
 
@@ -1332,7 +1332,7 @@ private slots:
 
 		qputenv("MPQDRAFT_TEST_TEXT", "latin");
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath())->strPluginName),
 			QString::fromUtf8("Test plugin\xC3\xA9"));
@@ -1379,7 +1379,7 @@ private slots:
 	void oldStylePluginsStillWork()
 	{
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath())->strPluginName), QString("Test plugin"));
 	}
@@ -1437,7 +1437,7 @@ private slots:
 		setModuleCounts(MAX_AUXILIARY_MODULES, MAX_AUXILIARY_MODULES);
 
 		PluginManager manager;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QVERIFY(!manager.validateSelection({pluginPath()}).valid);  // One more than the limit, with the plugin itself
 	}

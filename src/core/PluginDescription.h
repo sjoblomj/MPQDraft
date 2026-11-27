@@ -13,6 +13,7 @@
 #ifndef PLUGINDESCRIPTION_H
 #define PLUGINDESCRIPTION_H
 
+#include "CoreMessage.h"
 #include <stdint.h>
 #include <map>
 #include <string>
@@ -111,7 +112,7 @@ PluginDescription LocalizePluginDescription(const PluginDescription &description
 	ask to be loaded after each other. A plugin that isn't selected is named
 	by its ID in an error, or by its name if knownNames has it.
 */
-bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::vector<size_t> &order, std::string &error,
+bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::vector<size_t> &order, CoreMessage &error,
 	const std::map<std::string, std::string> &knownNames = std::map<std::string, std::string>());
 
 // Whether text is valid UTF-8, without overlong forms or surrogates

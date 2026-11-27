@@ -237,7 +237,7 @@ private:
 		}
 	}
 
-	static bool create(const SEMPQCreationParams& params, std::string& errorMessage, CancellationCheck cancellationCheck = nullptr)
+	static bool create(const SEMPQCreationParams& params, CoreMessage& errorMessage, CancellationCheck cancellationCheck = nullptr)
 	{
 		SEMPQCreator creator;
 		return creator.createSEMPQ(params, nullptr, cancellationCheck, errorMessage);
@@ -272,8 +272,8 @@ private slots:
 	void aSEMPQIsAProgramWithTheMPQAtItsEnd()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
-		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.text().c_str());
 
 		const QByteArray sempq = readFile(inTemp("mod.exe"));
 		QVERIFY(sempq.startsWith("MZ"));
@@ -286,12 +286,12 @@ private slots:
 	void aSEMPQsSettingsHaveNothingLeftFromMemory()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
+		CoreMessage errorMessage;
 
 		leaveInFreedMemory(0xCD);
-		QVERIFY2(create(paramsFor(inTemp("first.exe"), mpq), errorMessage), errorMessage.c_str());
+		QVERIFY2(create(paramsFor(inTemp("first.exe"), mpq), errorMessage), errorMessage.text().c_str());
 		leaveInFreedMemory(0x5A);
-		QVERIFY2(create(paramsFor(inTemp("second.exe"), mpq), errorMessage), errorMessage.c_str());
+		QVERIFY2(create(paramsFor(inTemp("second.exe"), mpq), errorMessage), errorMessage.text().c_str());
 
 		const QByteArray first = stubDataOf(inTemp("first.exe")), second = stubDataOf(inTemp("second.exe"));
 		QVERIFY(first.size() >= (int)sizeof(STUBDATA));
@@ -306,8 +306,8 @@ private slots:
 	void makingASEMPQLeavesNothingElseInItsFolder()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
-		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.text().c_str());
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
 	}
 
@@ -315,8 +315,8 @@ private slots:
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
 		writeFile("mod.exe", "the old one");
-		std::string errorMessage;
-		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.text().c_str());
 		QVERIFY(readFile(inTemp("mod.exe")).startsWith("MZ"));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
 	}
@@ -329,8 +329,8 @@ private slots:
 		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
 		params.iconPath = icon.toStdString();
 
-		std::string errorMessage;
-		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.ico", "mod.mpq"}));
 	}
@@ -344,11 +344,11 @@ private slots:
 		params.iconPath = writeFile("mod.ico", iconWithImageOfSize(nImageSize)).toStdString();
 
 		// Once first, so that what's kept from then on, such as the heap's own room, doesn't count
-		std::string errorMessage;
-		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 		const qint64 nBefore = privateMemory();
 		for (int i = 0; i < nSEMPQs; i++)
-			QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+			QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 		const qint64 nGrowth = privateMemory() - nBefore;
 
 		QVERIFY2(nGrowth < (qint64)nImageSize * nSEMPQs / 2, QByteArray::number(nGrowth).constData());
@@ -357,8 +357,8 @@ private slots:
 	void aSEMPQWithoutAnIconHasTheStubsOwn()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
-		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.text().c_str());
 
 		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON).size(), 1);
 		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_ICON).size(), 1);
@@ -375,8 +375,8 @@ private slots:
 		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
 		params.iconPath = icon.toStdString();
 
-		std::string errorMessage;
-		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 
 		const QList<ProgramResource> groups = resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON);
 		const QList<ProgramResource> images = resourcesOf(inTemp("mod.exe"), RT_ICON);
@@ -409,10 +409,10 @@ private slots:
 			params.pluginModules.push_back(module);
 		}
 
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(params, errorMessage));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("same number"), errorMessage.c_str());
-		QVERIFY2(QString::fromStdString(errorMessage).contains("first.dat") && QString::fromStdString(errorMessage).contains("second.dat"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("same number"), errorMessage.text().c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("first.dat") && QString::fromStdString(errorMessage.text()).contains("second.dat"), errorMessage.text().c_str());
 		QVERIFY(!QFile::exists(inTemp("mod.exe")));
 	}
 
@@ -426,8 +426,8 @@ private slots:
 		second.dwComponentID = first.dwComponentID + 1;
 		params.pluginModules = {first, second};
 
-		std::string errorMessage;
-		QVERIFY2(create(params, errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 	}
 
 	// --- A SEMPQ that would be written over what it's made from --------------
@@ -450,10 +450,10 @@ private slots:
 			outputName = outputName.arg(QDir(tempDir->path()).dirName());
 
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(paramsFor(inTemp(outputName), mpq), errorMessage));
 		QCOMPARE(readFile(mpq), mpqContents());
-		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.mpq", Qt::CaseInsensitive), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("mod.mpq", Qt::CaseInsensitive), errorMessage.text().c_str());
 		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
 	}
 
@@ -463,7 +463,7 @@ private slots:
 		if (!CreateHardLinkA(inTemp("link.exe").toLocal8Bit().constData(), mpq.toLocal8Bit().constData(), NULL))
 			QSKIP("Hard links can't be made here");
 
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(paramsFor(inTemp("link.exe"), mpq), errorMessage));
 		QCOMPARE(readFile(mpq), mpqContents());
 	}
@@ -475,10 +475,10 @@ private slots:
 		SEMPQCreationParams params = paramsFor(icon, mpq);
 		params.iconPath = icon.toStdString();
 
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(params, errorMessage));
 		QCOMPARE(readFile(icon), iconContents());
-		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.ico"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("mod.ico"), errorMessage.text().c_str());
 	}
 
 	void theSEMPQCannotBeWrittenOverAPluginsFile()
@@ -493,10 +493,10 @@ private slots:
 		dataModule.bExecute = FALSE;
 		params.pluginModules.push_back(dataModule);
 
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(params, errorMessage));
 		QCOMPARE(readFile(data), QByteArray("its data"));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("plugin.dat"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("plugin.dat"), errorMessage.text().c_str());
 	}
 
 	// The game would be replaced by a SEMPQ that starts itself
@@ -507,10 +507,10 @@ private slots:
 		SEMPQCreationParams params = paramsFor(game, mpq);
 		params.targetPath = game.toStdString();
 
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(params, errorMessage));
 		QCOMPARE(readFile(game), QByteArray("the game"));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("Game.exe"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("Game.exe"), errorMessage.text().c_str());
 	}
 
 	// Through MPQDraft's command line, from the MPQ's folder
@@ -527,8 +527,8 @@ private slots:
 	{
 		QVERIFY(QDir(tempDir->path()).mkdir("out"));
 		const QString mpq = writeFile("mod.exe", mpqContents());
-		std::string errorMessage;
-		QVERIFY2(create(paramsFor(inTemp("out/mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("out/mod.exe"), mpq), errorMessage), errorMessage.text().c_str());
 		QVERIFY(readFile(inTemp("out/mod.exe")).startsWith("MZ"));
 		QCOMPARE(readFile(mpq), mpqContents());
 	}
@@ -538,8 +538,8 @@ private slots:
 	void aSEMPQIsToldFromOtherFiles()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
-		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.c_str());
+		CoreMessage errorMessage;
+		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.text().c_str());
 
 		QVERIFY(isSEMPQFile(inTemp("mod.exe").toStdString()));
 		QVERIFY(!isSEMPQFile(mpq.toStdString()));
@@ -608,9 +608,9 @@ private slots:
 	void aSEMPQThatFailsLeavesNoFile()
 	{
 		const QString mpq = writeFile("mod.mpq", "too small");
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("too small"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("too small"), errorMessage.text().c_str());
 		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
 	}
 
@@ -618,7 +618,7 @@ private slots:
 	{
 		const QString mpq = writeFile("mod.mpq", "too small");
 		writeFile("mod.exe", "the old one");
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage));
 		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
@@ -631,7 +631,7 @@ private slots:
 		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
 		params.pluginModules.push_back(pluginModule(inTemp("missing.qdp")));
 
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(params, errorMessage));
 		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
@@ -640,9 +640,9 @@ private slots:
 	void aCancelledSEMPQLeavesNoFile()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage, []() { return true; }));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("cancelled"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("cancelled"), errorMessage.text().c_str());
 		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
 	}
 
@@ -650,7 +650,7 @@ private slots:
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
 		writeFile("mod.exe", "the old one");
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage, []() { return true; }));
 		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
@@ -711,7 +711,7 @@ private slots:
 		// Locked while the plugins' files are added, and let go once they're done
 		HANDLE hLocked = INVALID_HANDLE_VALUE;
 		bool bWasLocked = false;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		SEMPQCreator creator;
 		const bool bCreated = creator.createSEMPQ(params,
 			[&](int, const std::string& status) {
@@ -732,7 +732,7 @@ private slots:
 
 		QVERIFY(bWasLocked);
 		QVERIFY(!bCreated);
-		QVERIFY2(QString::fromStdString(errorMessage).contains("plugins"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("plugins"), errorMessage.text().c_str());
 		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq", "plugin.qdp"}));
 	}
@@ -743,11 +743,11 @@ private slots:
 	{
 		const QString mpq = writeFile("mod.mpq", QByteArray("MPQ\x1a") + QByteArray(30 * 1024 * 1024, 'm'));
 		std::vector<int> mpqProgress;
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		SEMPQCreator creator;
 		QVERIFY2(creator.createSEMPQ(paramsFor(inTemp("mod.exe"), mpq),
 			[&](int progress, const std::string& text) { if (text.find("MPQ Data") != std::string::npos) mpqProgress.push_back(progress); },
-			nullptr, errorMessage), errorMessage.c_str());
+			nullptr, errorMessage), errorMessage.text().c_str());
 
 		QVERIFY(mpqProgress.size() > 1);
 		for (size_t i = 1; i < mpqProgress.size(); i++)
@@ -763,7 +763,7 @@ private slots:
 		HANDLE hInUse = CreateFileA(inTemp("mod.exe").toLocal8Bit().constData(), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
 		QVERIFY(hInUse != INVALID_HANDLE_VALUE);
 
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		bool bProgressReported = false;
 		SEMPQCreator creator;
 		const bool bCreated = creator.createSEMPQ(paramsFor(inTemp("mod.exe"), mpq),
@@ -772,7 +772,7 @@ private slots:
 
 		QVERIFY(!bCreated);
 		QVERIFY(!bProgressReported);
-		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.exe"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("mod.exe"), errorMessage.text().c_str());
 		QCOMPARE(readFile(inTemp("mod.exe")), QByteArray("the old one"));
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
 	}
@@ -780,9 +780,9 @@ private slots:
 	void aSEMPQInAFolderThatDoesNotExistGivesAnError()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
-		std::string errorMessage;
+		CoreMessage errorMessage;
 		QVERIFY(!create(paramsFor(inTemp("missing/mod.exe"), mpq), errorMessage));
-		QVERIFY2(QString::fromStdString(errorMessage).contains("mod.exe"), errorMessage.c_str());
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("mod.exe"), errorMessage.text().c_str());
 		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
 	}
 };

@@ -13,6 +13,7 @@
 #define PLUGINMANAGER_H
 
 #ifdef _WIN32
+#include "CoreMessage.h"
 #include <windows.h>
 #else
 // Stub types for non-Windows builds
@@ -60,7 +61,7 @@ struct PluginInfo
 
     // Whether loading the plugin's code failed, once it was needed, and why
     bool bLoadFailed;
-    std::string strLoadError;
+    CoreMessage loadError;
 
     PluginInfo()
             : dwPluginID(0)
@@ -113,7 +114,7 @@ public:
               plugin's DLL is loaded and validated now.
             - On other platforms, it creates a dummy entry for UI testing
             - Failed plugins are tracked in failedPlugins set */
-    bool addPlugin(const std::string &path, std::string &errorMessage);
+    bool addPlugin(const std::string &path, CoreMessage &errorMessage);
 
     /*	setLanguage
         Sets the language new-style plugins are told MPQDraft is shown in, as a
@@ -212,7 +213,7 @@ public:
         bool valid;                  // true if selection is valid
         int selectedCount;           // Number of selected plugins
         int totalModules;            // Total number of modules (plugins + auxiliary)
-        std::string errorMessage;    // Error description if !valid
+        CoreMessage errorMessage;    // Error description if !valid
     };
 
     /*	validateSelection
@@ -246,7 +247,7 @@ public:
         Returns false, with why in error, in English, if they can't be used
         together as selected; ordered is then the order given. Doesn't load
         any plugin. Paths of plugins that haven't been added are left out. */
-    bool orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered, std::string &error) const;
+    bool orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered, CoreMessage &error) const;
 
     /////////////////////////////////////////////////////////////////////////////
     // Plugin Operations (Windows-only)
@@ -289,7 +290,7 @@ public:
     struct ReadinessMessage {
         std::string pluginName;  // UTF-8
         bool error;              // Otherwise a warning
-        std::string text;        // UTF-8
+        CoreMessage text;
     };
 
     /*	checkReadiness
@@ -331,7 +332,7 @@ public:
         can't be written. Old-style plugins have none. tempDir is in the
         system code page. */
     bool getSettingModules(const std::string &path, const SettingValues &given, const std::string &tempDir,
-                           std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const;
+                           std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) const;
 
     /*	assignSettingOptions
         Assigns settings given as text, as on the command line, to the
@@ -342,7 +343,7 @@ public:
         by plugin path, and returns true, or returns false with why in error,
         in English. The values themselves are checked by resolveSettings. */
     bool assignSettingOptions(const std::vector<std::string> &plugins, const std::vector<std::string> &options,
-                              std::map<std::string, SettingValues> &settings, std::string &error) const;
+                              std::map<std::string, SettingValues> &settings, CoreMessage &error) const;
 
     /*	resolveSettings
         The values a plugin's settings will have, in the order the plugin
@@ -394,7 +395,7 @@ public:
         English, including the plugin's own message if it gives one. The
         plugin would be missing its files in the game, so the patch should
         stop. */
-    bool getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &error) const;
+    bool getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) const;
 
 private:
     // Map of plugin paths to their loaded info

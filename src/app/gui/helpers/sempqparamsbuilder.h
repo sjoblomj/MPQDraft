@@ -18,6 +18,7 @@
 #include <vector>
 #include <cstdint>
 #include "../../../core/MPQDraftPlugin.h"  // For MPQDRAFTPLUGINMODULE
+#include "../../../core/CoreMessage.h"
 
 // Forward declarations
 struct GameComponent;
@@ -91,7 +92,7 @@ public:
         const SEMPQTargetSettings& targetSettings,
         const std::vector<MPQDRAFTPLUGINMODULE>& pluginModules,
         SEMPQCreationParams& outParams,
-        std::string& errorMessage
+        CoreMessage& errorMessage
     );
 
 private:
@@ -99,21 +100,21 @@ private:
     static bool buildSupportedGameParams(
         const SEMPQTargetSettings& targetSettings,
         SEMPQCreationParams& params,
-        std::string& errorMessage
+        CoreMessage& errorMessage
     );
 
     // Build parameters for Mode 2: Custom Registry
     static bool buildCustomRegistryParams(
         const SEMPQTargetSettings& targetSettings,
         SEMPQCreationParams& params,
-        std::string& errorMessage
+        CoreMessage& errorMessage
     );
 
     // Build parameters for Mode 3: Custom Path (hardcoded)
     static bool buildCustomPathParams(
         const SEMPQTargetSettings& targetSettings,
         SEMPQCreationParams& params,
-        std::string& errorMessage
+        CoreMessage& errorMessage
     );
 };
 
