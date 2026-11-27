@@ -106,6 +106,8 @@ add_mpqdraft_test(EFSTests
     ../common/QDebug.cpp
 )
 
+add_mpqdraft_test(HandleTests tst_handles.cpp)
+
 add_mpqdraft_test(BinaryTests tst_binaries.cpp)
 target_link_libraries(BinaryTests PRIVATE version)
 

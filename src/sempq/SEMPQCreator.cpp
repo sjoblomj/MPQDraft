@@ -19,10 +19,13 @@
 #include "../core/ModuleNames.h"
 #include "IconFile.h"
 #include "../common/QResource.h"
+#include "../common/ScopedHandle.h"
 #include "../app/resource_ids.h"
 #include <windows.h>
 #include <stdio.h>
 #include <shlwapi.h>
+#include <memory>
+#include <new>
 #include <utility>
 #include "../core/TextEncoding.h"
 
@@ -60,7 +63,7 @@ std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 // Forward declarations
 /////////////////////////////////////////////////////////////////////////////
 
-static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage);
+static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage);
 
 /////////////////////////////////////////////////////////////////////////////
 // The file the SEMPQ is saved as
@@ -82,13 +85,13 @@ static bool IsSameFile(const std::string& first, const std::string& second)
 
 	// Opened without asking to read or write, so that a file in use can be looked at too
 	const DWORD dwShareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-	HANDLE hFirst = CreateFileA(first.c_str(), 0, dwShareAll, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
-	HANDLE hSecond = CreateFileA(second.c_str(), 0, dwShareAll, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	const ScopedHandle hFirst(CreateFileA(first.c_str(), 0, dwShareAll, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL));
+	const ScopedHandle hSecond(CreateFileA(second.c_str(), 0, dwShareAll, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL));
 
 	bool bSame;
 	BY_HANDLE_FILE_INFORMATION firstInfo, secondInfo;
-	if (hFirst != INVALID_HANDLE_VALUE && hSecond != INVALID_HANDLE_VALUE
-		&& GetFileInformationByHandle(hFirst, &firstInfo) && GetFileInformationByHandle(hSecond, &secondInfo))
+	if (hFirst.valid() && hSecond.valid()
+		&& GetFileInformationByHandle(hFirst.get(), &firstInfo) && GetFileInformationByHandle(hSecond.get(), &secondInfo))
 	{
 		bSame = firstInfo.dwVolumeSerialNumber == secondInfo.dwVolumeSerialNumber
 			&& firstInfo.nFileIndexHigh == secondInfo.nFileIndexHigh
@@ -98,10 +101,6 @@ static bool IsSameFile(const std::string& first, const std::string& second)
 		// One of them doesn't exist, or can't be looked at, which leaves the names
 		bSame = lstrcmpiA(FullPath(first).c_str(), FullPath(second).c_str()) == 0;
 
-	if (hFirst != INVALID_HANDLE_VALUE)
-		CloseHandle(hFirst);
-	if (hSecond != INVALID_HANDLE_VALUE)
-		CloseHandle(hSecond);
 	return bSame;
 }
 
@@ -395,16 +394,16 @@ bool SEMPQCreator::writeStubToSEMPQ(
 		progressCallback(WRITE_STUB_INITIAL_PROGRESS, "Writing Executable Code...\n");
 
 	// Create the STUBDATA from parameters
-	STUBDATA* pStubData = CreateStubDataFromParams(params, errorMessage);
-	if (!pStubData)
+	const std::unique_ptr<BYTE[]> stubData = CreateStubDataFromParams(params, errorMessage);
+	if (!stubData)
 		return false;
+	const STUBDATA* pStubData = (const STUBDATA*)stubData.get();
 
 	// We've got a couple tasks to do here. First, we need to create the SEMPQ
 	// file and write the unmodified version of the stub.
 	if (!ExtractResource(NULL, MAKEINTRESOURCE(IDR_SEMPQSTUB), "EXE", filePath.c_str()))
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantCreateFile, {utf8Path(params.outputPath)});
-		delete [] (BYTE*)pStubData;
 		return false;
 	}
 
@@ -413,34 +412,29 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	if (!dwStubDataOffset)
 	{
 		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"unable to locate stub data offset"});
-		delete [] (BYTE*)pStubData;
 		return false;
 	}
 
 	// Open the file, and...
-	HANDLE hSEMPQ = CreateFile(filePath.c_str(),
-		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-	if (hSEMPQ == INVALID_HANDLE_VALUE)
+	const ScopedHandle hSEMPQ(CreateFile(filePath.c_str(),
+		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL));
+	if (!hSEMPQ.valid())
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantOpenFile, {utf8Path(params.outputPath)});
-		delete [] (BYTE*)pStubData;
 		return false;
 	}
 
 	// Write the stub data
 	bool bRetVal = false;
 	DWORD dwBytesWritten;
-	if (SetFilePointer(hSEMPQ, dwStubDataOffset, NULL, FILE_BEGIN) == dwStubDataOffset
-		&& WriteFile(hSEMPQ, pStubData, pStubData->cbSize, &dwBytesWritten, NULL)
+	if (SetFilePointer(hSEMPQ.get(), dwStubDataOffset, NULL, FILE_BEGIN) == dwStubDataOffset
+		&& WriteFile(hSEMPQ.get(), pStubData, pStubData->cbSize, &dwBytesWritten, NULL)
 		&& (dwBytesWritten == pStubData->cbSize))
 		bRetVal = true;	// Success
 	else
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantWriteFile, {utf8Path(params.outputPath)});
 	}
-
-	CloseHandle(hSEMPQ);
-	delete [] (BYTE*)pStubData;
 
 	return bRetVal;
 }
@@ -581,23 +575,23 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "Writing MPQ Data...\n");
 
 	// Open the SEMPQ file for writing
-	HANDLE hSEMPQ = CreateFile(filePath.c_str(),
-		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-	if (hSEMPQ == INVALID_HANDLE_VALUE)
+	const ScopedHandle sempqFile(CreateFile(filePath.c_str(),
+		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL));
+	if (!sempqFile.valid())
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantOpenFile, {utf8Path(params.outputPath)});
 		return false;
 	}
+	const HANDLE hSEMPQ = sempqFile.get();
 
 	// Open the MPQ file for reading
-	HANDLE hMPQ = CreateFile(params.mpqPath.c_str(), GENERIC_READ,
-		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-
-	if (hMPQ == INVALID_HANDLE_VALUE) {
+	const ScopedHandle mpqFile(CreateFile(params.mpqPath.c_str(), GENERIC_READ,
+		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL));
+	if (!mpqFile.valid()) {
 		errorMessage = CoreMessage(CoreMessageCode::CantOpenMPQ, {utf8Path(params.mpqPath)});
-		CloseHandle(hSEMPQ);
 		return false;
 	}
+	const HANDLE hMPQ = mpqFile.get();
 
 	// Get file sizes
 	DWORD dwMPQOffset = GetFileSize(hSEMPQ, NULL),
@@ -612,8 +606,6 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	if ((dwMPQOffset % 512) != 0)
 	{
 		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"MPQ offset is not sector-aligned"});
-		CloseHandle(hMPQ);
-		CloseHandle(hSEMPQ);
 		return false;
 	}
 
@@ -623,8 +615,6 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	if (dwMPQSize < 96)
 	{
 		errorMessage = CoreMessage(CoreMessageCode::MPQTooSmall, {utf8Path(params.mpqPath)});
-		CloseHandle(hMPQ);
-		CloseHandle(hSEMPQ);
 		return false;
 	}
 
@@ -632,17 +622,10 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	const DWORD dwMaxBufferSize = 256 * 1024;
 	DWORD dwBufferSize = (dwRemaining < dwMaxBufferSize) ? dwRemaining : dwMaxBufferSize;
 
-	LPBYTE lpbyReadBuffer = nullptr;
-	try
-	{ lpbyReadBuffer = new BYTE[dwBufferSize]; }
-	catch (...)
-	{ }
-
-	if (!lpbyReadBuffer)
+	std::unique_ptr<BYTE[]> readBuffer(new (std::nothrow) BYTE[dwBufferSize]);
+	if (!readBuffer)
 	{
 		errorMessage = CoreMessage(CoreMessageCode::OutOfMemory, {std::to_string(dwBufferSize)});
-		CloseHandle(hMPQ);
-		CloseHandle(hSEMPQ);
 		return false;
 	}
 
@@ -660,9 +643,9 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		DWORD dwBytesRead;
 
 		// In and out
-		if (!ReadFile(hMPQ, lpbyReadBuffer, dwBlockSize, &dwBytesRead, NULL)
+		if (!ReadFile(hMPQ, readBuffer.get(), dwBlockSize, &dwBytesRead, NULL)
 			|| (dwBytesRead < dwBlockSize)
-			|| !WriteFile(hSEMPQ, lpbyReadBuffer, dwBlockSize, &dwBytesRead, NULL)
+			|| !WriteFile(hSEMPQ, readBuffer.get(), dwBlockSize, &dwBytesRead, NULL)
 			|| (dwBytesRead < dwBlockSize))
 			break;
 
@@ -695,19 +678,14 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		errorMessage = CoreMessage(CoreMessageCode::Cancelled);
 	}
 
-	delete [] lpbyReadBuffer;
-
 	if (bRetVal && progressCallback && lastProgress != WRITE_FINISHED)
 		progressCallback(WRITE_FINISHED, "Writing MPQ Data...\n");
-
-	CloseHandle(hMPQ);
-	CloseHandle(hSEMPQ);
 
 	return bRetVal;
 }
 
 // Helper: Create STUBDATA structure from parameters
-static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
+static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
 {
 	// Validate parameters
 	if (params.sempqName.empty())
@@ -796,7 +774,8 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, Cor
 	}
 
 	// Allocate space for all the data, cleared, as all of it is written to the SEMPQ, including the fields that aren't used
-	STUBDATA* pDataSEMPQ = (STUBDATA*)new BYTE[nStubSize]();
+	std::unique_ptr<BYTE[]> stubData(new BYTE[nStubSize]());
+	STUBDATA* pDataSEMPQ = (STUBDATA*)stubData.get();
 
 	// Set up the basic stub data fields
 	pDataSEMPQ->dwDummy = GetTickCount();
@@ -846,7 +825,7 @@ static STUBDATA* CreateStubDataFromParams(const SEMPQCreationParams& params, Cor
 
 	strcpy((LPSTR)&pDataSEMPQ->patchTarget + nArgsOffset, params.parameters.c_str());
 
-	return pDataSEMPQ;
+	return stubData;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -949,9 +928,10 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	// Open and read the icon file
-	HANDLE hIconFile = CreateFile(params.iconPath.c_str(), GENERIC_READ,
-		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-	if (hIconFile == INVALID_HANDLE_VALUE)
+	const ScopedHandle iconFile(CreateFile(params.iconPath.c_str(), GENERIC_READ,
+		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL));
+	const HANDLE hIconFile = iconFile.get();
+	if (!iconFile.valid())
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantOpenIcon, {utf8Path(params.iconPath)});
 		return false;
@@ -966,11 +946,9 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	if (!ReadFile(hIconFile, lpIconData, dwIconFileSize, &dwBytesRead, NULL) ||
 		dwBytesRead != dwIconFileSize)
 	{
-		CloseHandle(hIconFile);
 		errorMessage = CoreMessage(CoreMessageCode::CantReadIcon, {utf8Path(params.iconPath)});
 		return false;
 	}
-	CloseHandle(hIconFile);
 
 	// Parse the icon file header. createSEMPQ has checked the file, but it could have changed since.
 	std::string iconError;
