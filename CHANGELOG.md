@@ -18,6 +18,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- Test builds of the latest code are no longer named as if they were releases, and a release can no longer be published without its notes.
 - For plugin authors, a mod's MPQs now close in the reverse of the order they opened in, when the game closes all of its own.
 - Games start a little faster with MPQDraft, as it sets itself up in the game with far fewer steps.
 - The README now says which of several MPQs the game takes a file from, how many MPQs and plugins can be used, and which file names MPQDraft can use. The description of old plugins for plugin authors now says what MPQDraft really does with them.

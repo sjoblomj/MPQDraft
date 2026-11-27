@@ -14,7 +14,7 @@ jobs:
   # The image is tagged with a hash of its Dockerfile. If the Dockerfile has
   # just changed, mxe-image.yml has to finish building the new image first.
   image:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       name: ${{ steps.image.outputs.name }}
     steps:
@@ -29,7 +29,7 @@ jobs:
 
   build:
     needs: image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read
@@ -90,10 +90,12 @@ jobs:
             build/tests/kernel/
           if-no-files-found: error
 
-  # The tests run on real Windows, against the same build that gets released
+  # The tests run on real Windows, against the same build that gets released.
+  # The runner's version is pinned, so a new Windows image can't change a
+  # result without a change here.
   test:
     needs: build
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       - name: Download the tests
         uses: actions/download-artifact@v4
@@ -115,7 +117,7 @@ jobs:
 
   publish:
     needs: [build, test]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
 
@@ -131,8 +133,9 @@ jobs:
 
       - name: Set artifact name
         run: |
-          # Tags (e.g. "2026-09-13") are releases; refs/heads/main is a rolling
-          # release build; everything else (branches, PRs) is a beta build.
+          # Only tags (e.g. "2026-09-13") are releases. A build of main is
+          # named after main and its commit, so it can't be taken for one, and
+          # everything else (branches, PRs) is a beta build.
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "ARTIFACT_NAME=MPQDraft-release-${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
           else
@@ -145,7 +148,7 @@ jobs:
             branch="${branch//\//-}"
 
             if [ "$branch" = main ]; then
-              echo "ARTIFACT_NAME=MPQDraft-release-$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+              echo "ARTIFACT_NAME=MPQDraft-main-$(date -u +%Y-%m-%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
             else
               echo "ARTIFACT_NAME=MPQDraft-beta-$branch-$(date -u +%Y-%m-%d-%H-%M-%S)" >> "$GITHUB_ENV"
             fi
@@ -161,21 +164,12 @@ jobs:
       # When the pushed ref is a tag (e.g. "2026-09-13"), publish a GitHub
       # Release for it and attach the built exe as a release asset. The
       # release notes are pulled straight from the matching CHANGELOG.md
-      # section (the "## <tag>" heading).
+      # section (the "## <tag>" heading), and a tag without one fails here,
+      # before anything is published.
       # =========================================================================
       - name: Extract release notes from CHANGELOG.md
         if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          tag="${GITHUB_REF#refs/tags/}"
-          awk -v heading="## $tag" '
-            { line = $0; sub(/[ \t\r]+$/, "", line) }
-            line == heading { capture = 1; next }
-            capture && /^## / { exit }
-            capture { print }
-          ' CHANGELOG.md > release_notes.md
-          if [ ! -s release_notes.md ]; then
-            echo "No CHANGELOG.md section found for tag $tag, leaving release notes empty."
-          fi
+        run: tools/release-notes.sh "${GITHUB_REF#refs/tags/}" CHANGELOG.md > release_notes.md
 
       - name: Create/update GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
