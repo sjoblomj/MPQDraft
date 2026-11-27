@@ -13,6 +13,7 @@
 #include <QTimer>
 #include "mainwindow.h"
 #include "helpers/highdpi.h"
+#include "version.h"
 
 // Core Qt GUI initialization - used by both standalone and integrated builds
 static int runQtGuiCore(int argc, char *argv[])
@@ -25,7 +26,7 @@ static int runQtGuiCore(int argc, char *argv[])
     // used "MPQDraft for Windows" and a different layout, and its settings aren't read.
     QApplication::setOrganizationName("Team MoPaQ");
     QApplication::setApplicationName("MPQDraft");
-    QApplication::setApplicationVersion("1.0");
+    QApplication::setApplicationVersion(MPQDRAFT_VERSION);
 
     // MainWindow loads the MPQDraft/Qt translators itself (persisted choice,
     // falling back to the system locale) before building any of its UI.

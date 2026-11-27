@@ -130,6 +130,9 @@ The .github/workflows/windows-build.yml file contains a build pipeline that will
 
 The build runs in a container image with MXE and Qt already built, described by **tools/mxe/Dockerfile**. Building Qt takes hours, so the image is built separately by .github/workflows/mxe-image.yml, which runs whenever the Dockerfile changes. The image is published to the GitHub container registry, tagged with a hash of the Dockerfile. After changing the Dockerfile, wait for that workflow to finish before the build pipeline can run. The same image can be used to build locally; see the comment at the top of the Dockerfile.
 
+### Versions and warnings
+A build's version is the date CMake was configured on, which names the exe, such as `MPQDraft-2026-11-27.exe`. A release is built as the version its tag names, with `-DMPQDRAFT_RELEASE_VERSION=2026-11-27`, as GitHub Actions does for a tag. With `-DMPQDRAFT_WARNINGS_AS_ERRORS=ON`, as in GitHub Actions, a compiler warning fails the build.
+
 ### Building under Linux
 
 MPQDraft can be cross-compiled for 32-bit Windows from Linux using MinGW-w64.

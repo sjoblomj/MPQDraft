@@ -16,6 +16,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- A release's files, and the version Windows shows for them, now carry the release's own date, rather than the day they happened to be built.
 - When a game can't be started or patched, MPQDraft, its command line and SEMPQs now say why, in English: the program can't be found or needs administrator rights, it's a 64-bit program, it doesn't use MPQs, an MPQ or a plugin couldn't be loaded, or the game was never started by its launcher. They used to say only that the patch failed. Problems found inside the game are no longer shown in a window there, but once the game has ended, together with what the plugins reported.
 - Whether a game was patched is no longer guessed from how long it ran. A patched game that's closed within two seconds isn't called a failure, and a game that couldn't be patched is, however long its error stayed on screen.
 - On the command line, `sempq` no longer replaces an existing file unless it's a SEMPQ, so a mistyped `--output` can't wipe another file. The new `--overwrite` replaces any file.

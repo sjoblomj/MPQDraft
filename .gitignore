@@ -377,6 +377,3 @@ sdk/sample/*.res
 sdk/sample/*.lib
 sdk/sample/*.exp
 
-# Generated version headers (created by CMake from *.h.in templates)
-src/app/cli/version.h
-src/version_rc.h

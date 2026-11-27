@@ -1,13 +1,25 @@
 cmake_minimum_required(VERSION 3.16)
-project(MPQDraft VERSION 1.0 LANGUAGES C CXX)
+# MPQDraft's version is a date, as its releases are tagged, such as "2026-09-13"
+project(MPQDraft LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Generate version information from current date
-string(TIMESTAMP VER_MAJOR "%Y")
-string(TIMESTAMP VER_MINOR "%m")
-string(TIMESTAMP VER_PATCH "%d")
+# A release is built with its tag as the version. Other builds get the date
+# CMake was configured on, which only changes when CMake configures again.
+set(MPQDRAFT_RELEASE_VERSION "" CACHE STRING "The version to build, as YYYY-MM-DD, such as a release's tag. Empty for the date of configuring.")
+if(MPQDRAFT_RELEASE_VERSION)
+    if(NOT MPQDRAFT_RELEASE_VERSION MATCHES "^([0-9][0-9][0-9][0-9])-([0-9][0-9])-([0-9][0-9])$")
+        message(FATAL_ERROR "MPQDRAFT_RELEASE_VERSION must be a date, as YYYY-MM-DD, not \"${MPQDRAFT_RELEASE_VERSION}\"")
+    endif()
+    set(VER_MAJOR ${CMAKE_MATCH_1})
+    set(VER_MINOR ${CMAKE_MATCH_2})
+    set(VER_PATCH ${CMAKE_MATCH_3})
+else()
+    string(TIMESTAMP VER_MAJOR "%Y")
+    string(TIMESTAMP VER_MINOR "%m")
+    string(TIMESTAMP VER_PATCH "%d")
+endif()
 set(VER_BUILD 1)
 
 # Filename version keeps zero-padding (e.g., "2025-12-09")
@@ -17,11 +29,15 @@ set(MPQDRAFT_VERSION "${VER_MAJOR}-${VER_MINOR}-${VER_PATCH}")
 math(EXPR VER_MINOR "${VER_MINOR}")
 math(EXPR VER_PATCH "${VER_PATCH}")
 
-configure_file(app/cli/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/app/cli/version.h @ONLY)
-configure_file(version_rc.h.in ${CMAKE_CURRENT_SOURCE_DIR}/version_rc.h @ONLY)
+# Generated into the build directory, so several builds of one source tree
+# can each have their own version
+set(MPQDRAFT_GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
+configure_file(app/cli/version.h.in ${MPQDRAFT_GENERATED_DIR}/version.h @ONLY)
+configure_file(version_rc.h.in ${MPQDRAFT_GENERATED_DIR}/version_rc.h @ONLY)
 
 # Common include directories used by multiple targets
 set(COMMON_INCLUDE_DIRS
+    ${MPQDRAFT_GENERATED_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/common
     ${CMAKE_CURRENT_SOURCE_DIR}/core
@@ -30,12 +46,12 @@ set(COMMON_INCLUDE_DIRS
 )
 
 # Common compile definitions
-# Note: We explicitly undefine UNICODE and _UNICODE to use ANSI versions of
-# Windows API functions (char* instead of wchar_t*). MXE enables UNICODE by
-# default, which would break the existing codebase.
 set(COMMON_DEFINITIONS WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS _MBCS)
 
-# Ensure UNICODE is not defined (use ANSI APIs)
+# Every target, the Qt GUI included, uses the ANSI versions of the Windows API
+# functions (char* instead of wchar_t*), as the code calls many of them without
+# an A or W suffix. MXE, and Qt 6, define UNICODE by default, so it's undefined
+# here; these options come after the definitions on the command line.
 if(MINGW)
     add_compile_options(-UUNICODE -U_UNICODE)
     # Release builds otherwise keep debug information from the static libraries
@@ -45,10 +61,14 @@ if(MINGW)
 endif()
 
 # The compiler's usual warnings, for MPQDraft's own programs. They build without
-# any, so a new one stands out.
+# any, so a new one stands out. CI makes them errors, so one can't be missed.
+option(MPQDRAFT_WARNINGS_AS_ERRORS "Fail the build on a compiler warning" OFF)
 function(mpqdraft_warnings target)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall>)
+        if(MPQDRAFT_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Werror>)
+        endif()
     endif()
 endfunction()
 
@@ -59,10 +79,12 @@ function(configure_windows_target target)
     target_link_libraries(${target} PRIVATE shlwapi psapi)
     mpqdraft_warnings(${target})
     if(MSVC)
+        # In the build directory itself, not a folder for each configuration, so
+        # MPQDraft.rc finds the patcher DLL and the stub where the MinGW build has them
         set_target_properties(${target} PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-            RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_CURRENT_SOURCE_DIR}
-            RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_CURRENT_SOURCE_DIR}
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_CURRENT_BINARY_DIR}
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_CURRENT_BINARY_DIR}
         )
     endif()
 endfunction()
@@ -299,17 +321,15 @@ if(BUILD_GUI)
         # compiled again when either changes. Otherwise MPQDraft keeps old copies.
         # Makefiles don't expand generator expressions here, so these are the
         # paths the two are built to (see configure_windows_target).
-        if(MSVC)
-            set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-        else()
-            set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
-        endif()
+        set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
+        # MPQDraft.rc names them without a folder. MinGW's resource compiler
+        # runs in the build directory; MSVC's searches the include directories.
+        target_include_directories(MPQDraft PRIVATE ${EMBEDDED_BINARIES_DIR})
         set_source_files_properties(MPQDraft.rc PROPERTIES
             OBJECT_DEPENDS "${EMBEDDED_BINARIES_DIR}/MPQDraftDLL.dll;${EMBEDDED_BINARIES_DIR}/MPQStub.exe")
     endif()
 
     if(MINGW)
-        target_compile_definitions(MPQDraft PRIVATE UNICODE _UNICODE)
         set_target_properties(MPQDraft PROPERTIES WIN32_EXECUTABLE TRUE)
     endif()
 
