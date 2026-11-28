@@ -40,6 +40,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Messages about plugins and SEMPQs, such as why a plugin can't be loaded or used with another, why a setting's value is wrong, or why a SEMPQ can't be made, are now in Swedish, Korean and Chinese too, as is the message that a SEMPQ was made. Some details are still in English: those from the plugins themselves and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 
 ### Fixed
+- A new plugin that's only for some games can no longer be used with Warcraft III unless it's for Reign of Chaos or The Frozen Throne.
 - On the command line, a SEMPQ's parameters that are too long to fit are now refused with a message saying so, rather than an internal error, and `--plugin-option` without `--plugin` is an error, rather than being ignored.
 - MPQs and plugins dropped on MPQDraft are no longer ignored when their name or folder has letters such as å.
 - The SEMPQ wizard now says straight away when the icon isn't an .ico file, or the custom target is only spaces, rather than failing on its last page.

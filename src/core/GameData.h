@@ -37,4 +37,8 @@ bool defaultExtendedRedir(const GameComponent* component);
 // name, or more than one does, as Warcraft III's two games share theirs.
 std::string gameForProgram(const std::string& path);
 
+// Every game a program may be, by its file name, each by its first alias, such
+// as "warcraft3" and "frozenthrone" for War3.exe. Empty if it's no game's.
+std::vector<std::string> gamesForProgram(const std::string& path);
+
 #endif // GAMEDATA_H

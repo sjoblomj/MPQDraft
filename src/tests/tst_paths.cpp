@@ -138,6 +138,14 @@ private slots:
 		QVERIFY(gameForProgram("C:\\Games\\Warcraft III\\War3.exe").empty());
 	}
 
+	// So that a plugin for neither isn't used with it
+	void theGamesAProgramMayBeAreAllKnown()
+	{
+		QCOMPARE(gamesForProgram("C:\\Games\\Warcraft III\\war3.exe"), std::vector<std::string>({"warcraft3", "frozenthrone"}));
+		QCOMPARE(gamesForProgram("C:\\Games\\StarCraft\\StarCraft.exe"), std::vector<std::string>({"starcraft"}));
+		QVERIFY(gamesForProgram("C:\\Games\\Other\\Other.exe").empty());
+	}
+
 	// --- Games that are started through a launcher ---------------------------
 
 	void aLaunchersGameIsThePatchTarget()

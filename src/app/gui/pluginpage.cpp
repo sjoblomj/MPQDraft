@@ -544,7 +544,7 @@ void PluginPage::updateCompatibility(bool askPlugins)
 
         // Plugins aren't run only to show the page: a new-style plugin is asked once it's used, and an old-style one is loaded already
         const PluginManager::Compatibility compatibility = pluginManager->checkCompatibility(
-            pluginKey(item->data(Qt::UserRole).toString()), input.game, program, askPlugins && item->checkState() == Qt::Checked);
+            pluginKey(item->data(Qt::UserRole).toString()), input.gamesItMayBe(), program, askPlugins && item->checkState() == Qt::Checked);
         const bool bWasIncompatible = item->data(WantedRole).isValid();
         if (!compatibility.compatible) {
             if (!bWasIncompatible) {

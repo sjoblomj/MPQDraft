@@ -198,10 +198,16 @@ bool defaultExtendedRedir(const GameComponent* component) {
 }
 
 std::string gameForProgram(const std::string& path) {
+    // More than one game has this program
+    const std::vector<std::string> games = gamesForProgram(path);
+    return games.size() == 1 ? games[0] : std::string();
+}
+
+std::vector<std::string> gamesForProgram(const std::string& path) {
     const size_t separator = path.find_last_of("\\/");
     const std::string fileName = separator == std::string::npos ? path : path.substr(separator + 1);
     if (fileName.empty()) {
-        return std::string();
+        return {};
     }
 
     auto lower = [](std::string text) {
@@ -213,16 +219,12 @@ std::string gameForProgram(const std::string& path) {
         return text;
     };
 
-    std::string found;
+    std::vector<std::string> found;
     for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
-            if (lower(component.targetFileName) != lower(fileName) || component.aliases.empty()) {
-                continue;
+            if (lower(component.targetFileName) == lower(fileName) && !component.aliases.empty()) {
+                found.push_back(component.aliases[0]);
             }
-            if (!found.empty()) {
-                return std::string();  // More than one game has this program
-            }
-            found = component.aliases[0];
         }
     }
     return found;

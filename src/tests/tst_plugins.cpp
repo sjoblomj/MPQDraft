@@ -921,7 +921,25 @@ private slots:
 		CoreMessage errorMessage;
 		if (!manager.addPlugin(path, errorMessage))
 			qFatal("Could not add the plugin: %s", errorMessage.text().c_str());
-		return manager.checkCompatibility(path, game, program, loadIfNeeded);
+		PluginManager::ReadinessInput input;
+		input.game = game;
+		return manager.checkCompatibility(path, input.gamesItMayBe(), program, loadIfNeeded);
+	}
+
+	// Reign of Chaos and The Frozen Throne share War3.exe, so it isn't known which it is
+	void aPluginForNeitherOfAProgramsGamesIsntForIt()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		const std::string path = pluginPath("TestPluginDiablo.dll");
+		QVERIFY(manager.addPlugin(path, errorMessage));
+		PluginManager::ReadinessInput input;
+		input.setProgram("C:\\Games\\Warcraft III\\War3.exe");
+		QVERIFY(input.game.empty());
+		QVERIFY(!manager.checkCompatibility(path, input.gamesItMayBe(), std::string(), false).compatible);
+
+		// Either of them would do
+		QVERIFY(manager.checkCompatibility(path, {"warcraft3", "diablo2"}, std::string(), false).compatible);
 	}
 
 	void aPluginIsForTheGamesItLists()

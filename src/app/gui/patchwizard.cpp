@@ -1200,8 +1200,7 @@ PatchWizard::PatchWizard(QWidget *parent)
         PluginManager::ReadinessInput input;
         if (toAnsiPath(targetPage->getTargetPath(), input.targetPath)) {
             // The game itself, when it's started through a launcher
-            input.targetPath = patchTargetForProgram(input.targetPath);
-            input.game = gameForProgram(input.targetPath);
+            input.setProgram(patchTargetForProgram(input.targetPath));
         }
         // Higher up in the list takes priority, and the plugins get the lowest first
         const QStringList mpqs = mpqPage->getSelectedMPQs();

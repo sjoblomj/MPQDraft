@@ -156,8 +156,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	{
 		// The last --mpq has the highest priority
 		PluginManager::ReadinessInput readiness;
-		readiness.targetPath = patchTarget;
-		readiness.game = gameForProgram(patchTarget);
+		readiness.setProgram(patchTarget);
 		readiness.mpqs = cmd.mpqs;
 		if (!LoadPluginModules(pluginManager, cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, modules))
 		{
@@ -276,7 +275,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	bool bAllCompatible = true;
 	for (const std::string& pluginPath : qdpPaths)
 	{
-		const PluginManager::Compatibility compatibility = pluginManager.checkCompatibility(pluginPath, readiness.game, program, true);
+		const PluginManager::Compatibility compatibility = pluginManager.checkCompatibility(pluginPath, readiness.gamesItMayBe(), program, true);
 		if (compatibility.compatible)
 			continue;
 
@@ -594,11 +593,14 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		}
 		else if (cmd.mode == SEMPQTargetMode::CustomTarget)
 		{
-			readiness.targetPath = patchTargetForProgram(cmd.targetPath);
-			readiness.game = gameForProgram(readiness.targetPath);
+			readiness.setProgram(patchTargetForProgram(cmd.targetPath));
 		}
 		else
-			readiness.game = gameForProgram(cmd.targetFileName);
+		{
+			// Only its file name, in the folder the registry has
+			readiness.setProgram(cmd.targetFileName);
+			readiness.targetPath.clear();
+		}
 
 		if (!LoadPluginModules(pluginManager, cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, params.pluginModules))
 		{

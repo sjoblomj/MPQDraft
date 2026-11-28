@@ -2437,9 +2437,17 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
                 // The game itself, when it's started through a launcher
                 input.targetPath = patchTargetForProgram(input.targetPath);
             }
-            input.game = gameForProgram(input.targetPath.empty() ? target.customTargetPath : input.targetPath);
+            if (input.targetPath.empty()) {
+                // Only its file name is needed
+                input.setProgram(target.customTargetPath);
+                input.targetPath.clear();
+            } else {
+                input.setProgram(input.targetPath);
+            }
         } else {
-            input.game = gameForProgram(target.customRegistryTargetFile);
+            // Only its file name, in the folder the registry has
+            input.setProgram(target.customRegistryTargetFile);
+            input.targetPath.clear();
         }
         return input;
     });

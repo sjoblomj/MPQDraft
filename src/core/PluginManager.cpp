@@ -428,7 +428,17 @@ static bool makeModule(uint32_t dwPluginID, uint32_t dwModuleID, const std::stri
     return true;
 }
 
-PluginManager::Compatibility PluginManager::checkCompatibility(const std::string &path, const std::string &game,
+void PluginManager::ReadinessInput::setProgram(const std::string &program) {
+    targetPath = program;
+    game = gameForProgram(program);
+    possibleGames = game.empty() ? gamesForProgram(program) : std::vector<std::string>();
+}
+
+std::vector<std::string> PluginManager::ReadinessInput::gamesItMayBe() const {
+    return game.empty() ? possibleGames : std::vector<std::string>{game};
+}
+
+PluginManager::Compatibility PluginManager::checkCompatibility(const std::string &path, const std::vector<std::string> &gamesItMayBe,
                                                                const std::string &program, bool loadIfNeeded) const {
     Compatibility result;
     auto it = loadedPlugins.find(path);
@@ -439,27 +449,29 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
 
     // A plugin lists games by any of their names on the command line
     const std::vector<std::string> &games = info->description.games;
-    if (!games.empty() && !game.empty()) {
-        const std::string wanted = toLowerAscii(game);
+    if (!games.empty() && !gamesItMayBe.empty()) {
         const std::vector<SupportedGame> supported = getSupportedGames();
-        const GameComponent *chosen = nullptr;
-        for (const SupportedGame &candidate : supported) {
-            for (const GameComponent &component : candidate.components) {
-                for (const std::string &alias : component.aliases) {
-                    if (toLowerAscii(alias) == wanted) {
-                        chosen = &component;
+        bool bListed = false;
+        for (const std::string &game : gamesItMayBe) {
+            const std::string wanted = toLowerAscii(game);
+            const GameComponent *chosen = nullptr;
+            for (const SupportedGame &candidate : supported) {
+                for (const GameComponent &component : candidate.components) {
+                    for (const std::string &alias : component.aliases) {
+                        if (toLowerAscii(alias) == wanted) {
+                            chosen = &component;
+                        }
                     }
                 }
             }
-        }
 
-        bool bListed = false;
-        for (const std::string &listed : games) {
-            const std::string name = toLowerAscii(listed);
-            bListed = bListed || name == wanted;
-            if (chosen) {
-                for (const std::string &alias : chosen->aliases) {
-                    bListed = bListed || toLowerAscii(alias) == name;
+            for (const std::string &listed : games) {
+                const std::string name = toLowerAscii(listed);
+                bListed = bListed || name == wanted;
+                if (chosen) {
+                    for (const std::string &alias : chosen->aliases) {
+                        bListed = bListed || toLowerAscii(alias) == name;
+                    }
                 }
             }
         }
@@ -483,7 +495,6 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
             return result;
         }
     }
-
 #ifdef _WIN32
     if (!program.empty() && (info->pPlugin || loadIfNeeded) && ensureLoaded(info)
         && !info->pPlugin->CanPatchExecutable(program)) {

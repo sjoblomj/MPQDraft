@@ -279,10 +279,17 @@ public:
         bool forSEMPQ = false;            // Making a SEMPQ, rather than starting the game
         bool noUI = false;                // From the command line
         std::string game;                 // As the command line names it, or empty
+        // When game is empty as the program is more than one game's, such as War3.exe, the games it may be
+        std::vector<std::string> possibleGames;
         std::string targetPath;           // The game's program, or empty
         std::vector<std::string> mpqs;    // Lowest priority first
         std::vector<std::string> plugins; // The selected plugins, in load order
         std::map<std::string, SettingValues> settings;  // By plugin path. Settings not given get their defaults.
+
+        // Sets targetPath, and game and possibleGames from its file name
+        void setProgram(const std::string &program);
+        // The games the program may be, for checkCompatibility: game alone, if it's known
+        std::vector<std::string> gamesItMayBe() const;
     };
 
     /*	ReadinessMessage
@@ -312,14 +319,16 @@ public:
     };
 
     /*	checkCompatibility
-        Whether a plugin can be used with a game, which is named as the
-        command line names it, as in ReadinessInput, and its program, in the
-        system code page. A plugin whose description lists games is only for
-        those, unless the game is empty, as it isn't one MPQDraft knows. If
+        Whether a plugin can be used with a game, and its program, in the
+        system code page. games are the games it may be, named as the command
+        line names them, as ReadinessInput::gamesItMayBe gives them: one, or
+        several when they share a program. A plugin whose description lists
+        games is only for those, and can be used if it's for any of the games
+        given, or if none is, as the game isn't one MPQDraft knows. If
         program isn't empty, the plugin's CanPatchExecutable is also asked,
         but only if the plugin is loaded already, or loadIfNeeded is set, so
         that checking doesn't run new-style plugins that aren't used. */
-    Compatibility checkCompatibility(const std::string &path, const std::string &game,
+    Compatibility checkCompatibility(const std::string &path, const std::vector<std::string> &games,
                                      const std::string &program, bool loadIfNeeded) const;
 
     /*	getSettingModules
