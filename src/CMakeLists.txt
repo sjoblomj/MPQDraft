@@ -166,8 +166,20 @@ endif()
 #############################################################################
 if(WIN32 OR MINGW)
     # MPQDraftDLL - The injection DLL
-    add_library(MPQDraftDLL SHARED dll/MPQDraftDLL.cpp dll/MPQDraftDLL.rc)
+    add_library(MPQDraftDLL SHARED
+        dll/MPQDraftDLL.cpp
+        dll/StormHooks.cpp
+        dll/WindowsHooks.cpp
+        dll/PluginHooks.cpp
+        dll/PluginHost.cpp
+        dll/GameReporting.cpp
+        dll/Launcher.cpp
+        dll/MPQDraftDLL.rc
+    )
     configure_windows_target(MPQDraftDLL)
+    # Compiled as one, as it was written: the compiler then inlines across the
+    # files, which keeps the DLL as small as one file made it
+    set_target_properties(MPQDraftDLL PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
     target_compile_definitions(MPQDraftDLL PRIVATE _USRDLL MPQDRAFTDLL_EXPORTS)
     target_link_libraries(MPQDraftDLL PRIVATE mpqdraft_patcher)
     set_target_properties(MPQDraftDLL PROPERTIES PREFIX "")
