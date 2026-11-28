@@ -14,6 +14,7 @@
 #include "../../core/GameData.h"
 #include "../../core/LaunchPaths.h"
 #include "../../core/PatcherLimits.h"
+#include "../../sempq/SEMPQData.h"
 #include <sstream>
 
 // The commands. Anything else that doesn't start with a dash opens the GUI.
@@ -440,6 +441,11 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			m_message = noSpawningWithShuntCountError + patch->help();
 			return false;
 		}
+		// The options are only read once the plugins are loaded
+		if (!m_patchCommand.pluginOptions.empty() && m_patchCommand.plugins.empty()) {
+			m_message = "Error: --plugin-option is for a plugin (--plugin), and none is given.\n\n" + patch->help();
+			return false;
+		}
 		return true;
 	}
 
@@ -455,6 +461,23 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		}
 		if (m_sempqCommand.plugins.size() > MAX_MPQDRAFT_PLUGINS) {
 			m_message = "Error: Too many plugins (--plugin). The maximum is " + std::to_string(MAX_MPQDRAFT_PLUGINS) + ".\n\n" + sempq->help();
+			return false;
+		}
+		if (!m_sempqCommand.pluginOptions.empty() && !hasPlugins) {
+			m_message = "Error: --plugin-option is for a plugin (--plugin), and none is given.\n\n" + sempq->help();
+			return false;
+		}
+		// The stub has room for so much of the parameters, the target and the registry entry, each with its
+		// terminator. The target is kept as its folder and its file name, and the program to patch beside it.
+		size_t textSize = m_sempqCommand.parameters.size() + 1;
+		for (const std::string* text : {&m_sempqCommand.registryKey, &m_sempqCommand.registryValue,
+		                                &m_sempqCommand.exeFileName, &m_sempqCommand.targetFileName, &m_sempqCommand.targetPath}) {
+			if (!text->empty())
+				textSize += text->size() + 1;
+		}
+		if (textSize > SEMPQ_STRINGS_ROOM) {
+			m_message = "Error: The parameters (--params) are too long for a SEMPQ. With the target and the registry entry, they take "
+				+ std::to_string(textSize) + " bytes, and a SEMPQ has room for " + std::to_string(SEMPQ_STRINGS_ROOM) + ".\n\n" + sempq->help();
 			return false;
 		}
 		if (!hasExeExtension(m_sempqCommand.outputPath)) {

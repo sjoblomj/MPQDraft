@@ -766,10 +766,12 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 			nArgsOffset       = nSpawnFileOffset  + cbSpawnFileName,
 			nStubSize = sizeof(STUBDATA) + nArgsOffset + cbArgs - nRegKeyOffset;
 
-	// It shouldn't be possible for this to happen, but who knows
+	// Long parameters, or a long target or registry entry, can take more room than the stub has.
+	// In English, as MPQDraft's other limits.
 	if (nStubSize > STUBDATASIZE)
 	{
-		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"Stub data size (" + std::to_string(nStubSize) + ") exceeds maximum (" + std::to_string(STUBDATASIZE) + ")"});
+		errorMessage = CoreMessage::plain("The SEMPQ's parameters, target and registry entry are too long: together they take "
+			+ std::to_string(nStubSize - sizeof(STUBDATA)) + " bytes, and a SEMPQ has room for " + std::to_string(SEMPQ_STRINGS_ROOM) + ".");
 		return nullptr;
 	}
 

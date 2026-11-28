@@ -379,6 +379,36 @@ private slots:
 		QCOMPARE(bytes(cmd.pluginOptions[1]), QByteArray("org.example.x:mod_file=mods/mod.mpq"));
 	}
 
+	// They're only read once the plugins are loaded, so without a plugin they were ignored
+	void pluginOptionsWithoutAPluginAreRefused()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString mpq = createFile("mod.mpq");
+
+		CommandParser patch;
+		QVERIFY(!parseArguments(patch, {"patch", "--target", target, "--mpq", mpq, "--plugin-option", "fast=yes"}));
+		QVERIFY2(QString::fromStdString(patch.GetMessage()).contains("--plugin-option"), patch.GetMessage().c_str());
+
+		CommandParser sempq;
+		QVERIFY(!parseArguments(sempq, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq,
+			"--target", "Game.exe", "--plugin-option", "fast=yes"}));
+		QVERIFY2(QString::fromStdString(sempq.GetMessage()).contains("--plugin-option"), sempq.GetMessage().c_str());
+	}
+
+	// A SEMPQ has room for so much of its target, parameters and registry entry
+	void sempqRefusesParametersTooLongForIt()
+	{
+		const QString mpq = createFile("mod.mpq");
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq,
+			"--target", "Game.exe", "--params", QString(1000, 'x')}));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--params"), parser.GetMessage().c_str());
+
+		CommandParser shorter;
+		QVERIFY2(parseArguments(shorter, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq,
+			"--target", "Game.exe", "--params", QString(800, 'x')}), shorter.GetMessage().c_str());
+	}
+
 	void patchConvertsParametersWithoutChangingSlashes()
 	{
 		const QString name = usableName();

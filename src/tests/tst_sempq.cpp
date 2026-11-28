@@ -777,6 +777,22 @@ private slots:
 		QCOMPARE(filesInTemp(), QStringList({"mod.exe", "mod.mpq"}));
 	}
 
+	// They share the stub's room with the target and the registry entry
+	void parametersTooLongForTheSEMPQGiveAnErrorOfTheirOwn()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
+		params.parameters = std::string(1000, 'x');
+		CoreMessage errorMessage;
+		QVERIFY(!create(params, errorMessage));
+		const QString text = QString::fromStdString(errorMessage.text());
+		QVERIFY2(!text.contains("Internal error") && text.contains("parameters"), qPrintable(text));
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+
+		params.parameters = std::string(800, 'x');
+		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
+	}
+
 	void aSEMPQInAFolderThatDoesNotExistGivesAnError()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());

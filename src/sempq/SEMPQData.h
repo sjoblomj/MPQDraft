@@ -82,4 +82,8 @@ struct STUBDATA
 #pragma pack(pop)
 #endif
 
+// The room the stub has for PATCHTARGETEX's strings: the registry entry, the
+// target's folder and file names, and its parameters, each with its terminator
+#define SEMPQ_STRINGS_ROOM (STUBDATASIZE - sizeof(STUBDATA))
+
 #endif
