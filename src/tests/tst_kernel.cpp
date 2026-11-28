@@ -1492,6 +1492,19 @@ private slots:
 		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
 	}
 
+	// The patch MPQs are loaded again as the game opens an MPQ, and the plugins are
+	// told before the hook returns, which used to change the error code of an open that failed
+	void theGamesErrorCodeIsKeptWhenThePluginsAreToldOfThePatchMPQs()
+	{
+		qputenv("MPQDRAFT_TEST_MPQ_CHANGES", "patch.txt");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "close", "openerror:" + inTemp("missing.mpq")},
+			writeMod(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("openerror"), QString("0"));
+		QCOMPARE(run.value("openerror.code"), QString::number(ERROR_FILE_NOT_FOUND));
+		QVERIFY2(run.value("plugin.mpqchanges").contains("opened:patch"), qPrintable(run.value("plugin.mpqchanges")));
+	}
+
 	// Once a plugin has been told the game is exiting, it isn't told of MPQs, such as one it opens then
 	void aPluginIsNotToldOfMPQsOnceTheGameIsExiting()
 	{

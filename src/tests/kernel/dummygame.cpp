@@ -14,6 +14,8 @@
 // crash leaves a record of how far it got:
 //
 //   open:<path>      Opens an archive, keeping the handle for readfrom and close
+//   openerror:<path> As open, and if it fails, reports the error code as
+//                    "openerror.code=<code>"
 //   openat:<priority>:<path>  Opens an archive with that priority
 //   openinmpq:<path> Opens an archive with SFileOpenFileAsArchive, which the fake
 //                    Storm takes as a path
@@ -251,6 +253,14 @@ int main(int argc, char** argv)
 
 		if (name == "open")
 			report("open", SFileOpenArchive(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
+		else if (name == "openerror")
+		{
+			const BOOL bOpened = SFileOpenArchive(argument.c_str(), 1000, 0, &hLastMPQ);
+			const DWORD dwError = GetLastError();
+			report(name, bOpened ? "1" : "0");
+			if (!bOpened)
+				report("openerror.code", std::to_string(dwError).c_str());
+		}
 		else if (name == "openat")
 		{
 			const size_t separator = argument.find(':');

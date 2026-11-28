@@ -506,6 +506,8 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	}
 
 	bRetVal = SFileOpenArchive(lpFileName, dwMPQPriority, dwFlags, lphMPQ);
+	// What the plugins are told of below may change the error code, and the game gets Storm's
+	const DWORD dwError = GetLastError();
 
 	if (bRetVal)
 		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_FILE, dwMPQPriority, lpFileName);
@@ -514,6 +516,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
 
+	SetLastError(dwError);
 	return bRetVal;
 }
 
@@ -526,6 +529,7 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 	EnterCriticalSection(&g_csDataLock);
 
 	BOOL bRetVal = SFileCloseArchive(hMPQ);
+	const DWORD dwError = GetLastError();
 
 	if (bRetVal)
 		RemoveHostMPQ(hMPQ);
@@ -534,6 +538,7 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
 
+	SetLastError(dwError);
 	return bRetVal;
 }
 
@@ -604,6 +609,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 	if (bRedirectReads)
 		hMPQ = NULL;	// Search open MPQs
 	bRetVal = SFileOpenFileAsArchive(hMPQ, lpszFileName, dwPriority, dwFlags, lphMPQ);
+	const DWORD dwError = GetLastError();
 
 	if (bRetVal)
 		AddHostMPQ(*lphMPQ, MPQDRAFT_MPQ_IN_MPQ, dwPriority, lpszFileName);
@@ -612,6 +618,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
 
+	SetLastError(dwError);
 	return bRetVal;
 }
 
@@ -623,6 +630,7 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 	if (bRedirectReads)
 		hParentMPQ = NULL;	// Search open MPQs
 	BOOL bRetVal = SFileOpenPathAsArchive(hParentMPQ, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
+	const DWORD dwError = GetLastError();
 
 	EnterCriticalSection(&g_csDataLock);
 
@@ -633,6 +641,7 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
 
+	SetLastError(dwError);
 	return bRetVal;
 }
 
