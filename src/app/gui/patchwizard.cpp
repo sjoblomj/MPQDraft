@@ -616,7 +616,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
         for (const auto &game : games) {
             for (const auto &component : game.components) {
                 if (getDisplayName(game, component) == text) {
-                    QPixmap pixmap(QString::fromStdString(component.iconPath));
+                    QPixmap pixmap(getIconPath(component));
                     if (!pixmap.isNull()) {
                         rememberAppImageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
                     }
@@ -653,7 +653,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
         for (const auto &game : games) {
             for (const auto &component : game.components) {
                 if (getDisplayName(game, component) == initialText) {
-                    QPixmap pixmap(QString::fromStdString(component.iconPath));
+                    QPixmap pixmap(getIconPath(component));
                     if (!pixmap.isNull()) {
                         rememberAppImageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
                     }
@@ -995,8 +995,8 @@ void TargetSelectionPage::populateInstalledGames()
 
         // A supported game has its own icon. An application the user named has
         // the one they gave, if any.
-        if (!app.iconPath.empty()) {
-            item->setIcon(QIcon(QString::fromStdString(app.iconPath)));
+        if (!applicationIconPath(app).isEmpty()) {
+            item->setIcon(QIcon(applicationIconPath(app)));
         }
 
         // Store data in item

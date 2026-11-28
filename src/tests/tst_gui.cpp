@@ -35,6 +35,8 @@
 #include "app/gui/helpers/highdpi.h"
 #include <QWizard>
 #include "core/GameData.h"
+#include "core/GameDetection.h"
+#include "app/gui/helpers/gamedata_qt.h"
 
 // The display name of the first supported game component with this shunt count
 static QString gameWithShuntCount(int shuntCount)
@@ -172,6 +174,28 @@ private:
 	}
 
 private slots:
+	// Every icon the game table names is among the GUI's resources
+	void everyGameIconIsAResource()
+	{
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			QVERIFY2(QFile::exists(gameIconPath(game.iconName)), qPrintable(gameIconPath(game.iconName)));
+			for (const GameComponent& component : game.components)
+				QVERIFY2(QFile::exists(getIconPath(component)), qPrintable(getIconPath(component)));
+		}
+	}
+
+	// A remembered application's own icon, or else its game's
+	void anApplicationsIconIsItsOwnOrElseItsGames()
+	{
+		ApplicationData app;
+		QCOMPARE(applicationIconPath(app), QString());
+		app.iconName = "blizzard/Diablo";
+		QCOMPARE(applicationIconPath(app), QString(":/icons/blizzard/Diablo.ico"));
+		app.iconPath = "C:\\Mine.ico";
+		QCOMPARE(applicationIconPath(app), QString("C:\\Mine.ico"));
+	}
+
 	void initTestCase()
 	{
 		QVERIFY(tempDir.isValid());

@@ -800,7 +800,7 @@ private slots:
 		const std::vector<SupportedGame> games = getSupportedGames();
 		const SupportedGame& game = games[0];
 		QCOMPARE(game.components.size(), (size_t)1);  // Named after the game alone
-		QVERIFY(!game.components[0].iconPath.empty());
+		QVERIFY(!game.components[0].iconName.empty());
 
 		std::vector<const SupportedGame*> installedGames;
 		if (installed)
@@ -810,7 +810,23 @@ private slots:
 		const ApplicationEntry* entry = entryNamed(entries, game.gameName);
 		QVERIFY(entry);
 		QVERIFY(entry->isOverridden);
-		QCOMPARE(entry->data.iconPath, game.components[0].iconPath);
+		QCOMPARE(entry->data.iconName, game.components[0].iconName);
+		QCOMPARE(entry->data.iconPath, std::string());
+	}
+
+	// The table names the icons, and the GUI knows where it keeps them
+	void theGameTableNamesIconsRatherThanGivingResourcePaths()
+	{
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			QVERIFY(!game.iconName.empty());
+			QVERIFY2(game.iconName.find(':') == std::string::npos && game.iconName.find(".ico") == std::string::npos, game.iconName.c_str());
+			for (const GameComponent& component : game.components)
+			{
+				QVERIFY(!component.iconName.empty());
+				QVERIFY2(component.iconName.find(':') == std::string::npos && component.iconName.find(".ico") == std::string::npos, component.iconName.c_str());
+			}
+		}
 	}
 
 	void aRememberedSupportedGameKeepsItsOwnIcon()
@@ -831,6 +847,7 @@ private slots:
 		QVERIFY(entry);
 		QVERIFY(!entry->isSupportedGame);
 		QCOMPARE(entry->data.iconPath, std::string());
+		QCOMPARE(entry->data.iconName, std::string());
 	}
 };
 

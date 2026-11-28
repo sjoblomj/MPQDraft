@@ -9,14 +9,14 @@ std::vector<SupportedGame> getSupportedGames() {
         game.gameName = "Diablo";
         game.registryKey = "SOFTWARE\\Blizzard Entertainment\\Archives";
         game.registryValue = "DiabloInstall";
-        game.iconPath = ":/icons/blizzard/Diablo.ico";
+        game.iconName = "blizzard/Diablo";
 
         GameComponent comp;
         comp.componentName = "Diablo";
         comp.fileName = "Diablo.exe";
         comp.targetFileName = "Diablo.exe";
         comp.shuntCount = 1;
-        comp.iconPath = ":/icons/blizzard/Diablo.ico";
+        comp.iconName = "blizzard/Diablo";
         comp.extendedRedir = true;
         comp.flags = 0;
         comp.aliases = {"diablo", "diablo1", "d1"};
@@ -31,14 +31,14 @@ std::vector<SupportedGame> getSupportedGames() {
         game.gameName = "Diablo: Hellfire";
         game.registryKey = "SOFTWARE\\Sierra OnLine\\Setup\\HELLFIRE";
         game.registryValue = "Directory";
-        game.iconPath = ":/icons/sierra/hellfire.ico";
+        game.iconName = "sierra/hellfire";
 
         GameComponent comp;
         comp.componentName = "Diablo: Hellfire";
         comp.fileName = "Hellfire.exe";
         comp.targetFileName = "Hellfire.exe";
         comp.shuntCount = 1;
-        comp.iconPath = ":/icons/sierra/hellfire.ico";
+        comp.iconName = "sierra/hellfire";
         comp.extendedRedir = true;
         comp.flags = 0;
         comp.aliases = {"hellfire", "d1e"};
@@ -53,14 +53,14 @@ std::vector<SupportedGame> getSupportedGames() {
         game.gameName = "Diablo II";
         game.registryKey = "SOFTWARE\\Blizzard Entertainment\\Diablo II";
         game.registryValue = "InstallPath";
-        game.iconPath = ":/icons/blizzard/Diablo2.ico";
+        game.iconName = "blizzard/Diablo2";
 
         GameComponent comp;
         comp.componentName = "Diablo II";
         comp.fileName = "Diablo II.exe";
         comp.targetFileName = "Game.exe";
         comp.shuntCount = 0;
-        comp.iconPath = ":/icons/blizzard/Diablo2.ico";
+        comp.iconName = "blizzard/Diablo2";
         comp.extendedRedir = false;
         comp.flags = 0;
         comp.aliases = {"diablo2", "d2"};
@@ -75,14 +75,14 @@ std::vector<SupportedGame> getSupportedGames() {
         game.gameName = "Starcraft";
         game.registryKey = "SOFTWARE\\Blizzard Entertainment\\Starcraft";
         game.registryValue = "InstallPath";
-        game.iconPath = ":/icons/blizzard/Starcraft.ico";
+        game.iconName = "blizzard/Starcraft";
 
         GameComponent comp1;
         comp1.componentName = "Starcraft";
         comp1.fileName = "Starcraft.exe";
         comp1.targetFileName = "Starcraft.exe";
         comp1.shuntCount = 0;
-        comp1.iconPath = ":/icons/blizzard/Starcraft.ico";
+        comp1.iconName = "blizzard/Starcraft";
         comp1.extendedRedir = true;
         comp1.flags = 0;
         comp1.aliases = {"starcraft", "sc", "starcraft1", "sc1"};
@@ -93,7 +93,7 @@ std::vector<SupportedGame> getSupportedGames() {
         comp2.fileName = "StarEdit.exe";
         comp2.targetFileName = "StarEdit.exe";
         comp2.shuntCount = 0;
-        comp2.iconPath = ":/icons/blizzard/StarEdit.ico";
+        comp2.iconName = "blizzard/StarEdit";
         comp2.extendedRedir = true;
         comp2.flags = 0;
         comp2.aliases = {"staredit"};
@@ -108,14 +108,14 @@ std::vector<SupportedGame> getSupportedGames() {
         game.gameName = "Warcraft II BNE";
         game.registryKey = "SOFTWARE\\Blizzard Entertainment\\Warcraft II BNE";
         game.registryValue = "InstallPath";
-        game.iconPath = ":/icons/blizzard/War2BNE.ico";
+        game.iconName = "blizzard/War2BNE";
 
         GameComponent comp;
         comp.componentName = "Warcraft II BNE";
         comp.fileName = "Warcraft II BNE.exe";
         comp.targetFileName = "Warcraft II BNE.exe";
         comp.shuntCount = 0;
-        comp.iconPath = ":/icons/blizzard/War2BNE.ico";
+        comp.iconName = "blizzard/War2BNE";
         comp.extendedRedir = true;
         comp.flags = 0;
         comp.aliases = {"warcraft2", "war2", "war2bne", "wc2", "wc2bne"};
@@ -130,14 +130,14 @@ std::vector<SupportedGame> getSupportedGames() {
         game.gameName = "Warcraft III";
         game.registryKey = "SOFTWARE\\Blizzard Entertainment\\Warcraft III";
         game.registryValue = "InstallPath";
-        game.iconPath = ":/icons/blizzard/War3Head.ico";
+        game.iconName = "blizzard/War3Head";
 
         GameComponent comp1;
         comp1.componentName = "Reign of Chaos";
         comp1.fileName = "Warcraft III.exe";
         comp1.targetFileName = "War3.exe";
         comp1.shuntCount = 0;
-        comp1.iconPath = ":/icons/blizzard/War3.ico";
+        comp1.iconName = "blizzard/War3";
         comp1.extendedRedir = true;
         comp1.flags = 0;
         comp1.aliases = {"warcraft3", "war3", "wc3", "war3roc", "wc3roc", "roc"};
@@ -148,7 +148,7 @@ std::vector<SupportedGame> getSupportedGames() {
         comp2.fileName = "Frozen Throne.exe";
         comp2.targetFileName = "War3.exe";
         comp2.shuntCount = 0;
-        comp2.iconPath = ":/icons/blizzard/War3x.ico";
+        comp2.iconName = "blizzard/War3x";
         comp2.extendedRedir = true;
         comp2.flags = 0;
         comp2.aliases = {"frozenthrone", "war3tft", "wc3tft", "war3e", "wc3e", "tft"};
@@ -159,7 +159,7 @@ std::vector<SupportedGame> getSupportedGames() {
         comp3.fileName = "World Editor.exe";
         comp3.targetFileName = "WorldEdit.exe";
         comp3.shuntCount = 0;
-        comp3.iconPath = ":/icons/blizzard/War3Edit.ico";
+        comp3.iconName = "blizzard/War3Edit";
         comp3.extendedRedir = true;
         comp3.flags = 0;
         comp3.aliases = {"worldeditor", "worldedit"};
@@ -174,14 +174,14 @@ std::vector<SupportedGame> getSupportedGames() {
         game.gameName = "Lords of Magic SE";
         game.registryKey = "SOFTWARE\\Sierra OnLine\\Setup\\LOMSE";
         game.registryValue = "Directory";
-        game.iconPath = ":/icons/sierra/lomse.ico";
+        game.iconName = "sierra/lomse";
 
         GameComponent comp;
         comp.componentName = "Lords of Magic SE";
         comp.fileName = "LOMSE.exe";
         comp.targetFileName = "LOMSE.exe";
         comp.shuntCount = 1;
-        comp.iconPath = ":/icons/sierra/lomse.ico";
+        comp.iconName = "sierra/lomse";
         comp.extendedRedir = true;
         comp.flags = 0;
         comp.aliases = {"lordsofmagic", "lordsofmagicse", "lomse"};

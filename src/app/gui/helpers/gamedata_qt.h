@@ -22,8 +22,18 @@ inline QString getTargetFileName(const GameComponent& comp) {
     return QString::fromStdString(comp.targetFileName);
 }
 
+// Where the GUI keeps the icon the game table names
+inline QString gameIconPath(const std::string& iconName) {
+    return iconName.empty() ? QString() : ":/icons/" + QString::fromStdString(iconName) + ".ico";
+}
+
 inline QString getIconPath(const GameComponent& comp) {
-    return QString::fromStdString(comp.iconPath);
+    return gameIconPath(comp.iconName);
+}
+
+// A remembered application's icon: its own, or else its game's
+inline QString applicationIconPath(const ApplicationData& app) {
+    return app.iconPath.empty() ? gameIconPath(app.iconName) : QString::fromStdString(app.iconPath);
 }
 
 // Convert SupportedGame to Qt-friendly version (in-place conversion helpers)

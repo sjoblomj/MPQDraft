@@ -141,14 +141,14 @@ static std::string generateDisplayName(const SupportedGame& game, const GameComp
 }
 
 // Helper to check if a display name exists in gamedata (all supported games, not just installed)
-static bool isDisplayNameInGameData(const std::string& displayName, std::string* outIconPath = nullptr) {
+static bool isDisplayNameInGameData(const std::string& displayName, std::string* outIconName = nullptr) {
     std::vector<SupportedGame> allGames = getSupportedGames();
     for (const SupportedGame& game : allGames) {
         for (const GameComponent& component : game.components) {
             std::string name = generateDisplayName(game, component);
             if (name == displayName) {
-                if (outIconPath) {
-                    *outIconPath = component.iconPath;
+                if (outIconName) {
+                    *outIconName = component.iconName;
                 }
                 return true;
             }
@@ -163,7 +163,7 @@ ApplicationData supportedGameApplication(const SupportedGame& game, const GameCo
     ApplicationData data;
     data.displayText = generateDisplayName(game, component);
     data.executablePath = executablePath;
-    data.iconPath = component.iconPath;
+    data.iconName = component.iconName;
     data.parameters = "";
     data.extendedRedir = component.extendedRedir;
     // The table's shunt count is for SEMPQs. The patch wizard starts the game
@@ -214,9 +214,7 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
                 entry.data = *override;
                 entry.isOverridden = true;
                 // Saved without an icon of its own, it keeps the game's
-                if (entry.data.iconPath.empty()) {
-                    entry.data.iconPath = component.iconPath;
-                }
+                entry.data.iconName = component.iconName;
                 appliedOverrides.insert(displayName);
             } else {
                 // Use default values from gamedata
@@ -247,13 +245,8 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
         entry.isOverridden = true;
 
         // Check if this is a known game in gamedata (even if not installed)
-        std::string defaultIconPath;
-        entry.isSupportedGame = isDisplayNameInGameData(override.displayText, &defaultIconPath);
-
-        // If no icon specified but it's in gamedata, use the default icon
-        if (entry.data.iconPath.empty() && !defaultIconPath.empty()) {
-            entry.data.iconPath = defaultIconPath;
-        }
+        // If it's in gamedata, it has the game's icon, for when it has none of its own
+        entry.isSupportedGame = isDisplayNameInGameData(override.displayText, &entry.data.iconName);
 
         result.push_back(entry);
     }

@@ -10,7 +10,7 @@ struct GameComponent {
     std::string fileName;           // File to launch (e.g., "Starcraft.exe")
     std::string targetFileName;     // Patch target filename (e.g., "Starcraft.exe")
     int shuntCount;                 // Shunt count for patching
-    std::string iconPath;           // Internal resource path to icon (e.g., ":/icons/Starcraft.ico")
+    std::string iconName;           // The icon's name, such as "blizzard/Starcraft", which the GUI has (see gamedata_qt.h)
     bool extendedRedir;             // MPQD_EXTENDED_REDIR flag
     unsigned int flags;             // Additional flags
     std::vector<std::string> aliases;  // Aliases for this component
@@ -21,7 +21,7 @@ struct SupportedGame {
     std::string gameName;           // Display name (e.g., "Starcraft")
     std::string registryKey;        // Registry key for install path
     std::string registryValue;      // Registry value name
-    std::string iconPath;           // Internal resource path to game icon
+    std::string iconName;           // The game's icon, named as a component's is
     std::vector<GameComponent> components;  // List of components
 };
 

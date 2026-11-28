@@ -18,7 +18,8 @@
 struct ApplicationData {
     std::string displayText;
     std::string executablePath;
-    std::string iconPath;
+    std::string iconPath;   // The user's own icon file, or empty
+    std::string iconName;   // A supported game's icon, as GameComponent names it, or empty
     std::string parameters;
     bool extendedRedir = true;
     int shuntCount = 0;
