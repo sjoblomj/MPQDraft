@@ -9,6 +9,7 @@
 // IconFile.cpp : A check that an .ico file is safe to read
 
 #include "IconFile.h"
+#include "../core/TextEncoding.h"
 #include <vector>
 
 bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessage)
@@ -52,10 +53,12 @@ bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessag
 
 bool validateIconFile(const std::string& path, std::string& errorMessage)
 {
+	// The path is in the system code page, and the message in UTF-8
+	const std::string shownPath = ansiToUtf8(path);
 	HANDLE hFile = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
-		errorMessage = "Unable to open icon file: " + path;
+		errorMessage = "Unable to open icon file: " + shownPath;
 		return false;
 	}
 
@@ -72,14 +75,14 @@ bool validateIconFile(const std::string& path, std::string& errorMessage)
 
 	if (!bRead)
 	{
-		errorMessage = "Unable to read icon file: " + path;
+		errorMessage = "Unable to read icon file: " + shownPath;
 		return false;
 	}
 
 	std::string reason;
 	if (!validateIconData(data.data(), dwSize, reason))
 	{
-		errorMessage = "Invalid icon file: " + path + ". " + reason + ".";
+		errorMessage = "Invalid icon file: " + shownPath + ". " + reason + ".";
 		return false;
 	}
 

@@ -197,6 +197,22 @@ private slots:
 		QVERIFY(QString::fromStdString(errorMessage).contains("missing.ico"));
 	}
 
+	// The path is in the system code page, and the message in UTF-8, as the GUI and
+	// the command line show it
+	void theFileCheckGivesThePathInUTF8()
+	{
+		const QString name = QString::fromUtf8("bl\xC3\xA5.ico");
+		const QString path = QDir::toNativeSeparators(tempDir->path() + "/" + name);
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(QByteArray(2, '\0'));
+		file.close();
+
+		std::string errorMessage;
+		QVERIFY(!validateIconFile(path.toLocal8Bit().toStdString(), errorMessage));
+		QVERIFY2(QString::fromUtf8(errorMessage.c_str()).contains(name), errorMessage.c_str());
+	}
+
 	// --- SEMPQ creation -----------------------------------------------------
 
 	void sempqCreatorRejectsABadIconBeforeWritingAnything()

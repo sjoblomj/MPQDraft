@@ -39,7 +39,8 @@ struct ICONDIRENTRY
 // the reason in errorMessage.
 bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessage);
 
-// Reads the file and validates it. On failure, gives the reason in errorMessage.
+// Reads the file, whose path is in the system code page, and validates it. On
+// failure, gives the reason in errorMessage, in UTF-8.
 bool validateIconFile(const std::string& path, std::string& errorMessage);
 
 #endif // ICONFILE_H
