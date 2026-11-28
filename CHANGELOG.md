@@ -40,6 +40,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Messages about plugins and SEMPQs, such as why a plugin can't be loaded or used with another, why a setting's value is wrong, or why a SEMPQ can't be made, are now in Swedish, Korean and Chinese too, as is the message that a SEMPQ was made. Some details are still in English: those from the plugins themselves and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 
 ### Fixed
+- A plugin that fails as it starts in the game is no longer unloaded while functions it replaced still lead to it, which could crash the game as it closed.
 - For plugin authors, a plugin is no longer told of MPQs opening or closing once it's been told the game is exiting, and what plugins are told about the game stays readable while the game's DLLs are unloaded.
 - A SEMPQ can now be saved in a folder with a very long path, as long as the SEMPQ's own path isn't too long.
 - For plugin authors, a very long message from a plugin that's checked before the game starts is now cut short, rather than sometimes replaced by one saying it isn't valid text.

@@ -2491,8 +2491,8 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			{
 				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName),
 					"used: it isn't an MPQDraft plugin, or it's for a newer MPQDraft", 0, "");
+				// Not unloaded, as with any plugin, as it may have hooked functions already
 				hPluginModules[nNumPlugins] = NULL;
-				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
 
@@ -2509,8 +2509,9 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 				*lpbStoppedByPlugin = pPlugin->IsNewStyle();
 				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName), "started", 0, "");
 				delete pPlugin;
+				// Not unloaded, as with any plugin: the hooks it made stay in every import table, and a DLL
+				// that calls a hooked function as the game exits would jump into memory that's gone
 				hPluginModules[nNumPlugins] = NULL;
-				FreeLibrary(hDLLModule);
 				return FALSE;
 			}
 

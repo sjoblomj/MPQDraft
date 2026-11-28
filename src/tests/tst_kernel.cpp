@@ -3255,6 +3255,27 @@ private slots:
 		QVERIFY(!run.bHung);
 	}
 
+	// Its hooks stay in every import table, so it stays loaded, rather than leave them
+	// pointing into memory that's gone for whatever calls them as the game exits
+	void aPluginThatFailsIsNotUnloaded_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::newRow("new-style") << "TestPlugin2.dll";
+		QTest::newRow("old-style") << "TestPlugin.dll";
+	}
+
+	void aPluginThatFailsIsNotUnloaded()
+	{
+		QFETCH(QString, plugin);
+		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		qputenv("MPQDRAFT_TEST_HOOK", "exit");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests(plugin)}, 0, 8000);
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QVERIFY(!run.report.contains("open"));
+		// A new-style plugin is also loaded, and unloaded, as the game is about to start, outside it
+		QCOMPARE(run.report.count("plugin.unloaded"), run.report.count("plugin.loaded") - 1);
+	}
+
 	void anOldStylePluginFailingStillGetsMPQDraftsError()
 	{
 		qputenv("MPQDRAFT_TEST_ABORT", "1");
