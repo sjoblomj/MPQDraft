@@ -32,7 +32,7 @@ void WriteReportTo(IN LPCSTR lpszFile, IN const GameReport &report)
 
 static void WriteGameReport(IN const GameReport &report)
 {
-	WriteReportTo(szReportFile, report);
+	WriteReportTo(g_patch.szReportFile, report);
 }
 
 /*
@@ -68,29 +68,29 @@ void ReportOwnError(IN LPCSTR lpszFile, IN const std::string &message)
 // An error in the game that it can't go on after. The caller ends the game.
 void FatalGameError(IN const std::string &message)
 {
-	if (szReportFile[0])
-		ReportOwnError(szReportFile, message);
+	if (g_patch.szReportFile[0])
+		ReportOwnError(g_patch.szReportFile, message);
 	else
 		MessageBox(NULL, gameErrorWindowText(message).c_str(), "MPQDraft Error", MB_OK | MB_ICONSTOP);
 }
 
 void WriteGameNote(IN const char *lpszNote)
 {
-	WriteLineTo(szReportFile, formatGameNote(lpszNote));
+	WriteLineTo(g_patch.szReportFile, formatGameNote(lpszNote));
 }
 
 void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverity, IN LPCSTR lpszMessage)
 {
 	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
-	if (!lpEntry || !lpszMessage || !szReportFile[0])
+	if (!lpEntry || !lpszMessage || !g_patch.szReportFile[0])
 		return;
 
 	GameReport report;
 	report.severity = dwSeverity;
 	// The servers are in the order of the plugins
-	const size_t iPlugin = lpEntry - PluginServers2;
-	if (iPlugin < pluginTexts.size())
-		report.plugin = pluginTexts[iPlugin].name;
+	const size_t iPlugin = lpEntry - g_plugins.PluginServers2;
+	if (iPlugin < g_plugins.pluginTexts.size())
+		report.plugin = g_plugins.pluginTexts[iPlugin].name;
 	report.message = lpszMessage;
 
 	const DWORD dwError = GetLastError();
@@ -111,12 +111,12 @@ void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverit
 static std::string PluginReportName(IN DWORD iPlugin)
 {
 	std::string name;
-	if (iPlugin < pluginTexts.size())
-		name = pluginTexts[iPlugin].name;
+	if (iPlugin < g_plugins.pluginTexts.size())
+		name = g_plugins.pluginTexts[iPlugin].name;
 
 	char szFile[MPQDRAFT_MAX_PATH];
-	if (name.empty() && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin]
-		&& GetModuleFileNameA(hPluginModules[iPlugin], szFile, sizeof(szFile)))
+	if (name.empty() && iPlugin < MAX_MPQDRAFT_PLUGINS && g_plugins.hPluginModules[iPlugin]
+		&& GetModuleFileNameA(g_plugins.hPluginModules[iPlugin], szFile, sizeof(szFile)))
 		name = ansiToUtf8(BaseName(szFile));
 	return name;
 }
@@ -152,7 +152,7 @@ static DWORD PluginAt(IN const void *lpAddress)
 
 	for (DWORD iPlugin = 0; iPlugin < MAX_MPQDRAFT_PLUGINS; iPlugin++)
 	{
-		if (hPluginModules[iPlugin] && hPluginModules[iPlugin] == hModule)
+		if (g_plugins.hPluginModules[iPlugin] && g_plugins.hPluginModules[iPlugin] == hModule)
 			return iPlugin;
 	}
 	return MAX_MPQDRAFT_PLUGINS;
@@ -162,7 +162,7 @@ LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers)
 {
 	// Only the first crash is reported: if reporting it crashes too, or another thread crashes meanwhile, it just goes on
 	static LONG nReporting = 0;
-	if (szReportFile[0] && !InterlockedExchange(&nReporting, 1))
+	if (g_patch.szReportFile[0] && !InterlockedExchange(&nReporting, 1))
 	{
 		EXCEPTION_RECORD *lpRecord = lpPointers->ExceptionRecord;
 		const DWORD iPlugin = PluginAt(lpRecord->ExceptionAddress);
@@ -176,7 +176,7 @@ LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers)
 	}
 
 	const LONG nPrevious = pfnPreviousCrashFilter ? pfnPreviousCrashFilter(lpPointers) : EXCEPTION_CONTINUE_SEARCH;
-	if (nPrevious == EXCEPTION_CONTINUE_EXECUTION || !szReportFile[0])
+	if (nPrevious == EXCEPTION_CONTINUE_EXECUTION || !g_patch.szReportFile[0])
 		return nPrevious;
 
 	TerminateProcess(GetCurrentProcess(), lpPointers->ExceptionRecord->ExceptionCode);

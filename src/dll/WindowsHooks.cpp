@@ -52,8 +52,8 @@ BOOL WINAPI PatchCreateProcessA(
 	szOwnPath[sizeof(szOwnPath) - 1] = '\0';
 
 	// The shunt count is how often the game's own program starts again before it's patched, so other programs, such as a launcher, pass it on as it is
-	const DWORD nChildShunts = bIsTargetProgram && nShuntRemaining > 0 ? nShuntRemaining - 1 : nShuntRemaining;
-	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, hPatchContext, hRunning, nChildShunts, nProcessDepth + 1, nEarlierTargets + (bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	const DWORD nChildShunts = g_patch.bIsTargetProgram && g_patch.nShuntRemaining > 0 ? g_patch.nShuntRemaining - 1 : g_patch.nShuntRemaining;
+	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, g_patch.hPatchContext, g_patch.hRunning, nChildShunts, g_patch.nProcessDepth + 1, g_patch.nEarlierTargets + (g_patch.bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
 
 	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %lu, thread ID %lu", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
 
@@ -87,10 +87,10 @@ static void NoteWindowShown(IN HWND hWnd)
 		return;
 
 	QDebugWriteEntry("NoteWindowShown : The game's first window is %p", hWnd);
-	for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
+	for (DWORD iCurPlugin = 0; iCurPlugin < g_plugins.nNumPlugins; iCurPlugin++)
 	{
 		CPluginCall call(iCurPlugin, "OnGameWindow");
-		pPlugins[iCurPlugin]->OnGameWindow(hWnd);
+		g_plugins.pPlugins[iCurPlugin]->OnGameWindow(hWnd);
 	}
 }
 
@@ -201,8 +201,8 @@ BOOL FindWindowFunctions()
 void WatchForGameWindow()
 {
 	BOOL bWanted = FALSE;
-	for (DWORD iCurPlugin = 0; iCurPlugin < nNumPlugins; iCurPlugin++)
-		bWanted = bWanted || pPlugins[iCurPlugin]->WantsGameWindow();
+	for (DWORD iCurPlugin = 0; iCurPlugin < g_plugins.nNumPlugins; iCurPlugin++)
+		bWanted = bWanted || g_plugins.pPlugins[iCurPlugin]->WantsGameWindow();
 	if (!bWanted)
 		return;
 
@@ -225,11 +225,11 @@ static void NotifyPluginsOfGameExit()
 	InterlockedExchange(&nGameWindowTold, 1);
 
 	// In the opposite order they were loaded, as plugins loaded later may depend on earlier ones
-	for (long iCurPlugin = (long)nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
+	for (long iCurPlugin = (long)g_plugins.nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
 	{
 		QDebugWriteEntry("NotifyPluginsOfGameExit : Plugin slot %ld", iCurPlugin);
 		CPluginCall call((DWORD)iCurPlugin, "OnGameExit");
-		pPlugins[iCurPlugin]->OnGameExit();
+		g_plugins.pPlugins[iCurPlugin]->OnGameExit();
 	}
 }
 
@@ -252,8 +252,8 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 	// may still be reading from them, until Windows ends those, and so may the game's own DLLs as they're unloaded.
 	// Windows frees them with the process.
 	EnterCriticalSection(&g_csDataLock);
-	bTellMPQChanges = FALSE;
-	pendingNotices.clear();
+	g_mpqs.bTellMPQChanges = FALSE;
+	g_mpqs.pendingNotices.clear();
 	LeaveCriticalSection(&g_csDataLock);
 
 	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
@@ -269,19 +269,19 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 void LocateLateStorm()
 {
 	EnterCriticalSection(&g_csDataLock);
-	if (!bStormPending || !LocateStorm())
+	if (!g_storm.bStormPending || !LocateStorm())
 	{
 		LeaveCriticalSection(&g_csDataLock);
 		return;
 	}
-	bStormPending = FALSE;
+	g_storm.bStormPending = FALSE;
 
 	BOOL bRetVal = GetFunctionPointers();
 	QDebugWriteEntry("LocateLateStorm : GetFunctionPointers returned %d", bRetVal);
 	if (!bRetVal)
 	{
 		LeaveCriticalSection(&g_csDataLock);
-		if (bLoadMPQs)
+		if (g_patch.bLoadMPQs)
 		{
 			FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod can't be loaded in it.");
 			MPQDraftAbort();
@@ -290,9 +290,9 @@ void LocateLateStorm()
 	}
 
 	// The function pointers first, as the hooks only go by bWatchStorm
-	bWatchStorm = TRUE;
+	g_storm.bWatchStorm = TRUE;
 
-	if (bLoadMPQs)
+	if (g_patch.bLoadMPQs)
 	{
 		bRetVal = LoadPatchMPQs();
 		QDebugWriteEntry("LocateLateStorm : LoadPatchMPQs returned %d", bRetVal);
@@ -305,7 +305,7 @@ void LocateLateStorm()
 	LeaveCriticalSection(&g_csDataLock);
 	TellMPQChanges();
 
-	if (bLoadMPQs && bIsThisPatchTarget)
+	if (g_patch.bLoadMPQs && g_patch.bIsThisPatchTarget)
 		WriteGameNote(GAME_NOTE_PATCHED);
 }
 
@@ -313,7 +313,7 @@ void LocateLateStorm()
 void ReportStormNeverLoaded()
 {
 	EnterCriticalSection(&g_csDataLock);
-	const BOOL bNeverLoaded = bStormPending && bLoadMPQs;
+	const BOOL bNeverLoaded = g_storm.bStormPending && g_patch.bLoadMPQs;
 	LeaveCriticalSection(&g_csDataLock);
 
 	if (bNeverLoaded)
@@ -402,7 +402,7 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	const BOOL bIsOrdinal = dwOrdinal < 0x10000;
 
 	// A function a plugin has hooked: its hook is above ours, if we have one
-	if (nHookedFunctions)
+	if (g_hooks.nHookedFunctions)
 	{
 		FARPROC pfnReal = GetProcAddress(hModule, lpProcName);
 #ifdef __GNUC__
@@ -416,10 +416,10 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	}
 
 	// If we're not watching Storm, we don't really care if they use our MPQ functions or not
-	if (bWatchStorm)
+	if (g_storm.bWatchStorm)
 	{
 		// Ensure it's a Storm ordinal
-		if ((hModule == hStormDLL) && bIsOrdinal)
+		if ((hModule == g_storm.hStormDLL) && bIsOrdinal)
 		{
 			if (dwOrdinal == nOpenArchiveOrd)
 				return FunctionCast<FARPROC>(PatchOpenArchive);
@@ -427,20 +427,20 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 				return FunctionCast<FARPROC>(PatchCloseArchive);
 
 			// Not every Storm has the functions below. If this one doesn't, the game must be told, as our hooks would have nothing to call.
-			if (dwOrdinal == nOpenFileAsArchiveOrd && SFileOpenFileAsArchive)
+			if (dwOrdinal == nOpenFileAsArchiveOrd && g_storm.SFileOpenFileAsArchive)
 				return FunctionCast<FARPROC>(PatchOpenFileAsArchive);
-			if (dwOrdinal == nOpenPathAsArchiveOrd && SFileOpenPathAsArchive)
+			if (dwOrdinal == nOpenPathAsArchiveOrd && g_storm.SFileOpenPathAsArchive)
 				return FunctionCast<FARPROC>(PatchOpenPathAsArchive);
 
 			// Catch the extended ones if necessary
-			if (bRedirectReads)
+			if (g_patch.bRedirectReads)
 			{
 				if (dwOrdinal == nOpenFileExOrd)
 					return FunctionCast<FARPROC>(PatchOpenFileEx);
 
-				if (dwOrdinal == nLoadFileExOrd && SFileLoadFileEx)
+				if (dwOrdinal == nLoadFileExOrd && g_storm.SFileLoadFileEx)
 					return FunctionCast<FARPROC>(PatchLoadFileEx);
-				if (dwOrdinal == nLoadFileEx2Ord && SFileLoadFileEx2)
+				if (dwOrdinal == g_storm.nLoadFileEx2Ord && g_storm.SFileLoadFileEx2)
 					return FunctionCast<FARPROC>(PatchLoadFileEx2);
 			}
 		}
@@ -450,7 +450,7 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	if ((hModule == hKernel32) && !bIsOrdinal)
 	{
 		// Only where the game is patched in the processes it starts, as with the import table
-		if (!_stricmp(lpProcName, "CreateProcessA") && !bNoSpawning)
+		if (!_stricmp(lpProcName, "CreateProcessA") && !g_patch.bNoSpawning)
 			return FunctionCast<FARPROC>(PatchCreateProcessA);
 		if (!_stricmp(lpProcName, "ExitProcess"))
 			return FunctionCast<FARPROC>(PatchExitProcess);

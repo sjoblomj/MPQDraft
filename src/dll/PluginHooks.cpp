@@ -10,6 +10,8 @@
 
 #include "dll/GameState.h"
 
+PLUGINHOOKTABLE g_hooks;
+
 /*
 	The hooks plugins make through their servers, with MPQDRAFTSERVER2::HookFunction.
 
@@ -19,26 +21,7 @@
 
 	The table only grows, and an entry is complete before the count that covers it is raised, so it's read without a lock: from GetProcAddress, and when the game loads a DLL, either of which may happen in a DllMain, under the loader lock. g_csHookLock is only held while a hook is added. Adding one bumps nHookVersion, and ApplyPluginHooks starts over if that changes under it, as it may have put back an older hook over the new one.
 */
-#define MAX_HOOKED_FUNCTIONS 256
 
-struct PLUGINHOOK
-{
-	DWORD iPlugin;			// The plugin's place in pPlugins
-	FARPROC pfnHook;
-	FARPROC pfnOriginal;	// What the hook calls: the hook before it, or pfnBase
-};
-
-struct HOOKEDFUNCTION
-{
-	HMODULE hExporter;		// The DLL the function is in
-	FARPROC pfnReal;		// The function itself
-	FARPROC pfnBase;		// Our own hook for it, or pfnReal
-	PLUGINHOOK hooks[MAX_MPQDRAFT_PLUGINS];	// A plugin can hook a function once
-	volatile LONG nHooks;
-};
-
-static HOOKEDFUNCTION hookedFunctions[MAX_HOOKED_FUNCTIONS];
-static volatile LONG nHookVersion = 0;
 
 // The hook we have on a function ourselves, or NULL, as PatchModuleFunctions puts them in import tables. The functions that show windows are the exception: they're only hooked there if a plugin wants to be told of the game's window, which isn't known until every plugin has loaded, and a plugin may make its hook before that. So their chains always go through ours, which do nothing until then.
 static FARPROC OwnHookFor(IN FARPROC pfnReal)
@@ -57,28 +40,28 @@ static FARPROC OwnHookFor(IN FARPROC pfnReal)
 			return FunctionCast<FARPROC>(PatchGetProcAddress);
 		if (pfnReal == GetProcAddress(hKernel32, "ExitProcess"))
 			return FunctionCast<FARPROC>(PatchExitProcess);
-		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !bNoSpawning)
+		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !g_patch.bNoSpawning)
 			return FunctionCast<FARPROC>(PatchCreateProcessA);
 	}
 
-	if (bWatchStorm)
+	if (g_storm.bWatchStorm)
 	{
-		if (pfnReal == FunctionCast<FARPROC>(SFileOpenArchive))
+		if (pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenArchive))
 			return FunctionCast<FARPROC>(PatchOpenArchive);
-		if (pfnReal == FunctionCast<FARPROC>(SFileCloseArchive))
+		if (pfnReal == FunctionCast<FARPROC>(g_storm.SFileCloseArchive))
 			return FunctionCast<FARPROC>(PatchCloseArchive);
-		if (bRedirectReads)
+		if (g_patch.bRedirectReads)
 		{
-			if (pfnReal == FunctionCast<FARPROC>(SFileOpenFileEx))
+			if (pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenFileEx))
 				return FunctionCast<FARPROC>(PatchOpenFileEx);
-			if (SFileLoadFileEx && pfnReal == FunctionCast<FARPROC>(SFileLoadFileEx))
+			if (g_storm.SFileLoadFileEx && pfnReal == FunctionCast<FARPROC>(g_storm.SFileLoadFileEx))
 				return FunctionCast<FARPROC>(PatchLoadFileEx);
-			if (SFileLoadFileEx2 && pfnReal == FunctionCast<FARPROC>(SFileLoadFileEx2))
+			if (g_storm.SFileLoadFileEx2 && pfnReal == FunctionCast<FARPROC>(g_storm.SFileLoadFileEx2))
 				return FunctionCast<FARPROC>(PatchLoadFileEx2);
 		}
-		if (SFileOpenPathAsArchive && pfnReal == FunctionCast<FARPROC>(SFileOpenPathAsArchive))
+		if (g_storm.SFileOpenPathAsArchive && pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenPathAsArchive))
 			return FunctionCast<FARPROC>(PatchOpenPathAsArchive);
-		if (SFileOpenFileAsArchive && pfnReal == FunctionCast<FARPROC>(SFileOpenFileAsArchive))
+		if (g_storm.SFileOpenFileAsArchive && pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenFileAsArchive))
 			return FunctionCast<FARPROC>(PatchOpenFileAsArchive);
 	}
 
@@ -117,7 +100,7 @@ static FARPROC HookForModule(IN const HOOKEDFUNCTION &function, IN HMODULE hModu
 	for (LONG i = 0; i < nHooks; i++)
 	{
 		const DWORD iPlugin = function.hooks[i].iPlugin;
-		if (hModule && iPlugin < MAX_MPQDRAFT_PLUGINS && hPluginModules[iPlugin] == hModule)
+		if (hModule && iPlugin < MAX_MPQDRAFT_PLUGINS && g_plugins.hPluginModules[iPlugin] == hModule)
 			return function.hooks[i].pfnOriginal;
 	}
 	return nHooks ? function.hooks[nHooks - 1].pfnHook : function.pfnBase;
@@ -125,10 +108,10 @@ static FARPROC HookForModule(IN const HOOKEDFUNCTION &function, IN HMODULE hModu
 
 FARPROC FindPluginHook(IN HMODULE hExporter, IN FARPROC pfnReal, IN void *lpCaller)
 {
-	const LONG nFunctions = nHookedFunctions;
+	const LONG nFunctions = g_hooks.nHookedFunctions;
 	for (LONG i = 0; i < nFunctions; i++)
 	{
-		const HOOKEDFUNCTION &function = hookedFunctions[i];
+		const HOOKEDFUNCTION &function = g_hooks.hookedFunctions[i];
 		if (function.hExporter != hExporter || function.pfnReal != pfnReal)
 			continue;
 
@@ -152,7 +135,7 @@ static BOOL PluginHooksWantModule(IN void *lpContext, IN HMODULE hExporter)
 	const PLUGINHOOKWALK &walk = *(const PLUGINHOOKWALK *)lpContext;
 	for (LONG i = 0; i < walk.nFunctions; i++)
 	{
-		if (hExporter && hookedFunctions[i].hExporter == hExporter)
+		if (hExporter && g_hooks.hookedFunctions[i].hExporter == hExporter)
 			return TRUE;
 	}
 	return FALSE;
@@ -163,7 +146,7 @@ static BOOL PluginHooksReplace(IN void *lpContext, IN HMODULE hExporter, IN FARP
 	const PLUGINHOOKWALK &walk = *(const PLUGINHOOKWALK *)lpContext;
 	for (LONG i = 0; i < walk.nFunctions; i++)
 	{
-		const HOOKEDFUNCTION &function = hookedFunctions[i];
+		const HOOKEDFUNCTION &function = g_hooks.hookedFunctions[i];
 		if (function.hExporter != hExporter || !IsInHookChain(function, pfnCurrent))
 			continue;
 
@@ -176,14 +159,14 @@ static BOOL PluginHooksReplace(IN void *lpContext, IN HMODULE hExporter, IN FARP
 // Puts the hooks into one module's import table
 static void ApplyPluginHooksToModule(IN HMODULE hModule)
 {
-	PLUGINHOOKWALK walk = { hModule, nHookedFunctions };
+	PLUGINHOOKWALK walk = { hModule, g_hooks.nHookedFunctions };
 	const IMPORTVISITOR visitor = { PluginHooksWantModule, PluginHooksReplace, &walk };
 	PatchImportTable(hModule, &visitor);
 }
 
 void ApplyPluginHooks()
 {
-	if (!nHookedFunctions)
+	if (!g_hooks.nHookedFunctions)
 		return;
 
 	// Our own calls aren't hooked
@@ -192,7 +175,7 @@ void ApplyPluginHooks()
 
 	for (int nTries = 0; nTries < 8; nTries++)
 	{
-		const LONG nVersion = nHookVersion;
+		const LONG nVersion = g_hooks.nHookVersion;
 
 		// The list of modules can't always be had while one is being loaded or unloaded on another thread
 		HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
@@ -211,7 +194,7 @@ void ApplyPluginHooks()
 		}
 		CloseHandle(hSnapshot);
 
-		if (nVersion == nHookVersion)
+		if (nVersion == g_hooks.nHookVersion)
 			return;
 	}
 }
@@ -240,15 +223,15 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 	}
 
 	// The servers are in the order of the plugins
-	const DWORD iPlugin = (DWORD)(lpEntry - PluginServers2);
+	const DWORD iPlugin = (DWORD)(lpEntry - g_plugins.PluginServers2);
 	DWORD dwError = ERROR_SUCCESS;
 
 	EnterCriticalSection(&g_csHookLock);
 
 	HOOKEDFUNCTION *lpFunction = NULL;
-	for (LONG i = 0; i < nHookedFunctions; i++)
+	for (LONG i = 0; i < g_hooks.nHookedFunctions; i++)
 	{
-		HOOKEDFUNCTION &function = hookedFunctions[i];
+		HOOKEDFUNCTION &function = g_hooks.hookedFunctions[i];
 		const BOOL bThisOne = function.hExporter == hExporter && function.pfnReal == pfnReal;
 		if (bThisOne)
 			lpFunction = &function;
@@ -263,7 +246,7 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 		}
 	}
 
-	if (!dwError && !lpFunction && nHookedFunctions >= MAX_HOOKED_FUNCTIONS)
+	if (!dwError && !lpFunction && g_hooks.nHookedFunctions >= MAX_HOOKED_FUNCTIONS)
 		dwError = ERROR_NOT_ENOUGH_MEMORY;
 
 	if (!dwError)
@@ -271,7 +254,7 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 		const BOOL bNew = !lpFunction;
 		if (bNew)
 		{
-			lpFunction = &hookedFunctions[nHookedFunctions];
+			lpFunction = &g_hooks.hookedFunctions[g_hooks.nHookedFunctions];
 			lpFunction->hExporter = hExporter;
 			lpFunction->pfnReal = pfnReal;
 			FARPROC pfnOwn = OwnHookFor(pfnReal);
@@ -289,8 +272,8 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 
 		InterlockedIncrement(&lpFunction->nHooks);
 		if (bNew)
-			InterlockedIncrement(&nHookedFunctions);
-		InterlockedIncrement(&nHookVersion);
+			InterlockedIncrement(&g_hooks.nHookedFunctions);
+		InterlockedIncrement(&g_hooks.nHookVersion);
 
 		QDebugWriteEntry("Server2HookFunction : Plugin slot %lu hooked %p in module %p with %p, above %p", iPlugin, pfnReal, hExporter, lpHook, hook.pfnOriginal);
 		ApplyPluginHooks();

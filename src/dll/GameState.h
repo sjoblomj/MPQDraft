@@ -144,51 +144,160 @@ struct IMPORTHOOKLIST
 	DWORD nHooks;
 };
 
-// Shared state. Each says whether it's constant once set up, or which lock guards it.
+// A function plugins hook, with its chain (see PluginHooks.cpp)
+#define MAX_HOOKED_FUNCTIONS 256
+
+struct PLUGINHOOK
+{
+	DWORD iPlugin;			// The plugin's place in pPlugins
+	FARPROC pfnHook;
+	FARPROC pfnOriginal;	// What the hook calls: the hook before it, or pfnBase
+};
+
+struct HOOKEDFUNCTION
+{
+	HMODULE hExporter;		// The DLL the function is in
+	FARPROC pfnReal;		// The function itself
+	FARPROC pfnBase;		// Our own hook for it, or pfnReal
+	PLUGINHOOK hooks[MAX_MPQDRAFT_PLUGINS];	// A plugin can hook a function once
+	volatile LONG nHooks;
+};
+
+// The game side's state, gathered by owner. Each member says whether it's
+// constant once set up, or which lock guards it. Those that are never freed are
+// so because the hooks, and plugins, can still be called after this DLL is
+// unloaded: when the game exits, its own DLLs are unloaded after this one, and
+// the hooks in their imports can still be called from them.
+
+// The patch as this process has it. Set up as the process starts, by
+// MPQDraftInitialize and LoadContext, then constant.
+struct PROCESSPATCH
+{
+	// The patch context, constant until MPQDraftTerminate closes it, after which it's NULL. The hooks don't read it, as they can still be called then.
+	HANDLE hPatchContext = NULL;
+	MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
+	// Whether the game is patched in this process only, from the context's MPQD_NO_SPAWNING
+	BOOL bNoSpawning = FALSE;
+
+	DWORD nShuntRemaining = 0;
+	// Where this process is among those of the patch, as MPQDRAFTPATCHERDATA has it, and whether it's the patch target itself
+	DWORD nProcessDepth = 0;
+	DWORD nEarlierTargets = 0;
+	char szParentPath[MPQDRAFT_MAX_PATH] = "";
+	BOOL bIsThisPatchTarget = FALSE;
+	// Whether this process runs the game's program, patched or not yet, as with a shunt count
+	BOOL bIsTargetProgram = FALSE;
+	// The event that keeps MPQDraft waiting while the game runs, or NULL if this process doesn't keep it waiting. See WaitForContextClose.
+	HANDLE hRunning = NULL;
+
+	// What operations should be done in this process. bLoadMPQs is cleared as MPQDraftTerminate closes down, with g_csDataLock held.
+	BOOL bLoadMPQs = FALSE;
+	BOOL bLoadPlugins = FALSE;
+	// Whether reads that name an archive are sent through the priority chain instead. Only when loading MPQs, as it's there so that ours win.
+	BOOL bRedirectReads = FALSE;
+	BOOL bHideFailureMessage = FALSE;
+
+	// The file that collects what the plugins and we ourselves report, copied from the patch context. Empty if nothing collects the reports.
+	char szReportFile[MPQDRAFT_MAX_PATH] = "";
+};
+extern PROCESSPATCH g_patch;
+
+// Storm, and its functions, found by ordinal (see GetFunctionPointers): as the
+// process starts, or when the game loads it later. Constant once found.
+struct STORMSTATE
+{
+	// Whether Storm's archive functions are hooked: always when loading MPQs, and when loading plugins if the host has Storm, so that new-style plugins can be told which MPQs are open. Set once, when Storm is found.
+	BOOL bWatchStorm = FALSE;
+	// Whether Storm still has to be found, as it wasn't loaded when the game started, and the game may still load it with LoadLibrary. Protected by g_csDataLock.
+	BOOL bStormPending = FALSE;
+
+	// The name and handle of Storm in this process
+	LPCSTR lpszStormName = NULL;
+	HMODULE hStormDLL = NULL;
+
+	// The functions themselves
+	SFileOpenArchivePtr SFileOpenArchive = NULL;
+	SFileCloseArchivePtr SFileCloseArchive = NULL;
+	SFileOpenFileExPtr SFileOpenFileEx = NULL;
+	SFileGetFileSizePtr SFileGetFileSize = NULL;
+	SFileReadFilePtr SFileReadFile = NULL;
+	SFileCloseFilePtr SFileCloseFile = NULL;
+	SFileLoadFileExPtr SFileLoadFileEx = NULL;
+	SFileLoadFileEx2Ptr SFileLoadFileEx2 = NULL;
+	SFileOpenFileAsArchivePtr SFileOpenFileAsArchive = NULL;
+	SFileOpenPathAsArchivePtr SFileOpenPathAsArchive = NULL;
+
+	// Blizzard did something really evil in Diablo II and Warcraft III: the ordinals of new functions in Storm got out of sync. Thus we have two sets of ordinals for this one - the initial value is the one for Warcraft III.
+	DWORD nLoadFileEx2Ord = 0x124;	// 0x122 for Diablo 2
+};
+extern STORMSTATE g_storm;
+
+// The MPQs open in the game: ours, and the host's own. All of it is protected
+// by g_csDataLock. Never freed.
+struct OPENMPQS
+{
+	// Whether we've loaded our patch MPQs yet
+	BOOL bMPQsLoaded = FALSE;
+	// The ID the next MPQ opened gets. IDs start from 1, as 0 is never an MPQ's.
+	DWORD dwNextMPQID = 1;
+	// The MPQs opened and closed that the plugins are still to be told of, on the threads that did it
+	std::vector<MPQNOTICE> pendingNotices;
+	// Set once the plugins have loaded, and cleared as the game exits, so plugins are only told of changes in between
+	BOOL bTellMPQChanges = FALSE;
+	// The MPQs the host process has opened through our hooks. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again. Handles are kept rather than counted, so that closing an MPQ we didn't see opened, such as through a function we don't hook, or a close that fails, can't unload ours early.
+	std::vector<OPENMPQ> hostMPQs;
+	// Set while the plugins are loading. MPQs opened then are the plugins' own, as none of the host's code has run yet, so they aren't counted: a plugin that opens and closes one of its own would otherwise unload ours before the game starts.
+	BOOL bLoadingPlugins = FALSE;
+	// Our own, by their place in the patch context, and the IDs plugins know them by
+	DWORD nOpenPatchMPQs = 0;
+	HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS] = {};
+	DWORD dwPatchMPQIDs[MAX_PATCH_MPQS] = {};
+};
+extern OPENMPQS &g_mpqs;
+
+// The plugins loaded in the game. Set up by LoadPlugins, then constant. Never
+// freed, as a plugin's hook can still read the texts, or call Report or
+// GetPluginInterface, after this DLL is unloaded, and plugins are given
+// pointers to the settings.
+struct LOADEDPLUGINS
+{
+	// What old-style plugins get, which knows every module
+	CPluginServer PluginServer;
+	// What each new-style plugin gets in its place
+	PLUGINSERVER2ENTRY PluginServers2[MAX_MPQDRAFT_PLUGINS] = {};
+	// The number of plugins, the plugins, and their DLL handles
+	DWORD nNumPlugins = 0;
+	CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS] = {};
+	HMODULE hPluginModules[MAX_MPQDRAFT_PLUGINS] = {};
+	// What new-style plugins are told they're used with, through their servers. Set up by DescribeGame. The strings mustn't move once pointed to.
+	std::string gameName, targetPath, gameVersion, parentPath;
+	std::vector<PLUGINTEXT> pluginTexts;
+	std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
+	// The values of each new-style plugin's settings, by its place in the list of plugins
+	PLUGINSETTINGS PluginSettings2[MAX_MPQDRAFT_PLUGINS];
+	// Why LoadPlugins failed, if it wasn't a plugin that stopped the game
+	std::string pluginLoadError;
+};
+extern LOADEDPLUGINS &g_plugins;
+
+// The functions plugins hook (see PluginHooks.cpp). The table only grows, and
+// an entry is complete before the count that covers it is raised, so the hooks
+// read it without a lock. Changes are made with g_csHookLock held.
+struct PLUGINHOOKTABLE
+{
+	HOOKEDFUNCTION hookedFunctions[MAX_HOOKED_FUNCTIONS];
+	// How many functions are hooked
+	volatile LONG nHookedFunctions = 0;
+	// Raised for each hook added
+	volatile LONG nHookVersion = 0;
+};
+extern PLUGINHOOKTABLE g_hooks;
+
+// Other shared state
 extern CRITICAL_SECTION g_csDataLock;
 extern CRITICAL_SECTION g_csHookLock;
-extern HANDLE hPatchContext;
-extern MPQDRAFTPATCHCONTEXT *lpPatchContext;
-extern BOOL bNoSpawning;
-extern DWORD nShuntRemaining;
-extern DWORD nProcessDepth;
-extern DWORD nEarlierTargets;
-extern char szParentPath[MPQDRAFT_MAX_PATH];
-extern BOOL bIsThisPatchTarget;
-extern BOOL bIsTargetProgram;
-extern HANDLE hRunning;
-extern BOOL bLoadMPQs;
-extern BOOL bWatchStorm;
-extern BOOL bStormPending;
-extern BOOL bRedirectReads;
-extern char szReportFile[MPQDRAFT_MAX_PATH];
-extern std::string pluginLoadError;
 extern LPTOP_LEVEL_EXCEPTION_FILTER pfnPreviousCrashFilter;
-extern std::vector<MPQNOTICE> &pendingNotices;
-extern BOOL bTellMPQChanges;
-extern BOOL bLoadingPlugins;
-extern HANDLE hOpenPatchMPQs[MAX_PATCH_MPQS];
 extern LPCSTR lpszStormNames[];
-extern LPCSTR lpszStormName;
-extern HMODULE hStormDLL;
-extern SFileOpenArchivePtr SFileOpenArchive;
-extern SFileCloseArchivePtr SFileCloseArchive;
-extern SFileOpenFileExPtr SFileOpenFileEx;
-extern SFileGetFileSizePtr SFileGetFileSize;
-extern SFileReadFilePtr SFileReadFile;
-extern SFileCloseFilePtr SFileCloseFile;
-extern DWORD nLoadFileEx2Ord;
-extern SFileLoadFileExPtr SFileLoadFileEx;
-extern SFileLoadFileEx2Ptr SFileLoadFileEx2;
-extern SFileOpenFileAsArchivePtr SFileOpenFileAsArchive;
-extern SFileOpenPathAsArchivePtr SFileOpenPathAsArchive;
-extern CPluginServer PluginServer;
-extern PLUGINSERVER2ENTRY PluginServers2[MAX_MPQDRAFT_PLUGINS];
-extern DWORD nNumPlugins;
-extern CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS];
-extern volatile LONG nHookedFunctions;
-extern HMODULE hPluginModules[MAX_MPQDRAFT_PLUGINS];
-extern std::vector<PLUGINTEXT> &pluginTexts;
 extern HMODULE hKernel32;
 extern BOOL bWatchWindows;
 extern FARPROC fnCreateWindowExA;
@@ -223,6 +332,7 @@ BOOL WINAPI Server2GetOpenMPQs(IN const MPQDRAFTSERVER2 *lpServer, OUT MPQDRAFTM
 BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwMPQID, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize);
 BOOL UnloadPatchMPQs();
 const PLUGINSERVER2ENTRY *FindServer2(IN const MPQDRAFTSERVER2 *lpServer);
+// The hooks plugins make through their servers (see PluginHooks.cpp): the hook that the module that called GetProcAddress from lpCaller should get for a function, or NULL if it isn't hooked, and putting the hooks into the import tables of every module.
 FARPROC FindPluginHook(IN HMODULE hExporter, IN FARPROC pfnReal, IN void *lpCaller);
 void ApplyPluginHooks();
 void ReportPluginCrash(IN DWORD iPlugin, IN LPCSTR lpszCall, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext);

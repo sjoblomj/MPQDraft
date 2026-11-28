@@ -11,18 +11,17 @@
 
 #include "dll/GameState.h"
 
-// Plugin-related variables
-CPluginServer PluginServer; // Constant
+LOADEDPLUGINS &g_plugins = *new LOADEDPLUGINS;
 
-PLUGINSERVER2ENTRY PluginServers2[MAX_MPQDRAFT_PLUGINS]; // Set up by LoadPlugins, then constant
+
 
 // Only servers MPQDraft gave out are accepted. Returns NULL for any other.
 const PLUGINSERVER2ENTRY *FindServer2(IN const MPQDRAFTSERVER2 *lpServer)
 {
 	for (DWORD i = 0; i < MAX_MPQDRAFT_PLUGINS; i++)
 	{
-		if (lpServer == &PluginServers2[i].server)
-			return &PluginServers2[i];
+		if (lpServer == &g_plugins.PluginServers2[i].server)
+			return &g_plugins.PluginServers2[i];
 	}
 	return NULL;
 }
@@ -32,7 +31,7 @@ static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN
 	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
 
 	char szFileName[MPQDRAFT_MAX_PATH] = "";
-	if (!lpEntry || !lpszFileName || !PluginServer.GetPluginModule(lpEntry->dwComponentID, dwModuleID, szFileName))
+	if (!lpEntry || !lpszFileName || !g_plugins.PluginServer.GetPluginModule(lpEntry->dwComponentID, dwModuleID, szFileName))
 		return FALSE;
 
 	// New-style plugins use UTF-8
@@ -44,12 +43,7 @@ static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN
 	return TRUE;
 }
 
-// The number of plugins, the plugins, and their DLL handles
-DWORD nNumPlugins = 0; // Constant
-CPlugin *pPlugins[MAX_MPQDRAFT_PLUGINS]; // Constant
 
-// The hooks plugins make through their servers, which are further down. How many functions are hooked, the hook that the module that called GetProcAddress from lpCaller should get for a function, or NULL if it isn't hooked, and putting the hooks into the import tables of every module.
-volatile LONG nHookedFunctions = 0;
 
 #if defined(__GNUC__) && defined(__i386__)
 EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, IN void *lpFrame, IN CONTEXT *lpContext, IN void * /*lpDispatcherContext*/)
@@ -72,11 +66,7 @@ EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, I
 }
 #endif
 
-HMODULE hPluginModules[MAX_MPQDRAFT_PLUGINS]; // Constant
 
-static std::string &gameName = *new std::string, &targetPath = *new std::string, &gameVersion = *new std::string, &parentPath = *new std::string;
-std::vector<PLUGINTEXT> &pluginTexts = *new std::vector<PLUGINTEXT>;
-static std::vector<MPQDRAFTPLUGININFO2> &pluginInfos = *new std::vector<MPQDRAFTPLUGININFO2>;
 
 // Describes each plugin among the modules from its description resource, which doesn't run it, in the language plugins are told there, where the plugin has it in that. Old-style plugins have none, so theirs are empty.
 void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules, IN DWORD dwWhere, OUT std::vector<PLUGINTEXT> &texts)
@@ -109,20 +99,20 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 	char szProgram[MPQDRAFT_MAX_PATH] = "";
 	GetModuleFileNameA(NULL, szProgram, sizeof(szProgram));
 	szProgram[sizeof(szProgram) - 1] = '\0';
-	targetPath = ansiToUtf8(szProgram);
-	gameName = gameForProgram(szProgram);
-	gameVersion = getProgramVersion(szProgram);
-	parentPath = ansiToUtf8(szParentPath);
+	g_plugins.targetPath = ansiToUtf8(szProgram);
+	g_plugins.gameName = gameForProgram(szProgram);
+	g_plugins.gameVersion = getProgramVersion(szProgram);
+	g_plugins.parentPath = ansiToUtf8(g_patch.szParentPath);
 
-	DescribePlugins(lpModules, nModules, MPQDRAFT_HOST_GAME, pluginTexts);
+	DescribePlugins(lpModules, nModules, MPQDRAFT_HOST_GAME, g_plugins.pluginTexts);
 
-	for (size_t i = 0; i < pluginTexts.size(); i++)
+	for (size_t i = 0; i < g_plugins.pluginTexts.size(); i++)
 	{
-		MPQDRAFTPLUGININFO2 info = { pluginTexts[i].id.c_str(), pluginTexts[i].name.c_str(), pluginTexts[i].version.c_str() };
-		pluginInfos.push_back(info);
+		MPQDRAFTPLUGININFO2 info = { g_plugins.pluginTexts[i].id.c_str(), g_plugins.pluginTexts[i].name.c_str(), g_plugins.pluginTexts[i].version.c_str() };
+		g_plugins.pluginInfos.push_back(info);
 	}
 
-	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", gameName.c_str(), gameVersion.c_str(), (int)pluginInfos.size());
+	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", g_plugins.gameName.c_str(), g_plugins.gameVersion.c_str(), (int)g_plugins.pluginInfos.size());
 }
 
 /*
@@ -168,7 +158,7 @@ static BOOL WINAPI Server2ProvideInterface(IN const MPQDRAFTSERVER2 *lpServer, I
 	}
 
 	// The servers are in the order of the plugins
-	const DWORD iPlugin = (DWORD)(lpEntry - PluginServers2);
+	const DWORD iPlugin = (DWORD)(lpEntry - g_plugins.PluginServers2);
 	PLUGININTERFACES &provided = pluginInterfaces[iPlugin];
 	DWORD dwError = ERROR_SUCCESS;
 
@@ -204,9 +194,9 @@ static void *WINAPI Server2GetPluginInterface(IN const MPQDRAFTSERVER2 *lpServer
 	}
 
 	// Old-style plugins have no ID here, and no server to provide anything with
-	for (size_t iPlugin = 0; iPlugin < pluginTexts.size() && iPlugin < MAX_MPQDRAFT_PLUGINS; iPlugin++)
+	for (size_t iPlugin = 0; iPlugin < g_plugins.pluginTexts.size() && iPlugin < MAX_MPQDRAFT_PLUGINS; iPlugin++)
 	{
-		if (pluginTexts[iPlugin].id.empty() || pluginTexts[iPlugin].id != lpszPluginID)
+		if (g_plugins.pluginTexts[iPlugin].id.empty() || g_plugins.pluginTexts[iPlugin].id != lpszPluginID)
 			continue;
 
 		void *lpInterface = FindPluginInterface(pluginInterfaces[iPlugin], dwVersion);
@@ -219,7 +209,6 @@ static void *WINAPI Server2GetPluginInterface(IN const MPQDRAFTSERVER2 *lpServer
 	return NULL;
 }
 
-static PLUGINSETTINGS *const PluginSettings2 = new PLUGINSETTINGS[MAX_MPQDRAFT_PLUGINS];
 
 // Reads a whole file, or returns an empty string
 static std::string ReadWholeFile(IN LPCSTR lpszPath)
@@ -297,21 +286,21 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 	QDebugWriteEntry("LoadPlugins()");
 
 	// New-style plugins are told the language MPQDraft was shown in, or else Windows'
-	char szLanguage[sizeof(lpPatchContext->szLanguage)];
-	memcpy(szLanguage, lpPatchContext->szLanguage, sizeof(szLanguage));
+	char szLanguage[sizeof(g_patch.lpPatchContext->szLanguage)];
+	memcpy(szLanguage, g_patch.lpPatchContext->szLanguage, sizeof(szLanguage));
 	szLanguage[sizeof(szLanguage) - 1] = '\0';
 	if (!SetPluginLanguage(szLanguage))
 		SetPluginLanguage(NULL);
 
 	// Plugins are treated exactly the same as any other auxilliary module, save that they're marked for execute. Only load modules having that flag
-	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
-	DescribeGame(lpModules, lpPatchContext->nModules);
+	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)g_patch.lpPatchContext + g_patch.lpPatchContext->dwModulesOffset);
+	DescribeGame(lpModules, g_patch.lpPatchContext->nModules);
 
 	// A plugin's author may want a debugger in place before any plugin is loaded
-	if ((lpPatchContext->dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !pluginTexts.empty())
+	if ((g_patch.lpPatchContext->dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !g_plugins.pluginTexts.empty())
 		WaitForDebugger();
 
-	for (DWORD iCurAuxModule = 0; iCurAuxModule < lpPatchContext->nModules; iCurAuxModule++)
+	for (DWORD iCurAuxModule = 0; iCurAuxModule < g_patch.lpPatchContext->nModules; iCurAuxModule++)
 	{
 		QDebugWriteEntry("LoadPlugins : Module slot %lu, execute %d", iCurAuxModule, lpModules[iCurAuxModule].bExecute);
 
@@ -324,7 +313,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			if (!hDLLModule)
 			{
 				const DWORD dwError = GetLastError();
-				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName), "loaded", dwError, SystemMessage(dwError));
+				g_plugins.pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName), "loaded", dwError, SystemMessage(dwError));
 				return FALSE;
 			}
 
@@ -333,7 +322,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			QDebugWriteEntry("LoadPlugins : PatchModuleFunctions returned %d", bRetVal);
 
 			// Get the plugin, of either style. It's never freed, as plugins are never unloaded.
-			PLUGINSERVER2ENTRY *lpServer2 = &PluginServers2[nNumPlugins];
+			PLUGINSERVER2ENTRY *lpServer2 = &g_plugins.PluginServers2[g_plugins.nNumPlugins];
 			lpServer2->server.cbSize = sizeof(MPQDRAFTSERVER2);
 			lpServer2->server.GetPluginModule = Server2GetPluginModule;
 			lpServer2->server.GetOpenMPQs = Server2GetOpenMPQs;
@@ -342,42 +331,42 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.HookFunction = Server2HookFunction;
 			lpServer2->server.ProvideInterface = Server2ProvideInterface;
 			lpServer2->server.GetPluginInterface = Server2GetPluginInterface;
-			lpServer2->server.lpszGame = gameName.c_str();
-			lpServer2->server.lpszTargetPath = targetPath.c_str();
-			lpServer2->server.lpszGameVersion = gameVersion.c_str();
-			lpServer2->server.nProcessDepth = nProcessDepth;
-			lpServer2->server.nEarlierGameProcesses = nEarlierTargets;
-			lpServer2->server.lpszParentPath = parentPath.c_str();
-			lpServer2->server.nPlugins = (DWORD)pluginInfos.size();
+			lpServer2->server.lpszGame = g_plugins.gameName.c_str();
+			lpServer2->server.lpszTargetPath = g_plugins.targetPath.c_str();
+			lpServer2->server.lpszGameVersion = g_plugins.gameVersion.c_str();
+			lpServer2->server.nProcessDepth = g_patch.nProcessDepth;
+			lpServer2->server.nEarlierGameProcesses = g_patch.nEarlierTargets;
+			lpServer2->server.lpszParentPath = g_plugins.parentPath.c_str();
+			lpServer2->server.nPlugins = (DWORD)g_plugins.pluginInfos.size();
 			lpServer2->server.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
-			lpServer2->server.lpPlugins = pluginInfos.empty() ? NULL : &pluginInfos[0];
-			PLUGINSETTINGS &settings = PluginSettings2[nNumPlugins];
-			FindPluginSettings(PluginServer, lpModules[iCurAuxModule].dwComponentID, pluginTexts[nNumPlugins].settings, settings);
+			lpServer2->server.lpPlugins = g_plugins.pluginInfos.empty() ? NULL : &g_plugins.pluginInfos[0];
+			PLUGINSETTINGS &settings = g_plugins.PluginSettings2[g_plugins.nNumPlugins];
+			FindPluginSettings(g_plugins.PluginServer, lpModules[iCurAuxModule].dwComponentID, g_plugins.pluginTexts[g_plugins.nNumPlugins].settings, settings);
 			lpServer2->server.nSettings = (DWORD)settings.settings.size();
 			lpServer2->server.cbSetting = sizeof(MPQDRAFTSETTING2);
 			lpServer2->server.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];
 			lpServer2->dwComponentID = lpModules[iCurAuxModule].dwComponentID;
 			// Set already, so that a plugin that crashes from here on can be named by its file
-			hPluginModules[nNumPlugins] = hDLLModule;
+			g_plugins.hPluginModules[g_plugins.nNumPlugins] = hDLLModule;
 			CPlugin *pPlugin = NULL;
 			{
-				CPluginCall call(nNumPlugins, HasNewStyleEntryPoint(hDLLModule) ? "GetMPQDraftPlugin2" : "GetMPQDraftPlugin");
-				pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &PluginServer, &lpServer2->server);
+				CPluginCall call(g_plugins.nNumPlugins, HasNewStyleEntryPoint(hDLLModule) ? "GetMPQDraftPlugin2" : "GetMPQDraftPlugin");
+				pPlugin = LoadPlugin(hDLLModule, MPQDRAFT_HOST_GAME, &g_plugins.PluginServer, &lpServer2->server);
 			}
 			QDebugWriteEntry("LoadPlugins : LoadPlugin returned %p, new style %d", pPlugin, pPlugin && pPlugin->IsNewStyle());
 
 			if (!pPlugin)
 			{
-				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName),
+				g_plugins.pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName),
 					"used: it isn't an MPQDraft plugin, or it's for a newer MPQDraft", 0, "");
 				// Not unloaded, as with any plugin, as it may have hooked functions already
-				hPluginModules[nNumPlugins] = NULL;
+				g_plugins.hPluginModules[g_plugins.nNumPlugins] = NULL;
 				return FALSE;
 			}
 
 			// Finally, initialize the plugin to allow it to do any patching of the host it needs to, then add it to our list of plugins
 			{
-				CPluginCall call(nNumPlugins, "InitializePlugin");
+				CPluginCall call(g_plugins.nNumPlugins, "InitializePlugin");
 				bRetVal = pPlugin->Initialize();
 			}
 			QDebugWriteEntry("LoadPlugins : InitializePlugin returned %d", bRetVal);
@@ -386,17 +375,17 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			{
 				// A new-style plugin has told the user why itself. An old-style one has no way to.
 				*lpbStoppedByPlugin = pPlugin->IsNewStyle();
-				pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName), "started", 0, "");
+				g_plugins.pluginLoadError = describePluginLoadError(BaseName(lpModules[iCurAuxModule].szModuleFileName), "started", 0, "");
 				delete pPlugin;
 				// Not unloaded, as with any plugin: the hooks it made stay in every import table, and a DLL
 				// that calls a hooked function as the game exits would jump into memory that's gone
-				hPluginModules[nNumPlugins] = NULL;
+				g_plugins.hPluginModules[g_plugins.nNumPlugins] = NULL;
 				return FALSE;
 			}
 
-			pPlugins[nNumPlugins] = pPlugin;
+			g_plugins.pPlugins[g_plugins.nNumPlugins] = pPlugin;
 
-			nNumPlugins++;
+			g_plugins.nNumPlugins++;
 		}
 	}
 

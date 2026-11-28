@@ -11,6 +11,8 @@
 
 #include "dll/GameState.h"
 
+PROCESSPATCH g_patch;
+
 // Skywing's function to gather debug information when a crash occurs
 
 // Bootstrap variables
@@ -19,39 +21,11 @@ HMODULE hMPQDraftDLL = NULL; // The MPQDraft DLL itself, constant
 CRITICAL_SECTION g_csDataLock;	// Protects writable global data
 CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See the hooks plugins make, below.
 
-// Global MPQDraft variables
-// The patch context, constant until MPQDraftTerminate closes it, after which it's NULL. The hooks don't read it, as they can still be called then.
-HANDLE hPatchContext = NULL;
-MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
-// Whether the game is patched in this process only, from the context's MPQD_NO_SPAWNING. Set up as the process starts, then constant.
-BOOL bNoSpawning = FALSE;
 
-DWORD nShuntRemaining;	// *Constant
-// Where this process is among those of the patch, as MPQDRAFTPATCHERDATA has it, and whether it's the patch target itself. Set up as the process starts, then constant.
-DWORD nProcessDepth = 0;
-DWORD nEarlierTargets = 0;
-char szParentPath[MPQDRAFT_MAX_PATH] = "";
-BOOL bIsThisPatchTarget = FALSE;
-// Whether this process runs the game's program, patched or not yet, as with a shunt count. Set up as the process starts, then constant.
-BOOL bIsTargetProgram = FALSE;
-// The event that keeps MPQDraft waiting while the game runs, or NULL if this process doesn't keep it waiting. See WaitForContextClose. Set up as the process starts, then constant.
-HANDLE hRunning = NULL;
 static BOOL IsTargetProgram();
 
-// What operations should be done in this process
-BOOL bLoadMPQs = FALSE; // *Constant
-BOOL bLoadPlugins = FALSE; // *Constant
-// Whether Storm's archive functions are hooked: always when loading MPQs, and when loading plugins if the host has Storm, so that new-style plugins can be told which MPQs are open
-BOOL bWatchStorm = FALSE; // *Set once, when Storm is found
-// Whether Storm still has to be found, as it wasn't loaded when the game started, and the game may still load it with LoadLibrary
-BOOL bStormPending = FALSE; // Protected by g_csDataLock
-// Whether reads that name an archive are sent through the priority chain instead. Only when loading MPQs, as it's there so that ours win.
-BOOL bRedirectReads = FALSE; // *Constant
 
-BOOL bHideFailureMessage = FALSE; // *Constant
 
-// The file that collects what the plugins and we ourselves report, copied from the patch context as the process starts, then constant. Empty if nothing collects the reports.
-char szReportFile[MPQDRAFT_MAX_PATH] = "";
 
 // The file name without its folder
 LPCSTR BaseName(IN LPCSTR lpszPath)
@@ -60,8 +34,6 @@ LPCSTR BaseName(IN LPCSTR lpszPath)
 	return lpszSlash ? lpszSlash + 1 : lpszPath;
 }
 
-// Why LoadPlugins failed, if it wasn't a plugin that stopped the game
-std::string pluginLoadError;
 
 LPTOP_LEVEL_EXCEPTION_FILTER pfnPreviousCrashFilter = NULL;
 
@@ -100,8 +72,8 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 			// When the process exits, Storm may have been unloaded already, and Windows has ended the other threads wherever they were, maybe holding our lock. So nothing is closed, and no lock taken: the patch MPQs stay open for the game's own DLLs that are unloaded after this one, and Windows frees everything. From now on, the hooks only pass the game's calls on to Storm. See PatchExitProcess.
 			if (lpvReserved)
 			{
-				bLoadMPQs = FALSE;
-				bTellMPQChanges = FALSE;
+				g_patch.bLoadMPQs = FALSE;
+				g_mpqs.bTellMPQChanges = FALSE;
 			}
 			else
 				MPQDraftTerminate();
@@ -144,26 +116,26 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 #endif
 
 	// Initialize the data that couldn't be assigned in declaration
-	ZeroMemory(hOpenPatchMPQs, MAX_PATCH_MPQS * sizeof(HANDLE));
+	ZeroMemory(g_mpqs.hOpenPatchMPQs, MAX_PATCH_MPQS * sizeof(HANDLE));
 
-	ZeroMemory(pPlugins, sizeof(pPlugins));
-	ZeroMemory(hPluginModules, MAX_MPQDRAFT_PLUGINS * sizeof(HMODULE));
+	ZeroMemory(g_plugins.pPlugins, sizeof(g_plugins.pPlugins));
+	ZeroMemory(g_plugins.hPluginModules, MAX_MPQDRAFT_PLUGINS * sizeof(HMODULE));
 
 	// Map the patch context so that we can begin patching
-	lpPatchContext = OpenContextHandle(pData->hPatchContext);
-	QDebugWriteEntry("MPQDraftInitialize : OpenContextHandle returned %p", lpPatchContext);
+	g_patch.lpPatchContext = OpenContextHandle(pData->hPatchContext);
+	QDebugWriteEntry("MPQDraftInitialize : OpenContextHandle returned %p", g_patch.lpPatchContext);
 
-	if (!lpPatchContext)
+	if (!g_patch.lpPatchContext)
 		return FALSE;
 
-	hPatchContext = pData->hPatchContext;
+	g_patch.hPatchContext = pData->hPatchContext;
 
-	hRunning = pData->hRunning;
-	nShuntRemaining = pData->nShuntRemaining;
-	nProcessDepth = pData->nProcessDepth;
-	nEarlierTargets = pData->nEarlierTargets;
-	memcpy(szParentPath, pData->szParentPath, sizeof(szParentPath));
-	szParentPath[sizeof(szParentPath) - 1] = '\0';
+	g_patch.hRunning = pData->hRunning;
+	g_patch.nShuntRemaining = pData->nShuntRemaining;
+	g_patch.nProcessDepth = pData->nProcessDepth;
+	g_patch.nEarlierTargets = pData->nEarlierTargets;
+	memcpy(g_patch.szParentPath, pData->szParentPath, sizeof(g_patch.szParentPath));
+	g_patch.szParentPath[sizeof(g_patch.szParentPath) - 1] = '\0';
 
 	// Validate and load the data in the patch context, if necessary
 	BOOL bRetVal = LoadContext();
@@ -173,18 +145,18 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		return FALSE;
 
 	// MPQDraft waits for the game's processes, and those started before the game, such as a launcher, which hasn't started it yet. Not for other programs the game starts, such as a helper that may run on after the game. Such a helper doesn't pass the event on, so if it starts the game again, the game takes it up by name, while MPQDraft is still waiting.
-	if (!bIsTargetProgram && nEarlierTargets > 0)
+	if (!g_patch.bIsTargetProgram && g_patch.nEarlierTargets > 0)
 	{
-		if (hRunning)
-			CloseHandle(hRunning);
-		hRunning = NULL;
+		if (g_patch.hRunning)
+			CloseHandle(g_patch.hRunning);
+		g_patch.hRunning = NULL;
 	}
-	else if (!hRunning && lpPatchContext->szRunningName[0])
-		hRunning = OpenEventA(SYNCHRONIZE, FALSE, lpPatchContext->szRunningName);
-	QDebugWriteEntry("MPQDraftInitialize : Game's program %d, keeps MPQDraft waiting %d", bIsTargetProgram, hRunning != NULL);
+	else if (!g_patch.hRunning && g_patch.lpPatchContext->szRunningName[0])
+		g_patch.hRunning = OpenEventA(SYNCHRONIZE, FALSE, g_patch.lpPatchContext->szRunningName);
+	QDebugWriteEntry("MPQDraftInitialize : Game's program %d, keeps MPQDraft waiting %d", g_patch.bIsTargetProgram, g_patch.hRunning != NULL);
 
 	// Only in the game: a launcher or another program it starts keeps its own crash handling. See GameCrashFilter.
-	if (bIsThisPatchTarget)
+	if (g_patch.bIsThisPatchTarget)
 		pfnPreviousCrashFilter = SetUnhandledExceptionFilter(GameCrashFilter);
 
 	// Patch any functions we need to intercept, including the Storm functions and some Windows function
@@ -194,13 +166,13 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	if (!bRetVal)
 	{
 		FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod can't be loaded in it.");
-		bHideFailureMessage = TRUE;
+		g_patch.bHideFailureMessage = TRUE;
 
 		return FALSE;
 	}
 
 	// Load our MPQs now, before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now. Without Storm, they're loaded when the game loads it.
-	if (bLoadMPQs && bWatchStorm)
+	if (g_patch.bLoadMPQs && g_storm.bWatchStorm)
 	{
 		EnterCriticalSection(&g_csDataLock);
 		bRetVal = LoadPatchMPQs();
@@ -210,28 +182,28 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		if (!bRetVal)
 		{
 			ShowPatchMPQError();
-			bHideFailureMessage = TRUE;
+			g_patch.bHideFailureMessage = TRUE;
 
 			return FALSE;
 		}
 	}
 
-	if (bLoadPlugins)
+	if (g_patch.bLoadPlugins)
 	{
 		// If we're supposed to load modules in this process, notify the plugin server and load the plugins
-		MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
+		MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)g_patch.lpPatchContext + g_patch.lpPatchContext->dwModulesOffset);
 
-		PluginServer.SetModules(lpModules, lpPatchContext->nModules);
+		g_plugins.PluginServer.SetModules(lpModules, g_patch.lpPatchContext->nModules);
 
 		BOOL bStoppedByPlugin = FALSE;
 		EnterCriticalSection(&g_csDataLock);
-		bLoadingPlugins = TRUE;
+		g_mpqs.bLoadingPlugins = TRUE;
 		LeaveCriticalSection(&g_csDataLock);
 		bRetVal = LoadPlugins(&bStoppedByPlugin);
 		EnterCriticalSection(&g_csDataLock);
-		bLoadingPlugins = FALSE;
+		g_mpqs.bLoadingPlugins = FALSE;
 		// From now on, the plugins are told of MPQs opening and closing
-		bTellMPQChanges = TRUE;
+		g_mpqs.bTellMPQChanges = TRUE;
 		LeaveCriticalSection(&g_csDataLock);
 		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d, stopped by plugin %d", bRetVal, bStoppedByPlugin);
 
@@ -241,8 +213,8 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 			if (bStoppedByPlugin)
 				WriteGameNote(GAME_NOTE_STOPPED);
 			else
-				FatalGameError(pluginLoadError);
-			bHideFailureMessage = TRUE;
+				FatalGameError(g_plugins.pluginLoadError);
+			g_patch.bHideFailureMessage = TRUE;
 
 			return FALSE;
 		}
@@ -251,7 +223,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	}
 
 	// Whoever started the game is told that it got this far, rather than left to guess from how long the game ran. MPQs that wait for Storm aren't loaded yet, so that's told when they are.
-	if (bIsThisPatchTarget && !(bLoadMPQs && !bWatchStorm))
+	if (g_patch.bIsThisPatchTarget && !(g_patch.bLoadMPQs && !g_storm.bWatchStorm))
 		WriteGameNote(GAME_NOTE_PATCHED);
 
 	return TRUE;
@@ -264,21 +236,21 @@ BOOL LoadContext()
 
 	// Log the general stuff
 	QDebugWriteEntry("LoadContext : Context flags 0x%lX, %lu MPQs, %lu modules",
-		lpPatchContext->dwFlags, lpPatchContext->nPatchMPQs, lpPatchContext->nModules);
-	QDebugWriteEntry("LoadContext : Patch target path \"%s\", MPQDraft directory \"%s\"", lpPatchContext->szTargetPath, lpPatchContext->szMPQDraftDir);
+		g_patch.lpPatchContext->dwFlags, g_patch.lpPatchContext->nPatchMPQs, g_patch.lpPatchContext->nModules);
+	QDebugWriteEntry("LoadContext : Patch target path \"%s\", MPQDraft directory \"%s\"", g_patch.lpPatchContext->szTargetPath, g_patch.lpPatchContext->szMPQDraftDir);
 
 	// Log the MPQs to load
-	for (DWORD iCurMPQ = 0; iCurMPQ < lpPatchContext->nPatchMPQs; iCurMPQ++)
+	for (DWORD iCurMPQ = 0; iCurMPQ < g_patch.lpPatchContext->nPatchMPQs; iCurMPQ++)
 	{
-		LPCSTR lpszPatchMPQ = (LPCSTR)lpPatchContext +
-			lpPatchContext->dwMPQNamesOffset + iCurMPQ * MPQDRAFT_MAX_PATH;
+		LPCSTR lpszPatchMPQ = (LPCSTR)g_patch.lpPatchContext +
+			g_patch.lpPatchContext->dwMPQNamesOffset + iCurMPQ * MPQDRAFT_MAX_PATH;
 		QDebugWriteEntry("LoadContext : MPQ slot %lu path \"%s\"", iCurMPQ, lpszPatchMPQ);
 	}
 
 	// Log the plugins to load
 	MPQDRAFTPLUGINMODULE *pModules = (MPQDRAFTPLUGINMODULE *)
-		((LPBYTE)lpPatchContext + lpPatchContext->dwModulesOffset);
-	for (DWORD iCurModule = 0; iCurModule < lpPatchContext->nModules; iCurModule++)
+		((LPBYTE)g_patch.lpPatchContext + g_patch.lpPatchContext->dwModulesOffset);
+	for (DWORD iCurModule = 0; iCurModule < g_patch.lpPatchContext->nModules; iCurModule++)
 	{
 		QDebugWriteEntry("LoadContext : Module slot %lu plugin ID 0x%lX, module ID 0x%lX, path \"%s\", execute %d",
 			iCurModule, pModules[iCurModule].dwComponentID,
@@ -287,21 +259,21 @@ BOOL LoadContext()
 			pModules[iCurModule].bExecute);
 	}
 
-	memcpy(szReportFile, lpPatchContext->szReportFile, sizeof(szReportFile));
-	szReportFile[sizeof(szReportFile) - 1] = '\0';
-	bNoSpawning = (lpPatchContext->dwFlags & MPQD_NO_SPAWNING) ? TRUE : FALSE;
+	memcpy(g_patch.szReportFile, g_patch.lpPatchContext->szReportFile, sizeof(g_patch.szReportFile));
+	g_patch.szReportFile[sizeof(g_patch.szReportFile) - 1] = '\0';
+	g_patch.bNoSpawning = (g_patch.lpPatchContext->dwFlags & MPQD_NO_SPAWNING) ? TRUE : FALSE;
 
 	// Determine whether this is the desired patch target, as well as whether we should load MPQs or plugins in this process
-	bIsTargetProgram = IsTargetProgram();
+	g_patch.bIsTargetProgram = IsTargetProgram();
 	BOOL bIsPatchTarget = IsPatchTarget();
-	bIsThisPatchTarget = bIsPatchTarget;
+	g_patch.bIsThisPatchTarget = bIsPatchTarget;
 	QDebugWriteEntry("LoadContext : IsPatchTarget returned %d", bIsPatchTarget);
 
-	if (bIsPatchTarget && lpPatchContext->nPatchMPQs)
-		bLoadMPQs = TRUE;
+	if (bIsPatchTarget && g_patch.lpPatchContext->nPatchMPQs)
+		g_patch.bLoadMPQs = TRUE;
 
-	if (bIsPatchTarget && lpPatchContext->nModules)
-		bLoadPlugins = TRUE;
+	if (bIsPatchTarget && g_patch.lpPatchContext->nModules)
+		g_patch.bLoadPlugins = TRUE;
 
 	return TRUE;
 }
@@ -309,7 +281,7 @@ BOOL LoadContext()
 // Whether this process runs the game's program. Get the handle of the executable module and compare it to the module of the one we want. Usually if they're not the same the target module won't even be loaded, but perhaps in some rare circumstances it will be, so it's best to get both and compare the two.
 static BOOL IsTargetProgram()
 {
-	return GetModuleHandle(NULL) == GetModuleHandle(lpPatchContext->szTargetPath);
+	return GetModuleHandle(NULL) == GetModuleHandle(g_patch.lpPatchContext->szTargetPath);
 }
 
 // Determines whether this is the process we want to patch, based on several different settings
@@ -318,17 +290,17 @@ BOOL IsPatchTarget()
 	QDebugWriteEntry("IsPatchTarget()");
 
 	// If we don't support spawning, we don't need to worry about patch targets
-	if (bNoSpawning)
+	if (g_patch.bNoSpawning)
 		return TRUE;
 
-	if (!bIsTargetProgram)
+	if (!g_patch.bIsTargetProgram)
 		return FALSE;
 
 	// This is the correct executable. However, we still don't want to activate if we still need to shunt. Only activate if shunt count or shunts remaining is 0
 	QDebugWriteEntry("IsPatchTarget : Shunt count: %lu, shunts remaining: %lu",
-		lpPatchContext->nShuntCount, nShuntRemaining);
+		g_patch.lpPatchContext->nShuntCount, g_patch.nShuntRemaining);
 
-	return (lpPatchContext->nShuntCount == 0 || nShuntRemaining == 0);
+	return (g_patch.lpPatchContext->nShuntCount == 0 || g_patch.nShuntRemaining == 0);
 }
 
 // Does everything relating to patching the functions, from locating the modules and functions to patch, then patching all modules imported by the host process
@@ -339,7 +311,7 @@ BOOL PatchFunctions()
 	BOOL bRetVal;
 
 	// If we're supposed to load our MPQs, or plugins that may want to know which MPQs are open, locate storm and get the addresses of the functions we want to patch
-	if (bLoadMPQs || bLoadPlugins)
+	if (g_patch.bLoadMPQs || g_patch.bLoadPlugins)
 	{
 		bRetVal = LocateStorm();
 		QDebugWriteEntry("PatchFunctions : LocateStorm returned %d", bRetVal);
@@ -351,13 +323,13 @@ BOOL PatchFunctions()
 		}
 
 		// A Storm without the functions we need can't load our MPQs. Plugins can do without it, and are then told no MPQs are open.
-		if (!bRetVal && hStormDLL && bLoadMPQs)
+		if (!bRetVal && g_storm.hStormDLL && g_patch.bLoadMPQs)
 			return FALSE;
 
 		// Without Storm, the game may still load it later, which LocateLateStorm watches for
-		bStormPending = !hStormDLL;
-		bWatchStorm = bRetVal;
-		bRedirectReads = bLoadMPQs && (lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR);
+		g_storm.bStormPending = !g_storm.hStormDLL;
+		g_storm.bWatchStorm = bRetVal;
+		g_patch.bRedirectReads = g_patch.bLoadMPQs && (g_patch.lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR);
 	}
 
 	// Get the module handle for the executable and patch the imports of everything beneath it recursively
@@ -377,12 +349,12 @@ BOOL LocateStorm()
 
 	for (DWORD iCurName = 0; lpszStormNames[iCurName]; iCurName++)
 	{
-		hStormDLL = GetModuleHandle(lpszStormNames[iCurName]);
-		QDebugWriteEntry("LocateStorm : GetModuleHandle returned %p for \"%s\"", hStormDLL, lpszStormNames[iCurName]);
+		g_storm.hStormDLL = GetModuleHandle(lpszStormNames[iCurName]);
+		QDebugWriteEntry("LocateStorm : GetModuleHandle returned %p for \"%s\"", g_storm.hStormDLL, lpszStormNames[iCurName]);
 
-		if (hStormDLL)
+		if (g_storm.hStormDLL)
 		{
-			lpszStormName = lpszStormNames[iCurName];
+			g_storm.lpszStormName = lpszStormNames[iCurName];
 
 			return TRUE;
 		}
@@ -396,10 +368,10 @@ BOOL GetStormVersion()
 {
 	QDebugWriteEntry("GetStormVersion()");
 
-	assert(hStormDLL);
+	assert(g_storm.hStormDLL);
 
 	// Sort through the Portable Executable header to determine the preferred load address
-	PIMAGE_DOS_HEADER pDosHeader = (PIMAGE_DOS_HEADER)hStormDLL;
+	PIMAGE_DOS_HEADER pDosHeader = (PIMAGE_DOS_HEADER)g_storm.hStormDLL;
 	// Pass up the DOS header to get to the Win32 (PE) header
 	PIMAGE_NT_HEADERS pNTHeader = (PIMAGE_NT_HEADERS)
 		((LPBYTE)pDosHeader + pDosHeader->e_lfanew);
@@ -411,7 +383,7 @@ BOOL GetStormVersion()
 	if (pNTHeader->OptionalHeader.ImageBase != 0x15000000)
 	{
 		// It's a crappy D2 Storm
-		nLoadFileEx2Ord = 0x122;
+		g_storm.nLoadFileEx2Ord = 0x122;
 	}
 
 	return TRUE;
@@ -422,35 +394,35 @@ BOOL GetFunctionPointers()
 {
 	QDebugWriteEntry("GetFunctionPointers()");
 
-	SFileOpenArchive = FunctionCast<SFileOpenArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenArchiveOrd));
-	SFileCloseArchive = FunctionCast<SFileCloseArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nCloseArchiveOrd));
+	g_storm.SFileOpenArchive = FunctionCast<SFileOpenArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenArchiveOrd));
+	g_storm.SFileCloseArchive = FunctionCast<SFileCloseArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nCloseArchiveOrd));
 
-	SFileOpenFileEx = FunctionCast<SFileOpenFileExPtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenFileExOrd));
+	g_storm.SFileOpenFileEx = FunctionCast<SFileOpenFileExPtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenFileExOrd));
 
-	SFileGetFileSize = FunctionCast<SFileGetFileSizePtr>(GetProcAddress(hStormDLL, (LPCSTR)nGetFileSizeOrd));
-	SFileReadFile = FunctionCast<SFileReadFilePtr>(GetProcAddress(hStormDLL, (LPCSTR)nReadFileOrd));
-	SFileCloseFile = FunctionCast<SFileCloseFilePtr>(GetProcAddress(hStormDLL, (LPCSTR)nCloseFileOrd));
+	g_storm.SFileGetFileSize = FunctionCast<SFileGetFileSizePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nGetFileSizeOrd));
+	g_storm.SFileReadFile = FunctionCast<SFileReadFilePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nReadFileOrd));
+	g_storm.SFileCloseFile = FunctionCast<SFileCloseFilePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nCloseFileOrd));
 
-	SFileLoadFileEx = FunctionCast<SFileLoadFileExPtr>(GetProcAddress(hStormDLL, (LPCSTR)nLoadFileExOrd));
-	SFileLoadFileEx2 = FunctionCast<SFileLoadFileEx2Ptr>(GetProcAddress(hStormDLL, (LPCSTR)nLoadFileEx2Ord));
+	g_storm.SFileLoadFileEx = FunctionCast<SFileLoadFileExPtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nLoadFileExOrd));
+	g_storm.SFileLoadFileEx2 = FunctionCast<SFileLoadFileEx2Ptr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)g_storm.nLoadFileEx2Ord));
 
-	SFileOpenFileAsArchive = FunctionCast<SFileOpenFileAsArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenFileAsArchiveOrd));
-	SFileOpenPathAsArchive = FunctionCast<SFileOpenPathAsArchivePtr>(GetProcAddress(hStormDLL, (LPCSTR)nOpenPathAsArchiveOrd));
+	g_storm.SFileOpenFileAsArchive = FunctionCast<SFileOpenFileAsArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenFileAsArchiveOrd));
+	g_storm.SFileOpenPathAsArchive = FunctionCast<SFileOpenPathAsArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenPathAsArchiveOrd));
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenArchive);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileCloseArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileCloseArchive);
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenFileEx);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p, %p, %p for reading files", SFileGetFileSize, SFileReadFile, SFileCloseFile);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenFileEx);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p, %p, %p for reading files", g_storm.SFileGetFileSize, g_storm.SFileReadFile, g_storm.SFileCloseFile);
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileLoadFileEx);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileLoadFileEx2);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileLoadFileEx);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileLoadFileEx2);
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenFileAsArchive);
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", SFileOpenPathAsArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenFileAsArchive);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenPathAsArchive);
 
 	// Fail if we couldn't get the mandatory functions
-	if (!SFileOpenArchive || !SFileCloseArchive || !SFileOpenFileEx)
+	if (!g_storm.SFileOpenArchive || !g_storm.SFileCloseArchive || !g_storm.SFileOpenFileEx)
 		return FALSE;
 
 	return TRUE;
@@ -489,26 +461,26 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	AddImportHook(list, hKernel32, "GetProcAddress", fnGetProcAddress, FunctionCast<FARPROC>(PatchGetProcAddress));
 	AddImportHook(list, hKernel32, "ExitProcess", fnExitProcess, FunctionCast<FARPROC>(PatchExitProcess));
 
-	if (!bNoSpawning)
+	if (!g_patch.bNoSpawning)
 		AddImportHook(list, hKernel32, "CreateProcessA", fnCreateProcessA, FunctionCast<FARPROC>(PatchCreateProcessA));
 
-	if (bWatchStorm)
+	if (g_storm.bWatchStorm)
 	{
 		// If we're watching Storm in this process, patch the Storm functions
-		AddImportHook(list, hStormDLL, "SFileOpenArchive", FunctionCast<FARPROC>(SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive));
-		AddImportHook(list, hStormDLL, "SFileCloseArchive", FunctionCast<FARPROC>(SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive));
+		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenArchive", FunctionCast<FARPROC>(g_storm.SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive));
+		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileCloseArchive", FunctionCast<FARPROC>(g_storm.SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive));
 
 		// Patch extended redirect functions if that's what the caller wants to do
-		if (bRedirectReads)
+		if (g_patch.bRedirectReads)
 		{
-			AddImportHook(list, hStormDLL, "SFileOpenFileEx", FunctionCast<FARPROC>(SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx));
-			AddImportHook(list, hStormDLL, "SFileLoadFileEx", FunctionCast<FARPROC>(SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx));
-			AddImportHook(list, hStormDLL, "SFileLoadFileEx2", FunctionCast<FARPROC>(SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2));
+			AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenFileEx", FunctionCast<FARPROC>(g_storm.SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx));
+			AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileLoadFileEx", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx));
+			AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileLoadFileEx2", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2));
 		}
 
 		// These two are hooked either way, as they open archives. Their hooks only redirect with extended redirection.
-		AddImportHook(list, hStormDLL, "SFileOpenPathAsArchive", FunctionCast<FARPROC>(SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive));
-		AddImportHook(list, hStormDLL, "SFileOpenFileAsArchive", FunctionCast<FARPROC>(SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive));
+		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenPathAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive));
+		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenFileAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive));
 	}
 
 	// A DLL loaded after the plugins may be the one that shows the game's window
@@ -532,18 +504,18 @@ BOOL MPQDraftTerminate()
 	EnterCriticalSection(&g_csDataLock);
 	UnloadPatchMPQs();
 	// The patch context closes below, so the hooks can't load the patch MPQs again from it. From now on they only pass the game's calls on to Storm.
-	bLoadMPQs = FALSE;
-	bTellMPQChanges = FALSE;
-	pendingNotices.clear();
+	g_patch.bLoadMPQs = FALSE;
+	g_mpqs.bTellMPQChanges = FALSE;
+	g_mpqs.pendingNotices.clear();
 	LeaveCriticalSection(&g_csDataLock);
 
 	// Close the patch context
-	if (hPatchContext && lpPatchContext)
+	if (g_patch.hPatchContext && g_patch.lpPatchContext)
 	{
-		CloseContext(hPatchContext, lpPatchContext);
+		CloseContext(g_patch.hPatchContext, g_patch.lpPatchContext);
 
-		hPatchContext = NULL;
-		lpPatchContext = NULL;
+		g_patch.hPatchContext = NULL;
+		g_patch.lpPatchContext = NULL;
 	}
 
 	return TRUE;

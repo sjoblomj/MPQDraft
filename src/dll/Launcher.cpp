@@ -274,12 +274,12 @@ extern "C" MPQDRAFTPATCHSESSION *WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATC
 
 	// Create a new context from the request, which has been checked above
 	MPQDRAFTPATCHCONTEXT *pPatchContext;
-	HANDLE hPatchContext;
+	HANDLE hContext;
 
 	HANDLE hGameRunning = NULL;
 	const std::string mpqDraftDir = CallerFolder();
 	if (!CreatePatchContext(request.dwFlags, mpqDraftDir.c_str(), lpszTargetPath, request.nShuntCount, request.nMPQs, request.nModules,
-		const_cast<LPCSTR *>(request.lplpszMPQs), request.lpModules, request.lpszLanguage, lpszReportFile, hPatchContext, &pPatchContext, hGameRunning))
+		const_cast<LPCSTR *>(request.lplpszMPQs), request.lpModules, request.lpszLanguage, lpszReportFile, hContext, &pPatchContext, hGameRunning))
 	{
 		const DWORD dwError = GetLastError();
 		ReportOwnError(lpszReportFile, "MPQDraft could not set up the patch.\n\n" + describeSystemError(dwError, SystemMessage(dwError)));
@@ -293,7 +293,7 @@ extern "C" MPQDRAFTPATCHSESSION *WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATC
 	SetSetupHost(NULL);
 	if (!bPrepared)
 	{
-		CloseContext(hPatchContext, pPatchContext);
+		CloseContext(hContext, pPatchContext);
 		CloseHandle(hGameRunning);
 		SetLastError(ERROR_CANCELLED);
 		return NULL;
@@ -320,11 +320,11 @@ extern "C" MPQDRAFTPATCHSESSION *WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATC
 	DWORD dwFailedAt = 0;
 
 	BOOL bRetVal = CreateAndPatchProcess(request.lpszProgramPath, &commandLine[0], NULL, NULL, FALSE, 0, NULL, startFolder.c_str(), &si, &processInfo,
-		hPatchContext, hGameRunning, request.nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
+		hContext, hGameRunning, request.nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
 	const DWORD dwError = bRetVal ? ERROR_SUCCESS : GetLastError();
 
 	// We're going to close the handles here because if injecting it into the process succeeded, that process will now have a reference to the context, so it will stay put. If injection failed, we need to close the context anyway, as part of clean-up.
-	CloseContext(hPatchContext, pPatchContext);
+	CloseContext(hContext, pPatchContext);
 	CloseHandle(hGameRunning);
 
 	if (!bRetVal)
