@@ -9,6 +9,7 @@
 */
 
 #include "app/gui/pluginpage.h"
+#include "app/gui/helpers/appsettings.h"
 #include "app/gui/pluginsettingsdialog.h"
 #include "app/gui/helpers/ansitext.h"
 #include "app/gui/helpers/samepath.h"
@@ -22,7 +23,6 @@
 #include <QLabel>
 #include <QFileInfo>
 #include <QIcon>
-#include <QSettings>
 
 PluginPage::PluginPage(Mode mode, QWidget *parent)
     : QWizardPage(parent),
@@ -110,8 +110,6 @@ enum {
     list it without loading it, until the user removes it or adds it again, which
     is taken as wanting to try it again.
 */
-static const char *const LOADING_PLUGIN_KEY = "PluginCrashes/loading";
-static const char *const CRASHED_PLUGINS_KEY = "PluginCrashes/crashed";
 
 // A warning under the list, in red. The text is shown as it is, not as HTML.
 static QString warningHtml(const QString &text)
@@ -122,13 +120,12 @@ static QString warningHtml(const QString &text)
 // The plugins that crashed MPQDraft as they were loaded, including one being loaded when it last ended
 static QStringList crashedPlugins()
 {
-    QSettings settings;
-    QStringList crashed = settings.value(CRASHED_PLUGINS_KEY).toStringList();
-    const QString loading = settings.value(LOADING_PLUGIN_KEY).toString();
+    QStringList crashed = AppSettings::crashedPlugins();
+    const QString loading = AppSettings::loadingPlugin();
     if (!loading.isEmpty()) {
         crashed << loading;
-        settings.setValue(CRASHED_PLUGINS_KEY, crashed);
-        settings.remove(LOADING_PLUGIN_KEY);
+        AppSettings::setCrashedPlugins(crashed);
+        AppSettings::setLoadingPlugin(QString());
     }
     return crashed;
 }
@@ -151,24 +148,13 @@ static void forgetCrash(const QString &path)
             crashed.removeAt(i);
         }
     }
-    QSettings settings;
-    if (crashed.isEmpty()) {
-        settings.remove(CRASHED_PLUGINS_KEY);
-    } else {
-        settings.setValue(CRASHED_PLUGINS_KEY, crashed);
-    }
+    AppSettings::setCrashedPlugins(crashed);
 }
 
 // Marks the plugin as being loaded, or with an empty path, that it's done, written out at once, as MPQDraft may not get to write it later
 static void noteLoading(const QString &path)
 {
-    QSettings settings;
-    if (path.isEmpty()) {
-        settings.remove(LOADING_PLUGIN_KEY);
-    } else {
-        settings.setValue(LOADING_PLUGIN_KEY, path);
-    }
-    settings.sync();
+    AppSettings::setLoadingPlugin(path);
 }
 
 // PluginManager identifies plugins by the ANSI path it loaded them from. A path
@@ -290,9 +276,9 @@ bool PluginPage::isComplete() const
     return !(pluginRequired && pluginRequired() && getSelectedPluginPaths().empty());
 }
 
-QString PluginPage::settingsGroup() const
+AppSettings::Wizard PluginPage::settingsWizard() const
 {
-    return (mode == Mode::SEMPQ ? "SEMPQWizard" : "PatchWizard") + QString("/Plugin");
+    return mode == Mode::SEMPQ ? AppSettings::Wizard::SEMPQ : AppSettings::Wizard::Patch;
 }
 
 void PluginPage::setFilesToAdd(const QStringList &paths)
@@ -346,68 +332,34 @@ void PluginPage::cleanupPage()
 
 void PluginPage::saveSettings()
 {
-    QSettings settings;
-    settings.beginGroup(settingsGroup());
-
-    // Save last plugin directory
-    settings.setValue("lastDirectory", lastPluginDirectory);
-
-    // Clear old plugin entries first
-    settings.remove("plugins");
-
-    // Save plugin list with checked state (manual index management)
-    settings.beginGroup("plugins");
+    AppSettings::PluginPage page;
+    page.lastDirectory = lastPluginDirectory;
     for (int i = 0; i < pluginListWidget->count(); ++i) {
-        settings.beginGroup(QString::number(i));
         QListWidgetItem *item = pluginListWidget->item(i);
-        QString pluginPath = item->data(Qt::UserRole).toString();
-        settings.setValue("path", pluginPath);
+        AppSettings::PluginEntry entry;
+        entry.path = item->data(Qt::UserRole).toString();
         // A plugin that can't be used with the game keeps the tick the user gave it
         const QVariant wanted = item->data(WantedRole);
-        settings.setValue("checked", wanted.isValid() ? wanted.toBool() : item->checkState() == Qt::Checked);
-        const PluginManager::SettingValues values = getSettingValues(pluginKey(pluginPath));
-        settings.beginGroup("settings");
-        for (const auto &value : values) {
-            settings.setValue(QString::fromStdString(value.first), QString::fromStdString(value.second));
-        }
-        settings.endGroup();
-        settings.endGroup();
+        entry.checked = wanted.isValid() ? wanted.toBool() : item->checkState() == Qt::Checked;
+        entry.settings = getSettingValues(pluginKey(entry.path));
+        page.plugins << entry;
     }
-    settings.endGroup();
-
-    settings.endGroup();
+    AppSettings::setPluginPage(settingsWizard(), page);
 }
 
 void PluginPage::loadSettings()
 {
-    QSettings settings;
-    settings.beginGroup(settingsGroup());
+    const AppSettings::PluginPage page = AppSettings::pluginPage(settingsWizard());
 
     // Block signals while loading to avoid triggering saves
     pluginListWidget->blockSignals(true);
 
-    // Restore last plugin directory
-    lastPluginDirectory = settings.value("lastDirectory", QDir::currentPath()).toString();
+    lastPluginDirectory = page.lastDirectory;
 
-    // Restore plugin list (manual index management)
-    settings.beginGroup("plugins");
-    int i = 0;
-    while (true) {
-        settings.beginGroup(QString::number(i));
-        if (!settings.contains("path")) {
-            settings.endGroup();
-            break;
-        }
-
-        QString path = settings.value("path").toString();
-        bool checked = settings.value("checked", true).toBool();
-        PluginManager::SettingValues values;
-        settings.beginGroup("settings");
-        for (const QString &name : settings.childKeys()) {
-            values[name.toStdString()] = settings.value(name).toString().toStdString();
-        }
-        settings.endGroup();
-        settings.endGroup();
+    for (const AppSettings::PluginEntry &entry : page.plugins) {
+        const QString path = entry.path;
+        const bool checked = entry.checked;
+        const PluginManager::SettingValues values = entry.settings;
         if (!values.empty()) {
             settingValues[pluginKey(path)] = values;
         }
@@ -433,14 +385,10 @@ void PluginPage::loadSettings()
             }
         }
 
-        ++i;
     }
-    settings.endGroup();
 
     // Unblock signals
     pluginListWidget->blockSignals(false);
-
-    settings.endGroup();
 }
 
 bool PluginPage::validatePage()

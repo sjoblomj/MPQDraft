@@ -10,6 +10,7 @@
 */
 
 #include "app/gui/sempqwizard.h"
+#include "app/gui/helpers/appsettings.h"
 #include "app/gui/pluginpage.h"
 #include "app/gui/helpers/ansilengthvalidator.h"
 #include "app/gui/helpers/writablefolder.h"
@@ -37,7 +38,6 @@
 #include <QFrame>
 #include <QApplication>
 #include <QTimer>
-#include <QSettings>
 #include <QRegularExpression>
 #include <QDir>
 
@@ -307,21 +307,17 @@ void SEMPQSettingsPage::cleanupPage()
 
 void SEMPQSettingsPage::saveSettings()
 {
-    QSettings settings;
-    settings.beginGroup("SEMPQWizard/Settings");
-
-    settings.setValue("sempqName",   sempqNameEdit->text());
-    settings.setValue("mpqPath",       mpqPathEdit->text());
-    settings.setValue("iconPath",     iconPathEdit->text());
-    settings.setValue("outputPath", outputPathEdit->text());
-
-    settings.endGroup();
+    AppSettings::SEMPQSettingsPage page;
+    page.sempqName = sempqNameEdit->text();
+    page.mpqPath = mpqPathEdit->text();
+    page.iconPath = iconPathEdit->text();
+    page.outputPath = outputPathEdit->text();
+    AppSettings::setSEMPQSettingsPage(page);
 }
 
 void SEMPQSettingsPage::loadSettings()
 {
-    QSettings settings;
-    settings.beginGroup("SEMPQWizard/Settings");
+    const AppSettings::SEMPQSettingsPage page = AppSettings::sempqSettingsPage();
 
     // Block signals while loading to avoid triggering saves
     sempqNameEdit ->blockSignals(true);
@@ -329,18 +325,16 @@ void SEMPQSettingsPage::loadSettings()
     iconPathEdit  ->blockSignals(true);
     outputPathEdit->blockSignals(true);
 
-    sempqNameEdit ->setText(settings.value("sempqName",  "").toString());
-    mpqPathEdit   ->setText(settings.value("mpqPath",    "").toString());
-    iconPathEdit  ->setText(settings.value("iconPath",   "").toString());
-    outputPathEdit->setText(settings.value("outputPath", "").toString());
+    sempqNameEdit ->setText(page.sempqName);
+    mpqPathEdit   ->setText(page.mpqPath);
+    iconPathEdit  ->setText(page.iconPath);
+    outputPathEdit->setText(page.outputPath);
 
     // Unblock signals
     sempqNameEdit ->blockSignals(false);
     mpqPathEdit   ->blockSignals(false);
     iconPathEdit  ->blockSignals(false);
     outputPathEdit->blockSignals(false);
-
-    settings.endGroup();
 
     // Trigger validation and icon preview update
     onMPQPathChanged();
@@ -398,8 +392,7 @@ void SEMPQSettingsPage::onMPQPathChanged()
 
 void SEMPQSettingsPage::onBrowseMPQClicked()
 {
-    QSettings settings;
-    QString startDir = settings.value("SEMPQWizard/Directories/mpq", QString()).toString();
+    QString startDir = AppSettings::lastFolder(AppSettings::Folder::SEMPQMPQ);
 
     QString fileName = QFileDialog::getOpenFileName(
         this,
@@ -410,15 +403,14 @@ void SEMPQSettingsPage::onBrowseMPQClicked()
 
     if (!fileName.isEmpty()) {
         mpqPathEdit->setText(fileName);
-        settings.setValue("SEMPQWizard/Directories/mpq", QFileInfo(fileName).absolutePath());
+        AppSettings::setLastFolderOf(AppSettings::Folder::SEMPQMPQ, fileName);
         outputPathEdit->setFocus();
     }
 }
 
 void SEMPQSettingsPage::onBrowseOutputClicked()
 {
-    QSettings settings;
-    QString startDir = settings.value("SEMPQWizard/Directories/output", QString()).toString();
+    QString startDir = AppSettings::lastFolder(AppSettings::Folder::SEMPQOutput);
 
     QString fileName = QFileDialog::getSaveFileName(
         this,
@@ -429,15 +421,14 @@ void SEMPQSettingsPage::onBrowseOutputClicked()
 
     if (!fileName.isEmpty()) {
         outputPathEdit->setText(fileName);
-        settings.setValue("SEMPQWizard/Directories/output", QFileInfo(fileName).absolutePath());
+        AppSettings::setLastFolderOf(AppSettings::Folder::SEMPQOutput, fileName);
         iconPathEdit->setFocus();
     }
 }
 
 void SEMPQSettingsPage::onBrowseIconClicked()
 {
-    QSettings settings;
-    QString startDir = settings.value("SEMPQWizard/Directories/icon", QString()).toString();
+    QString startDir = AppSettings::lastFolder(AppSettings::Folder::SEMPQIcon);
 
     QString fileName = QFileDialog::getOpenFileName(
             this,
@@ -448,7 +439,7 @@ void SEMPQSettingsPage::onBrowseIconClicked()
 
     if (!fileName.isEmpty()) {
         iconPathEdit->setText(fileName);
-        settings.setValue("SEMPQWizard/Directories/icon", QFileInfo(fileName).absolutePath());
+        AppSettings::setLastFolderOf(AppSettings::Folder::SEMPQIcon, fileName);
         iconPathEdit->selectAll();
         iconPathEdit->setFocus();
     }
@@ -1404,8 +1395,7 @@ void SEMPQTargetPage::onGameSelectionChanged(QListWidgetItem *current, QListWidg
 
 void SEMPQTargetPage::onBrowseClicked()
 {
-    QSettings settings;
-    QString startDir = settings.value("SEMPQWizard/Directories/customTarget", QString()).toString();
+    QString startDir = AppSettings::lastFolder(AppSettings::Folder::SEMPQCustomTarget);
 
     QString fileName = QFileDialog::getOpenFileName(
         this,
@@ -1416,7 +1406,7 @@ void SEMPQTargetPage::onBrowseClicked()
 
     if (!fileName.isEmpty()) {
         customPathEdit->setText(fileName);
-        settings.setValue("SEMPQWizard/Directories/customTarget", QFileInfo(fileName).absolutePath());
+        AppSettings::setLastFolderOf(AppSettings::Folder::SEMPQCustomTarget, fileName);
         customTargetShuntCountSpinBox->setFocus();
     }
 }
@@ -1603,42 +1593,34 @@ void SEMPQTargetPage::clearWhitespaceOnlyFields()
 
 void SEMPQTargetPage::saveSettings()
 {
-    QSettings settings;
-    settings.beginGroup("SEMPQWizard/Target");
-
-    // Save current tab
-    settings.setValue("currentTab", tabWidget->currentIndex());
-
-    // Save the selected game (if any)
+    AppSettings::SEMPQTargetPage page;
+    page.currentTab = tabWidget->currentIndex();
+    // The selected game, if any; without one, the one before is kept
     if (selectedComponent) {
-        settings.setValue("selectedGame", gameList->currentItem()->text());
+        page.selectedGame = gameList->currentItem()->text();
     }
 
-    // Save Custom Registry settings
-    settings.setValue("customRegKey",          customRegKeyEdit              ->text());
-    settings.setValue("customRegValue",        customRegValueEdit            ->text());
-    settings.setValue("customRegExe",          customRegExeEdit              ->text());
-    settings.setValue("customRegTargetFile",   customRegTargetFileEdit       ->text());
-    settings.setValue("customRegShuntCount",   customRegShuntCountSpinBox    ->value());
-    settings.setValue("customRegIsFullPath",   customRegIsFullPathCheckbox   ->isChecked());
-    settings.setValue("customRegNoSpawning",   customRegNoSpawningCheckbox   ->isChecked());
-    settings.setValue("customRegParameters",   customRegParametersEdit       ->text());
-    settings.setValue("customRegExtendedRedir",customRegExtendedRedirCheckbox->isChecked());
+    page.customRegKey           = customRegKeyEdit              ->text();
+    page.customRegValue         = customRegValueEdit            ->text();
+    page.customRegExe           = customRegExeEdit              ->text();
+    page.customRegTargetFile    = customRegTargetFileEdit       ->text();
+    page.customRegShuntCount    = customRegShuntCountSpinBox    ->value();
+    page.customRegIsFullPath    = customRegIsFullPathCheckbox   ->isChecked();
+    page.customRegNoSpawning    = customRegNoSpawningCheckbox   ->isChecked();
+    page.customRegParameters    = customRegParametersEdit       ->text();
+    page.customRegExtendedRedir = customRegExtendedRedirCheckbox->isChecked();
 
-    // Save Custom Target settings
-    settings.setValue("customTargetPath",         customPathEdit                   ->text());
-    settings.setValue("customTargetShuntCount",   customTargetShuntCountSpinBox    ->value());
-    settings.setValue("customTargetNoSpawning",   customTargetNoSpawningCheckbox   ->isChecked());
-    settings.setValue("customTargetParameters",   customTargetParametersEdit       ->text());
-    settings.setValue("customTargetExtendedRedir",customTargetExtendedRedirCheckbox->isChecked());
-
-    settings.endGroup();
+    page.customTargetPath          = customPathEdit                   ->text();
+    page.customTargetShuntCount    = customTargetShuntCountSpinBox    ->value();
+    page.customTargetNoSpawning    = customTargetNoSpawningCheckbox   ->isChecked();
+    page.customTargetParameters    = customTargetParametersEdit       ->text();
+    page.customTargetExtendedRedir = customTargetExtendedRedirCheckbox->isChecked();
+    AppSettings::setSEMPQTargetPage(page);
 }
 
 void SEMPQTargetPage::loadSettings()
 {
-    QSettings settings;
-    settings.beginGroup("SEMPQWizard/Target");
+    const AppSettings::SEMPQTargetPage page = AppSettings::sempqTargetPage();
 
     // Block signals while loading to avoid triggering saves
     const std::initializer_list<QObject*> widgets = {
@@ -1654,16 +1636,15 @@ void SEMPQTargetPage::loadSettings()
     }
 
     // Restore tab
-    int savedTab = settings.value("currentTab", 0).toInt();
-    tabWidget->setCurrentIndex(savedTab);
+    tabWidget->setCurrentIndex(page.currentTab);
 
-    // Save the values that follow the selected game, to restore later (after game selection updates them)
-    int savedCustomRegShuntCount = settings.value("customRegShuntCount", 0).toInt();
-    bool savedCustomRegExtendedRedir = settings.value("customRegExtendedRedir", defaultExtendedRedir(nullptr)).toBool();
-    bool savedCustomTargetExtendedRedir = settings.value("customTargetExtendedRedir", defaultExtendedRedir(nullptr)).toBool();
+    // The values that follow the selected game, to restore later (after game selection updates them)
+    const int savedCustomRegShuntCount = page.customRegShuntCount;
+    const bool savedCustomRegExtendedRedir = page.customRegExtendedRedir;
+    const bool savedCustomTargetExtendedRedir = page.customTargetExtendedRedir;
 
     // Restore selected game
-    QString selectedGame = settings.value("selectedGame", "").toString();
+    const QString selectedGame = page.selectedGame;
     if (!selectedGame.isEmpty()) {
         for (int i = 0; i < gameList->count(); ++i) {
             if (gameList->item(i)->text() == selectedGame) {
@@ -1674,26 +1655,24 @@ void SEMPQTargetPage::loadSettings()
     }
 
     // Restore Custom Registry settings
-    customRegKeyEdit              ->setText   (settings.value("customRegKey",          "")   .toString());
-    customRegValueEdit            ->setText   (settings.value("customRegValue",        "")   .toString());
-    customRegExeEdit              ->setText   (settings.value("customRegExe",          "")   .toString());
-    customRegTargetFileEdit       ->setText   (settings.value("customRegTargetFile",   "")   .toString());
-    customRegIsFullPathCheckbox   ->setChecked(settings.value("customRegIsFullPath",   false).toBool());
-    customRegNoSpawningCheckbox   ->setChecked(settings.value("customRegNoSpawning",   false).toBool());
-    customRegParametersEdit       ->setText   (settings.value("customRegParameters",   "")   .toString());
+    customRegKeyEdit              ->setText   (page.customRegKey);
+    customRegValueEdit            ->setText   (page.customRegValue);
+    customRegExeEdit              ->setText   (page.customRegExe);
+    customRegTargetFileEdit       ->setText   (page.customRegTargetFile);
+    customRegIsFullPathCheckbox   ->setChecked(page.customRegIsFullPath);
+    customRegNoSpawningCheckbox   ->setChecked(page.customRegNoSpawning);
+    customRegParametersEdit       ->setText   (page.customRegParameters);
 
     // Restore Custom Target settings
-    customPathEdit                   ->setText   (settings.value("customTargetPath",         "")   .toString());
-    customTargetShuntCountSpinBox    ->setValue  (settings.value("customTargetShuntCount",   0)    .toInt());
-    customTargetNoSpawningCheckbox   ->setChecked(settings.value("customTargetNoSpawning",   false).toBool());
-    customTargetParametersEdit       ->setText   (settings.value("customTargetParameters",   "")   .toString());
+    customPathEdit                   ->setText   (page.customTargetPath);
+    customTargetShuntCountSpinBox    ->setValue  (page.customTargetShuntCount);
+    customTargetNoSpawningCheckbox   ->setChecked(page.customTargetNoSpawning);
+    customTargetParametersEdit       ->setText   (page.customTargetParameters);
 
     // Unblock signals
     for (QObject *widget : widgets) {
         widget->blockSignals(false);
     }
-
-    settings.endGroup();
 
     // Manually trigger updates that would have been triggered by signals.
     // This is necessary because we blocked signals during loading
@@ -1701,12 +1680,12 @@ void SEMPQTargetPage::loadSettings()
         onGameSelectionChanged(gameList->currentItem(), nullptr);
     }
 
-    if (savedTab == 1) {        // Custom Registry tab
+    if (page.currentTab == 1) {        // Custom Registry tab
         onCustomRegistryChanged();
-    } else if (savedTab == 2) { // Custom Target tab
+    } else if (page.currentTab == 2) { // Custom Target tab
         onCustomPathChanged();
     }
-    onTabChanged(savedTab);
+    onTabChanged(page.currentTab);
 
     // Restore the values that follow the selected game AFTER all updates (which overwrite them with defaults).
     // Block signals to avoid triggering the warning dialog

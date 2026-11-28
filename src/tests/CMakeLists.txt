@@ -117,6 +117,9 @@ if(BUILD_GUI)
 
     add_mpqdraft_test(CoreMessageTests tst_coremessages.cpp LIBRARIES mpqdraft_gui)
 
+    # What the GUI remembers between runs
+    add_mpqdraft_test(AppSettingsTests tst_appsettings.cpp LIBRARIES mpqdraft_gui)
+
     # The wizards' pages, driven through their widgets
     add_mpqdraft_test(GuiTests tst_gui.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
     set_target_properties(GuiTests PROPERTIES AUTORCC ON)

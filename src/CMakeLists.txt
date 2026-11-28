@@ -283,6 +283,7 @@ if(BUILD_GUI)
         app/gui/pluginpage.cpp
         app/gui/mpqpage.cpp
         app/gui/pluginsettingsdialog.cpp
+        app/gui/helpers/appsettings.cpp
         app/gui/helpers/sempqparamsbuilder.cpp
         app/gui/helpers/coremessagetext.cpp
         app/gui/helpers/droppedfiles.cpp

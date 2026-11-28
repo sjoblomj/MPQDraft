@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QTreeWidget>
 #include <QSettings>
+#include "tests/testsettings.h"
 #include <QTemporaryDir>
 #include <QWizard>
 #include "app/gui/mpqpage.h"
@@ -69,21 +70,14 @@ private:
 
 	static void remember(const QList<QPair<QString, bool>>& mpqs)
 	{
-		QSettings settings;
-		for (int i = 0; i < mpqs.size(); i++)
-		{
-			settings.setValue(QString("PatchWizard/MPQ/mpqs/%1/path").arg(i), mpqs[i].first);
-			settings.setValue(QString("PatchWizard/MPQ/mpqs/%1/checked").arg(i), mpqs[i].second);
-		}
-		settings.sync();
+		seedMPQs(mpqs);
 	}
 
 	static QStringList rememberedPaths()
 	{
-		QSettings settings;
 		QStringList paths;
-		for (int i = 0; settings.contains(QString("PatchWizard/MPQ/mpqs/%1/path").arg(i)); i++)
-			paths << settings.value(QString("PatchWizard/MPQ/mpqs/%1/path").arg(i)).toString();
+		for (const AppSettings::MPQEntry& entry : AppSettings::mpqPage().mpqs)
+			paths << entry.path;
 		return paths;
 	}
 

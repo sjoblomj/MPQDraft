@@ -9,6 +9,7 @@
 */
 
 #include "app/gui/patchwizard.h"
+#include "app/gui/helpers/appsettings.h"
 #include "common/FunctionCast.h"
 #include "app/gui/pluginpage.h"
 #include "core/PatcherLimits.h"
@@ -41,7 +42,6 @@
 #include <QHeaderView>
 #include <functional>
 #include <QDebug>
-#include <QSettings>
 #include <QComboBox>
 #include <QScrollBar>
 #include <QMenu>
@@ -132,23 +132,6 @@ PatchIntroPage::PatchIntroPage(QWidget *parent)
 //=============================================================================
 // Page 1: Target Selection
 //=============================================================================
-// Remembered applications are kept under their names, which QSettings would
-// split into groups at a slash or backslash. Those, and the % that escapes
-// them, are stored escaped.
-static QString applicationGroup(const QString &appName)
-{
-    QString group = appName;
-    group.replace("%", "%25").replace("/", "%2F").replace("\\", "%5C");
-    return group;
-}
-
-static QString applicationName(const QString &group)
-{
-    QString name = group;
-    name.replace("%2F", "/", Qt::CaseInsensitive).replace("%5C", "\\", Qt::CaseInsensitive).replace("%25", "%");
-    return name;
-}
-
 TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     : QWizardPage(parent)
 {
@@ -540,8 +523,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
 
     // Browse icon button
     connect(browseIconButton, &QPushButton::clicked, [iconPathEdit, this]() {
-        QSettings settings;
-        QString startDir = settings.value("PatchWizard/Directories/rememberAppIcon", QString()).toString();
+        QString startDir = AppSettings::lastFolder(AppSettings::Folder::RememberedAppIcon);
 
         QString fileName = QFileDialog::getOpenFileName(
             this,
@@ -551,7 +533,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
         );
         if (!fileName.isEmpty()) {
             iconPathEdit->setText(fileName);
-            settings.setValue("PatchWizard/Directories/rememberAppIcon", QFileInfo(fileName).absolutePath());
+            AppSettings::setLastFolderOf(AppSettings::Folder::RememberedAppIcon, fileName);
         }
     });
 
@@ -672,30 +654,16 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
             return;
         }
 
-        // Get values from Custom Executable tab
-        QString executablePath = customTargetPathEdit->text().trimmed();
-        QString parameters = customParametersEdit->text();
-        int shuntCount = customShuntCountSpinBox->value();
-        bool extendedRedir = customExtendedRedirCheck->isChecked();
-        bool noSpawning = customNoSpawningCheck->isChecked();
-        QString iconPath = iconPathEdit->text().trimmed();
-
-        // Save to QSettings
-        QSettings settings;
-        settings.beginGroup("CustomApplications");
-        settings.beginGroup(applicationGroup(appName));
-        settings.setValue("executablePath", executablePath);
-        settings.setValue("parameters", parameters);
-        settings.setValue("shuntCount", shuntCount);
-        settings.setValue("extendedRedir", extendedRedir);
-        settings.setValue("noSpawning", noSpawning);
-        if (!iconPath.isEmpty()) {
-            settings.setValue("iconPath", iconPath);
-        } else {
-            settings.remove("iconPath");
-        }
-        settings.endGroup();
-        settings.endGroup();
+        // The values from the Custom Executable tab
+        AppSettings::RememberedApplication application;
+        application.name = appName;
+        application.executablePath = customTargetPathEdit->text().trimmed();
+        application.parameters = customParametersEdit->text();
+        application.shuntCount = customShuntCountSpinBox->value();
+        application.extendedRedir = customExtendedRedirCheck->isChecked();
+        application.noSpawning = customNoSpawningCheck->isChecked();
+        application.iconPath = iconPathEdit->text().trimmed();
+        AppSettings::rememberApplication(application);
 
         // Refresh the game list to show the new/updated application
         populateInstalledGames();
@@ -766,32 +734,23 @@ void TargetSelectionPage::cleanupPage()
 
 void TargetSelectionPage::saveSettings()
 {
-    QSettings settings;
-    settings.beginGroup("PatchWizard/Target");
-
-    // Save current tab
-    settings.setValue("currentTab", tabWidget->currentIndex());
-
-    // Save custom executable settings
-    settings.setValue("customTargetPath", customTargetPathEdit->text());
-    settings.setValue("customParameters", customParametersEdit->text());
-    settings.setValue("customExtendedRedir", customExtendedRedirCheck->isChecked());
-    settings.setValue("customShuntCount", customShuntCountSpinBox->value());
-    settings.setValue("customNoSpawning", customNoSpawningCheck->isChecked());
-
-    // Save the selected game (if any)
-    QListWidgetItem *currentItem = gameList->currentItem();
-    if (currentItem) {
-        settings.setValue("selectedGame", currentItem->text());
+    AppSettings::PatchTargetPage page;
+    page.currentTab = tabWidget->currentIndex();
+    page.customTargetPath = customTargetPathEdit->text();
+    page.customParameters = customParametersEdit->text();
+    page.customExtendedRedir = customExtendedRedirCheck->isChecked();
+    page.customShuntCount = customShuntCountSpinBox->value();
+    page.customNoSpawning = customNoSpawningCheck->isChecked();
+    // The selected game, if any; without one, the one before is kept
+    if (QListWidgetItem *currentItem = gameList->currentItem()) {
+        page.selectedGame = currentItem->text();
     }
-
-    settings.endGroup();
+    AppSettings::setPatchTargetPage(page);
 }
 
 void TargetSelectionPage::loadSettings()
 {
-    QSettings settings;
-    settings.beginGroup("PatchWizard/Target");
+    const AppSettings::PatchTargetPage page = AppSettings::patchTargetPage();
 
     // Block signals while loading to avoid triggering saves
     tabWidget->blockSignals(true);
@@ -803,18 +762,17 @@ void TargetSelectionPage::loadSettings()
     gameList->blockSignals(true);
 
     // Restore tab
-    int savedTab = settings.value("currentTab", 0).toInt();
-    tabWidget->setCurrentIndex(savedTab);
+    tabWidget->setCurrentIndex(page.currentTab);
 
     // Restore custom executable settings
-    customTargetPathEdit->setText(settings.value("customTargetPath", "").toString());
-    customParametersEdit->setText(settings.value("customParameters", "").toString());
-    customExtendedRedirCheck->setChecked(settings.value("customExtendedRedir", defaultExtendedRedir(nullptr)).toBool());
-    customShuntCountSpinBox->setValue(settings.value("customShuntCount", 0).toInt());
-    customNoSpawningCheck->setChecked(settings.value("customNoSpawning", false).toBool());
+    customTargetPathEdit->setText(page.customTargetPath);
+    customParametersEdit->setText(page.customParameters);
+    customExtendedRedirCheck->setChecked(page.customExtendedRedir);
+    customShuntCountSpinBox->setValue(page.customShuntCount);
+    customNoSpawningCheck->setChecked(page.customNoSpawning);
 
     // Restore selected game
-    QString selectedGame = settings.value("selectedGame", "").toString();
+    const QString selectedGame = page.selectedGame;
     if (!selectedGame.isEmpty()) {
         for (int i = 0; i < gameList->count(); ++i) {
             if (gameList->item(i)->text() == selectedGame) {
@@ -832,8 +790,6 @@ void TargetSelectionPage::loadSettings()
     customShuntCountSpinBox->blockSignals(false);
     customNoSpawningCheck->blockSignals(false);
     gameList->blockSignals(false);
-
-    settings.endGroup();
 
     // Manually trigger validation to update the page's complete state
     // This is necessary because we blocked signals during loading
@@ -958,26 +914,18 @@ void TargetSelectionPage::populateInstalledGames()
 {
     gameList->clear();
 
-    // Load custom applications from QSettings into ApplicationData vector
+    // The applications the user saved, which change or add to the supported games
     std::vector<ApplicationData> overrides;
-    QSettings settings;
-    settings.beginGroup("CustomApplications");
-    const QStringList customAppGroups = settings.childGroups();
-    for (const QString& group : customAppGroups) {
-        const QString appName = applicationName(group);
-        settings.beginGroup(group);
+    for (const AppSettings::RememberedApplication &remembered : AppSettings::rememberedApplications()) {
         ApplicationData app;
-        app.displayText = appName.toStdString();
-        app.target.programPath = settings.value("executablePath").toString().toStdString();
-        app.iconPath = settings.value("iconPath").toString().toStdString();
-        app.target.parameters = settings.value("parameters").toString().toStdString();
-        app.target.flags = (settings.value("extendedRedir", defaultExtendedRedir(nullptr)).toBool() ? MPQD_EXTENDED_REDIR : 0)
-            | (settings.value("noSpawning", false).toBool() ? MPQD_NO_SPAWNING : 0);
-        app.target.shuntCount = settings.value("shuntCount", 0).toInt();
-        settings.endGroup();
+        app.displayText = remembered.name.toStdString();
+        app.target.programPath = remembered.executablePath.toStdString();
+        app.iconPath = remembered.iconPath.toStdString();
+        app.target.parameters = remembered.parameters.toStdString();
+        app.target.flags = (remembered.extendedRedir ? MPQD_EXTENDED_REDIR : 0) | (remembered.noSpawning ? MPQD_NO_SPAWNING : 0);
+        app.target.shuntCount = remembered.shuntCount;
         overrides.push_back(app);
     }
-    settings.endGroup();
 
     // Build merged application list
     std::vector<ApplicationEntry> applications = buildInstalledApplicationList(overrides);
@@ -1085,11 +1033,7 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
     // Show menu and handle action
     QAction *selectedAction = contextMenu.exec(gameList->mapToGlobal(pos));
     if (selectedAction == action) {
-        // Remove from QSettings
-        QSettings settings;
-        settings.beginGroup("CustomApplications");
-        settings.remove(applicationGroup(appName));
-        settings.endGroup();
+        AppSettings::forgetApplication(appName);
 
         // Refresh the game list
         populateInstalledGames();
@@ -1098,8 +1042,7 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
 
 void TargetSelectionPage::onBrowseClicked()
 {
-    QSettings settings;
-    QString startDir = settings.value("PatchWizard/Directories/customTarget", QString()).toString();
+    QString startDir = AppSettings::lastFolder(AppSettings::Folder::PatchCustomTarget);
 
     QString fileName = QFileDialog::getOpenFileName(
         this,
@@ -1110,7 +1053,7 @@ void TargetSelectionPage::onBrowseClicked()
 
     if (!fileName.isEmpty()) {
         customTargetPathEdit->setText(fileName);
-        settings.setValue("PatchWizard/Directories/customTarget", QFileInfo(fileName).absolutePath());
+        AppSettings::setLastFolderOf(AppSettings::Folder::PatchCustomTarget, fileName);
 
         // Set focus based on whether Advanced Settings is expanded
         if (advancedWidget->isVisible()) {

@@ -7,6 +7,7 @@
 */
 
 #include "app/gui/mainwindow.h"
+#include "app/gui/helpers/appsettings.h"
 #include "app/gui/patchwizard.h"
 #include "app/gui/sempqwizard.h"
 #include "app/gui/helpers/qttranslations.h"
@@ -27,7 +28,6 @@
 #include <QApplication>
 #include <QLibraryInfo>
 #include <QLocale>
-#include <QSettings>
 #include <QDir>
 #include <QFileInfo>
 #include <QMenu>
@@ -115,8 +115,7 @@ void MainWindow::initLanguage()
 {
     const QStringList available = availableLanguageCodes();
 
-    QSettings settings;
-    QString code = settings.value(QStringLiteral("language")).toString();
+    QString code = AppSettings::language();
     if (code.isEmpty() || !available.contains(code)) {
         code = QLocale().name().left(2);
     }
@@ -173,8 +172,7 @@ bool MainWindow::loadLanguage(const QString &code)
     SetPluginLanguage(code.toStdString().c_str());
 #endif
 
-    QSettings settings;
-    settings.setValue(QStringLiteral("language"), code);
+    AppSettings::setLanguage(code);
 
     return ok;
 }

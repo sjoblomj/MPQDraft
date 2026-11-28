@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QMessageBox>
 #include <QSettings>
+#include "tests/testsettings.h"
 #include <QTemporaryDir>
 #include <QTimer>
 #include "app/gui/sempqwizard.h"
@@ -71,18 +72,19 @@ private:
 	// mod.exe, for a program picked by its path, with these plugins ticked
 	void enter(const QString& mpqPath, const QStringList& plugins = {}) const
 	{
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Settings/sempqName", "Mod");
-		settings.setValue("SEMPQWizard/Settings/mpqPath", mpqPath);
-		settings.setValue("SEMPQWizard/Settings/outputPath", inTemp("mod.exe"));
-		settings.setValue("SEMPQWizard/Target/currentTab", 2);
-		settings.setValue("SEMPQWizard/Target/customTargetPath", "C:\\Game\\Game.exe");
-		for (int i = 0; i < plugins.size(); i++)
-		{
-			settings.setValue(QString("SEMPQWizard/Plugin/plugins/%1/path").arg(i), besideTests(plugins[i]));
-			settings.setValue(QString("SEMPQWizard/Plugin/plugins/%1/checked").arg(i), true);
-		}
-		settings.sync();
+		AppSettings::SEMPQSettingsPage basics;
+		basics.sempqName = "Mod";
+		basics.mpqPath = mpqPath;
+		basics.outputPath = inTemp("mod.exe");
+		AppSettings::setSEMPQSettingsPage(basics);
+		AppSettings::SEMPQTargetPage target;
+		target.currentTab = 2;
+		target.customTargetPath = "C:\\Game\\Game.exe";
+		AppSettings::setSEMPQTargetPage(target);
+		QList<QPair<QString, bool>> pluginList;
+		for (const QString& plugin : plugins)
+			pluginList << qMakePair(besideTests(plugin), true);
+		seedPlugins(AppSettings::Wizard::SEMPQ, pluginList);
 	}
 
 	// Goes through the pages to the last, where the SEMPQ is made, and waits
@@ -190,9 +192,9 @@ private slots:
 		QFETCH(bool, isComplete);
 
 		enter(writeFile("mod.mpq", mpqContents()));
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Settings/outputPath", inTemp(outputName));
-		settings.sync();
+		AppSettings::SEMPQSettingsPage basics = AppSettings::sempqSettingsPage();
+		basics.outputPath = inTemp(outputName);
+		AppSettings::setSEMPQSettingsPage(basics);
 
 		SEMPQWizard wizard;
 		wizard.restart();
@@ -214,9 +216,9 @@ private slots:
 		const QString output = QDir::toNativeSeparators(folder + "/mod.exe");
 
 		enter(writeFile("mod.mpq", mpqContents()));
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Settings/outputPath", output);
-		settings.sync();
+		AppSettings::SEMPQSettingsPage basics = AppSettings::sempqSettingsPage();
+		basics.outputPath = output;
+		AppSettings::setSEMPQSettingsPage(basics);
 
 		SEMPQWizard wizard;
 		const bool finished = runToTheEnd(wizard);

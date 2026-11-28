@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QLabel>
 #include "core/PluginManager.h"
+#include "app/gui/helpers/appsettings.h"
 #include "sempq/SEMPQCreator.h"  // For MPQDRAFTPLUGINMODULE
 #include <QScopedPointer>
 #include <QTemporaryDir>
@@ -116,8 +117,8 @@ private:
     std::function<bool()> pluginRequired;
     Mode mode;
 
-    // The group the page's settings are kept in, which is the wizard's own
-    QString settingsGroup() const;
+    // Which wizard's settings the page's are, as each has its own
+    AppSettings::Wizard settingsWizard() const;
 };
 
 #endif // PLUGINPAGE_H

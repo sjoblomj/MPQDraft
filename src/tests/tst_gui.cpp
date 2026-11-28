@@ -20,6 +20,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSettings>
+#include "tests/testsettings.h"
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -287,9 +288,10 @@ private slots:
 	// The list used to show an application without an icon with the one for a missing file
 	void aRememberedApplicationWithoutAnIconIsListedWithoutOne()
 	{
-		QSettings settings;
-		settings.setValue("CustomApplications/My Own Game/executablePath", tempDir.filePath("Own.exe"));
-		settings.sync();
+		AppSettings::RememberedApplication application;
+		application.name = "My Own Game";
+		application.executablePath = tempDir.filePath("Own.exe");
+		AppSettings::rememberApplication(application);
 
 		TargetSelectionPage page;
 		QListWidget* games = child<QListWidget>(page, "gameList");
@@ -315,10 +317,10 @@ private slots:
 
 	void savedCustomRegistryShuntCountIsKept()
 	{
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Target/selectedGame", gameWithShuntCount(0));
-		settings.setValue("SEMPQWizard/Target/customRegShuntCount", 3);
-		settings.sync();
+		AppSettings::SEMPQTargetPage saved;
+		saved.selectedGame = gameWithShuntCount(0);
+		saved.customRegShuntCount = 3;
+		AppSettings::setSEMPQTargetPage(saved);
 
 		SEMPQTargetPage page;
 		page.initializePage();
@@ -331,12 +333,12 @@ private slots:
 		// Diablo: a shunt count of 1, and extended redirection
 		const QString game = gameWithShuntCount(1);
 		const bool gameDefault = true;
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Target/selectedGame", game);
-		settings.setValue("SEMPQWizard/Target/customRegShuntCount", 2);
-		settings.setValue("SEMPQWizard/Target/customRegExtendedRedir", !gameDefault);
-		settings.setValue("SEMPQWizard/Target/customTargetExtendedRedir", true);
-		settings.sync();
+		AppSettings::SEMPQTargetPage saved;
+		saved.selectedGame = game;
+		saved.customRegShuntCount = 2;
+		saved.customRegExtendedRedir = !gameDefault;
+		saved.customTargetExtendedRedir = true;
+		AppSettings::setSEMPQTargetPage(saved);
 
 		for (int load = 0; load < 2; ++load)
 		{
@@ -542,12 +544,7 @@ private slots:
 		const QString dropped = createFile("dropped.mpq");
 		const QString droppedAgain = createFile("listed.mpq");
 
-		QSettings settings;
-		settings.setValue("PatchWizard/MPQ/mpqs/0/path", remembered);
-		settings.setValue("PatchWizard/MPQ/mpqs/0/checked", true);
-		settings.setValue("PatchWizard/MPQ/mpqs/1/path", droppedAgain);
-		settings.setValue("PatchWizard/MPQ/mpqs/1/checked", false);
-		settings.sync();
+		seedMPQs({{remembered, true}, {droppedAgain, false}});
 
 		QWizard wizard;
 		wizard.setWindowTitle("MPQDraft Patch Wizard");
@@ -641,10 +638,7 @@ private slots:
 		QFETCH(bool, forwardSlashes);
 		const QString listed = createFile("again.mpq");
 
-		QSettings settings;
-		settings.setValue("PatchWizard/MPQ/mpqs/0/path", listed);
-		settings.setValue("PatchWizard/MPQ/mpqs/0/checked", false);
-		settings.sync();
+		seedMPQs({{listed, false}});
 
 		QWizard wizard;
 		wizard.setWindowTitle("MPQDraft Patch Wizard");
@@ -673,10 +667,7 @@ private slots:
 		QFETCH(bool, forwardSlashes);
 		const QString plugin = createPlugin("again.qdp");
 
-		QSettings settings;
-		settings.setValue("PatchWizard/Plugin/plugins/0/path", plugin);
-		settings.setValue("PatchWizard/Plugin/plugins/0/checked", false);
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::Patch, {{plugin, false}});
 
 		QWizard wizard;
 		wizard.setWindowTitle("MPQDraft Patch Wizard");

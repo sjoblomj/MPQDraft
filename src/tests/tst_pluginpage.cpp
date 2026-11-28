@@ -14,6 +14,7 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QSettings>
+#include "tests/testsettings.h"
 #include <QWizard>
 #include <QListWidget>
 #include <QDir>
@@ -85,9 +86,7 @@ private:
 	// crashed then
 	static void crashWhileLoading(const QString& name)
 	{
-		QSettings settings;
-		settings.setValue("PluginCrashes/loading", besideTests(name));
-		settings.sync();
+		AppSettings::setLoadingPlugin(besideTests(name));
 	}
 
 private slots:
@@ -128,10 +127,7 @@ private slots:
 	// Each wizard keeps its own list of plugins
 	void eachModeKeepsItsOwnSettings()
 	{
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Plugin/plugins/0/path", besideTests("TestPlugin2.dll"));
-		settings.setValue("SEMPQWizard/Plugin/plugins/0/checked", true);
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::SEMPQ, {{besideTests("TestPlugin2.dll"), true}});
 
 		Wizard sempq(PluginPage::Mode::SEMPQ, "Anything");
 		QCOMPARE(list(sempq)->count(), 1);
@@ -142,13 +138,10 @@ private slots:
 	// Seeds the patch wizard's list with these plugins, ticked
 	static void rememberPlugins(const QStringList& names)
 	{
-		QSettings settings;
-		for (int i = 0; i < names.size(); i++)
-		{
-			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/path").arg(i), besideTests(names[i]));
-			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/checked").arg(i), true);
-		}
-		settings.sync();
+		QList<QPair<QString, bool>> plugins;
+		for (const QString& name : names)
+			plugins << qMakePair(besideTests(name), true);
+		seedPlugins(AppSettings::Wizard::Patch, plugins);
 	}
 
 	// So that two versions of a plugin can be told apart
@@ -280,10 +273,7 @@ private slots:
 	void theSEMPQWizardOnlyChecksTheGames()
 	{
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Plugin/plugins/0/path", besideTests("TestPlugin.dll"));
-		settings.setValue("SEMPQWizard/Plugin/plugins/0/checked", true);
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::SEMPQ, {{besideTests("TestPlugin.dll"), true}});
 		Wizard w(PluginPage::Mode::SEMPQ, "Anything");
 		w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.targetPath = "C:\\Games\\StarCraft.exe"; return input; });
 		w.page->initializePage();
@@ -295,16 +285,16 @@ private slots:
 
 	static QStringList rememberedPluginPaths()
 	{
-		QSettings settings;
 		QStringList paths;
-		for (int i = 0; settings.contains(QString("PatchWizard/Plugin/plugins/%1/path").arg(i)); i++)
-			paths << settings.value(QString("PatchWizard/Plugin/plugins/%1/path").arg(i)).toString();
+		for (const AppSettings::PluginEntry& entry : AppSettings::pluginPage(AppSettings::Wizard::Patch).plugins)
+			paths << entry.path;
 		return paths;
 	}
 
 	static bool rememberedTick(int i)
 	{
-		return QSettings().value(QString("PatchWizard/Plugin/plugins/%1/checked").arg(i)).toBool();
+		const QList<AppSettings::PluginEntry> plugins = AppSettings::pluginPage(AppSettings::Wizard::Patch).plugins;
+		return i < plugins.size() && plugins[i].checked;
 	}
 
 	// It may load next time, such as once a file it needs is back
@@ -317,12 +307,7 @@ private slots:
 		file.write("Not a DLL");
 		file.close();
 
-		QSettings settings;
-		settings.setValue("PatchWizard/Plugin/plugins/0/path", broken);
-		settings.setValue("PatchWizard/Plugin/plugins/0/checked", true);
-		settings.setValue("PatchWizard/Plugin/plugins/1/path", besideTests("TestPlugin2.dll"));
-		settings.setValue("PatchWizard/Plugin/plugins/1/checked", true);
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::Patch, {{broken, true}, {besideTests("TestPlugin2.dll"), true}});
 
 		Wizard w(PluginPage::Mode::Patch, "Anything");
 		QCOMPARE(list(w)->count(), 2);
@@ -336,12 +321,7 @@ private slots:
 	{
 		QTemporaryDir dir;
 		const QString away = QDir::toNativeSeparators(dir.filePath("Away.dll"));
-		QSettings settings;
-		settings.setValue("PatchWizard/Plugin/plugins/0/path", away);
-		settings.setValue("PatchWizard/Plugin/plugins/0/checked", true);
-		settings.setValue("PatchWizard/Plugin/plugins/1/path", besideTests("TestPlugin2.dll"));
-		settings.setValue("PatchWizard/Plugin/plugins/1/checked", true);
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::Patch, {{away, true}, {besideTests("TestPlugin2.dll"), true}});
 
 		Wizard w(PluginPage::Mode::Patch, "Anything");
 		QCOMPARE(list(w)->count(), 2);
@@ -359,12 +339,7 @@ private slots:
 	{
 		QTemporaryDir dir;
 		const QString away = QDir::toNativeSeparators(dir.filePath("Away.dll"));
-		QSettings settings;
-		settings.setValue("PatchWizard/Plugin/plugins/0/path", away);
-		settings.setValue("PatchWizard/Plugin/plugins/0/checked", true);
-		settings.setValue("PatchWizard/Plugin/plugins/1/path", besideTests("TestPlugin2.dll"));
-		settings.setValue("PatchWizard/Plugin/plugins/1/checked", true);
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::Patch, {{away, true}, {besideTests("TestPlugin2.dll"), true}});
 
 		Wizard w(PluginPage::Mode::Patch, "Anything");
 		w.page->initializePage();
@@ -418,9 +393,7 @@ private slots:
 		}
 
 		// Nor in the other wizard
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Plugin/plugins/0/path", besideTests("TestPlugin.dll"));
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::SEMPQ, {{besideTests("TestPlugin.dll"), true}});
 		Wizard sempq(PluginPage::Mode::SEMPQ, "Anything");
 		QVERIFY(!isLoaded("TestPlugin.dll"));
 	}
@@ -453,7 +426,7 @@ private slots:
 			QMetaObject::invokeMethod(w.page, "onRemoveClicked");
 			QCOMPARE(list(w)->count(), 0);
 		}
-		QVERIFY(QSettings().value("PluginCrashes/crashed").toStringList().isEmpty());
+		QVERIFY(AppSettings::crashedPlugins().isEmpty());
 	}
 
 	// A plugin that loads leaves no mark
@@ -464,17 +437,14 @@ private slots:
 			Wizard w(PluginPage::Mode::Patch, "Anything");
 			QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
 		}
-		QVERIFY(!QSettings().contains("PluginCrashes/loading"));
-		QVERIFY(QSettings().value("PluginCrashes/crashed").toStringList().isEmpty());
+		QVERIFY(AppSettings::loadingPlugin().isEmpty());
+		QVERIFY(AppSettings::crashedPlugins().isEmpty());
 	}
 
 	// Removing the only plugin, when one is needed, used to leave Create SEMPQ enabled
 	void removingAPluginUpdatesTheWizardsButtons()
 	{
-		QSettings settings;
-		settings.setValue("SEMPQWizard/Plugin/plugins/0/path", besideTests("TestPlugin2.dll"));
-		settings.setValue("SEMPQWizard/Plugin/plugins/0/checked", true);
-		settings.sync();
+		seedPlugins(AppSettings::Wizard::SEMPQ, {{besideTests("TestPlugin2.dll"), true}});
 		Wizard w(PluginPage::Mode::SEMPQ, "Anything");
 		w.page->setPluginRequired([]() { return true; });
 		w.page->initializePage();

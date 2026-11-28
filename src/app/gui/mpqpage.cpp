@@ -13,7 +13,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QIcon>
-#include <QSettings>
+#include "app/gui/helpers/appsettings.h"
 #include <QDropEvent>
 #include <QHeaderView>
 #include <QStyle>
@@ -292,87 +292,50 @@ void MPQSelectionPage::cleanupPage()
 
 void MPQSelectionPage::saveSettings()
 {
-    QSettings settings;
-    settings.beginGroup("PatchWizard/MPQ");
-
-    // Save the last MPQ directory
-    settings.setValue("lastDirectory", lastMPQDirectory);
-
-    // Clear old MPQ entries first
-    settings.remove("mpqs");
-
-    // Save the MPQ list with checked state (manual index management). A
-    // folder keeps its MPQs' order and checked state.
-    settings.beginGroup("mpqs");
+    // The MPQ list with checked state. A folder keeps its MPQs' order and checked state.
+    AppSettings::MPQPage page;
+    page.lastDirectory = lastMPQDirectory;
     for (int i = 0; i < mpqListWidget->topLevelItemCount(); ++i) {
-        settings.beginGroup(QString::number(i));
         QTreeWidgetItem *item = mpqListWidget->topLevelItem(i);
-        settings.setValue("path", entryPath(item));
-        if (isFolder(item)) {
-            settings.setValue("folder", true);
-            settings.beginGroup("files");
+        AppSettings::MPQEntry entry;
+        entry.path = entryPath(item);
+        entry.folder = isFolder(item);
+        if (entry.folder) {
             for (int j = 0; j < item->childCount(); ++j) {
-                settings.beginGroup(QString::number(j));
-                settings.setValue("path", entryPath(item->child(j)));
-                settings.setValue("checked", item->child(j)->checkState(0) == Qt::Checked);
-                settings.endGroup();
+                entry.files << qMakePair(entryPath(item->child(j)), item->child(j)->checkState(0) == Qt::Checked);
             }
-            settings.endGroup();
         } else {
-            settings.setValue("checked", item->checkState(0) == Qt::Checked);
+            entry.checked = item->checkState(0) == Qt::Checked;
         }
-        settings.endGroup();
+        page.mpqs << entry;
     }
-    settings.endGroup();
-
-    settings.endGroup();
+    AppSettings::setMPQPage(page);
 }
 
 void MPQSelectionPage::loadSettings()
 {
-    QSettings settings;
-    settings.beginGroup("PatchWizard/MPQ");
+    const AppSettings::MPQPage page = AppSettings::mpqPage();
 
     // Block signals while loading to avoid triggering saves
     mpqListWidget->blockSignals(true);
     mpqListWidget->clear();
 
-    // Restore last MPQ directory
-    lastMPQDirectory = settings.value("lastDirectory", QDir::currentPath()).toString();
+    lastMPQDirectory = page.lastDirectory;
 
-    // Restore MPQ list (manual index management)
-    settings.beginGroup("mpqs");
-    for (int i = 0; ; ++i) {
-        settings.beginGroup(QString::number(i));
-        if (!settings.contains("path")) {
-            settings.endGroup();
-            break;
-        }
-
-        const QString path = settings.value("path").toString();
-        if (settings.value("folder", false).toBool()) {
-            QList<QPair<QString, bool>> remembered;
-            settings.beginGroup("files");
-            for (int j = 0; settings.contains(QString::number(j) + "/path"); ++j) {
-                remembered << qMakePair(settings.value(QString::number(j) + "/path").toString(),
-                                        settings.value(QString::number(j) + "/checked", false).toBool());
-            }
-            settings.endGroup();
-
+    for (const AppSettings::MPQEntry &entry : page.mpqs) {
+        if (entry.folder) {
             // A missing folder stays, as it may come back
-            if (!listedFolder(path)) {
-                addFolder(path);
-                QTreeWidgetItem *folder = listedFolder(path);
+            if (!listedFolder(entry.path)) {
+                addFolder(entry.path);
+                QTreeWidgetItem *folder = listedFolder(entry.path);
                 qDeleteAll(folder->takeChildren());
-                fillFolder(folder, remembered);
+                fillFolder(folder, entry.files);
             }
         } else {
             // Even if the file doesn't exist now, as it may be on a drive that isn't there
-            addMPQFile(path, settings.value("checked", true).toBool());
+            addMPQFile(entry.path, entry.checked);
         }
-        settings.endGroup();
     }
-    settings.endGroup();
 
     // An MPQ listed both in and outside a folder is ticked as it is outside
     for (int i = 0; i < mpqListWidget->topLevelItemCount(); ++i) {
@@ -385,7 +348,6 @@ void MPQSelectionPage::loadSettings()
     // Unblock signals
     mpqListWidget->blockSignals(false);
 
-    settings.endGroup();
     validateMPQList();
 }
 

@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QMessageBox>
 #include <QSettings>
+#include "tests/testsettings.h"
 #include <QTemporaryDir>
 #include <QTimer>
 #include "app/gui/patchwizard.h"
@@ -58,22 +59,19 @@ private:
 	// path, with these commands as its parameters, and these MPQs and plugins ticked
 	void enter(const QString& commands, const QStringList& mpqs = {}, const QStringList& plugins = {}, const QString& program = QString()) const
 	{
-		QSettings settings;
-		settings.setValue("PatchWizard/Target/currentTab", 1);
-		settings.setValue("PatchWizard/Target/customTargetPath", program.isEmpty() ? besideTests("kernel/full/DummyGame.exe") : program);
-		settings.setValue("PatchWizard/Target/customParameters", commands);
-		settings.setValue("PatchWizard/Target/customExtendedRedir", false);
-		for (int i = 0; i < mpqs.size(); i++)
-		{
-			settings.setValue(QString("PatchWizard/MPQ/mpqs/%1/path").arg(i), mpqs[i]);
-			settings.setValue(QString("PatchWizard/MPQ/mpqs/%1/checked").arg(i), true);
-		}
-		for (int i = 0; i < plugins.size(); i++)
-		{
-			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/path").arg(i), besideTests(plugins[i]));
-			settings.setValue(QString("PatchWizard/Plugin/plugins/%1/checked").arg(i), true);
-		}
-		settings.sync();
+		AppSettings::PatchTargetPage target;
+		target.currentTab = 1;
+		target.customTargetPath = program.isEmpty() ? besideTests("kernel/full/DummyGame.exe") : program;
+		target.customParameters = commands;
+		target.customExtendedRedir = false;
+		AppSettings::setPatchTargetPage(target);
+		QList<QPair<QString, bool>> mpqList, pluginList;
+		for (const QString& mpq : mpqs)
+			mpqList << qMakePair(mpq, true);
+		for (const QString& plugin : plugins)
+			pluginList << qMakePair(besideTests(plugin), true);
+		seedMPQs(mpqList);
+		seedPlugins(AppSettings::Wizard::Patch, pluginList);
 	}
 
 	// Goes through the pages to the last. Returns false if a page wouldn't let
