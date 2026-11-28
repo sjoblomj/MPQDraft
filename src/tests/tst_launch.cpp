@@ -68,11 +68,11 @@ private:
 		SEMPQCreationParams params;
 		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod.exe").toStdString();
 		params.sempqName = "Mod";
-		params.useRegistry = false;
-		params.valueIsFullPath = false;
-		params.targetPath = "C:\\Game.exe";
-		params.shuntCount = 0;
-		params.flags = 0;
+		params.target.useRegistry = false;
+		params.target.valueIsFullPath = false;
+		params.target.programPath = "C:\\Game.exe";
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
 		return params;
 	}
 
@@ -406,9 +406,9 @@ private slots:
 	{
 		const std::string tooLong = pathOfLength(MAX_PATH + 40);
 
-		SEMPQCreationParams target = validSempqParams();
-		target.targetPath = tooLong;
-		verifySempqRejected(target);
+		SEMPQCreationParams program = validSempqParams();
+		program.target.programPath = tooLong;
+		verifySempqRejected(program);
 
 		SEMPQCreationParams mpq = validSempqParams();
 		mpq.mpqPath = tooLong;

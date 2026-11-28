@@ -36,6 +36,15 @@ std::string describeLaunchProblem(LaunchOutcome outcome, const std::vector<GameR
 	return problem;
 }
 
+void GameLaunch::setTarget(const PatchTarget& target)
+{
+	programPath = target.programPath;
+	targetPath = targetProgramPath(target);
+	flags = target.flags;
+	shuntCount = (unsigned int)target.shuntCount;
+	parameters = target.parameters;
+}
+
 GameLauncher::GameLauncher(const GameLaunch& launch)
 	: m_launch(launch)
 {

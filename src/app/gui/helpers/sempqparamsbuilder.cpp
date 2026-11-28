@@ -25,7 +25,7 @@ bool SEMPQParamsBuilder::buildParams(
     outParams.mpqPath = basicSettings.mpqPath;
     outParams.iconPath = basicSettings.iconPath;
     outParams.outputPath = basicSettings.outputPath;
-    outParams.parameters = basicSettings.parameters;
+    outParams.target.parameters = basicSettings.parameters;
 
     // Copy plugin modules
     outParams.pluginModules = pluginModules;
@@ -60,48 +60,28 @@ bool SEMPQParamsBuilder::buildSupportedGameParams(
 
     const GameComponent* component = targetSettings.selectedComponent;
 
-    // Set registry-based mode
-    params.useRegistry = true;
-
     // Find the parent game to get registry information
     // We need to search through all supported games to find which one contains this component
-    std::vector<SupportedGame> games = getSupportedGames();
-    bool foundGame = false;
-
-    for (const SupportedGame& game : games) {
+    for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& comp : game.components) {
             // Compare by component name and file name to find the match
             if (comp.componentName == component->componentName &&
                 comp.fileName == component->fileName) {
-                // Found the parent game - extract registry info
-                params.registryKey = game.registryKey;
-                params.registryValue = game.registryValue;
-                foundGame = true;
-                break;
+                const std::string parameters = params.target.parameters;
+                params.target = patchTargetForComponent(game, comp);
+                params.target.parameters = parameters;
+                // The page's own choice, which starts out as the table's
+                params.target.flags &= ~(uint32_t)MPQD_EXTENDED_REDIR;
+                if (targetSettings.extendedRedir) {
+                    params.target.flags |= MPQD_EXTENDED_REDIR;
+                }
+                return true;
             }
         }
-        if (foundGame)
-            break;
     }
 
-    if (!foundGame) {
-        errorMessage = CoreMessage(CoreMessageCode::InternalError, {"could not find parent game for selected component"});
-        return false;
-    }
-
-    // Set component-specific parameters
-    params.targetFileName = component->targetFileName;
-    params.spawnFileName = component->fileName;
-    params.shuntCount = component->shuntCount;
-    params.valueIsFullPath = false;  // Supported games always use directory + filename
-
-    // Set flags
-    params.flags = 0;
-    if (targetSettings.extendedRedir) {
-        params.flags |= MPQD_EXTENDED_REDIR;
-    }
-
-    return true;
+    errorMessage = CoreMessage(CoreMessageCode::InternalError, {"could not find parent game for selected component"});
+    return false;
 }
 
 bool SEMPQParamsBuilder::buildCustomRegistryParams(
@@ -135,16 +115,16 @@ bool SEMPQParamsBuilder::buildCustomRegistryParams(
     }
 
     // Set registry-based mode
-    params.useRegistry = true;
+    params.target.useRegistry = true;
 
     // Copy custom registry settings
-    params.registryKey = targetSettings.customRegistryKey;
-    params.registryValue = targetSettings.customRegistryValue;
-    params.valueIsFullPath = targetSettings.customRegistryIsFullPath;
-    params.spawnFileName = targetSettings.customRegistryExe;
-    params.targetFileName = targetSettings.customRegistryTargetFile;
-    params.shuntCount = targetSettings.customRegistryShuntCount;
-    params.flags = targetSettings.customRegistryFlags;
+    params.target.registryKey = targetSettings.customRegistryKey;
+    params.target.registryValue = targetSettings.customRegistryValue;
+    params.target.valueIsFullPath = targetSettings.customRegistryIsFullPath;
+    params.target.spawnFileName = targetSettings.customRegistryExe;
+    params.target.targetFileName = targetSettings.customRegistryTargetFile;
+    params.target.shuntCount = targetSettings.customRegistryShuntCount;
+    params.target.flags = targetSettings.customRegistryFlags;
 
     return true;
 }
@@ -161,19 +141,19 @@ bool SEMPQParamsBuilder::buildCustomPathParams(
     }
 
     // Set hardcoded path mode
-    params.useRegistry = false;
+    params.target.useRegistry = false;
 
     // Copy custom path settings
-    params.targetPath = targetSettings.customTargetPath;
-    params.shuntCount = targetSettings.customTargetShuntCount;
+    params.target.programPath = targetSettings.customTargetPath;
+    params.target.shuntCount = targetSettings.customTargetShuntCount;
 
     // Set flags
-    params.flags = 0;
+    params.target.flags = 0;
     if (targetSettings.extendedRedir) {
-        params.flags |= MPQD_EXTENDED_REDIR;
+        params.target.flags |= MPQD_EXTENDED_REDIR;
     }
     if (targetSettings.customTargetNoSpawning) {
-        params.flags |= MPQD_NO_SPAWNING;
+        params.target.flags |= MPQD_NO_SPAWNING;
     }
 
     return true;

@@ -968,12 +968,12 @@ void TargetSelectionPage::populateInstalledGames()
         settings.beginGroup(group);
         ApplicationData app;
         app.displayText = appName.toStdString();
-        app.executablePath = settings.value("executablePath").toString().toStdString();
+        app.target.programPath = settings.value("executablePath").toString().toStdString();
         app.iconPath = settings.value("iconPath").toString().toStdString();
-        app.parameters = settings.value("parameters").toString().toStdString();
-        app.extendedRedir = settings.value("extendedRedir", defaultExtendedRedir(nullptr)).toBool();
-        app.shuntCount = settings.value("shuntCount", 0).toInt();
-        app.noSpawning = settings.value("noSpawning", false).toBool();
+        app.target.parameters = settings.value("parameters").toString().toStdString();
+        app.target.flags = (settings.value("extendedRedir", defaultExtendedRedir(nullptr)).toBool() ? MPQD_EXTENDED_REDIR : 0)
+            | (settings.value("noSpawning", false).toBool() ? MPQD_NO_SPAWNING : 0);
+        app.target.shuntCount = settings.value("shuntCount", 0).toInt();
         settings.endGroup();
         overrides.push_back(app);
     }
@@ -987,7 +987,7 @@ void TargetSelectionPage::populateInstalledGames()
         const ApplicationData& app = entry.data;
 
         // Check if path is valid
-        QFileInfo fileInfo(QString::fromStdString(app.executablePath));
+        QFileInfo fileInfo(QString::fromStdString(app.target.programPath));
         bool pathInvalid = !fileInfo.exists() || !fileInfo.isFile();
 
         QListWidgetItem *item = new QListWidgetItem(gameList);
@@ -1000,12 +1000,12 @@ void TargetSelectionPage::populateInstalledGames()
         }
 
         // Store data in item
-        item->setData(ExtendedRedirRole, app.extendedRedir);
-        item->setData(ExecutablePathRole, QString::fromStdString(app.executablePath));
-        item->setData(ShuntCountRole, app.shuntCount);
-        item->setData(NoSpawningRole, app.noSpawning);
+        item->setData(ExtendedRedirRole, (app.target.flags & MPQD_EXTENDED_REDIR) != 0);
+        item->setData(ExecutablePathRole, QString::fromStdString(app.target.programPath));
+        item->setData(ShuntCountRole, app.target.shuntCount);
+        item->setData(NoSpawningRole, (app.target.flags & MPQD_NO_SPAWNING) != 0);
         item->setData(IsOverriddenRole, entry.isOverridden);
-        item->setData(ParametersRole, QString::fromStdString(app.parameters));
+        item->setData(ParametersRole, QString::fromStdString(app.target.parameters));
         item->setData(IsSupportedGameRole, entry.isSupportedGame);
 
         // Color coding and tooltips
@@ -1334,6 +1334,7 @@ bool PatchWizard::startPatch()
     }
 
     GameLaunch launch;
+    PatchTarget target;
     // MPQs higher up in the list take priority, but the patcher gives later
     // entries the higher priority, so pass the list bottom to top.
     for (int i = mpqs.size() - 1; i >= 0; --i)
@@ -1347,25 +1348,25 @@ bool PatchWizard::startPatch()
         launch.mpqs.push_back(mpqPath);
     }
 
-    if (extendedRedir)
-        launch.flags |= MPQD_EXTENDED_REDIR;
-    if (noSpawning)
-        launch.flags |= MPQD_NO_SPAWNING;
-    launch.shuntCount = (unsigned int)shuntCount;
-
-    if (!toAnsiPath(targetPath, launch.programPath))
+    std::string programPath;
+    if (!toAnsiPath(targetPath, programPath))
     {
         QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(targetPath));
         return false;
     }
-    if (!toAnsiText(parameters, launch.parameters))
+    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+    target = patchTargetForPath(programPath);
+    if (!toAnsiText(parameters, target.parameters))
     {
         QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(parameters));
         return false;
     }
-
-    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-    launch.targetPath = patchTargetForProgram(launch.programPath);
+    if (extendedRedir)
+        target.flags |= MPQD_EXTENDED_REDIR;
+    if (noSpawning)
+        target.flags |= MPQD_NO_SPAWNING;
+    target.shuntCount = shuntCount;
+    launch.setTarget(target);
     launch.modules = modules;
     // Plugins in the game are told the language MPQDraft is shown in
     launch.language = PluginManager::getLanguage();

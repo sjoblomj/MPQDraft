@@ -24,6 +24,7 @@
 #include <vector>
 #include "core/GameReports.h"
 #include "core/PatcherApi.h"
+#include "core/PatchTarget.h"
 
 // Everything a game is started with. All text is in the system code page.
 struct GameLaunch
@@ -54,6 +55,10 @@ struct GameLaunch
 	// Whether what's reported in the game is collected. Without, errors in the
 	// game are shown in a window there.
 	bool collectReports = true;
+
+	// The program, the one to patch, the flags, the shunt count and the
+	// parameters, from a target found by its path rather than the registry
+	void setTarget(const PatchTarget& target);
 };
 
 // How a launch went

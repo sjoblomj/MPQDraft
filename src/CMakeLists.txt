@@ -112,6 +112,7 @@ set(MPQDRAFT_CORE_SOURCES
     core/LaunchPaths.cpp
     core/ModuleNames.cpp
     core/PatchLimits.cpp
+    core/PatchTarget.cpp
     core/PluginDescription.cpp
     core/PluginLoader.cpp
     core/PluginManager.cpp

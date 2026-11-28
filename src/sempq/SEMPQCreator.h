@@ -14,6 +14,7 @@
 #define SEMPQCREATOR_H
 
 #include "core/CoreMessage.h"
+#include "core/PatchTarget.h"
 #include <string>
 #include <vector>
 #include <functional>
@@ -42,21 +43,8 @@ struct SEMPQCreationParams
 	std::string mpqPath;
 	std::string iconPath;
 
-	// Target settings
-	bool useRegistry;
-	std::string registryKey;
-	std::string registryValue;
-	bool valueIsFullPath;  // If true, registry value contains full path to .exe (not just directory)
-	std::string targetPath;	// The program to start, by its path, when the registry isn't used. A relative path is taken from the SEMPQ's own folder.
-	// The file names of the program to patch and the one to start, in the registry's folder.
-	// With targetPath, targetFileName is the program to patch beside it, or empty for the same.
-	std::string targetFileName;
-	std::string spawnFileName;
-	int shuntCount;
-
-	// Flags and parameters
-	uint32_t flags;
-	std::string parameters;
+	// The program to start and patch, and how
+	PatchTarget target;
 
 	// Plugins (with full metadata including component/module IDs)
 	std::vector<MPQDRAFTPLUGINMODULE> pluginModules;

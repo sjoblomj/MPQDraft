@@ -29,6 +29,7 @@
 #include "core/GameData.h"
 #include "core/TextEncoding.h"
 #include "core/PatcherFlags.h"
+#include "core/PatchTarget.h"
 
 // A folder name the system code page can represent, or an empty string if the
 // tests don't know this code page.
@@ -186,6 +187,53 @@ private slots:
 		QCOMPARE(launchedGameFileName(launcher.toLocal8Bit().toStdString()), std::string("Game.exe"));
 		QCOMPARE(launchedGameFileName(game.toLocal8Bit().toStdString()), std::string());
 		QCOMPARE(launchedGameFileName("Other.exe"), std::string());
+	}
+
+	// --- The one description of a target ------------------------------------
+
+	// What a SEMPQ for the game has, which finds it through the registry
+	void aSupportedGamesTargetIsFoundThroughItsRegistryEntry()
+	{
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			for (const GameComponent& component : game.components)
+			{
+				const PatchTarget target = patchTargetForComponent(game, component);
+				QVERIFY(target.useRegistry);
+				QCOMPARE(target.registryKey, game.registryKey);
+				QCOMPARE(target.registryValue, game.registryValue);
+				QVERIFY(!target.valueIsFullPath);
+				QCOMPARE(target.spawnFileName, component.fileName);
+				QCOMPARE(target.targetFileName, component.targetFileName);
+				QCOMPARE(target.shuntCount, component.shuntCount);
+				QCOMPARE((target.flags & MPQD_EXTENDED_REDIR) != 0, component.extendedRedir);
+				QVERIFY(target.programPath.empty());
+				QVERIFY(target.parameters.empty());
+			}
+		}
+	}
+
+	void aProgramByItsPathIsItsOwnTarget()
+	{
+		const QString game = createFile("sc/StarCraft.exe");
+		const PatchTarget target = patchTargetForPath(game.toLocal8Bit().toStdString());
+		QVERIFY(!target.useRegistry);
+		QCOMPARE(target.programPath, game.toLocal8Bit().toStdString());
+		QCOMPARE(target.targetFileName, std::string());
+		QCOMPARE(target.flags, (uint32_t)0);
+		QCOMPARE(targetProgramPath(target), game.toLocal8Bit().toStdString());
+	}
+
+	// The launcher is started, and the game it starts is patched, as patchTargetForProgram has it
+	void aLaunchersTargetIsTheGameBesideIt()
+	{
+		const QString launcher = createFile("d2/Diablo II.exe");
+		const QString game = createFile("d2/Game.exe");
+		const PatchTarget target = patchTargetForPath(launcher.toLocal8Bit().toStdString());
+		QCOMPARE(target.programPath, launcher.toLocal8Bit().toStdString());
+		QCOMPARE(target.targetFileName, std::string("Game.exe"));
+		QCOMPARE(QString::fromLocal8Bit(targetProgramPath(target).c_str()), game);
+		QCOMPARE(targetProgramPath(target), patchTargetForProgram(launcher.toLocal8Bit().toStdString()));
 	}
 
 	void otherProgramsAreTheirOwnPatchTarget()
@@ -733,9 +781,10 @@ private slots:
 			for (const GameComponent& component : game.components)
 			{
 				const ApplicationData app = supportedGameApplication(game, component, "C:\\Game\\Game.exe");
-				QCOMPARE(app.shuntCount, 0);
-				QCOMPARE(app.extendedRedir, component.extendedRedir);
-				QCOMPARE(app.executablePath, std::string("C:\\Game\\Game.exe"));
+				QCOMPARE(app.target.shuntCount, 0);
+				QCOMPARE((app.target.flags & MPQD_EXTENDED_REDIR) != 0, component.extendedRedir);
+				QCOMPARE(app.target.programPath, std::string("C:\\Game\\Game.exe"));
+				QVERIFY(!app.target.useRegistry);
 			}
 		}
 	}
@@ -780,7 +829,7 @@ private slots:
 	{
 		ApplicationData app;
 		app.displayText = name;
-		app.executablePath = "C:\\Games\\Game.exe";
+		app.target.programPath = "C:\\Games\\Game.exe";
 		app.iconPath = iconPath;
 		return app;
 	}

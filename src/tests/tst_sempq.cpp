@@ -161,11 +161,11 @@ private:
 		params.outputPath = outputPath.toStdString();
 		params.sempqName = "Mod";
 		params.mpqPath = mpqPath.toStdString();
-		params.useRegistry = false;
-		params.valueIsFullPath = false;
-		params.targetPath = "C:\\Game\\Game.exe";
-		params.shuntCount = 0;
-		params.flags = 0;
+		params.target.useRegistry = false;
+		params.target.valueIsFullPath = false;
+		params.target.programPath = "C:\\Game\\Game.exe";
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
 		return params;
 	}
 
@@ -550,7 +550,7 @@ private slots:
 		const QString mpq = writeFile("mod.mpq", mpqContents());
 		const QString game = writeFile("Game.exe", "the game");
 		SEMPQCreationParams params = paramsFor(game, mpq);
-		params.targetPath = game.toStdString();
+		params.target.programPath = game.toStdString();
 
 		CoreMessage errorMessage;
 		QVERIFY(!create(params, errorMessage));
@@ -827,14 +827,14 @@ private slots:
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());
 		SEMPQCreationParams params = paramsFor(inTemp("mod.exe"), mpq);
-		params.parameters = std::string(1000, 'x');
+		params.target.parameters = std::string(1000, 'x');
 		CoreMessage errorMessage;
 		QVERIFY(!create(params, errorMessage));
 		const QString text = QString::fromStdString(errorMessage.text());
 		QVERIFY2(!text.contains("Internal error") && text.contains("parameters"), qPrintable(text));
 		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
 
-		params.parameters = std::string(800, 'x');
+		params.target.parameters = std::string(800, 'x');
 		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 	}
 

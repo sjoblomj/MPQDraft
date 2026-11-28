@@ -123,7 +123,11 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	// Print configuration
 	printf("Target executable: %s\n", cmd.target.c_str());
 	// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-	const std::string patchTarget = patchTargetForProgram(cmd.target);
+	PatchTarget target = patchTargetForPath(cmd.target);
+	target.parameters = cmd.parameters;
+	target.shuntCount = cmd.shuntCount;
+	target.flags = patchFlags(cmd);
+	const std::string patchTarget = targetProgramPath(target);
 	if (patchTarget != cmd.target)
 		printf("Program to patch, which it starts: %s\n", patchTarget.c_str());
 	if (!cmd.parameters.empty())
@@ -170,9 +174,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		QDebugOut("No plugins specified");
 	}
 
-	// Compile the flags
-	const DWORD dwFlags = patchFlags(cmd);
-	if ((dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !modules.empty())
+	if ((target.flags & MPQD_WAIT_FOR_DEBUGGER) && !modules.empty())
 	{
 		printf("The game will wait for a debugger before it loads the plugins. Attach one to %s, which then stops in it.\n", patchTarget.c_str());
 		fflush(stdout);
@@ -187,11 +189,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		return FALSE;
 	}
 	launch.deletePatcherDLL = true;
-	launch.programPath = cmd.target;
-	launch.parameters = cmd.parameters;
-	launch.targetPath = patchTarget;
-	launch.flags = dwFlags;
-	launch.shuntCount = (unsigned int)cmd.shuntCount;
+	launch.setTarget(target);
 	launch.mpqs = cmd.mpqs;
 	launch.modules = modules;
 	launch.language = PluginManager::getLanguage();
@@ -450,11 +448,6 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 	params.sempqName  = cmd.sempqName;
 	params.mpqPath    = cmd.mpqPath;
 	params.iconPath   = cmd.iconPath;
-	params.parameters = cmd.parameters;
-	params.shuntCount = cmd.shuntCount;
-
-	// Build flags
-	params.flags = sempqFlags(cmd);
 
 	// Set up target based on mode
 	switch (cmd.mode)
@@ -471,31 +464,29 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 				return FALSE;
 			}
 
-			params.useRegistry = true;
-			params.registryKey = game->registryKey;
-			params.registryValue = game->registryValue;
-			params.valueIsFullPath = false;
-			params.spawnFileName = comp->fileName;
-			params.targetFileName = comp->targetFileName;
+			params.target = patchTargetForComponent(*game, *comp);
 			break;
 		}
 
 		case SEMPQTargetMode::CustomRegistry:
-			params.useRegistry = true;
-			params.registryKey = cmd.registryKey;
-			params.registryValue = cmd.registryValue;
-			params.valueIsFullPath = cmd.fullPath;
-			params.spawnFileName = cmd.exeFileName;
-			params.targetFileName = cmd.targetFileName;
+			params.target.useRegistry = true;
+			params.target.registryKey = cmd.registryKey;
+			params.target.registryValue = cmd.registryValue;
+			params.target.valueIsFullPath = cmd.fullPath;
+			params.target.spawnFileName = cmd.exeFileName;
+			params.target.targetFileName = cmd.targetFileName;
 			break;
 
 		case SEMPQTargetMode::CustomTarget:
-			params.useRegistry = false;
-			params.targetPath = cmd.targetPath;
 			// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-			params.targetFileName = launchedGameFileName(cmd.targetPath);
+			params.target = patchTargetForPath(cmd.targetPath);
 			break;
 	}
+
+	// The command line's own, which start out as the game's (see CommandParser)
+	params.target.parameters = cmd.parameters;
+	params.target.shuntCount = cmd.shuntCount;
+	params.target.flags = sempqFlags(cmd);
 
 	// Load plugins. They stay loaded, and the files with their settings last, until the SEMPQ is made.
 	PluginManager pluginManager;

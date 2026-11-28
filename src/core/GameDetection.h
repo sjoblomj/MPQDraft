@@ -11,19 +11,26 @@
 #define GAMEDETECTION_H
 
 #include "core/GameData.h"
+#include "core/PatchTarget.h"
+#include "core/PatcherFlags.h"
 #include <string>
 #include <vector>
 
-// Pure data about an application
+// An application the patch wizard lists: a supported game's program, or one the
+// user named. Its text is UTF-8, as the GUI keeps it, also in its target.
 struct ApplicationData {
     std::string displayText;
-    std::string executablePath;
+    // Found by its path, as the patch wizard starts it. Extended redirection
+    // starts out on.
+    PatchTarget target = withExtendedRedir();
     std::string iconPath;   // The user's own icon file, or empty
     std::string iconName;   // A supported game's icon, as GameComponent names it, or empty
-    std::string parameters;
-    bool extendedRedir = true;
-    int shuntCount = 0;
-    bool noSpawning = false;
+
+    static PatchTarget withExtendedRedir() {
+        PatchTarget target;
+        target.flags = MPQD_EXTENDED_REDIR;
+        return target;
+    }
 };
 
 // Result entry with status metadata

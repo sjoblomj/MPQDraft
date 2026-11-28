@@ -278,7 +278,7 @@ private slots:
 		QCOMPARE(QString::fromLocal8Bit(params.outputPath.c_str()), inTemp("mod.exe"));
 		QCOMPARE(QString::fromLocal8Bit(params.mpqPath.c_str()), inTemp("mod.mpq"));
 		QCOMPARE(params.sempqName, std::string("Mod"));
-		QCOMPARE(params.targetPath, std::string("C:\\Game\\Game.exe"));
+		QCOMPARE(params.target.programPath, std::string("C:\\Game\\Game.exe"));
 		QVERIFY(!params.pluginModules.empty());
 		QCOMPARE(QString::fromLocal8Bit(params.pluginModules[0].szModuleFileName), besideTests("TestPlugin2.dll"));
 	}
@@ -289,11 +289,11 @@ private slots:
 		params.outputPath = inTemp("mod.exe").toStdString();
 		params.sempqName = "Mod";
 		params.mpqPath = writeFile("mod.mpq", mpqContents()).toStdString();
-		params.useRegistry = false;
-		params.valueIsFullPath = false;
-		params.targetPath = "C:\\Game\\Game.exe";
-		params.shuntCount = 0;
-		params.flags = 0;
+		params.target.useRegistry = false;
+		params.target.valueIsFullPath = false;
+		params.target.programPath = "C:\\Game\\Game.exe";
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
 
 		SEMPQCreationWorker worker(params);
 		bool bSucceeded = false;
@@ -318,11 +318,11 @@ private slots:
 		params.outputPath = inTemp("mod.exe").toStdString();
 		params.sempqName = "Mod";
 		params.mpqPath = writeFile("mod.mpq", mpqContents()).toStdString();
-		params.useRegistry = false;
-		params.valueIsFullPath = false;
-		params.targetPath = "C:\\Game\\Game.exe";
-		params.shuntCount = 0;
-		params.flags = 0;
+		params.target.useRegistry = false;
+		params.target.valueIsFullPath = false;
+		params.target.programPath = "C:\\Game\\Game.exe";
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
 
 		SEMPQCreationWorker worker(params);
 		bool bSucceeded = true;

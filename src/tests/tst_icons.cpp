@@ -75,11 +75,11 @@ private:
 		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod.exe").toStdString();
 		params.sempqName = "Mod";
 		params.iconPath = iconPath.toStdString();
-		params.useRegistry = false;
-		params.valueIsFullPath = false;
-		params.targetPath = "C:\\Game.exe";
-		params.shuntCount = 0;
-		params.flags = 0;
+		params.target.useRegistry = false;
+		params.target.valueIsFullPath = false;
+		params.target.programPath = "C:\\Game.exe";
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
 
 		SEMPQCreator creator(testSEMPQBinaries());
 		CoreMessage error;

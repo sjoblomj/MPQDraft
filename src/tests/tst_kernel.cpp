@@ -1701,12 +1701,12 @@ private slots:
 		SEMPQCreationParams params;
 		params.outputPath = inTemp("mod.exe").toStdString();
 		params.sempqName = "Mod";
-		params.useRegistry = false;
-		params.valueIsFullPath = false;
-		params.targetPath = besideTests("kernel/full/DummyGame.exe").toStdString();
-		params.shuntCount = 0;
-		params.flags = 0;
-		params.parameters = commands.join(' ').toStdString();
+		params.target.useRegistry = false;
+		params.target.valueIsFullPath = false;
+		params.target.programPath = besideTests("kernel/full/DummyGame.exe").toStdString();
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
+		params.target.parameters = commands.join(' ').toStdString();
 		params.pluginModules = modules;
 		if (adjustSEMPQ)
 			adjustSEMPQ(params);
@@ -1848,7 +1848,7 @@ private slots:
 		copyGameTo("game");
 		adjustSEMPQ = [&](SEMPQCreationParams& params) {
 			params.outputPath = inTemp("game/mod.exe").toStdString();
-			params.targetPath = "DummyGame.exe";
+			params.target.programPath = "DummyGame.exe";
 		};
 		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
 		QVERIFY(run.bFinished);
@@ -1860,7 +1860,7 @@ private slots:
 		QDir().mkpath(inTemp("mods"));
 		adjustSEMPQ = [&](SEMPQCreationParams& params) {
 			params.outputPath = inTemp("mods/mod.exe").toStdString();
-			params.targetPath = "..\\game\\DummyGame.exe";
+			params.target.programPath = "..\\game\\DummyGame.exe";
 		};
 		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
 		QVERIFY(run.bFinished);
@@ -1875,11 +1875,11 @@ private slots:
 		SEMPQCreationParams params;
 		params.outputPath = inTemp("game/DummyGame.exe").toStdString();
 		params.sempqName = "Mod";
-		params.useRegistry = false;
-		params.valueIsFullPath = false;
-		params.targetPath = "DummyGame.exe";
-		params.shuntCount = 0;
-		params.flags = 0;
+		params.target.useRegistry = false;
+		params.target.valueIsFullPath = false;
+		params.target.programPath = "DummyGame.exe";
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
 		CoreMessage error;
 		QVERIFY(!SEMPQCreator(testSEMPQBinaries()).createSEMPQ(params, nullptr, nullptr, error));
 		QVERIFY2(QString::fromStdString(error.text()).contains("the program it starts"), error.text().c_str());
@@ -1890,7 +1890,7 @@ private slots:
 
 	void aSEMPQForAProgramByItsPathKeepsItsShuntCount()
 	{
-		adjustSEMPQ = [](SEMPQCreationParams& params) { params.shuntCount = 1; };
+		adjustSEMPQ = [](SEMPQCreationParams& params) { params.target.shuntCount = 1; };
 		const GameRun run = runSEMPQ({"spawn", "open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
@@ -1958,8 +1958,8 @@ private slots:
 		QVERIFY(QFile::copy(besideTests("kernel/full/Storm.dll"), inTemp("d2/Storm.dll")));
 		QVERIFY(QFile::copy(besideTests("kernel/full/ExitCloser.dll"), inTemp("d2/ExitCloser.dll")));
 		adjustSEMPQ = [&](SEMPQCreationParams& params) {
-			params.targetPath = inTemp("d2/Launcher.exe").toStdString();
-			params.targetFileName = "Game.exe";
+			params.target.programPath = inTemp("d2/Launcher.exe").toStdString();
+			params.target.targetFileName = "Game.exe";
 		};
 		const GameRun run = runSEMPQ({"spawnexe:" + inTemp("d2/Game.exe"), "open:" + writeBaseArchive(), "sleep:2500"},
 			{module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
@@ -1972,10 +1972,10 @@ private slots:
 
 	static void findProgramInRegistry(SEMPQCreationParams& params)
 	{
-		params.targetPath.clear();
-		params.useRegistry = true;
-		params.registryKey = testRegistryKey();
-		params.registryValue = "Program";
+		params.target.programPath.clear();
+		params.target.useRegistry = true;
+		params.target.registryKey = testRegistryKey();
+		params.target.registryValue = "Program";
 	}
 
 	// The registry value is the program itself, so there are no file names
@@ -1984,7 +1984,7 @@ private slots:
 		QVERIFY(setTestRegistryValue(HKEY_CURRENT_USER, besideTests("kernel/full/DummyGame.exe")));
 		adjustSEMPQ = [](SEMPQCreationParams& params) {
 			findProgramInRegistry(params);
-			params.valueIsFullPath = true;
+			params.target.valueIsFullPath = true;
 		};
 		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
 		QVERIFY(run.bFinished);
@@ -1995,7 +1995,7 @@ private slots:
 		QVERIFY(setTestRegistryValue(HKEY_CURRENT_USER, besideTests("kernel/full")));
 		adjustSEMPQ = [](SEMPQCreationParams& params) {
 			findProgramInRegistry(params);
-			params.spawnFileName = params.targetFileName = "DummyGame.exe";
+			params.target.spawnFileName = params.target.targetFileName = "DummyGame.exe";
 		};
 		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
 		QVERIFY(run.bFinished);
@@ -2009,7 +2009,7 @@ private slots:
 			QSKIP("The registry for the computer can't be written here");
 		adjustSEMPQ = [](SEMPQCreationParams& params) {
 			findProgramInRegistry(params);
-			params.spawnFileName = params.targetFileName = "DummyGame.exe";
+			params.target.spawnFileName = params.target.targetFileName = "DummyGame.exe";
 		};
 		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
 		QVERIFY(run.bFinished);

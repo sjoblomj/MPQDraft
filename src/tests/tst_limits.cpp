@@ -472,10 +472,10 @@ private slots:
 		SEMPQCreationParams params;
 		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod.exe").toStdString();
 		params.sempqName = "Mod";
-		params.useRegistry = false;
-		params.targetPath = "C:\\Game.exe";
-		params.shuntCount = 0;
-		params.flags = 0;
+		params.target.useRegistry = false;
+		params.target.programPath = "C:\\Game.exe";
+		params.target.shuntCount = 0;
+		params.target.flags = 0;
 		params.pluginModules.assign(MAX_MPQDRAFT_PLUGINS + 1, makeModule(TRUE));
 
 		SEMPQCreator creator(testSEMPQBinaries());
@@ -520,10 +520,10 @@ private slots:
 		SEMPQCreationParams params;
 		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod.exe").toStdString();
 		params.sempqName = "Mod";
-		params.useRegistry = false;
-		params.targetPath = "C:\\Game.exe";
-		params.shuntCount = 1;
-		params.flags = MPQD_NO_SPAWNING;
+		params.target.useRegistry = false;
+		params.target.programPath = "C:\\Game.exe";
+		params.target.shuntCount = 1;
+		params.target.flags = MPQD_NO_SPAWNING;
 		params.pluginModules.assign(1, makeModule(TRUE));
 
 		SEMPQCreator creator(testSEMPQBinaries());

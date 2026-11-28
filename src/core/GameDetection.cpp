@@ -162,15 +162,16 @@ ApplicationData supportedGameApplication(const SupportedGame& game, const GameCo
                                          const std::string& executablePath) {
     ApplicationData data;
     data.displayText = generateDisplayName(game, component);
-    data.executablePath = executablePath;
     data.iconName = component.iconName;
-    data.parameters = "";
-    data.extendedRedir = component.extendedRedir;
-    // The table's shunt count is for SEMPQs. The patch wizard starts the game
+    // The game's settings, found by its path rather than the registry. The
+    // table's shunt count is for SEMPQs. The patch wizard starts the game
     // itself and patches every copy of it, as in 2009; waiting for a restart
     // would patch nothing if the game doesn't restart.
-    data.shuntCount = 0;
-    data.noSpawning = (component.flags & MPQD_NO_SPAWNING) != 0;
+    const PatchTarget fromTable = patchTargetForComponent(game, component);
+    data.target = PatchTarget();
+    data.target.programPath = executablePath;
+    data.target.flags = fromTable.flags;
+    data.target.shuntCount = 0;
     return data;
 }
 

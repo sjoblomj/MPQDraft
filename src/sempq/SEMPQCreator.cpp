@@ -107,7 +107,7 @@ static bool IsSameFile(const std::string& first, const std::string& second)
 static bool IsOutputAnInput(const SEMPQCreationParams& params, CoreMessage& errorMessage)
 {
 	// A relative path to the program is taken from the SEMPQ's folder, as the SEMPQ takes it
-	const std::string target = params.targetPath.empty() ? std::string() : pathFromFolder(params.targetPath, parentDirectory(FullPath(params.outputPath)));
+	const std::string target = params.target.programPath.empty() ? std::string() : pathFromFolder(params.target.programPath, parentDirectory(FullPath(params.outputPath)));
 	std::vector<std::pair<CoreMessageCode, std::string>> inputs = {
 		{CoreMessageCode::SEMPQOverItsMPQ, params.mpqPath}, {CoreMessageCode::SEMPQOverItsIcon, params.iconPath}, {CoreMessageCode::SEMPQOverItsProgram, target}};
 	for (const MPQDRAFTPLUGINMODULE& module : params.pluginModules)
@@ -243,7 +243,7 @@ bool SEMPQCreator::createSEMPQ(
 		return false;
 	}
 
-	for (const std::string* path : {&params.outputPath, &params.mpqPath, &params.iconPath, &params.targetPath})
+	for (const std::string* path : {&params.outputPath, &params.mpqPath, &params.iconPath, &params.target.programPath})
 	{
 		if (!isPathShortEnough(*path))
 		{
@@ -266,7 +266,7 @@ bool SEMPQCreator::createSEMPQ(
 
 	const char* limitError = checkPatchLimits(hasMPQ ? 1 : 0, (DWORD)params.pluginModules.size(), params.pluginModules.data());
 	if (!limitError)
-		limitError = checkPatchFlags(params.flags, params.shuntCount);
+		limitError = checkPatchFlags(params.target.flags, params.target.shuntCount);
 	if (limitError)
 	{
 		errorMessage = CoreMessage::plain(limitError);
@@ -734,8 +734,8 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 	}
 
 	// Determine if we're using registry (built-in game) or custom path
-	bool bUseRegistry = params.useRegistry;
-	bool bUseCustomPath = !params.targetPath.empty();
+	bool bUseRegistry = params.target.useRegistry;
+	bool bUseCustomPath = !params.target.programPath.empty();
 
 	if (!bUseRegistry && !bUseCustomPath)
 	{
@@ -753,7 +753,7 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
     // that it will all fit, and so we can get all the offsets correct.
 	DWORD cbRegKeyName = 0, cbRegValueName = 0,
 			cbTargetPathName = 0, cbTargetFileName = 0,
-			cbSpawnFileName = 0, cbArgs = params.parameters.length() + 1;
+			cbSpawnFileName = 0, cbArgs = params.target.parameters.length() + 1;
 	std::string targetDirectory;
 	std::string targetFileNameToUse;
 	std::string patchFileNameToUse;
@@ -763,24 +763,24 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 	{
 		// A built-in one
 		// The file names are added to the folder in the registry. When the registry has the program itself, there are none.
-		if (!params.valueIsFullPath && (params.targetFileName.empty() || params.spawnFileName.empty()))
+		if (!params.target.valueIsFullPath && (params.target.targetFileName.empty() || params.target.spawnFileName.empty()))
 		{
 			errorMessage = CoreMessage(CoreMessageCode::RegistryFileNamesMissing);
 			return nullptr;
 		}
 
-		cbRegKeyName     = params.registryKey   .length() + 1;
-		cbRegValueName   = params.registryValue .length() + 1;
+		cbRegKeyName     = params.target.registryKey   .length() + 1;
+		cbRegValueName   = params.target.registryValue .length() + 1;
 
-		cbTargetFileName = params.targetFileName.length() + 1;
-		cbSpawnFileName  = params.spawnFileName .length() + 1;
+		cbTargetFileName = params.target.targetFileName.length() + 1;
+		cbSpawnFileName  = params.target.spawnFileName .length() + 1;
 	}
 	else
 	{
 		// Custom one
 		// Create the target path
-		targetDirectory = parentDirectory(params.targetPath);
-		const char* lpszFileName = PathFindFileName(params.targetPath.c_str());
+		targetDirectory = parentDirectory(params.target.programPath);
+		const char* lpszFileName = PathFindFileName(params.target.programPath.c_str());
 
 		if (!lpszFileName || !*lpszFileName)
 		{
@@ -790,7 +790,7 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 
 		targetFileNameToUse = lpszFileName;
 		// The program to patch is the one started, unless that's a launcher, which starts the game beside it
-		patchFileNameToUse = params.targetFileName.empty() ? targetFileNameToUse : params.targetFileName;
+		patchFileNameToUse = params.target.targetFileName.empty() ? targetFileNameToUse : params.target.targetFileName;
 		cbTargetPathName = targetDirectory.length() + 1;
 		cbSpawnFileName = targetFileNameToUse.length() + 1;
 		cbTargetFileName = patchFileNameToUse.length() + 1;
@@ -822,7 +822,7 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 	pDataSEMPQ->dwDummy = GetTickCount();
 	pDataSEMPQ->cbSize = nStubSize;
 	pDataSEMPQ->bHasMPQ = params.mpqPath.empty() ? FALSE : TRUE;
-	pDataSEMPQ->patchTarget.grfFlags = params.flags;
+	pDataSEMPQ->patchTarget.grfFlags = params.target.flags;
 	const std::string customName = cutSEMPQName(params.sempqName);
 	strcpy(pDataSEMPQ->szCustomName, customName.c_str());
 
@@ -843,14 +843,14 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 	{
 		pDataSEMPQ->patchTarget.bUseRegistry = TRUE;
 
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nRegKeyOffset,     params.registryKey.c_str());
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nRegValueOffset,   params.registryValue.c_str());
-		pDataSEMPQ->patchTarget.bValueIsFileName = params.valueIsFullPath ? TRUE : FALSE;
+		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nRegKeyOffset,     params.target.registryKey.c_str());
+		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nRegValueOffset,   params.target.registryValue.c_str());
+		pDataSEMPQ->patchTarget.bValueIsFileName = params.target.valueIsFullPath ? TRUE : FALSE;
 
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  params.spawnFileName.c_str());
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, params.targetFileName.c_str());
+		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  params.target.spawnFileName.c_str());
+		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, params.target.targetFileName.c_str());
 
-		pDataSEMPQ->patchTarget.nShuntCount = params.shuntCount;
+		pDataSEMPQ->patchTarget.nShuntCount = params.target.shuntCount;
 	}
 	else
 	{
@@ -861,10 +861,10 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, patchFileNameToUse.c_str());
 		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  targetFileNameToUse.c_str());
 
-		pDataSEMPQ->patchTarget.nShuntCount = params.shuntCount;
+		pDataSEMPQ->patchTarget.nShuntCount = params.target.shuntCount;
 	}
 
-	strcpy((LPSTR)&pDataSEMPQ->patchTarget + nArgsOffset, params.parameters.c_str());
+	strcpy((LPSTR)&pDataSEMPQ->patchTarget + nArgsOffset, params.target.parameters.c_str());
 
 	return stubData;
 }

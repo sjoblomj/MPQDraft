@@ -2224,7 +2224,7 @@ void SEMPQCreationWorker::requestCancellation()
 // Converts the UTF-8 text in params. On failure, returns the text that couldn't be converted.
 static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupportedText)
 {
-    for (std::string *text : {&params.sempqName, &params.parameters, &params.registryKey, &params.registryValue}) {
+    for (std::string *text : {&params.sempqName, &params.target.parameters, &params.target.registryKey, &params.target.registryValue}) {
         const QString original = QString::fromStdString(*text);
         if (!toAnsiText(original, *text)) {
             unsupportedText = original;
@@ -2232,8 +2232,8 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
         }
     }
 
-    for (std::string *path : {&params.mpqPath, &params.iconPath, &params.outputPath, &params.spawnFileName,
-                              &params.targetFileName, &params.targetPath}) {
+    for (std::string *path : {&params.mpqPath, &params.iconPath, &params.outputPath, &params.target.spawnFileName,
+                              &params.target.targetFileName, &params.target.programPath}) {
         const QString original = QString::fromStdString(*path);
         if (!toAnsiPath(original, *path)) {
             unsupportedText = original;
@@ -2242,8 +2242,8 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
     }
 
     // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-    if (!params.useRegistry) {
-        params.targetFileName = launchedGameFileName(params.targetPath);
+    if (!params.target.useRegistry) {
+        params.target.targetFileName = launchedGameFileName(params.target.programPath);
     }
 
     return true;
@@ -2316,24 +2316,24 @@ void SEMPQCreationWorker::run()
     qDebug() << "Output Path:"  << QString::fromStdString(params.outputPath);
     qDebug() << "MPQ Path:"     << QString::fromStdString(params.mpqPath);
     qDebug() << "Icon Path:"    << QString::fromStdString(params.iconPath);
-    qDebug() << "Parameters:"   << QString::fromStdString(params.parameters);
+    qDebug() << "Parameters:"   << QString::fromStdString(params.target.parameters);
     qDebug() << "Plugins:"      << static_cast<int>(params.pluginModules.size()) << "plugin(s)";
     for (size_t i = 0; i < params.pluginModules.size(); i++) {
         qDebug() << "  Plugin"  << (i + 1) << ":" << params.pluginModules[i].szModuleFileName;
     }
-    qDebug() << "Use Registry:" << (params.useRegistry ? "Yes" : "No");
-    if (params.useRegistry) {
-        qDebug() << "Registry Key:"       << QString::fromStdString(params.registryKey);
-        qDebug() << "Registry Value:"     << QString::fromStdString(params.registryValue);
-        qDebug() << "Value Is Full Path:" << (params.valueIsFullPath ? "Yes" : "No");
-        qDebug() << "Spawn File Name:"    << QString::fromStdString(params.spawnFileName);
-        qDebug() << "Target File Name:"   << QString::fromStdString(params.targetFileName);
+    qDebug() << "Use Registry:" << (params.target.useRegistry ? "Yes" : "No");
+    if (params.target.useRegistry) {
+        qDebug() << "Registry Key:"       << QString::fromStdString(params.target.registryKey);
+        qDebug() << "Registry Value:"     << QString::fromStdString(params.target.registryValue);
+        qDebug() << "Value Is Full Path:" << (params.target.valueIsFullPath ? "Yes" : "No");
+        qDebug() << "Spawn File Name:"    << QString::fromStdString(params.target.spawnFileName);
+        qDebug() << "Target File Name:"   << QString::fromStdString(params.target.targetFileName);
     } else {
-        qDebug() << "Target Path:" << QString::fromStdString(params.targetPath);
+        qDebug() << "Target Path:" << QString::fromStdString(params.target.programPath);
     }
-    qDebug() << "Shunt Count:"     << params.shuntCount;
-    qDebug() << "Extended Redir:"  << (params.flags & MPQD_EXTENDED_REDIR ? "Yes" : "No");
-    qDebug() << "No Spawning:"     << (params.flags & MPQD_NO_SPAWNING    ? "Yes" : "No");
+    qDebug() << "Shunt Count:"     << params.target.shuntCount;
+    qDebug() << "Extended Redir:"  << (params.target.flags & MPQD_EXTENDED_REDIR ? "Yes" : "No");
+    qDebug() << "No Spawning:"     << (params.target.flags & MPQD_NO_SPAWNING    ? "Yes" : "No");
     qDebug() << "=================================";
 #endif
 
