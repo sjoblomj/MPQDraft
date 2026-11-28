@@ -30,6 +30,7 @@
 #include "core/TextEncoding.h"
 #include "core/PatcherFlags.h"
 #include "core/PatchTarget.h"
+#include "core/AnsiPath.h"
 
 // A folder name the system code page can represent, or an empty string if the
 // tests don't know this code page.
@@ -187,6 +188,30 @@ private slots:
 		QCOMPARE(launchedGameFileName(launcher.toLocal8Bit().toStdString()), std::string("Game.exe"));
 		QCOMPARE(launchedGameFileName(game.toLocal8Bit().toStdString()), std::string());
 		QCOMPARE(launchedGameFileName("Other.exe"), std::string());
+	}
+
+	// --- Paths in the system code page ---------------------------------------
+
+	void anAnsiPathIsMadeFromUTF8AndBack()
+	{
+		AnsiPath path;
+		QVERIFY(AnsiPath::fromUtf8("C:\\Games\\Diablo.exe", path));
+		QCOMPARE(path.str(), std::string("C:\\Games\\Diablo.exe"));
+		QCOMPARE(path.toUtf8(), std::string("C:\\Games\\Diablo.exe"));
+		QVERIFY(path == AnsiPath(std::string("C:\\Games\\Diablo.exe")));
+		QVERIFY(AnsiPath().empty());
+	}
+
+	// A letter the code page lacks would name another file, so the path is refused and left as it was
+	void aPathWithALetterTheCodePageLacksIsRefused()
+	{
+		const QString letters = QString::fromUtf8("\xE8\xA1\xA8\xD0\x96\xCE\xA9\xE2\x98\x83");
+		std::string ansi;
+		if (toAnsiText(letters, ansi))
+			QSKIP("The system code page has all the letters");
+		AnsiPath path(std::string("C:\\Before"));
+		QVERIFY(!AnsiPath::fromUtf8(letters.toUtf8().toStdString(), path));
+		QCOMPARE(path.str(), std::string("C:\\Before"));
 	}
 
 	// --- The one description of a target ------------------------------------

@@ -1312,7 +1312,7 @@ bool PatchWizard::startPatch()
             QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(mpqs[i]));
             return false;
         }
-        launch.mpqs.push_back(mpqPath);
+        launch.mpqs.push_back(AnsiPath(mpqPath));
     }
 
     std::string programPath;
@@ -1342,12 +1342,14 @@ bool PatchWizard::startPatch()
 
     // A copy of the patcher DLL that's only for this patch, which the launcher frees and deletes:
     // on the way out if the game can't be started, or else once the game has ended
-    if (!extractEmbeddedPatcherDLL(launch.patcherDLLPath))
+    std::string patcherDLLPath;
+    if (!extractEmbeddedPatcherDLL(patcherDLLPath))
     {
         QMessageBox::critical(this, tr("Error"), tr("Failed to extract patcher DLL"));
         qDebug("Failed to extract patcher DLL");
         return false;
     }
+    launch.patcherDLLPath = AnsiPath(patcherDLLPath);
     launch.deletePatcherDLL = true;
 
     // Start the game. The plugins that prepare it are asked on this thread.

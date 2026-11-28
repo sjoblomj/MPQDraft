@@ -368,15 +368,15 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 			{
 				// Finally, do the patch. The program to start is started in its own folder, as when it's started on its own, and as MPQDraft starts it.
 				GameLaunch launch;
-				launch.patcherDLLPath = szDLLPath;
-				launch.programPath = szSpawnPath;
+				launch.patcherDLLPath = AnsiPath(szDLLPath);
+				launch.programPath = AnsiPath(szSpawnPath);
 				launch.parameters = lpStubData->patchTarget.lpszArguments ? lpStubData->patchTarget.lpszArguments : "";
-				launch.targetPath = szTargetPath;
+				launch.targetPath = AnsiPath(szTargetPath);
 				launch.flags = lpStubData->patchTarget.grfFlags;
 				launch.shuntCount = lpStubData->patchTarget.nShuntCount;
 				// The SEMPQ itself is the MPQ, if it has one
 				if (lpStubData->bHasMPQ)
-					launch.mpqs.push_back(szMPQPath);
+					launch.mpqs.push_back(AnsiPath(szMPQPath));
 				launch.modules.assign(pAuxModules, pAuxModules + nModules);
 
 				// Why the patch failed, if it did, is among what was reported. A plugin only reports before the game starts if it stops it.

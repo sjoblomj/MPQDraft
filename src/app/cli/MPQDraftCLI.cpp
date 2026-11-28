@@ -179,14 +179,17 @@ BOOL CMPQDraftCLI::ExecutePatch(
 
 	// The patcher DLL, as a copy for this patch only. The last --mpq has the highest priority, as the patcher gives later ones.
 	GameLaunch launch;
-	if (!extractEmbeddedPatcherDLL(launch.patcherDLLPath))
+	std::string patcherDLLPath;
+	if (!extractEmbeddedPatcherDLL(patcherDLLPath))
 	{
 		cliPrint("Failed to extract patcher DLL\n");
 		return FALSE;
 	}
+	launch.patcherDLLPath = AnsiPath(patcherDLLPath);
 	launch.deletePatcherDLL = true;
 	launch.setTarget(target);
-	launch.mpqs = cmd.mpqs;
+	for (const std::string& mpq : cmd.mpqs)
+		launch.mpqs.push_back(AnsiPath(mpq));
 	launch.modules = modules;
 	launch.language = GetChosenPluginLanguage();
 	// The plugins are loaded here already, and prepare the game with the host they have

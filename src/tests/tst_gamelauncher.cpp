@@ -47,9 +47,9 @@ private:
 		archive.close();
 
 		GameLaunch launch;
-		launch.patcherDLLPath = besideTests("MPQDraftDLL.dll");
-		launch.programPath = besideTests("kernel/full/DummyGame.exe");
-		launch.startFolder = QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().toStdString();
+		launch.patcherDLLPath = AnsiPath(besideTests("MPQDraftDLL.dll"));
+		launch.programPath = AnsiPath(besideTests("kernel/full/DummyGame.exe"));
+		launch.startFolder = AnsiPath(QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().toStdString());
 		launch.parameters = "\"open:" + inTemp("base.mpq") + "\"";
 		if (!extraCommand.isEmpty())
 			launch.parameters += " \"" + extraCommand.toStdString() + "\"";
@@ -119,7 +119,7 @@ private slots:
 	void aCopyOfThePatcherIsDeletedAfterwards()
 	{
 		GameLaunch launch = dummyGame();
-		launch.patcherDLLPath = copyOfPatcher();
+		launch.patcherDLLPath = AnsiPath(copyOfPatcher());
 		launch.deletePatcherDLL = true;
 		{
 			GameLauncher launcher(launch);
@@ -129,8 +129,8 @@ private slots:
 		}
 		QVERIFY(!QFile::exists(QString::fromLocal8Bit(launch.patcherDLLPath.c_str())));
 
-		launch.patcherDLLPath = copyOfPatcher();
-		launch.programPath = inTemp("Missing.exe");
+		launch.patcherDLLPath = AnsiPath(copyOfPatcher());
+		launch.programPath = AnsiPath(inTemp("Missing.exe"));
 		{
 			GameLauncher launcher(launch);
 			QVERIFY(!launcher.start());
@@ -142,7 +142,7 @@ private slots:
 	void thePatcherIsKeptUnlessItsACopy()
 	{
 		GameLaunch launch = dummyGame();
-		launch.patcherDLLPath = copyOfPatcher();
+		launch.patcherDLLPath = AnsiPath(copyOfPatcher());
 		{
 			GameLauncher launcher(launch);
 			QVERIFY(launcher.start());
@@ -165,7 +165,7 @@ private slots:
 	void aProgramThatCannotBeStartedIsNamed()
 	{
 		GameLaunch launch = dummyGame();
-		launch.programPath = inTemp("Missing.exe");
+		launch.programPath = AnsiPath(inTemp("Missing.exe"));
 		GameLauncher launcher(launch);
 		QVERIFY(!launcher.start());
 		QCOMPARE(launcher.outcome(), LaunchOutcome::Failed);
@@ -183,7 +183,7 @@ private slots:
 	void aPatcherThatCannotBeLoadedIsSaidToBe()
 	{
 		GameLaunch launch = dummyGame();
-		launch.patcherDLLPath = inTemp("Missing.dll");
+		launch.patcherDLLPath = AnsiPath(inTemp("Missing.dll"));
 		GameLauncher launcher(launch);
 		QVERIFY(!launcher.start());
 		QCOMPARE(launcher.outcome(), LaunchOutcome::Failed);
@@ -196,7 +196,7 @@ private slots:
 	void aDLLThatIsNotThePatcherIsSaidToBeAnother()
 	{
 		GameLaunch launch = dummyGame();
-		launch.patcherDLLPath = besideTests("TestPlugin2.dll");
+		launch.patcherDLLPath = AnsiPath(besideTests("TestPlugin2.dll"));
 		GameLauncher launcher(launch);
 		QVERIFY(!launcher.start());
 		QVERIFY2(problemOf(launcher).contains("another version"), qPrintable(problemOf(launcher)));
@@ -206,7 +206,7 @@ private slots:
 	void aPathThatIsTooLongIsRefused()
 	{
 		GameLaunch launch = dummyGame();
-		launch.mpqs.push_back(std::string(MAX_PATH + 10, 'x'));
+		launch.mpqs.push_back(AnsiPath(std::string(MAX_PATH + 10, 'x')));
 		GameLauncher launcher(launch);
 		QVERIFY(!launcher.start());
 		QVERIFY2(problemOf(launcher).contains("too long"), qPrintable(problemOf(launcher)));

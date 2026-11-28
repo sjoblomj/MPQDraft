@@ -25,27 +25,29 @@
 #include "core/GameReports.h"
 #include "core/PatcherApi.h"
 #include "core/PatchTarget.h"
+#include "core/AnsiPath.h"
 #include "common/QDebug.h"
 
-// Everything a game is started with. All text is in the system code page.
+// Everything a game is started with. The paths, and the parameters, are in the
+// system code page, which the patcher takes.
 struct GameLaunch
 {
 	// The patcher DLL to load, and whether it's a copy for this launch only,
 	// which is deleted once it's done with
-	std::string patcherDLLPath;
+	AnsiPath patcherDLLPath;
 	bool deletePatcherDLL = false;
 
-	std::string programPath;	// The program to start
+	AnsiPath programPath;		// The program to start
 	std::string parameters;		// What it's started with after its own path
-	std::string startFolder;	// The folder it's started in, or empty for its own
+	AnsiPath startFolder;		// The folder it's started in, or empty for its own
 	// The program the MPQs and plugins are for, which the one started may start
 	// in turn, or empty for the same
-	std::string targetPath;
+	AnsiPath targetPath;
 	unsigned int flags = 0;		// MPQD_*
 	unsigned int shuntCount = 0;
 
 	// The MPQs, of which later ones have the higher priority
-	std::vector<std::string> mpqs;
+	std::vector<AnsiPath> mpqs;
 	std::vector<MPQDRAFTPLUGINMODULE> modules;
 
 	// The language new-style plugins are told, or empty for the Windows display language
@@ -58,7 +60,7 @@ struct GameLaunch
 	bool collectReports = true;
 	// The folder the debug log is written to, in the game too, or empty for
 	// none: MPQDRAFT_DEBUG_LOG's, unless it's changed (see common/QDebug.h)
-	std::string debugLogFolder = QDebugLogFolder();
+	AnsiPath debugLogFolder = AnsiPath(QDebugLogFolder());
 
 	// The program, the one to patch, the flags, the shunt count and the
 	// parameters, from a target found by its path rather than the registry

@@ -38,8 +38,8 @@ std::string describeLaunchProblem(LaunchOutcome outcome, const std::vector<GameR
 
 void GameLaunch::setTarget(const PatchTarget& target)
 {
-	programPath = target.programPath;
-	targetPath = targetProgramPath(target);
+	programPath = AnsiPath(target.programPath);
+	targetPath = AnsiPath(targetProgramPath(target));
 	flags = target.flags;
 	shuntCount = (unsigned int)target.shuntCount;
 	parameters = target.parameters;
@@ -104,7 +104,7 @@ bool GameLauncher::start()
 
 	// Paths that don't fit the patcher's buffers would name other files
 	std::vector<LPCSTR> mpqs;
-	for (const std::string& mpq : m_launch.mpqs)
+	for (const AnsiPath& mpq : m_launch.mpqs)
 		mpqs.push_back(mpq.c_str());
 	const char* lpszPathError = checkPatchPaths(m_launch.programPath.c_str(), (DWORD)mpqs.size(), mpqs.data());
 	if (!lpszPathError && !m_launch.targetPath.empty())
@@ -121,7 +121,7 @@ bool GameLauncher::start()
 		// It was written or unpacked a moment ago, so something has removed or blocked it since
 		const DWORD dwError = GetLastError();
 		fail(LaunchOutcome::Failed, "MPQDraft's patcher could not be loaded. Antivirus software may have removed or blocked it.\n\n"
-			+ m_launch.patcherDLLPath + "\n\n" + describeSystemError(dwError, systemMessage(dwError)));
+			+ m_launch.patcherDLLPath.toUtf8() + "\n\n" + ansiToUtf8(describeSystemError(dwError, systemMessage(dwError))));
 		return false;
 	}
 
@@ -129,7 +129,7 @@ bool GameLauncher::start()
 	m_pfnWait = FunctionCast<MPQDraftPatchWaitPtr>(GetProcAddress(m_hPatcherDLL, "MPQDraftPatchWait"));
 	if (!pfnStart || !m_pfnWait)
 	{
-		fail(LaunchOutcome::Failed, "MPQDraft's patcher is from another version of MPQDraft.\n\n" + m_launch.patcherDLLPath);
+		fail(LaunchOutcome::Failed, "MPQDraft's patcher is from another version of MPQDraft.\n\n" + m_launch.patcherDLLPath.toUtf8());
 		return false;
 	}
 
