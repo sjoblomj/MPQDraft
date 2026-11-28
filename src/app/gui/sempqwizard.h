@@ -78,6 +78,7 @@ private:
     void validateIconPath();
     void validateOutputPath();
     bool isMPQPathValid() const;
+    bool isIconPathValid(QString *errorMessage = nullptr) const;
     bool isOutputPathValid(QString *errorMessage = nullptr) const;
     void updateIconPreview();
     void saveSettings();

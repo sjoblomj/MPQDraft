@@ -23,6 +23,9 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTabWidget>
+#include <QImage>
+#include <QSignalSpy>
 #include "patchwizard.h"
 #include "sempqwizard.h"
 #include "pluginpage.h"
@@ -325,6 +328,49 @@ private slots:
 	}
 
 	// --- SEMPQ wizard: name ----------------------------------------------------
+
+	// The SEMPQ creator only takes .ico files, and used to refuse anything else only at the end
+	void theSEMPQWizardOnlyTakesAnIconFile()
+	{
+		SEMPQSettingsPage page;
+		child<QLineEdit>(page, "sempqNameEdit")->setText("Mod");
+		child<QLineEdit>(page, "outputPathEdit")->setText(QDir::toNativeSeparators(tempDir.filePath("Mod.exe")));
+		QVERIFY(page.isComplete());
+
+		QLineEdit* icon = child<QLineEdit>(page, "iconPathEdit");
+		const QString png = QDir::toNativeSeparators(tempDir.filePath("icon.png"));
+		QImage image(16, 16, QImage::Format_ARGB32);
+		image.fill(Qt::red);
+		QVERIFY(image.save(png, "PNG"));
+		QSignalSpy completeChanged(&page, &QWizardPage::completeChanged);
+		icon->setText(png);
+		QVERIFY(!page.isComplete());
+		QVERIFY(!icon->styleSheet().isEmpty());
+		QVERIFY(completeChanged.count() >= 1);
+
+		// An icon with one image, of 40 bytes, just after its header
+		QByteArray ico;
+		const char header[] = {0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 40, 0, 0, 0, 22, 0, 0, 0};
+		ico.append(header, sizeof(header));
+		ico.append(40, '\0');
+		const QString icoPath = QDir::toNativeSeparators(tempDir.filePath("icon.ico"));
+		QFile file(icoPath);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(ico);
+		file.close();
+		icon->setText(icoPath);
+		QVERIFY(page.isComplete());
+		QVERIFY(icon->styleSheet().isEmpty());
+	}
+
+	// A path of only spaces is nothing, once it's trimmed
+	void aCustomTargetOfOnlySpacesIsNotEnough()
+	{
+		SEMPQTargetPage page;
+		child<QTabWidget>(page, "tabWidget")->setCurrentIndex(2);
+		child<QLineEdit>(page, "customPathEdit")->setText("   ");
+		QVERIFY(!page.isComplete());
+	}
 
 	void sempqNameStopsAt31Bytes()
 	{

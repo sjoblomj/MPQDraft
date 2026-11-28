@@ -19,6 +19,9 @@
 #include "../../core/LaunchPaths.h"
 #include "helpers/gamedata_qt.h"
 #include "../../sempq/SEMPQCreator.h"
+#ifdef _WIN32
+#include "../../sempq/IconFile.h"
+#endif
 #include "helpers/sempqparamsbuilder.h"
 #include "helpers/coremessagetext.h"
 #include <QVBoxLayout>
@@ -180,6 +183,7 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
     QHBoxLayout *outputInputLayout = new QHBoxLayout();
     outputPathEdit = new QLineEdit(this);
+    outputPathEdit->setObjectName("outputPathEdit");
     outputPathEdit->setPlaceholderText(tr("Where to save the SEMPQ file"));
     browseOutputButton = new QPushButton(tr("&Save SEMPQ..."), this);
     connect(browseOutputButton, &QPushButton::clicked, this, &SEMPQSettingsPage::onBrowseOutputClicked);
@@ -209,6 +213,7 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
     QHBoxLayout *iconInputLayout = new QHBoxLayout();
     iconPathEdit = new QLineEdit(this);
+    iconPathEdit->setObjectName("iconPathEdit");
     iconPathEdit->setPlaceholderText(tr("Select an icon file (.ico)"));
     browseIconButton = new QPushButton(tr("Browse for &Icon..."), this);
     connect(browseIconButton, &QPushButton::clicked, this, &SEMPQSettingsPage::onBrowseIconClicked);
@@ -234,6 +239,7 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
     connect(sempqNameEdit,  &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
     connect(mpqPathEdit,    &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
     connect(outputPathEdit, &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
+    connect(iconPathEdit,   &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
 
     // Connect field changes to save settings
     connect(sempqNameEdit,  &QLineEdit::textChanged, this, &SEMPQSettingsPage::saveSettings);
@@ -251,6 +257,7 @@ bool SEMPQSettingsPage::isComplete() const
     return !sempqNameEdit ->text().trimmed().isEmpty() &&
            !outputPathEdit->text().trimmed().isEmpty() &&
            isMPQPathValid() &&
+           isIconPathValid() &&
            isOutputPathValid();
 }
 
@@ -460,32 +467,49 @@ void SEMPQSettingsPage::onOutputPathChanged()
 
 void SEMPQSettingsPage::validateIconPath()
 {
-    QString iconPath = iconPathEdit->text().trimmed();
-
-    if (iconPath.isEmpty()) {
+    QString errorMessage;
+    if (isIconPathValid(&errorMessage)) {
         iconPathEdit->setStyleSheet("");
         iconPathEdit->setToolTip("");
-        return;
+    } else {
+        iconPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
+        iconPathEdit->setToolTip(errorMessage);
+    }
+}
+
+bool SEMPQSettingsPage::isIconPathValid(QString *errorMessage) const
+{
+    QString iconPath = iconPathEdit->text().trimmed();
+
+    // The icon is optional
+    if (iconPath.isEmpty()) {
+        return true;
     }
 
     QFileInfo fileInfo(iconPath);
     if (!fileInfo.exists()) {
-        iconPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        iconPathEdit->setToolTip(tr("File does not exist"));
-    } else if (!fileInfo.isFile()) {
-        iconPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        iconPathEdit->setToolTip(tr("Path is not a file"));
-    } else {
-        // Check if the icon can be loaded
-        QPixmap testPixmap(iconPath);
-        if (testPixmap.isNull()) {
-            iconPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-            iconPathEdit->setToolTip(tr("File is not a valid icon"));
-        } else {
-            iconPathEdit->setStyleSheet("");
-            iconPathEdit->setToolTip("");
-        }
+        if (errorMessage) *errorMessage = tr("File does not exist");
+        return false;
     }
+    if (!fileInfo.isFile()) {
+        if (errorMessage) *errorMessage = tr("Path is not a file");
+        return false;
+    }
+
+#ifdef _WIN32
+    // The SEMPQ creator's own check, which only takes .ico files. Qt would load a .png too.
+    std::string ansiPath, reason;
+    if (!toAnsiPath(QDir::toNativeSeparators(iconPath), ansiPath) || !validateIconFile(ansiPath, reason)) {
+        if (errorMessage) *errorMessage = tr("File is not a valid icon");
+        return false;
+    }
+#else
+    if (QPixmap(iconPath).isNull()) {
+        if (errorMessage) *errorMessage = tr("File is not a valid icon");
+        return false;
+    }
+#endif
+    return true;
 }
 
 bool SEMPQSettingsPage::isMPQPathValid() const
@@ -607,6 +631,7 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
 
     // Create a tab widget (don't connect signal yet - will do after all widgets are created)
     tabWidget = new QTabWidget(this);
+    tabWidget->setObjectName("tabWidget");
     tabWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     //=========================================================================
@@ -1111,6 +1136,7 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
 
     QHBoxLayout *targetLayout = new QHBoxLayout();
     customPathEdit = new QLineEdit(customTargetContentWidget);
+    customPathEdit->setObjectName("customPathEdit");
     connect(customPathEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::onCustomPathChanged);
 
     browseButton = new QPushButton(tr("Bro&wse..."), customTargetContentWidget);
@@ -1535,7 +1561,7 @@ bool SEMPQTargetPage::isComplete() const
         }
     } else {
         // Tab 2: Custom Target - Must have a custom path entered
-        return !customPathEdit->text().isEmpty();
+        return !customPathEdit->text().trimmed().isEmpty();
     }
 }
 
