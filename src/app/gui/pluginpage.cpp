@@ -60,6 +60,7 @@ PluginPage::PluginPage(Mode mode, QWidget *parent)
     browseButton = new QPushButton(tr("Add &Plugin..."), this);
     removeButton = new QPushButton(tr("&Remove"), this);
     configureButton = new QPushButton(tr("&Configure"), this);
+    configureButton->setObjectName("configureButton");
     removeButton->setEnabled(false);
     configureButton->setEnabled(false);
 
@@ -719,6 +720,14 @@ void PluginPage::addCrashedPlugin(const QString &path, bool checked)
 
 void PluginPage::addMissingPlugin(const QString &path, bool checked)
 {
+    // The page loads its settings each time it's shown
+    for (int i = 0; i < pluginListWidget->count(); ++i) {
+        if (isSamePath(pluginListWidget->item(i)->data(Qt::UserRole).toString(), path)) {
+            pluginListWidget->item(i)->setData(WantedRole, checked);
+            return;
+        }
+    }
+
     QListWidgetItem *item = new QListWidgetItem(tr("%1 (not found)").arg(QFileInfo(path).fileName()), pluginListWidget);
     item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
     item->setData(Qt::UserRole, path);
@@ -776,14 +785,17 @@ void PluginPage::onRemoveClicked()
 
     validatePluginSelection();
     saveSettings();  // Save after removing plugins
+    emit completeChanged();
 }
 
 void PluginPage::onConfigureClicked()
 {
-    QListWidgetItem *currentItem = pluginListWidget->currentItem();
-    if (!currentItem) {
+    // The one selected plugin, which enables the button, and needn't be the current one
+    const QList<QListWidgetItem*> selectedItems = pluginListWidget->selectedItems();
+    if (selectedItems.size() != 1) {
         return;
     }
+    QListWidgetItem *currentItem = selectedItems.first();
 
     QString pluginPath = currentItem->data(Qt::UserRole).toString();
     const std::string key = pluginKey(pluginPath);

@@ -21,6 +21,8 @@
 #include <QTemporaryDir>
 #include <QMessageBox>
 #include <QTimer>
+#include <QSignalSpy>
+#include <QPushButton>
 #include <windows.h>
 #include "app/gui/pluginpage.h"
 
@@ -352,6 +354,27 @@ private slots:
 		QVERIFY(rememberedTick(0));
 	}
 
+	// Back and Next used to list it once more each time
+	void aMissingPluginIsListedOnceHoweverOftenThePageIsShown()
+	{
+		QTemporaryDir dir;
+		const QString away = QDir::toNativeSeparators(dir.filePath("Away.dll"));
+		QSettings settings;
+		settings.setValue("PatchWizard/Plugin/plugins/0/path", away);
+		settings.setValue("PatchWizard/Plugin/plugins/0/checked", true);
+		settings.setValue("PatchWizard/Plugin/plugins/1/path", besideTests("TestPlugin2.dll"));
+		settings.setValue("PatchWizard/Plugin/plugins/1/checked", true);
+		settings.sync();
+
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->initializePage();
+		w.page->initializePage();
+		QCOMPARE(list(w)->count(), 2);
+
+		list(w)->item(1)->setCheckState(Qt::Unchecked);  // Which saves the list
+		QCOMPARE(rememberedPluginPaths(), QStringList({away, besideTests("TestPlugin2.dll")}));
+	}
+
 	// --- What runs as the page opens -------------------------------------------
 
 	// A new-style plugin's description says all the page shows
@@ -443,6 +466,49 @@ private slots:
 		}
 		QVERIFY(!QSettings().contains("PluginCrashes/loading"));
 		QVERIFY(QSettings().value("PluginCrashes/crashed").toStringList().isEmpty());
+	}
+
+	// Removing the only plugin, when one is needed, used to leave Create SEMPQ enabled
+	void removingAPluginUpdatesTheWizardsButtons()
+	{
+		QSettings settings;
+		settings.setValue("SEMPQWizard/Plugin/plugins/0/path", besideTests("TestPlugin2.dll"));
+		settings.setValue("SEMPQWizard/Plugin/plugins/0/checked", true);
+		settings.sync();
+		Wizard w(PluginPage::Mode::SEMPQ, "Anything");
+		w.page->setPluginRequired([]() { return true; });
+		w.page->initializePage();
+		QVERIFY(w.page->isComplete());
+
+		QSignalSpy completeChanged(w.page, &QWizardPage::completeChanged);
+		list(w)->item(0)->setSelected(true);
+		QMetaObject::invokeMethod(w.page, "onRemoveClicked");
+		QVERIFY(!w.page->isComplete());
+		QVERIFY(completeChanged.count() >= 1);
+	}
+
+	// Configure is enabled by the one selected plugin, and used to open the current one,
+	// which needn't be the same: click one, and Ctrl+click another twice
+	void configureOpensTheSelectedPlugin()
+	{
+		rememberPlugins({"TestPlugin2.dll", "TestPluginDiablo.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->initializePage();
+		list(w)->setCurrentItem(list(w)->item(0));
+		list(w)->setCurrentItem(list(w)->item(1), QItemSelectionModel::NoUpdate);
+		QCOMPARE(list(w)->selectedItems(), QList<QListWidgetItem*>({list(w)->item(0)}));
+		QVERIFY(w.page->findChild<QPushButton*>("configureButton")->isEnabled());
+
+		// TestPlugin2 has settings, which open in a dialog; TestPluginDiablo has none
+		QString shown;
+		QTimer::singleShot(50, [&shown]() {
+			if (QWidget* modal = QApplication::activeModalWidget()) {
+				shown = modal->metaObject()->className();
+				modal->close();
+			}
+		});
+		QMetaObject::invokeMethod(w.page, "onConfigureClicked");
+		QCOMPARE(shown, QString("PluginSettingsDialog"));
 	}
 
 	// The SEMPQ wizard needs a plugin when it has no MPQ
