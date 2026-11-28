@@ -20,7 +20,6 @@
 #include "sempq/IconFile.h"
 #include "common/QResource.h"
 #include "common/ScopedHandle.h"
-#include "app/resource_ids.h"
 #include <windows.h>
 #include <stdio.h>
 #include <shlwapi.h>
@@ -211,6 +210,14 @@ static bool CanBeReplaced(const std::string& path)
 
 	CloseHandle(hFile);
 	return true;
+}
+
+SEMPQBinaries sempqBinariesFromFiles(const std::string& stubPath, const std::string& patcherDLLPath)
+{
+	SEMPQBinaries binaries;
+	binaries.writeStub = [stubPath](const std::string& path) { return CopyFileA(stubPath.c_str(), path.c_str(), FALSE) != FALSE; };
+	binaries.writePatcherDLL = [patcherDLLPath](const std::string& path) { return CopyFileA(patcherDLLPath.c_str(), path.c_str(), FALSE) != FALSE; };
+	return binaries;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -426,7 +433,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 
 	// We've got a couple tasks to do here. First, we need to create the SEMPQ
 	// file and write the unmodified version of the stub.
-	if (!ExtractResource(NULL, MAKEINTRESOURCE(IDR_SEMPQSTUB), "EXE", filePath.c_str()))
+	if (!binaries.writeStub || !binaries.writeStub(filePath))
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantCreateFile, {utf8Path(params.outputPath)});
 		return false;
@@ -477,9 +484,16 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	// First, extract the MPQDraft patcher DLL to a temporary file.
 	// This DLL is REQUIRED for the SEMPQ to function - the stub executable
 	// loads it to perform the actual patching.
-	char szPatcherDLLPath[MAX_PATH + 1];
-	if (!ExtractTempResource(NULL, MAKEINTRESOURCE(IDR_PATCHERDLL), "DLL", szPatcherDLLPath))
+	char szTempFolder[MAX_PATH + 1], szPatcherDLLPath[MAX_PATH + 1];
+	const DWORD nTempFolder = GetTempPathA(sizeof(szTempFolder), szTempFolder);
+	if (!nTempFolder || nTempFolder >= sizeof(szTempFolder) || !GetTempFileNameA(szTempFolder, "MPQ", 0, szPatcherDLLPath))
 	{
+		errorMessage = CoreMessage(CoreMessageCode::CantExtractPatcher);
+		return false;
+	}
+	if (!binaries.writePatcherDLL || !binaries.writePatcherDLL(szPatcherDLLPath))
+	{
+		DeleteFileA(szPatcherDLLPath);
 		errorMessage = CoreMessage(CoreMessageCode::CantExtractPatcher);
 		return false;
 	}
@@ -1185,6 +1199,11 @@ bool SEMPQCreator::writeIconToSEMPQ(
     (void)cancellationCheck; // Suppress unused parameter warning
 	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
+}
+
+SEMPQBinaries sempqBinariesFromFiles(const std::string&, const std::string&)
+{
+	return SEMPQBinaries();
 }
 
 #endif // _WIN32

@@ -19,6 +19,7 @@
 #include "core/MPQDraftPlugin.h"
 #include "sempq/IconFile.h"
 #include "sempq/SEMPQCreator.h"
+#include "tests/testbinaries.h"
 
 // A valid icon with the given number of images, each 8 bytes long
 static QByteArray makeIcon(WORD count)
@@ -80,7 +81,7 @@ private:
 		params.shuntCount = 0;
 		params.flags = 0;
 
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		CoreMessage error;
 		const bool bCreated = creator.createSEMPQ(params, nullptr, nullptr, error);
 		errorMessage = error.text();
@@ -226,12 +227,11 @@ private slots:
 		QVERIFY(!QFile::exists(tempDir->path() + "/mod.exe"));
 	}
 
-	// This test program has no stub to write, so creation stops there, but only after the icon check
 	void sempqCreatorAcceptsAValidIcon()
 	{
 		std::string errorMessage;
-		QVERIFY(!createSempq(writeIcon(makeIcon(1)), errorMessage));
-		QVERIFY2(!QString::fromStdString(errorMessage).contains("test.ico"), errorMessage.c_str());
+		QVERIFY2(createSempq(writeIcon(makeIcon(1)), errorMessage), errorMessage.c_str());
+		QVERIFY(QFile::exists(tempDir->path() + "/mod.exe"));
 	}
 };
 

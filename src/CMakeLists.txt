@@ -136,6 +136,10 @@ if(WIN32 OR MINGW)
     mpqdraft_library(mpqdraft_patcher dll/Patcher.cpp dll/PluginServer.cpp dll/CrashLog.cpp)
     target_link_libraries(mpqdraft_patcher PUBLIC mpqdraft_core)
 
+    # What only MPQDraft's own program has: the patcher DLL and the stub as its resources
+    mpqdraft_library(mpqdraft_app app/EmbeddedBinaries.cpp)
+    target_link_libraries(mpqdraft_app PUBLIC mpqdraft_sempq)
+
     # The command line, without its main
     mpqdraft_library(mpqdraft_cli
         app/cli/AnsiArgs.cpp
@@ -143,7 +147,7 @@ if(WIN32 OR MINGW)
         app/cli/Console.cpp
         app/cli/MPQDraftCLI.cpp
     )
-    target_link_libraries(mpqdraft_cli PUBLIC mpqdraft_sempq mpqdraft_core)
+    target_link_libraries(mpqdraft_cli PUBLIC mpqdraft_app mpqdraft_sempq mpqdraft_core)
 else()
     # Only the GUI is built elsewhere, which shares the core and SEMPQ code
     mpqdraft_library(mpqdraft_core ${MPQDRAFT_CORE_SOURCES} sempq/SEMPQCreator.cpp)
@@ -261,6 +265,7 @@ if(BUILD_GUI)
         app/gui/helpers/qttranslations.cpp
     )
     target_link_libraries(mpqdraft_gui PUBLIC
+        $<$<OR:$<BOOL:${WIN32}>,$<BOOL:${MINGW}>>:mpqdraft_app>
         mpqdraft_sempq
         mpqdraft_core
         Qt${QT_VERSION_MAJOR}::Core

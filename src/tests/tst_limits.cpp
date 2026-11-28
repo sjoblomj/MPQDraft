@@ -23,6 +23,7 @@
 #include "core/PatcherFlags.h"
 #include "core/PatcherLimits.h"
 #include "sempq/SEMPQCreator.h"
+#include "tests/testbinaries.h"
 
 static MPQDRAFTPLUGINMODULE makeModule(BOOL bExecute)
 {
@@ -479,7 +480,7 @@ private slots:
 		params.flags = 0;
 		params.pluginModules.assign(MAX_MPQDRAFT_PLUGINS + 1, makeModule(TRUE));
 
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
 		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("Too many plugins"), errorMessage.text().c_str());
@@ -527,7 +528,7 @@ private slots:
 		params.flags = MPQD_NO_SPAWNING;
 		params.pluginModules.assign(1, makeModule(TRUE));
 
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
 		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("shunt count"), errorMessage.text().c_str());

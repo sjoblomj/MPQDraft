@@ -18,6 +18,7 @@
 #include <vector>
 #include <functional>
 #include <cstdint>
+#include <utility>
 
 // Forward declaration (to avoid including Windows headers)
 struct MPQDRAFTPLUGINMODULE;
@@ -69,6 +70,20 @@ std::string cutSEMPQName(const std::string& name, unsigned int codePage = 0);
 // False for any other file, and for one that's missing or can't be read.
 bool isSEMPQFile(const std::string& path);
 
+// Where a SEMPQ's parts of MPQDraft come from: the stub, which every SEMPQ
+// starts as, and the patcher DLL, which is packed into it. Each writes its file
+// to the path given, in the system code page, replacing what's there, and
+// returns false if it can't. MPQDraft has the two as resources of its own (see
+// app/EmbeddedBinaries.h); the creator doesn't need to know.
+struct SEMPQBinaries
+{
+	std::function<bool(const std::string& path)> writeStub;
+	std::function<bool(const std::string& path)> writePatcherDLL;
+};
+
+// The two as files, by their paths in the system code page, which are copied
+SEMPQBinaries sempqBinariesFromFiles(const std::string& stubPath, const std::string& patcherDLLPath);
+
 /////////////////////////////////////////////////////////////////////////////
 // SEMPQCreator - SEMPQ creation class
 /////////////////////////////////////////////////////////////////////////////
@@ -76,6 +91,8 @@ bool isSEMPQFile(const std::string& path);
 class SEMPQCreator
 {
 public:
+	explicit SEMPQCreator(SEMPQBinaries sempqBinaries) : binaries(std::move(sempqBinaries)) {}
+
 	// Progress range constants (in %)
 	static constexpr int WRITE_STUB_INITIAL_PROGRESS = 0;
 	static constexpr int WRITE_PLUGINS_INITIAL_PROGRESS = 5;
@@ -99,6 +116,8 @@ public:
 	);
 
 private:
+	SEMPQBinaries binaries;
+
 	// Each step writes to filePath, the name the SEMPQ is written under until
 	// it's complete. Errors name params.outputPath, which the user asked for.
 

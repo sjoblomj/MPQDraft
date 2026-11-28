@@ -34,6 +34,7 @@
 #include "core/PluginSettings.h"
 #include "core/GameReports.h"
 #include "sempq/SEMPQCreator.h"
+#include "tests/testbinaries.h"
 
 static const int DEFAULT_TIMEOUT_MS = 30000;
 
@@ -1683,7 +1684,7 @@ private slots:
 			adjustSEMPQ(params);
 
 		GameRun run;
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		CoreMessage error;
 		if (!creator.createSEMPQ(params, nullptr, nullptr, error))
 		{
@@ -1852,7 +1853,7 @@ private slots:
 		params.shuntCount = 0;
 		params.flags = 0;
 		CoreMessage error;
-		QVERIFY(!SEMPQCreator().createSEMPQ(params, nullptr, nullptr, error));
+		QVERIFY(!SEMPQCreator(testSEMPQBinaries()).createSEMPQ(params, nullptr, nullptr, error));
 		QVERIFY2(QString::fromStdString(error.text()).contains("the program it starts"), error.text().c_str());
 		QFile after(inTemp("game/DummyGame.exe"));
 		QVERIFY(after.open(QIODevice::ReadOnly));

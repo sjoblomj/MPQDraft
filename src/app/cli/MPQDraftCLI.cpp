@@ -29,6 +29,7 @@
 #include "core/GameReports.h"
 #include "core/PluginLoader.h"
 #include "sempq/SEMPQCreator.h"
+#include "app/EmbeddedBinaries.h"
 #include "app/resource_ids.h"
 #include "version.h"
 
@@ -619,7 +620,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 	auto cancellationCheck = []() { return false; };
 
 	// Create the SEMPQ
-	SEMPQCreator creator;
+	SEMPQCreator creator(embeddedSEMPQBinaries());
 	CoreMessage errorMessage;
 
 	printf("\nCreating SEMPQ...\n");

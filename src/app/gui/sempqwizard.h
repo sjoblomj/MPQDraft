@@ -28,6 +28,7 @@
 
 #include "app/gui/helpers/sempqparamsbuilder.h"
 #include "sempq/SEMPQCreator.h"
+#include "app/EmbeddedBinaries.h"
 
 // Forward declarations
 class PluginPage;
@@ -252,7 +253,7 @@ protected:
 
 private:
     const SEMPQCreationParams params;
-    SEMPQCreator creator;
+    SEMPQCreator creator{embeddedSEMPQBinaries()};
     std::atomic<bool> cancelRequested;
 };
 

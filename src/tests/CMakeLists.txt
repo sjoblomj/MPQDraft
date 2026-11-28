@@ -41,8 +41,9 @@ function(add_mpqdraft_test name)
     set_property(GLOBAL APPEND PROPERTY MPQDRAFT_TEST_NAMES ${name})
 endfunction()
 
-# KernelTests and others make SEMPQs, which takes the patcher DLL and the stub
-# from their own resources, as MPQDraft does
+# The wizards make SEMPQs and start games with the patcher DLL and the stub from
+# the program's own resources, as MPQDraft does, so their tests have them too.
+# The other tests that need them take them from beside the tests.
 file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc CONTENT
     "#include \"${CMAKE_SOURCE_DIR}/app/resource_ids.h\"\nIDR_PATCHERDLL DLL \"$<TARGET_FILE:MPQDraftDLL>\"\nIDR_SEMPQSTUB EXE \"$<TARGET_FILE:MPQStub>\"\n")
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc PROPERTIES
@@ -70,13 +71,13 @@ add_mpqdraft_test(QDebugTests tst_qdebug.cpp LIBRARIES mpqdraft_common)
 add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(PluginTests tst_plugins.cpp LIBRARIES mpqdraft_core)
 
-add_mpqdraft_test(KernelTests tst_kernel.cpp ${EMBEDDED_RESOURCES} LIBRARIES mpqdraft_sempq)
+add_mpqdraft_test(KernelTests tst_kernel.cpp LIBRARIES mpqdraft_sempq)
 add_dependencies(KernelTests MPQDraftDLL MPQStub)
 set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
 
-# Making SEMPQs, which needs the same two resources. One test runs MPQDraft.exe,
-# which MPQDraftTestFiles puts beside the tests.
-add_mpqdraft_test(SEMPQTests tst_sempq.cpp ${EMBEDDED_RESOURCES} LIBRARIES mpqdraft_sempq)
+# Making SEMPQs. One test runs MPQDraft.exe, which MPQDraftTestFiles puts beside
+# the tests, with the patcher DLL and the stub.
+add_mpqdraft_test(SEMPQTests tst_sempq.cpp LIBRARIES mpqdraft_sempq)
 add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
 
 #############################################################################

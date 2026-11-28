@@ -22,6 +22,7 @@
 #include "core/PatchLimits.h"
 #include "core/PatcherApi.h"
 #include "sempq/SEMPQCreator.h"
+#include "tests/testbinaries.h"
 
 // A path of exactly this many bytes
 static std::string pathOfLength(size_t length)
@@ -77,7 +78,7 @@ private:
 
 	void verifySempqRejected(const SEMPQCreationParams& params)
 	{
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
 		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("too long"), errorMessage.text().c_str());
@@ -390,7 +391,7 @@ private slots:
 		SEMPQCreationParams params = validSempqParams();
 		params.outputPath = QDir::toNativeSeparators(tempDir->path() + "/mod").toStdString();
 
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		CoreMessage errorMessage;
 		QVERIFY(!creator.createSEMPQ(params, nullptr, nullptr, errorMessage));
 		QVERIFY2(QString::fromStdString(errorMessage.text()).contains(".exe"), errorMessage.text().c_str());

@@ -24,6 +24,7 @@
 #include "core/MPQDraftPlugin.h"
 #include "sempq/SEMPQCreator.h"
 #include "sempq/SEMPQData.h"
+#include "tests/testbinaries.h"
 
 class SEMPQTests : public QObject
 {
@@ -239,11 +240,55 @@ private:
 
 	static bool create(const SEMPQCreationParams& params, CoreMessage& errorMessage, CancellationCheck cancellationCheck = nullptr)
 	{
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		return creator.createSEMPQ(params, nullptr, cancellationCheck, errorMessage);
 	}
 
 private slots:
+	// The creator doesn't know where the stub and the patcher come from: MPQDraft has them as
+	// resources, and the tests as files beside them
+	void theStubAndThePatcherComeFromWhereTheCreatorIsTold()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		const QByteArray stub = readFile(QString::fromStdString(besideTestsPath("MPQStub.exe")));
+		std::vector<std::string> written;
+		SEMPQBinaries binaries = testSEMPQBinaries();
+		const SEMPQBinaries files = binaries;
+		binaries.writeStub = [&](const std::string& path) { written.push_back("stub"); return files.writeStub(path); };
+		binaries.writePatcherDLL = [&](const std::string& path) { written.push_back("patcher"); return files.writePatcherDLL(path); };
+
+		CoreMessage errorMessage;
+		QVERIFY2(SEMPQCreator(binaries).createSEMPQ(paramsFor(inTemp("mod.exe"), mpq), nullptr, nullptr, errorMessage), errorMessage.text().c_str());
+		QCOMPARE(written, std::vector<std::string>({"stub", "patcher"}));
+		// The stub is the start of the SEMPQ, up to its settings
+		QCOMPARE(readFile(inTemp("mod.exe")).left(512), stub.left(512));
+		QVERIFY(isSEMPQFile(inTemp("mod.exe").toStdString()));
+	}
+
+	void aStubThatCannotBeWrittenGivesAnError()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQBinaries binaries = testSEMPQBinaries();
+		binaries.writeStub = [](const std::string&) { return false; };
+
+		CoreMessage errorMessage;
+		QVERIFY(!SEMPQCreator(binaries).createSEMPQ(paramsFor(inTemp("mod.exe"), mpq), nullptr, nullptr, errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("mod.exe"), errorMessage.text().c_str());
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+	}
+
+	void aPatcherThatCannotBeWrittenGivesAnError()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		SEMPQBinaries binaries = testSEMPQBinaries();
+		binaries.writePatcherDLL = [](const std::string&) { return false; };
+
+		CoreMessage errorMessage;
+		QVERIFY(!SEMPQCreator(binaries).createSEMPQ(paramsFor(inTemp("mod.exe"), mpq), nullptr, nullptr, errorMessage));
+		QVERIFY2(errorMessage.code == CoreMessageCode::CantExtractPatcher, errorMessage.text().c_str());
+		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
+	}
+
 	void initTestCase()
 	{
 		// The SEMPQ creator keeps a list of temporary files, as MPQDraft does
@@ -712,7 +757,7 @@ private slots:
 		HANDLE hLocked = INVALID_HANDLE_VALUE;
 		bool bWasLocked = false;
 		CoreMessage errorMessage;
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		const bool bCreated = creator.createSEMPQ(params,
 			[&](int, const std::string& status) {
 				const bool bPlugins = status.find("Plugins") != std::string::npos;
@@ -744,7 +789,7 @@ private slots:
 		const QString mpq = writeFile("mod.mpq", QByteArray("MPQ\x1a") + QByteArray(30 * 1024 * 1024, 'm'));
 		std::vector<int> mpqProgress;
 		CoreMessage errorMessage;
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		QVERIFY2(creator.createSEMPQ(paramsFor(inTemp("mod.exe"), mpq),
 			[&](int progress, const std::string& text) { if (text.find("MPQ Data") != std::string::npos) mpqProgress.push_back(progress); },
 			nullptr, errorMessage), errorMessage.text().c_str());
@@ -765,7 +810,7 @@ private slots:
 
 		CoreMessage errorMessage;
 		bool bProgressReported = false;
-		SEMPQCreator creator;
+		SEMPQCreator creator(testSEMPQBinaries());
 		const bool bCreated = creator.createSEMPQ(paramsFor(inTemp("mod.exe"), mpq),
 			[&](int, const std::string&) { bProgressReported = true; }, nullptr, errorMessage);
 		CloseHandle(hInUse);
