@@ -126,8 +126,19 @@ Additional options can also be passed on:
 - `--no-spawning`: Do not inject into child processes. By default, MPQDraft injects itself into any child processes created by the game, ensuring that patches work even if the game launches additional executables. Enable this flag if the game launches helper processes (updaters, launchers, crash reporters) that don't need patching and may cause issues. It can't be used with a shunt count, as the game restarts itself as a child process.
 - `--plugin-log <file>`: For plugin authors, with the `patch` command only. What the plugins report before the game starts and in the game is printed when the game has ended, and with this option also written to the file, in UTF-8, replacing what the file had. Each report is a line such as `[warning] My plugin: Old version`.
 - `--wait-for-debugger`: For plugin authors, with the `patch` command only. In each process the plugins are loaded in, the game waits for a debugger to attach before it loads them, for as long as it takes, and then stops in the debugger, on the thread that's about to load the plugins. Nothing of the plugins has run in the game by then, so breakpoints can be set in a plugin from its very start. Without plugins, the game doesn't wait. If no debugger is attached, the game has to be ended by hand, such as from Task Manager.
+- `--debug-log <folder>`: Writes MPQDraft's debug log to the folder, and the log of each of the game's processes, for whoever helps with a game that won't patch. The same as setting `MPQDRAFT_DEBUG_LOG` (see below).
 - `--shunt-count`: The number of times the game restarts itself before MPQDraft activates patching (default: 0, or with `--game`, that game's own count). Use 0 for most games to activate immediately. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart - use 1 in such cases. It can't be used with `--no-spawning`.
 
+
+### The debug log
+When a game won't patch, the debug log says what MPQDraft did, step by step, which is what to send whoever helps. It's off unless the environment variable `MPQDRAFT_DEBUG_LOG` is set: to a folder, where the logs are written, or to anything else, such as `1`, for the temporary folder. It works for MPQDraft, its command line and SEMPQs alike, and the game's processes write logs of their own there too, named `MPQDraft Patcher log - <date and time>.txt`. For example, in a Command Prompt:
+
+```
+set MPQDRAFT_DEBUG_LOG=C:\Logs
+MPQDraft.exe
+```
+
+What the user is told, such as why a patch failed, is shown as always; the log is for developers.
 
 ### CLI Plugin Configuration
 New-style plugins declare their settings, which are given with `--plugin-option name=value`, once for each setting. With several plugins that have a setting by that name, write `id:name=value`, with the plugin's ID. A yes or no setting takes `yes` or `no`, a choice the name of the choice, and a file its path.
@@ -272,7 +283,7 @@ Some of the tests depend on the system code page, so it's worth running them und
     - **gui**: Graphical user interface
   - **common**: Common utility functions
   - **core**: Core functionality, including plugin management and game detection
-  - **dll**: The MPQDraft patcher DLL. The DLL is the heart of MPQDraft, and does all the work inside the process being patched, including the patching itself.
+  - **dll**: The MPQDraft patcher DLL. The DLL is the heart of MPQDraft, and does all the work inside the process being patched, including the patching itself. **dll/GameState.h** lists its files by job.
   - **sempq**: Self-Executing MPQ (SEMPQ) creation logic.
     - **stub**: This is the SEMPQ stub code which launches the target process and initiates patching (though the patching itself is performed by the patcher DLL).
   - **tests**: Unit tests.

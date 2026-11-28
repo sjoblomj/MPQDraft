@@ -25,6 +25,7 @@
 #include "core/GameReports.h"
 #include "core/PatcherApi.h"
 #include "core/PatchTarget.h"
+#include "common/QDebug.h"
 
 // Everything a game is started with. All text is in the system code page.
 struct GameLaunch
@@ -55,6 +56,9 @@ struct GameLaunch
 	// Whether what's reported in the game is collected. Without, errors in the
 	// game are shown in a window there.
 	bool collectReports = true;
+	// The folder the debug log is written to, in the game too, or empty for
+	// none: MPQDRAFT_DEBUG_LOG's, unless it's changed (see common/QDebug.h)
+	std::string debugLogFolder = QDebugLogFolder();
 
 	// The program, the one to patch, the flags, the shunt count and the
 	// parameters, from a target found by its path rather than the registry

@@ -342,6 +342,25 @@ private slots:
 		QVERIFY(patchFlags(parser.GetPatchCommand()) & MPQD_WAIT_FOR_DEBUGGER);
 	}
 
+	// For a user whose game won't patch, to send to whoever helps
+	void patchAndSEMPQCanTurnOnTheDebugLog()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString mpq = createFile("mod.mpq");
+		CommandParser parser;
+		QVERIFY2(parseArguments(parser, {"patch", "--target", target, "--mpq", mpq, "--debug-log", tempDir->path()}), parser.GetMessage().c_str());
+		QCOMPARE(QString::fromLocal8Bit(parser.GetDebugLogFolder().c_str()), QDir::toNativeSeparators(tempDir->path()));
+
+		CommandParser sempq;
+		QVERIFY(parseArguments(sempq, {"sempq", "--output", QDir(tempDir->path()).filePath("mod.exe"), "--name", "Mod", "--mpq", mpq,
+			"--target", target, "--debug-log", tempDir->path()}));
+		QCOMPARE(QString::fromLocal8Bit(sempq.GetDebugLogFolder().c_str()), QDir::toNativeSeparators(tempDir->path()));
+
+		CommandParser without;
+		QVERIFY(parseArguments(without, {"patch", "--target", target, "--mpq", mpq}));
+		QCOMPARE(without.GetDebugLogFolder(), std::string());
+	}
+
 	void patchDoesNotWaitForADebuggerUnlessAsked()
 	{
 		const QString target = createFile("game/Game.exe");

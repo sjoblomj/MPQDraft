@@ -78,6 +78,9 @@ struct MPQDRAFTPATCHREQUEST
 	// It must stay valid until the start returns (optional: the DLL's own,
 	// with the language above).
 	const MPQDRAFTHOST2 *lpHost;
+	// The folder the debug log is written to, in the game's processes as in the
+	// one asking (optional: no log). See common/QDebug.h.
+	LPCSTR lpszDebugLogFolder;
 };
 
 // A game that MPQDraftPatchStart has started, for MPQDraftPatchWait. Each start

@@ -249,6 +249,9 @@ extern "C" MPQDRAFTPATCHSESSION *WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATC
 	}
 
 	const MPQDRAFTPATCHREQUEST &request = *lpRequest;
+	// This side's own log, in the program that starts the game, which keeps it until the DLL is unloaded
+	if (!lpszLimitError && request.lpszDebugLogFolder && request.lpszDebugLogFolder[0] && !QDebugIsLogging())
+		QDebugOpenLogFileIn(request.lpszDebugLogFolder, "MPQDraft Starter", NULL, 0);
 	// Why it couldn't be started is reported for whoever asked to show, as an error of our own; see "Telling why the patch failed"
 	LPCSTR lpszReportFile = lpszLimitError || !request.lpszReportFile ? "" : request.lpszReportFile;
 	const LPCSTR lpszTargetPath = request.lpszTargetPath ? request.lpszTargetPath : request.lpszProgramPath;
@@ -279,7 +282,7 @@ extern "C" MPQDRAFTPATCHSESSION *WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATC
 	HANDLE hGameRunning = NULL;
 	const std::string mpqDraftDir = CallerFolder();
 	if (!CreatePatchContext(request.dwFlags, mpqDraftDir.c_str(), lpszTargetPath, request.nShuntCount, request.nMPQs, request.nModules,
-		const_cast<LPCSTR *>(request.lplpszMPQs), request.lpModules, request.lpszLanguage, lpszReportFile, hContext, &pPatchContext, hGameRunning))
+		const_cast<LPCSTR *>(request.lplpszMPQs), request.lpModules, request.lpszLanguage, lpszReportFile, request.lpszDebugLogFolder, hContext, &pPatchContext, hGameRunning))
 	{
 		const DWORD dwError = GetLastError();
 		ReportOwnError(lpszReportFile, "MPQDraft could not set up the patch.\n\n" + describeSystemError(dwError, SystemMessage(dwError)));

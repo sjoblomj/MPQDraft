@@ -5,6 +5,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 ## Unreleased
 
 ### Added
+- A debug log, for help with a game that won't patch: setting `MPQDRAFT_DEBUG_LOG`, or the command line's new `--debug-log`, has MPQDraft, SEMPQs and the game write what they do, step by step, to a folder. It works in releases, not only in builds for developers.
 - Releases now come with the licenses of Qt and CLI11, which MPQDraft is built with, beside the exe.
 - MPQDraft can be built without Qt, as its command line alone, which is a much smaller program.
 - MPQs, plugins (.qdp) and folders of MPQs dropped on MPQDraft, or opened with it, are added to the patch wizard, which opens straight away.

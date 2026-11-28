@@ -268,6 +268,12 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		"For plugin authors: the game waits for a debugger to attach before loading plugins, then stops in it")
 		->group("Patching Options");
 
+	patch->add_option("--debug-log", m_debugLogFolder,
+		"A folder to write MPQDraft's debug log to, and the game's, for whoever helps with a game that won't patch")
+		->transform(CLI::Validator(ansiFullPath, "FOLDER"))
+		->check(CLI::ExistingDirectory)
+		->group("Patching Options");
+
 	patch->add_option("--shunt-count", m_patchCommand.shuntCount,
 		"Number of times target restarts before patching activates (default: 0)")
 		->default_val(0)
@@ -380,6 +386,12 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 
 	sempq->add_flag("--no-spawning", m_sempqCommand.noSpawning,
 		"Do not inject into child processes")
+		->group("Patching Options");
+
+	sempq->add_option("--debug-log", m_debugLogFolder,
+		"A folder to write MPQDraft's debug log to, and the game's, for whoever helps with a game that won't patch")
+		->transform(CLI::Validator(ansiFullPath, "FOLDER"))
+		->check(CLI::ExistingDirectory)
 		->group("Patching Options");
 
 	auto* sempqShuntCount = sempq->add_option("--shunt-count", m_sempqCommand.shuntCount,

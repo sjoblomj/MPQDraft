@@ -96,6 +96,8 @@ public:
 	// Get parsed command data
 	const PatchCommand& GetPatchCommand() const { return m_patchCommand; }
 	const SEMPQCommand& GetSEMPQCommand() const { return m_sempqCommand; }
+	// The folder --debug-log names, in the system code page, or empty
+	const std::string& GetDebugLogFolder() const { return m_debugLogFolder; }
 
 	// Check status flags
 	bool IsHelpRequested() const { return m_helpRequested; }
@@ -108,6 +110,7 @@ private:
 	CommandType m_commandType = CommandType::None;
 	PatchCommand m_patchCommand;
 	SEMPQCommand m_sempqCommand;
+	std::string m_debugLogFolder;
 	std::string m_message;
 	bool m_helpRequested = false;
 	bool m_versionRequested = false;

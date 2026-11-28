@@ -14,6 +14,9 @@
 #include <windows.h>
 #include <QtTest>
 #include <QFile>
+#include <QDir>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <cstdarg>
 #include <string>
 #include "common/QDebug.h"
@@ -160,6 +163,72 @@ private slots:
 		GetTempPathA(sizeof(szTempPath), szTempPath);
 		QCOMPARE(QByteArray(szFileName), QByteArray(szTempPath, sizeof(szFileName) - 1));
 		QVERIFY(QDebugCloseDeleteLogFileFn());
+	}
+
+	// --- Turned on as the program runs ----------------------------------------
+
+	// A release build writes the log too, when one is open, so a user can send it
+	void entriesAreWrittenInEveryBuild()
+	{
+		const QString path = openLog();
+		QVERIFY(!path.isEmpty());
+		QVERIFY(QDebugIsLogging());
+		QDebugWriteEntry("The value is %d", 42);
+		QVERIFY(QDebugCloseLogFileFn());
+		QVERIFY(!QDebugIsLogging());
+
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		QVERIFY(file.readAll().contains("The value is 42"));
+	}
+
+	// MPQDRAFT_DEBUG_LOG names the folder, or anything else for the temporary folder
+	void theFolderComesFromTheEnvironment()
+	{
+		qunsetenv("MPQDRAFT_DEBUG_LOG");
+		QCOMPARE(QDebugLogFolder(), std::string());
+
+		QTemporaryDir folder;
+		const std::string path = QDir::toNativeSeparators(folder.path()).toLocal8Bit().toStdString();
+		qputenv("MPQDRAFT_DEBUG_LOG", path.c_str());
+		QCOMPARE(QDebugLogFolder(), path);
+
+		qputenv("MPQDRAFT_DEBUG_LOG", "1");
+		char szTempPath[MAX_PATH + 1];
+		GetTempPathA(sizeof(szTempPath), szTempPath);
+		std::string temp = szTempPath;
+		if (!temp.empty() && temp.back() == '\\')
+			temp.pop_back();
+		QCOMPARE(QDebugLogFolder(), temp);
+		qunsetenv("MPQDRAFT_DEBUG_LOG");
+	}
+
+	// Without the folder there's no log, and nothing is written
+	void theLogIsOnlyOpenedWhenTurnedOn()
+	{
+		qunsetenv("MPQDRAFT_DEBUG_LOG");
+		QVERIFY(!QDebugOpenLogFile("QDebugTests", NULL, 0));
+		QVERIFY(!QDebugIsLogging());
+
+		QTemporaryDir folder;
+		qputenv("MPQDRAFT_DEBUG_LOG", QDir::toNativeSeparators(folder.path()).toLocal8Bit());
+		char szFileName[MAX_PATH + 1] = "";
+		QVERIFY(QDebugOpenLogFile("QDebugTests", szFileName, sizeof(szFileName)));
+		logFile = QString::fromLocal8Bit(szFileName);
+		QCOMPARE(QFileInfo(logFile).absolutePath(), QFileInfo(folder.path()).absoluteFilePath());
+		QVERIFY(QFileInfo(logFile).fileName().startsWith("QDebugTests log - "));
+		qunsetenv("MPQDRAFT_DEBUG_LOG");
+	}
+
+	void aLogCanBeOpenedInAFolderGiven()
+	{
+		QTemporaryDir folder;
+		char szFileName[MAX_PATH + 1] = "";
+		QVERIFY(!QDebugOpenLogFileIn("", "QDebugTests", szFileName, sizeof(szFileName)));
+		QVERIFY(QDebugOpenLogFileIn(QDir::toNativeSeparators(folder.path()).toLocal8Bit().constData(), "QDebugTests", szFileName, sizeof(szFileName)));
+		logFile = QString::fromLocal8Bit(szFileName);
+		QVERIFY(QFile::exists(logFile));
+		QCOMPARE(QFileInfo(logFile).absolutePath(), QFileInfo(folder.path()).absoluteFilePath());
 	}
 };
 

@@ -42,6 +42,9 @@ const char* checkPatchRequest(const MPQDRAFTPATCHREQUEST* lpRequest)
 		return "The path of the folder to start the program in is too long.";
 	if (lpRequest->lpszReportFile && strlen(lpRequest->lpszReportFile) >= MPQDRAFT_MAX_PATH)
 		return "The path of the file for the game's reports is too long.";
+	// Room is left for the log's own name
+	if (lpRequest->lpszDebugLogFolder && strlen(lpRequest->lpszDebugLogFolder) >= MAX_PATH - 64)
+		return "The path of the folder for the debug log is too long.";
 	if (lpRequest->lpszLanguage && strlen(lpRequest->lpszLanguage) >= 16)
 		return "The language given is too long.";
 

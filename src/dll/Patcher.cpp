@@ -41,6 +41,7 @@ BOOL CreatePatchContext(
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules,
 	IN OPTIONAL LPCSTR lpszLanguage,
 	IN OPTIONAL LPCSTR lpszReportFile,
+	IN OPTIONAL LPCSTR lpszDebugLogFolder,
 
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,
@@ -130,6 +131,7 @@ BOOL CreatePatchContext(
 			pContext->nShuntCount = /*pContext->nShuntRemaining =*/ nShuntCount;
 			strncpy(pContext->szLanguage, lpszLanguage ? lpszLanguage : "", sizeof(pContext->szLanguage) - 1);
 			strncpy(pContext->szReportFile, lpszReportFile ? lpszReportFile : "", sizeof(pContext->szReportFile) - 1);
+			strncpy(pContext->szDebugLogFolder, lpszDebugLogFolder ? lpszDebugLogFolder : "", sizeof(pContext->szDebugLogFolder) - 1);
 			strcpy(pContext->szRunningName, szRunningName);
 
 			// Compute offsets for the MPQs and modules from array sizes

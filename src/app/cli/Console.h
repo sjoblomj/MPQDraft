@@ -30,4 +30,12 @@ void attachToParentConsole();
 // Puts the terminal back as it was, before the program ends
 void detachFromParentConsole();
 
+// Prints what the command line tells the user, as printf does, and writes the
+// same to the debug log, if it's on, so the log has everything the user saw
+void cliPrint(const char* lpszFormat, ...)
+#ifdef __GNUC__
+	__attribute__((format(printf, 1, 2)))
+#endif
+	;
+
 #endif // CONSOLE_H

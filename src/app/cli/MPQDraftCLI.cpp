@@ -18,6 +18,7 @@
 #include "common/QDebug.h"
 #include "common/FunctionCast.h"
 #include "app/cli/MPQDraftCLI.h"
+#include "app/cli/Console.h"
 #include "app/cli/CommandParser.h"
 #include "core/PluginManager.h"
 #include "core/TextEncoding.h"
@@ -117,11 +118,10 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	IN const PatchCommand& cmd
 )
 {
-	printf("MPQDraft CLI - Patch Mode\n");
-	QDebugOut("MPQDraft CLI - Patch Mode");
+	cliPrint("MPQDraft CLI - Patch Mode\n");
 
 	// Print configuration
-	printf("Target executable: %s\n", cmd.target.c_str());
+	cliPrint("Target executable: %s\n", cmd.target.c_str());
 	// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
 	PatchTarget target = patchTargetForPath(cmd.target);
 	target.parameters = cmd.parameters;
@@ -129,27 +129,25 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	target.flags = patchFlags(cmd);
 	const std::string patchTarget = targetProgramPath(target);
 	if (patchTarget != cmd.target)
-		printf("Program to patch, which it starts: %s\n", patchTarget.c_str());
+		cliPrint("Program to patch, which it starts: %s\n", patchTarget.c_str());
 	if (!cmd.parameters.empty())
-		printf("Parameters: %s\n", cmd.parameters.c_str());
-	printf("Extended redirection: %s\n", cmd.extendedRedir ? "enabled" : "disabled");
-	printf("No spawning: %s\n", cmd.noSpawning ? "enabled" : "disabled");
-	printf("Shunt count: %d\n", cmd.shuntCount);
+		cliPrint("Parameters: %s\n", cmd.parameters.c_str());
+	cliPrint("Extended redirection: %s\n", cmd.extendedRedir ? "enabled" : "disabled");
+	cliPrint("No spawning: %s\n", cmd.noSpawning ? "enabled" : "disabled");
+	cliPrint("Shunt count: %d\n", cmd.shuntCount);
 
-	printf("MPQ files (%d):\n", (int)cmd.mpqs.size());
+	cliPrint("MPQ files (%d):\n", (int)cmd.mpqs.size());
 	for (size_t i = 0; i < cmd.mpqs.size(); i++)
 	{
-		printf("  [%d] %s\n", (int)i, cmd.mpqs[i].c_str());
+		cliPrint("  [%d] %s\n", (int)i, cmd.mpqs[i].c_str());
 	}
-	printf("Plugin files (%d):\n", (int)cmd.plugins.size());
+	cliPrint("Plugin files (%d):\n", (int)cmd.plugins.size());
 	for (size_t i = 0; i < cmd.plugins.size(); i++)
 	{
-		printf("  [%d] %s\n", (int)i, cmd.plugins[i].c_str());
+		cliPrint("  [%d] %s\n", (int)i, cmd.plugins[i].c_str());
 	}
 
-	QDebugOut("Target = %s", cmd.target.c_str());
-	QDebugOut("MPQs = %d", (int)cmd.mpqs.size());
-	QDebugOut("Plugins = %d", (int)cmd.plugins.size());
+	QDebugWriteEntry("Target = %s", cmd.target.c_str());
 
 	// Load plugin modules. The plugins stay loaded, and the files with their settings last,
 	// until the game has ended. The plugins are unloaded last.
@@ -164,19 +162,18 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		readiness.mpqs = cmd.mpqs;
 		if (!LoadPluginModules(pluginManager, cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, modules))
 		{
-			printf("Failed to load plugin modules\n");
-			QDebugOut("Failed to load plugin modules");
+			cliPrint("Failed to load plugin modules\n");
 			return FALSE;
 		}
 	}
 	else
 	{
-		QDebugOut("No plugins specified");
+		QDebugWriteEntry("No plugins specified");
 	}
 
 	if ((target.flags & MPQD_WAIT_FOR_DEBUGGER) && !modules.empty())
 	{
-		printf("The game will wait for a debugger before it loads the plugins. Attach one to %s, which then stops in it.\n", patchTarget.c_str());
+		cliPrint("The game will wait for a debugger before it loads the plugins. Attach one to %s, which then stops in it.\n", patchTarget.c_str());
 		fflush(stdout);
 	}
 
@@ -184,8 +181,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	GameLaunch launch;
 	if (!extractEmbeddedPatcherDLL(launch.patcherDLLPath))
 	{
-		printf("Failed to extract patcher DLL\n");
-		QDebugOut("Failed to extract patcher DLL");
+		cliPrint("Failed to extract patcher DLL\n");
 		return FALSE;
 	}
 	launch.deletePatcherDLL = true;
@@ -196,7 +192,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	// The plugins are loaded here already, and prepare the game with the host they have
 	launch.host = GetSetupHost();
 
-	QDebugOut("About to call ExecutePatcher with %d MPQs and %d modules", (int)launch.mpqs.size(), (int)launch.modules.size());
+	QDebugWriteEntry("About to call ExecutePatcher with %d MPQs and %d modules", (int)launch.mpqs.size(), (int)launch.modules.size());
 	return ExecutePatcher(launch, cmd.pluginLog);
 }
 
@@ -221,17 +217,15 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		CoreMessage errorMessage;
 		if (!pluginManager.addPlugin(pluginPath, errorMessage))
 		{
-			printf("ERROR: Unable to load plugin: %s\n", pluginPath.c_str());
-			printf("       %s\n", utf8ToAnsiLossy(errorMessage.text()).c_str());
-			QDebugOut("ERROR: Unable to load plugin: <%s>", pluginPath.c_str());
+			cliPrint("ERROR: Unable to load plugin: %s\n", pluginPath.c_str());
+			cliPrint("       %s\n", utf8ToAnsiLossy(errorMessage.text()).c_str());
 			return FALSE;
 		}
 
 		const PluginInfo* pluginInfo = pluginManager.getPluginInfo(pluginPath);
 		if (!pluginInfo)
 		{
-			printf("ERROR: Failed to get plugin info for: %s\n", pluginPath.c_str());
-			QDebugOut("ERROR: Failed to get plugin info for: <%s>", pluginPath.c_str());
+			cliPrint("ERROR: Failed to get plugin info for: %s\n", pluginPath.c_str());
 			return FALSE;
 		}
 
@@ -239,11 +233,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		std::string pluginName;
 		pluginName = utf8ToAnsiLossy(pluginInfo->strPluginName);
 
-		printf("Loaded plugin: %s (ID: 0x%08X, Name: %s)\n",
-			pluginPath.c_str(),
-			pluginInfo->dwPluginID,
-			pluginName.c_str());
-		QDebugOut("Loaded plugin: <%s> (ID: 0x%08X, Name: %s)",
+		cliPrint("Loaded plugin: %s (ID: 0x%08X, Name: %s)\n",
 			pluginPath.c_str(),
 			pluginInfo->dwPluginID,
 			pluginName.c_str());
@@ -256,8 +246,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	{
 		std::string text;
 		text = utf8ToAnsiLossy(optionError.text());
-		printf("ERROR: %s\n", text.c_str());
-		QDebugOut("ERROR: %s", text.c_str());
+		cliPrint("ERROR: %s\n", text.c_str());
 		return FALSE;
 	}
 
@@ -276,10 +265,9 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		for (const std::string& game : compatibility.otherGames)
 			games += (games.empty() ? "" : ", ") + game;
 		if (compatibility.refusesProgram)
-			printf("ERROR: Plugin '%s' can't be used with %s.\n", pluginName.c_str(), readiness.targetPath.c_str());
+			cliPrint("ERROR: Plugin '%s' can't be used with %s.\n", pluginName.c_str(), readiness.targetPath.c_str());
 		else
-			printf("ERROR: Plugin '%s' is only for %s.\n", pluginName.c_str(), games.c_str());
-		QDebugOut("ERROR: Plugin '%s' isn't compatible", pluginName.c_str());
+			cliPrint("ERROR: Plugin '%s' is only for %s.\n", pluginName.c_str(), games.c_str());
 	}
 
 	// Every message the plugins gave when asked whether they're ready
@@ -290,13 +278,12 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		std::string pluginName, text;
 		pluginName = utf8ToAnsiLossy(message.pluginName);
 		text = utf8ToAnsiLossy(message.text.text());
-		printf("%s: Plugin '%s': %s\n", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
-		QDebugOut("%s: Plugin '%s': %s", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
+		cliPrint("%s: Plugin '%s': %s\n", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
 		bNotReady = bNotReady || message.error;
 	}
 	if (bNotReady)
 	{
-		printf("       The plugins aren't ready. Their settings can be given with --plugin-option, and old-style plugins can be set up in the GUI version of MPQDraft.\n");
+		cliPrint("       The plugins aren't ready. Their settings can be given with --plugin-option, and old-style plugins can be set up in the GUI version of MPQDraft.\n");
 		return FALSE;
 	}
 
@@ -304,10 +291,9 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	{
 		const std::string text = utf8ToAnsiLossy(prepared.error.text());
 		if (prepared.errorPlugin.empty())
-			printf("ERROR: %s\n", text.c_str());
+			cliPrint("ERROR: %s\n", text.c_str());
 		else
-			printf("ERROR: Plugin '%s': %s\n", utf8ToAnsiLossy(prepared.errorPlugin).c_str(), text.c_str());
-		QDebugOut("ERROR: %s", text.c_str());
+			cliPrint("ERROR: Plugin '%s': %s\n", utf8ToAnsiLossy(prepared.errorPlugin).c_str(), text.c_str());
 	}
 	if (!bPrepared)
 		return FALSE;
@@ -331,23 +317,22 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	for (size_t i = 0; i < reports.size(); i++)
 	{
 		// Reports are UTF-8
-		printf("%s\n", utf8ToAnsiLossy(formatGameReportLine(reports[i])).c_str());
+		cliPrint("%s\n", utf8ToAnsiLossy(formatGameReportLine(reports[i])).c_str());
 	}
 
 	// The same lines, kept for a plugin's author to read afterwards
 	if (!pluginLog.empty())
 	{
 		if (writeGameReportLog(pluginLog, reports))
-			printf("What the plugins reported was written to %s\n", pluginLog.c_str());
+			cliPrint("What the plugins reported was written to %s\n", pluginLog.c_str());
 		else
-			printf("ERROR: What the plugins reported could not be written to %s\n", pluginLog.c_str());
+			cliPrint("ERROR: What the plugins reported could not be written to %s\n", pluginLog.c_str());
 	}
 
 	// A plugin that stopped the game has said why itself
 	if (launcher.outcome() == LaunchOutcome::Failed)
 	{
-		printf("%s\n", LaunchProblemTexts().failed.c_str());
-		QDebugOut("The patch failed");
+		cliPrint("%s\n", LaunchProblemTexts().failed.c_str());
 	}
 
 	return launcher.succeeded();
@@ -358,58 +343,56 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 
 BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 {
-	printf("MPQDraft CLI - SEMPQ Creation Mode\n");
-	QDebugOut("MPQDraft CLI - SEMPQ Creation Mode");
+	cliPrint("MPQDraft CLI - SEMPQ Creation Mode\n");
 
 	// Print configuration
-	printf("Output: %s\n", cmd.outputPath.c_str());
-	printf("Name: %s\n", cmd.sempqName.c_str());
-	printf("MPQ: %s\n", cmd.mpqPath.c_str());
+	cliPrint("Output: %s\n", cmd.outputPath.c_str());
+	cliPrint("Name: %s\n", cmd.sempqName.c_str());
+	cliPrint("MPQ: %s\n", cmd.mpqPath.c_str());
 
 	switch (cmd.mode)
 	{
 		case SEMPQTargetMode::SupportedGame:
-			printf("Mode: Supported Game\n");
-			printf("  Game alias: %s\n", cmd.gameName.c_str());
+			cliPrint("Mode: Supported Game\n");
+			cliPrint("  Game alias: %s\n", cmd.gameName.c_str());
 			break;
 
 		case SEMPQTargetMode::CustomRegistry:
-			printf("Mode: Custom Registry\n");
-			printf("  Registry Key: %s\n", cmd.registryKey.c_str());
-			printf("  Registry Value: %s\n", cmd.registryValue.c_str());
-			printf("  Full Path: %s\n", cmd.fullPath ? "yes" : "no");
+			cliPrint("Mode: Custom Registry\n");
+			cliPrint("  Registry Key: %s\n", cmd.registryKey.c_str());
+			cliPrint("  Registry Value: %s\n", cmd.registryValue.c_str());
+			cliPrint("  Full Path: %s\n", cmd.fullPath ? "yes" : "no");
 			if (!cmd.fullPath)
 			{
-				printf("  Exe File: %s\n", cmd.exeFileName.c_str());
-				printf("  Target File: %s\n", cmd.targetFileName.c_str());
+				cliPrint("  Exe File: %s\n", cmd.exeFileName.c_str());
+				cliPrint("  Target File: %s\n", cmd.targetFileName.c_str());
 			}
 			break;
 
 		case SEMPQTargetMode::CustomTarget:
-			printf("Mode: Custom Target\n");
-			printf("  Target: %s\n", cmd.targetPath.c_str());
+			cliPrint("Mode: Custom Target\n");
+			cliPrint("  Target: %s\n", cmd.targetPath.c_str());
 			break;
 	}
 
 	if (!cmd.parameters.empty())
-		printf("Parameters: %s\n", cmd.parameters.c_str());
-	printf("Extended redirection: %s\n", cmd.extendedRedir ? "enabled" : "disabled");
-	printf("No spawning: %s\n", cmd.noSpawning ? "enabled" : "disabled");
-	printf("Shunt count: %d\n", cmd.shuntCount);
+		cliPrint("Parameters: %s\n", cmd.parameters.c_str());
+	cliPrint("Extended redirection: %s\n", cmd.extendedRedir ? "enabled" : "disabled");
+	cliPrint("No spawning: %s\n", cmd.noSpawning ? "enabled" : "disabled");
+	cliPrint("Shunt count: %d\n", cmd.shuntCount);
 	if (!cmd.iconPath.empty())
-		printf("Icon: %s\n", cmd.iconPath.c_str());
+		cliPrint("Icon: %s\n", cmd.iconPath.c_str());
 
-	printf("Plugin files (%d):\n", (int)cmd.plugins.size());
+	cliPrint("Plugin files (%d):\n", (int)cmd.plugins.size());
 	for (size_t i = 0; i < cmd.plugins.size(); i++)
 	{
-		printf("  [%d] %s\n", (int)i, cmd.plugins[i].c_str());
+		cliPrint("  [%d] %s\n", (int)i, cmd.plugins[i].c_str());
 	}
 
 	// Nobody can be asked here whether to replace a file. A SEMPQ is replaced, as when a mod's is made again, but any other file is most likely a mistake.
 	if (!cmd.overwrite && GetFileAttributesA(cmd.outputPath.c_str()) != INVALID_FILE_ATTRIBUTES && !isSEMPQFile(cmd.outputPath))
 	{
-		printf("ERROR: The output file already exists, and isn't a SEMPQ: %s\nUse --overwrite to replace it.\n", cmd.outputPath.c_str());
-		QDebugOut("The output file already exists, and isn't a SEMPQ");
+		cliPrint("ERROR: The output file already exists, and isn't a SEMPQ: %s\nUse --overwrite to replace it.\n", cmd.outputPath.c_str());
 		return FALSE;
 	}
 
@@ -431,7 +414,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 
 			if (!findGameByAlias(cmd.gameName, &game, &comp))
 			{
-				printf("ERROR: Game alias '%s' not found\n", cmd.gameName.c_str());
+				cliPrint("ERROR: Game alias '%s' not found\n", cmd.gameName.c_str());
 				return FALSE;
 			}
 
@@ -489,15 +472,14 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 
 		if (!LoadPluginModules(pluginManager, cmd.plugins, cmd.pluginOptions, readiness, tempFolder.path, params.pluginModules))
 		{
-			printf("Failed to load plugin modules\n");
-			QDebugOut("Failed to load plugin modules");
+			cliPrint("Failed to load plugin modules\n");
 			return FALSE;
 		}
 	}
 
 	// Progress callback
 	auto progressCallback = [](int progress, const std::string& status) {
-		printf("[%3d%%] %s", progress, status.c_str());
+		cliPrint("[%3d%%] %s", progress, status.c_str());
 	};
 
 	// Cancellation check (always return false - no cancellation in CLI)
@@ -507,17 +489,16 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 	SEMPQCreator creator(embeddedSEMPQBinaries());
 	CoreMessage errorMessage;
 
-	printf("\nCreating SEMPQ...\n");
+	cliPrint("\nCreating SEMPQ...\n");
 	bool success = creator.createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
 
 	if (!success)
 	{
 		const std::string text = utf8ToAnsiLossy(errorMessage.text());
-		printf("\nERROR: Failed to create SEMPQ: %s\n", text.c_str());
-		QDebugOut("Failed to create SEMPQ: %s", text.c_str());
+		cliPrint("\nERROR: Failed to create SEMPQ: %s\n", text.c_str());
 		return FALSE;
 	}
 
-	printf("\nSEMPQ created successfully: %s\n", cmd.outputPath.c_str());
+	cliPrint("\nSEMPQ created successfully: %s\n", cmd.outputPath.c_str());
 	return TRUE;
 }

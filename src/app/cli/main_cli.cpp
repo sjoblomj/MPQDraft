@@ -40,9 +40,19 @@ int runCli(int argc, char** argv)
 	if (!parseStatus)
 	{
 		printf("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
-		QDebugOut("Command line parsing error");
 		return 1;
 	}
+
+	// The debug log, turned on with --debug-log or MPQDRAFT_DEBUG_LOG. The game that's started
+	// gets the same folder, and so does anything else that looks for it in the environment.
+	if (!cmdParser.GetDebugLogFolder().empty())
+		SetEnvironmentVariableA("MPQDRAFT_DEBUG_LOG", cmdParser.GetDebugLogFolder().c_str());
+	QDebugOpenLogFile("MPQDraft", NULL, 0);
+	struct LogCloser
+	{
+		~LogCloser() { QDebugCloseLogFile(); }
+	} closeLog;
+	QDebugWriteEntry("MPQDraft's command line, version %s", MPQDRAFT_VERSION);
 
 	// Handle commands
 	switch (cmdParser.GetCommandType())

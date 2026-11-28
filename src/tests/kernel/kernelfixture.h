@@ -255,7 +255,7 @@ protected:
 	DWORD shuntCount = 0;
 	// What runGame's request has besides: the language, the host and the
 	// report file, if they're set
-	std::string language, reportFile;
+	std::string language, reportFile, debugLogFolder;
 	const MPQDRAFTHOST2* host = NULL;
 	// If set, runGame calls this on the test's thread once the patcher has been
 	// started, before waiting for the game to end
@@ -403,6 +403,7 @@ protected:
 		request.lpszLanguage = language.empty() ? NULL : language.c_str();
 		request.lpszReportFile = reportFile.empty() ? NULL : reportFile.c_str();
 		request.lpHost = host;
+		request.lpszDebugLogFolder = debugLogFolder.empty() ? NULL : debugLogFolder.c_str();
 
 		GameRun run;
 		QScopedPointer<QThread> thread(QThread::create([&]() {
@@ -524,6 +525,7 @@ protected slots:
 		host = NULL;
 		language.clear();
 		reportFile.clear();
+		debugLogFolder.clear();
 	}
 
 	// What the next games' requests have

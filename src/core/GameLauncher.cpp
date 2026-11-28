@@ -154,6 +154,7 @@ bool GameLauncher::start()
 	request.lpszLanguage = m_launch.language.empty() ? NULL : m_launch.language.c_str();
 	request.lpszReportFile = m_reportFile.empty() ? NULL : m_reportFile.c_str();
 	request.lpHost = m_launch.host;
+	request.lpszDebugLogFolder = m_launch.debugLogFolder.empty() ? NULL : m_launch.debugLogFolder.c_str();
 
 	m_lpSession = pfnStart(&request);
 	if (!m_lpSession)

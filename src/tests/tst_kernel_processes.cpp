@@ -29,6 +29,28 @@ private slots:
 	// --- Starting a game without waiting for it -----------------------------
 
 	// MPQDraft's wizard starts the game and then waits elsewhere, so its window isn't stuck while the game runs
+	// The log that the user's MPQDRAFT_DEBUG_LOG turns on, written in the game, in the folder the request names
+	void theGameWritesADebugLogWhenAskedTo()
+	{
+		QDir().mkpath(inTemp("logs"));
+		debugLogFolder = inTemp("logs").toStdString();
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(run.bFinished);
+
+		const QStringList logs = QDir(inTemp("logs")).entryList({"MPQDraft Patcher log - *.txt"}, QDir::Files);
+		QVERIFY2(!logs.isEmpty(), qPrintable(QDir(inTemp("logs")).entryList().join(", ")));
+		QFile log(QDir(inTemp("logs")).filePath(logs.first()));
+		QVERIFY(log.open(QIODevice::ReadOnly));
+		QVERIFY(log.readAll().contains("MPQDraftInitialize"));
+	}
+
+	void withoutAFolderTheGameWritesNoLog()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(run.bFinished);
+		QCOMPARE(QDir(tempDir->path()).entryList({"*log - *.txt"}, QDir::Files), QStringList());
+	}
+
 	void aGameCanBeStartedWithoutWaitingForItToEnd()
 	{
 		startThenWait = true;

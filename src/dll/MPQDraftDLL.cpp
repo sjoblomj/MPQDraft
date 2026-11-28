@@ -100,11 +100,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	if (!IsValidPatcherData(pData, nDataSize))
 		return FALSE;
 
-	// Open and write the header for the debug log
-	// Without a log file, nothing is logged, which mustn't stop the game
-	QDebugOpenLogFile("MPQDraft Patcher", NULL, 0);
-
-	QDebugWriteEntry("MPQDraftInitialize(%p (%p), %lu)", pData, pData->hPatchContext, nDataSize);
 
 #ifdef _DEBUG
 	// This is a feature I've used plenty to debug the patching system. If you hold down shift and control while this process is starting up, it will ask you if you want to break into the debugger. If you attach to the process with a debugger then, it will throw a breakpoint exception before most of the patching code gets executed.
@@ -123,10 +118,16 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 	// Map the patch context so that we can begin patching
 	g_patch.lpPatchContext = OpenContextHandle(pData->hPatchContext);
-	QDebugWriteEntry("MPQDraftInitialize : OpenContextHandle returned %p", g_patch.lpPatchContext);
-
 	if (!g_patch.lpPatchContext)
 		return FALSE;
+
+	// The debug log, if whoever started the game asked for one. Without a log file, nothing is logged, which mustn't stop the game.
+	char szDebugLogFolder[sizeof(g_patch.lpPatchContext->szDebugLogFolder)];
+	memcpy(szDebugLogFolder, g_patch.lpPatchContext->szDebugLogFolder, sizeof(szDebugLogFolder));
+	szDebugLogFolder[sizeof(szDebugLogFolder) - 1] = '\0';
+	if (szDebugLogFolder[0])
+		QDebugOpenLogFileIn(szDebugLogFolder, "MPQDraft Patcher", NULL, 0);
+	QDebugWriteEntry("MPQDraftInitialize(%p (%p), %lu): process %lu, context %p", pData, pData->hPatchContext, nDataSize, GetCurrentProcessId(), g_patch.lpPatchContext);
 
 	g_patch.hPatchContext = pData->hPatchContext;
 

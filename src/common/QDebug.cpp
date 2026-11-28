@@ -17,15 +17,58 @@ char g_szLogFileName[MAX_PATH + 1];
 
 HANDLE g_hLogFile = INVALID_HANDLE_VALUE;
 
+std::string QDebugLogFolder()
+{
+	char szValue[MAX_PATH + 1];
+	const DWORD nLength = GetEnvironmentVariableA("MPQDRAFT_DEBUG_LOG", szValue, sizeof(szValue));
+	if (!nLength && GetLastError() == ERROR_ENVVAR_NOT_FOUND)
+		return std::string();
+
+	// A folder that's there, or else the temporary folder
+	if (nLength && nLength < sizeof(szValue))
+	{
+		const DWORD dwAttributes = GetFileAttributesA(szValue);
+		if (dwAttributes != INVALID_FILE_ATTRIBUTES && (dwAttributes & FILE_ATTRIBUTE_DIRECTORY))
+		{
+			std::string folder = szValue;
+			while (folder.size() > 3 && (folder.back() == '\\' || folder.back() == '/'))
+				folder.pop_back();
+			return folder;
+		}
+	}
+
+	char szTempDirPath[MAX_PATH + 1];
+	const DWORD nTempDirLength = GetTempPathA(sizeof(szTempDirPath), szTempDirPath);
+	if (!nTempDirLength || nTempDirLength >= sizeof(szTempDirPath))
+		return std::string();
+	std::string folder = szTempDirPath;
+	if (folder.size() > 3 && folder.back() == '\\')
+		folder.pop_back();
+	return folder;
+}
+
+BOOL WINAPI QDebugOpenLogFile(LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dwBufferLen)
+{
+	const std::string folder = QDebugLogFolder();
+	return QDebugOpenLogFileIn(folder.c_str(), lpszAppName, lpszFileName, dwBufferLen);
+}
+
 BOOL WINAPI QDebugOpenLogFileFn(LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dwBufferLen)
 {
-	assert(lpszAppName);
-	assert(g_hLogFile == INVALID_HANDLE_VALUE);
-
 	// Get the temporary file path, which ends in a backslash
 	char szTempDirPath[MAX_PATH + 1];
 	DWORD nTempDirLength = GetTempPath(sizeof(szTempDirPath), szTempDirPath);
 	if (!nTempDirLength || nTempDirLength >= sizeof(szTempDirPath))
+		return FALSE;
+	szTempDirPath[nTempDirLength - 1] = '\0';
+	return QDebugOpenLogFileIn(szTempDirPath, lpszAppName, lpszFileName, dwBufferLen);
+}
+
+BOOL WINAPI QDebugOpenLogFileIn(LPCSTR lpszFolder, LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dwBufferLen)
+{
+	assert(lpszAppName);
+	assert(g_hLogFile == INVALID_HANDLE_VALUE);
+	if (!lpszFolder || !lpszFolder[0] || g_hLogFile != INVALID_HANDLE_VALUE)
 		return FALSE;
 
 	// Build the filename to use for the log file from the app name, the date, and the time
@@ -34,7 +77,7 @@ BOOL WINAPI QDebugOpenLogFileFn(LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dw
 
 	GetLocalTime(&time);
 
-	int nLength = snprintf(szFileName, sizeof(szFileName), "%s%s log - %.4d.%.2d.%.2d.%.2d.%.2d.%.2d.%.4d.txt", szTempDirPath, lpszAppName, time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds);
+	int nLength = snprintf(szFileName, sizeof(szFileName), "%s\\%s log - %.4d.%.2d.%.2d.%.2d.%.2d.%.2d.%.4d.txt", lpszFolder, lpszAppName, time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds);
 	if (nLength < 0 || nLength >= MAX_PATH)
 		return FALSE;
 
@@ -134,18 +177,4 @@ BOOL __cdecl QDebugWriteEntryFn(LPCSTR lpszFormat, va_list params)
 	DWORD dwBytesWritten;
 
 	return WriteFile(g_hLogFile, szLogBuffer, dwStringOffset, &dwBytesWritten, NULL);
-}
-
-void WINAPIV QDebugOut(const TCHAR* fmt, ...) {
-	// wvsprintf writes at most 1024 characters, which leaves room for the line break
-	TCHAR s[1026];
-	va_list args;
-	va_start(args, fmt);
-	int nLength = wvsprintf(s, fmt, args);
-	va_end(args);
-	if (nLength < 0)
-		nLength = 0;
-	s[nLength] = TEXT('\n');
-	s[nLength + 1] = TEXT('\0');
-	OutputDebugString(s);
 }

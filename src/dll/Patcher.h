@@ -50,6 +50,9 @@ struct MPQDRAFTPATCHCONTEXT
 	// The file that collects what plugins report in the game, as the request named it, or empty if nothing collects it. Constant.
 	char szReportFile[MPQDRAFT_MAX_PATH];
 
+	// The folder the game's processes write their debug logs to, as the request named it, or empty for none. Constant.
+	char szDebugLogFolder[MPQDRAFT_MAX_PATH];
+
 	// The name of the event that MPQDraft waits for, which the game's processes hold. See WaitForContextClose. Constant.
 	char szRunningName[64];
 };
@@ -75,6 +78,8 @@ BOOL CreatePatchContext(
 	// The language plugins are told, or NULL or empty for the Windows display language, and the file that collects the game's reports, or NULL or empty for none. Checked by the caller.
 	IN OPTIONAL LPCSTR lpszLanguage,
 	IN OPTIONAL LPCSTR lpszReportFile,
+	// The folder for the game's debug logs, or NULL or empty for none
+	IN OPTIONAL LPCSTR lpszDebugLogFolder,
 
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,

@@ -9,6 +9,9 @@
 #include "app/cli/Console.h"
 #include <windows.h>
 #include <stdio.h>
+#include <stdarg.h>
+#include <string>
+#include "common/QDebug.h"
 
 // The terminal's code page before it was changed, or 0 if it wasn't
 static UINT nOriginalCodePage = 0;
@@ -56,4 +59,43 @@ void detachFromParentConsole()
 	nOriginalCodePage = 0;
 	bAttached = false;
 	FreeConsole();
+}
+
+void cliPrint(const char* lpszFormat, ...)
+{
+	va_list params;
+	va_start(params, lpszFormat);
+	char szText[4096];
+	const int nLength = vsnprintf(szText, sizeof(szText), lpszFormat, params);
+	va_end(params);
+	if (nLength < 0)
+		return;
+
+	// Longer than the buffer, it's printed whole all the same
+	if ((size_t)nLength >= sizeof(szText))
+	{
+		std::string text(nLength + 1, '\0');
+		va_start(params, lpszFormat);
+		vsnprintf(&text[0], text.size(), lpszFormat, params);
+		va_end(params);
+		fputs(text.c_str(), stdout);
+	}
+	else
+		fputs(szText, stdout);
+
+	// One entry for each line, without the line breaks
+	if (QDebugIsLogging())
+	{
+		std::string lines = szText;
+		size_t start = 0;
+		while (start < lines.size())
+		{
+			size_t end = lines.find('\n', start);
+			if (end == std::string::npos)
+				end = lines.size();
+			if (end > start)
+				QDebugWriteEntry("%s", lines.substr(start, end - start).c_str());
+			start = end + 1;
+		}
+	}
 }
