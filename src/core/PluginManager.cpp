@@ -195,6 +195,11 @@ static void WINAPI reportReadiness(const MPQDRAFTREADINESS2 *lpContext, DWORD dw
     while (length < MAX_READINESS_MESSAGE && lpszMessage[length]) {
         length++;
     }
+    // Cut off before a letter that doesn't fit, rather than in the middle of it. The bytes
+    // that go on with a letter are 10xxxxxx, and a letter has at most three of them.
+    for (int i = 0; i < 3 && length > 0 && ((unsigned char)lpszMessage[length] & 0xC0) == 0x80; i++) {
+        length--;
+    }
     std::string text(lpszMessage, length);
     if (!IsValidUtf8(text)) {
         activeReadinessCall->messages->push_back({activeReadinessCall->pluginName, dwSeverity != MPQDRAFT_REPORT_WARNING,

@@ -134,6 +134,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
 		qunsetenv("MPQDRAFT_TEST_WARN");
+		qunsetenv("MPQDRAFT_TEST_LONG_WARNING");
 		qunsetenv("MPQDRAFT_TEST_NO_CHECK");
 		qunsetenv("MPQDRAFT_TEST_GUARDED");
 		PluginManager::setLanguage("");
@@ -1280,6 +1281,20 @@ private slots:
 		QVERIFY(messages[0].error);
 		QCOMPARE(QString::fromStdString(messages[0].pluginName), QString("Test plugin 2"));
 		QCOMPARE(QString::fromStdString(messages[0].text.text()), QString("No file chosen"));
+	}
+
+	// It's cut off at 4096 bytes, before a letter that wouldn't fit, rather than replaced
+	void aLongMessageIsCutOffBetweenLetters()
+	{
+		qputenv("MPQDRAFT_TEST_LONG_WARNING", "1");
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.checkReadiness(readinessFor({newStylePluginPath()}), messages));
+		QCOMPARE((int)messages.size(), 1);
+		QCOMPARE(QString::fromStdString(messages[0].text.text()), QString(4095, 'a'));
 	}
 
 	void warningsDontStopThePlugin()

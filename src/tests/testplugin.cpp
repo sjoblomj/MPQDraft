@@ -54,6 +54,8 @@
 // MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE, and the new-style
 // plugin's CheckReady report the error "No file chosen". MPQDRAFT_TEST_WARN
 // makes CheckReady report two warnings, "Untested game version" and "Café".
+// MPQDRAFT_TEST_LONG_WARNING makes it report a warning of 4095 'a's, then "é"
+// and "b", so that the é is across the 4096th byte.
 // CheckReady also reports what it's told, as "ready.<what>=<value>"; see
 // checkReady2, and its settings as "ready.settings=<name>=<value>|...".
 // MPQDRAFT_TEST_NO_CHECK leaves out CheckReady.
@@ -1089,6 +1091,8 @@ static void WINAPI checkReady2(const MPQDRAFTREADINESS2* lpContext)
 		lpContext->Report(lpContext, MPQDRAFT_REPORT_WARNING, "Untested game version");
 		lpContext->Report(lpContext, MPQDRAFT_REPORT_WARNING, "Caf\xC3\xA9");
 	}
+	if (isSet("MPQDRAFT_TEST_LONG_WARNING"))
+		lpContext->Report(lpContext, MPQDRAFT_REPORT_WARNING, (std::string(4095, 'a') + "\xC3\xA9" "b").c_str());
 }
 
 static const char* fileNameOf(const char* lpszPath)
