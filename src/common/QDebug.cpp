@@ -57,7 +57,7 @@ BOOL WINAPI QDebugOpenLogFileFn(LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dw
 {
 	// Get the temporary file path, which ends in a backslash
 	char szTempDirPath[MAX_PATH + 1];
-	DWORD nTempDirLength = GetTempPath(sizeof(szTempDirPath), szTempDirPath);
+	DWORD nTempDirLength = GetTempPathA(sizeof(szTempDirPath), szTempDirPath);
 	if (!nTempDirLength || nTempDirLength >= sizeof(szTempDirPath))
 		return FALSE;
 	szTempDirPath[nTempDirLength - 1] = '\0';
@@ -82,7 +82,7 @@ BOOL WINAPI QDebugOpenLogFileIn(LPCSTR lpszFolder, LPCSTR lpszAppName, LPSTR lps
 		return FALSE;
 
 	// Create the file
-	HANDLE hLogFile = CreateFile(szFileName, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	HANDLE hLogFile = CreateFileA(szFileName, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
 	if (hLogFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
@@ -135,7 +135,7 @@ BOOL WINAPI QDebugCloseDeleteLogFileFn()
 	g_hLogFile = INVALID_HANDLE_VALUE;
 
 	// Delete the log file
-	DeleteFile(g_szLogFileName);
+	DeleteFileA(g_szLogFileName);
 
 	return TRUE;
 }

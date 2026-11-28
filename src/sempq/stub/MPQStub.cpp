@@ -58,12 +58,12 @@ BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
 static BOOL ReadTargetFromRegistry(IN HKEY hRoot, IN const PATCHTARGETEX &patchTarget, OUT LPSTR lpszValue, IN DWORD nValueSize)
 {
 	HKEY hKey;
-	if (RegOpenKeyEx(hRoot, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+	if (RegOpenKeyExA(hRoot, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
 		return FALSE;
 
 	// Room is left for the end of the text, which the registry needn't have stored
 	DWORD dwValueType = REG_NONE, dwValueSize = nValueSize - 1;
-	const LONG nResult = RegQueryValueEx(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)lpszValue, &dwValueSize);
+	const LONG nResult = RegQueryValueExA(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)lpszValue, &dwValueSize);
 	RegCloseKey(hKey);
 
 	if (nResult != ERROR_SUCCESS || (dwValueType != REG_SZ && dwValueType != REG_EXPAND_SZ))
@@ -71,8 +71,8 @@ static BOOL ReadTargetFromRegistry(IN HKEY hRoot, IN const PATCHTARGETEX &patchT
 	lpszValue[dwValueSize] = '\0';
 
 	if (patchTarget.bValueIsFileName)
-		return PathFileExists(lpszValue) && !PathIsDirectory(lpszValue);
-	return PathIsDirectory(lpszValue) != FALSE;
+		return PathFileExistsA(lpszValue) && !PathIsDirectoryA(lpszValue);
+	return PathIsDirectoryA(lpszValue) != FALSE;
 }
 
 // Locates the actual patch target path and spawn path based on the info in the PATCHTARGETEX
@@ -122,7 +122,7 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	}
 
 	// Verify the paths are correct
-	if (!PathFileExists(szTargetPath) || !PathFileExists(szSpawnPath))
+	if (!PathFileExistsA(szTargetPath) || !PathFileExistsA(szSpawnPath))
 		return FALSE;
 
 	// Return whatever information is requested
@@ -261,7 +261,7 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	assert(lpSEMPQPath);
 
 	// Open the SEMPQ. We can't pull it directly out of memory for various reasons.
-	HANDLE hSEMPQ = CreateFile(lpSEMPQPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE hSEMPQ = CreateFileA(lpSEMPQPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hSEMPQ == INVALID_HANDLE_VALUE)
 		return FALSE;
 
@@ -273,7 +273,7 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 		CloseHandle(hSEMPQ);
 		return FALSE;
 	}
-	HANDLE hSEMPQMapping = CreateFileMapping(hSEMPQ, NULL, PAGE_READONLY, 0, dwSEMPQSize, NULL);
+	HANDLE hSEMPQMapping = CreateFileMappingA(hSEMPQ, NULL, PAGE_READONLY, 0, dwSEMPQSize, NULL);
 
 	CloseHandle(hSEMPQ);
 	if (!hSEMPQMapping)
@@ -326,7 +326,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 
 	if (!FindStubData(lpStubData, &dwStubDataSize))
 	{
-		MessageBox(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
+		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
 			"Self-Executing MPQ", MB_OK | MB_ICONSTOP);
 
 		return 1;
@@ -338,14 +338,14 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 		szMessage[MAX_PATH + 1];
 
 	// Get the name of the SEMPQ
-	GetModuleFileName(NULL, szMPQPath, MAX_PATH);
+	GetModuleFileNameA(NULL, szMPQPath, MAX_PATH);
 
 
 	// Find the patch target and its paths
 	if (!LocatePatchTarget(lpStubData->patchTarget, szSpawnPath, szTargetPath))
 	{
 		sprintf(szMessage, "Unable to locate the target to patch.");
-		MessageBox(NULL, szMessage, lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
+		MessageBoxA(NULL, szMessage, lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
 
 		return 1;
 	}
@@ -405,7 +405,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 
 	if (bCorrupted)
 	{
-		MessageBox(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
+		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
 			lpStubData->szCustomName, MB_OK | MB_ICONEXCLAMATION);
 		return 1;
 	}

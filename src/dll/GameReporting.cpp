@@ -71,7 +71,7 @@ void FatalGameError(IN const std::string &message)
 	if (g_patch.szReportFile[0])
 		ReportOwnError(g_patch.szReportFile, message);
 	else
-		MessageBox(NULL, gameErrorWindowText(message).c_str(), "MPQDraft Error", MB_OK | MB_ICONSTOP);
+		MessageBoxA(NULL, gameErrorWindowText(message).c_str(), "MPQDraft Error", MB_OK | MB_ICONSTOP);
 }
 
 void WriteGameNote(IN const char *lpszNote)

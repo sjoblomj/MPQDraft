@@ -222,7 +222,7 @@ static DWORD WalkImportTable(IN HMODULE hModule, IN const IMPORTVISITOR &visitor
 			continue;
 
 		// The reason the module is looked up is that there are many forms its name may appear as in the import table, and we want to catch all of them that refer to the module exporting the function we're going to patch. So I figured why not just call GetModuleHandle on the string in the import table, and let Windows do the comparison for us? It doesn't know some names, such as some API set names, which are then NULL.
-		HMODULE hImportedModule = GetModuleHandle(szImportName);
+		HMODULE hImportedModule = GetModuleHandleA(szImportName);
 
 		if (lpfnImported && hImportedModule)
 		{
@@ -371,7 +371,7 @@ DWORD WINAPI PatchImportEntry(
 	// module being imported from is equal to a module that we've already
 	// patched, as there can be many file name forms in the import table (or
 	// specified by the caller, for that matter).
-	HMODULE hExportModule = GetModuleHandle(szModuleName);
+	HMODULE hExportModule = GetModuleHandleA(szModuleName);
 	if (!hExportModule)
 		return (DWORD)-1;
 

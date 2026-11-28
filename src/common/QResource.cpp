@@ -158,7 +158,7 @@ BOOL WINAPI DeleteTemporaryFiles()
 	{
 		EXTRACTEDFILE *pNextExtrFile = pExtrFile->pNext;
 
-		DeleteFile(pExtrFile->szFileName);
+		DeleteFileA(pExtrFile->szFileName);
 		free(pExtrFile);
 
 		pExtrFile = pNextExtrFile;
@@ -178,7 +178,7 @@ BOOL WINAPI LookupResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LPCSTR 
 
 	// This is the basic 3-part Windows resource loading that was basically deprecated in Win32. First you find the resource in the resource directory, then you load it as a memory block, and finally you map the memory block into memory. There was a reason for all of this in Win16, but now it's just annoying.
 	// Note that these functions all handle hModule being NULL by using the current process' EXE.
-	HRSRC hResInfo = FindResource(hModule, lpszResName, lpszResType);
+	HRSRC hResInfo = FindResourceA(hModule, lpszResName, lpszResType);
 	if (!hResInfo)
 		return FALSE;
 
@@ -209,7 +209,7 @@ BOOL WINAPI ExtractResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LPCSTR
 
 	// Open the target file for writing
 	BOOL bRetVal = FALSE;
-	HANDLE hOutFile = CreateFile(lpszFileName, GENERIC_READ 
+	HANDLE hOutFile = CreateFileA(lpszFileName, GENERIC_READ 
 		| GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
 	if (hOutFile != INVALID_HANDLE_VALUE)
 	{
@@ -226,7 +226,7 @@ BOOL WINAPI ExtractResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LPCSTR
 		CloseHandle(hOutFile);
 
 		if (!bRetVal)
-			DeleteFile(lpszFileName);
+			DeleteFileA(lpszFileName);
 	}
 
 	return bRetVal;
@@ -240,8 +240,8 @@ BOOL WINAPI ExtractTempResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LP
 
 	// Obtain a unique file name for the temporary file in the Windows temporary files directory using the standard Windows functions.
 	char szTempDir[MAX_PATH + 1], szTempFileName[MAX_PATH + 1];
-	if (!GetTempPath(MAX_PATH, szTempDir) ||
-		!GetTempFileName(szTempDir, "Resource", 0, szTempFileName))
+	if (!GetTempPathA(MAX_PATH, szTempDir) ||
+		!GetTempFileNameA(szTempDir, "Resource", 0, szTempFileName))
 		return FALSE;
 	
 	// Extract the resource using the functions we already have
@@ -251,7 +251,7 @@ BOOL WINAPI ExtractTempResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LP
 	// Add the file to the temporary file list
 	if (!AddTempFileToList(szTempFileName))
 	{
-		DeleteFile(szTempFileName);
+		DeleteFileA(szTempFileName);
 
 		return FALSE;
 	}
@@ -402,7 +402,7 @@ BOOL WINAPI MapFileIntoMemoryForRead(
 	assert(lpnFileSize);
 
 	// First, open the file for reading
-	HANDLE hFile = CreateFile(lpszFileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE hFile = CreateFileA(lpszFileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
@@ -410,7 +410,7 @@ BOOL WINAPI MapFileIntoMemoryForRead(
 	*lpnFileSize = GetFileSize(hFile, NULL);
 
 	// Create the file mapping object for it. Note that we will close the file immediately afterwards, as the existence of the file mapping object will keep the file open.
-	HANDLE hFileMap = CreateFileMapping(hFile, NULL, PAGE_READONLY, 0, 0, NULL);
+	HANDLE hFileMap = CreateFileMappingA(hFile, NULL, PAGE_READONLY, 0, 0, NULL);
 	CloseHandle(hFile);
 	if (!hFileMap)
 		return FALSE;
@@ -435,7 +435,7 @@ EFSHANDLEFORWRITE WINAPI OpenEFSFileForWrite(
 	// First, open the file on disk
 	HANDLE hEFSFile;
 
-	hEFSFile = CreateFile(lpszFileName, GENERIC_READ | GENERIC_WRITE, 
+	hEFSFile = CreateFileA(lpszFileName, GENERIC_READ | GENERIC_WRITE, 
 		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hEFSFile == INVALID_HANDLE_VALUE)
 		return FALSE;
@@ -705,7 +705,7 @@ BOOL WINAPI AddToEFSFile(
 	}
 
 	// Open the file to add to the EFS archive
-	HANDLE hFile = CreateFile(lpszFileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE hFile = CreateFileA(lpszFileName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
@@ -852,7 +852,7 @@ BOOL WINAPI ExtractEFSFile(
 		return FALSE;
 
 	// Open the output file
-	HANDLE hOutFile = CreateFile(lpszFileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	HANDLE hOutFile = CreateFileA(lpszFileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
 	if (hOutFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
@@ -872,7 +872,7 @@ BOOL WINAPI ExtractEFSFile(
 
 	// Delete the file if extraction failed
 	if (!bRetVal)
-		DeleteFile(lpszFileName);
+		DeleteFileA(lpszFileName);
 
 	return bRetVal;
 }
@@ -890,8 +890,8 @@ BOOL WINAPI ExtractTempEFSFile(
 	// Once more, as before
 	// Get a unique file name in the Windows temporary file path
 	char szTempDir[MAX_PATH + 1], szTempFileName[MAX_PATH + 1];
-	if (!GetTempPath(MAX_PATH, szTempDir) ||
-		!GetTempFileName(szTempDir, "Embedded", 0, szTempFileName))
+	if (!GetTempPathA(MAX_PATH, szTempDir) ||
+		!GetTempFileNameA(szTempDir, "Embedded", 0, szTempFileName))
 		return FALSE;
 
 	// Do the extraction
@@ -901,7 +901,7 @@ BOOL WINAPI ExtractTempEFSFile(
 	// Add the extracted file to the temporary file list
 	if (!AddTempFileToList(szTempFileName))
 	{
-		DeleteFile(szTempFileName);
+		DeleteFileA(szTempFileName);
 
 		return FALSE;
 	}

@@ -296,7 +296,7 @@ bool SEMPQCreator::createSEMPQ(
 	if (hasMPQ)
 	{
 		// Check if MPQ file exists
-		DWORD dwAttrib = GetFileAttributes(params.mpqPath.c_str());
+		DWORD dwAttrib = GetFileAttributesA(params.mpqPath.c_str());
 		if (dwAttrib == INVALID_FILE_ATTRIBUTES || (dwAttrib & FILE_ATTRIBUTE_DIRECTORY))
 		{
 			errorMessage = CoreMessage(CoreMessageCode::MPQMissing, {utf8Path(params.mpqPath)});
@@ -383,14 +383,14 @@ static DWORD GetStubDataWriteOffset(const std::string& stubFileName)
 		return 0;
 
 	// Load the stub as a data file
-	HMODULE hStub = LoadLibraryEx(stubFileName.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	HMODULE hStub = LoadLibraryExA(stubFileName.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
 	if (!hStub)
 		return 0;
 
 	DWORD dwRetVal = 0;
 
 	// The three steps to getting a resource pointer: find, load, and lock
-	HRSRC hStubData = FindResource(hStub, "STUBDATA", "BIN");
+	HRSRC hStubData = FindResourceA(hStub, "STUBDATA", "BIN");
 	if (hStubData)
 	{
 		HGLOBAL hStubDataGlobal = LoadResource(hStub, hStubData);
@@ -448,7 +448,7 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	}
 
 	// Open the file, and...
-	const ScopedHandle hSEMPQ(CreateFile(filePath.c_str(),
+	const ScopedHandle hSEMPQ(CreateFileA(filePath.c_str(),
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL));
 	if (!hSEMPQ.valid())
 	{
@@ -614,7 +614,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "Writing MPQ Data...\n");
 
 	// Open the SEMPQ file for writing
-	const ScopedHandle sempqFile(CreateFile(filePath.c_str(),
+	const ScopedHandle sempqFile(CreateFileA(filePath.c_str(),
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL));
 	if (!sempqFile.valid())
 	{
@@ -624,7 +624,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	const HANDLE hSEMPQ = sempqFile.get();
 
 	// Open the MPQ file for reading
-	const ScopedHandle mpqFile(CreateFile(params.mpqPath.c_str(), GENERIC_READ,
+	const ScopedHandle mpqFile(CreateFileA(params.mpqPath.c_str(), GENERIC_READ,
 		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL));
 	if (!mpqFile.valid()) {
 		errorMessage = CoreMessage(CoreMessageCode::CantOpenMPQ, {utf8Path(params.mpqPath)});
@@ -780,7 +780,7 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 		// Custom one
 		// Create the target path
 		targetDirectory = parentDirectory(params.target.programPath);
-		const char* lpszFileName = PathFindFileName(params.target.programPath.c_str());
+		const char* lpszFileName = PathFindFileNameA(params.target.programPath.c_str());
 
 		if (!lpszFileName || !*lpszFileName)
 		{
@@ -936,8 +936,8 @@ static bool FindIconResources(const std::string& filePath, std::vector<ExistingR
 	if (!hProgram)
 		return false;
 
-	EnumResourceNamesA(hProgram, RT_GROUP_ICON, AddExistingResourcesByName, (LONG_PTR)&resources);
-	EnumResourceNamesA(hProgram, RT_ICON, AddExistingResourcesByName, (LONG_PTR)&resources);
+	EnumResourceNamesA(hProgram, MAKEINTRESOURCEA(14) /* RT_GROUP_ICON */, AddExistingResourcesByName, (LONG_PTR)&resources);
+	EnumResourceNamesA(hProgram, MAKEINTRESOURCEA(3) /* RT_ICON */, AddExistingResourcesByName, (LONG_PTR)&resources);
 
 	// The file has to be let go of before its resources can be changed
 	FreeLibrary(hProgram);
@@ -961,7 +961,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		progressCallback(WRITE_STUB_INITIAL_PROGRESS + 2, "Writing Custom Icon...\n");
 
 	// Check if icon file exists
-	DWORD dwAttrib = GetFileAttributes(params.iconPath.c_str());
+	DWORD dwAttrib = GetFileAttributesA(params.iconPath.c_str());
 	if (dwAttrib == INVALID_FILE_ATTRIBUTES || (dwAttrib & FILE_ATTRIBUTE_DIRECTORY))
 	{
 		errorMessage = CoreMessage(CoreMessageCode::IconMissing, {utf8Path(params.iconPath)});
@@ -969,7 +969,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	// Open and read the icon file
-	const ScopedHandle iconFile(CreateFile(params.iconPath.c_str(), GENERIC_READ,
+	const ScopedHandle iconFile(CreateFileA(params.iconPath.c_str(), GENERIC_READ,
 		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL));
 	const HANDLE hIconFile = iconFile.get();
 	if (!iconFile.valid())
@@ -1012,7 +1012,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	// Begin updating resources in the SEMPQ file
-	HANDLE hUpdate = BeginUpdateResource(filePath.c_str(), FALSE);
+	HANDLE hUpdate = BeginUpdateResourceA(filePath.c_str(), FALSE);
 	if (hUpdate == NULL)
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantBeginResourceUpdate, {utf8Path(params.outputPath)});
@@ -1025,7 +1025,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	WORD wIconID = STUB_ICON_ID, wIconLanguage = MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL);
 	for (const ExistingResource& resource : stubIcons)
 	{
-		if (resource.lpszType == RT_GROUP_ICON && resource.bNamedByNumber)
+		if (resource.lpszType == MAKEINTRESOURCEA(14) /* RT_GROUP_ICON */ && resource.bNamedByNumber)
 		{
 			wIconID = resource.wID;
 			wIconLanguage = resource.wLanguage;
@@ -1037,13 +1037,13 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	for (const ExistingResource& resource : stubIcons)
 	{
 		const bool bSameLanguage = resource.bNamedByNumber && resource.wLanguage == wIconLanguage;
-		if (bSameLanguage && resource.lpszType == RT_GROUP_ICON && resource.wID == wIconID)
+		if (bSameLanguage && resource.lpszType == MAKEINTRESOURCEA(14) /* RT_GROUP_ICON */ && resource.wID == wIconID)
 			continue;
-		if (bSameLanguage && resource.lpszType == RT_ICON && resource.wID >= 1 && resource.wID <= nIconCount)
+		if (bSameLanguage && resource.lpszType == MAKEINTRESOURCEA(3) /* RT_ICON */ && resource.wID >= 1 && resource.wID <= nIconCount)
 			continue;
 
-		LPCSTR lpszName = resource.bNamedByNumber ? MAKEINTRESOURCE(resource.wID) : resource.name.c_str();
-		if (!UpdateResource(hUpdate, resource.lpszType, lpszName, resource.wLanguage, NULL, 0))
+		LPCSTR lpszName = resource.bNamedByNumber ? MAKEINTRESOURCEA(resource.wID) : resource.name.c_str();
+		if (!UpdateResourceA(hUpdate, resource.lpszType, lpszName, resource.wLanguage, NULL, 0))
 		{
 			bSuccess = false;
 			errorMessage = CoreMessage(CoreMessageCode::CantRemoveStubIcon);
@@ -1075,7 +1075,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		DWORD dwImageSize = pEntry->dwBytesInRes;
 
 		// Update the RT_ICON resource
-		if (!UpdateResource(hUpdate, RT_ICON, MAKEINTRESOURCE(nIconId),
+		if (!UpdateResourceA(hUpdate, MAKEINTRESOURCEA(3) /* RT_ICON */, MAKEINTRESOURCEA(nIconId),
 			wIconLanguage,
 			lpImageData, dwImageSize))
 		{
@@ -1097,7 +1097,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	// Add the icon itself, which lists the images, in place of the stub's own
 	if (bSuccess)
 	{
-		if (!UpdateResource(hUpdate, RT_GROUP_ICON, MAKEINTRESOURCE(wIconID),
+		if (!UpdateResourceA(hUpdate, MAKEINTRESOURCEA(14) /* RT_GROUP_ICON */, MAKEINTRESOURCEA(wIconID),
 			wIconLanguage,
 			lpGrpIconData, dwGrpIconSize))
 		{
@@ -1106,7 +1106,7 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		}
 	}
 
-	if (!EndUpdateResource(hUpdate, !bSuccess))
+	if (!EndUpdateResourceA(hUpdate, !bSuccess))
 	{
 		if (bSuccess)
 		{

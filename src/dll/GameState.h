@@ -349,7 +349,7 @@ BOOL WINAPI PatchCreateProcessA(
   DWORD dwCreationFlags,					 // creation flags
   LPVOID lpEnvironment,					  // new environment block
   LPCSTR lpCurrentDirectory,				// current directory name
-  LPSTARTUPINFO lpStartupInfo,			   // startup information
+  LPSTARTUPINFOA lpStartupInfo,			   // startup information
   LPPROCESS_INFORMATION lpProcessInformation // process information
 );
 HWND WINAPI PatchCreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam);

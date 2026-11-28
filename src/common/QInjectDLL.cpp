@@ -203,7 +203,7 @@ BOOL GetContainingModule(IN LPCVOID lpFunc, OUT HMODULE *lphModule, OUT LPSTR lp
 	*lphModule = (HMODULE)memInfo.AllocationBase;
 
 	// It looks like a module. Try to get its file name.
-	if (!GetModuleFileName(*lphModule, lpszFileName, nBufferSize))
+	if (!GetModuleFileNameA(*lphModule, lpszFileName, nBufferSize))
 		return FALSE;
 
 	// We got the file name, so it must be a module
@@ -254,7 +254,7 @@ BOOL WINAPI InjectDLLIntoProcessV3(IN HANDLE hTargetProcess, IN HANDLE hTargetTh
 	LoaderStack.lpReturnAddress = (LPCVOID)ctxTarget.Eip;
 
 	// Get the function pointers we'll need in the loader function
-	HMODULE hKernel = GetModuleHandle("kernel32");
+	HMODULE hKernel = GetModuleHandleA("kernel32");
 
 	LoaderParams.lpfnLoadLibraryA = GetProcAddress(hKernel, "LoadLibraryA");
 	LoaderParams.lpfnGetLastError = GetProcAddress(hKernel, "GetLastError");

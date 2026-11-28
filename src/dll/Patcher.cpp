@@ -85,14 +85,14 @@ BOOL CreatePatchContext(
 	sprintf(szContextName, szSectionName, GetCurrentProcessId());
 
 	// Create the context itself. A game keeps its section for as long as it runs, and one from an earlier run, started by a process that had the ID this one has now, still has a section by our name. CreateFileMapping then opens that one. It isn't ours to write to, as the game is still using it, and it may be smaller than what we need, so another name is used.
-	rhContext = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, 
+	rhContext = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, 
 		PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
 	for (DWORD nNumber = 2; rhContext && GetLastError() == ERROR_ALREADY_EXISTS; nNumber++)
 	{
 		CloseHandle(rhContext);
 
 		sprintf(szContextName, szNumberedSectionName, GetCurrentProcessId(), nNumber);
-		rhContext = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, 
+		rhContext = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, 
 			PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
 	}
 
@@ -247,7 +247,7 @@ BOOL CreateAndPatchProcess(
 	IN OPTIONAL LPVOID lpszEnvironment,
 	IN OPTIONAL LPCSTR lpszCurrentDirectory,
 
-	IN LPSTARTUPINFO lpStartupInfo,
+	IN LPSTARTUPINFOA lpStartupInfo,
 	OUT LPPROCESS_INFORMATION lpProcessInformation,
 
 	// The patch context to use
@@ -275,7 +275,7 @@ BOOL CreateAndPatchProcess(
 	DWORD dwFailedAt = PATCH_FAILED_AT_START;
 
 	// First, create the target process. Use the supplied parameters, but create it suspended so that we can inject into it. If the caller doesn't want it suspended, we'll resume it later.
-	if (!CreateProcess(lpszApplicationName, 
+	if (!CreateProcessA(lpszApplicationName, 
 		lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpszEnvironment, lpszCurrentDirectory, lpStartupInfo, lpProcessInformation))
 	{
 		if (lpdwFailedAt)

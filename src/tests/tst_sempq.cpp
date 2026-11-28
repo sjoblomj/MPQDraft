@@ -405,8 +405,8 @@ private slots:
 		CoreMessage errorMessage;
 		QVERIFY2(create(paramsFor(inTemp("mod.exe"), mpq), errorMessage), errorMessage.text().c_str());
 
-		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON).size(), 1);
-		QCOMPARE(resourcesOf(inTemp("mod.exe"), RT_ICON).size(), 1);
+		QCOMPARE(resourcesOf(inTemp("mod.exe"), MAKEINTRESOURCEA(14) /* RT_GROUP_ICON */).size(), 1);
+		QCOMPARE(resourcesOf(inTemp("mod.exe"), MAKEINTRESOURCEA(3) /* RT_ICON */).size(), 1);
 	}
 
 	// Windows shows the first icon a program has, and picks its images by their
@@ -423,8 +423,8 @@ private slots:
 		CoreMessage errorMessage;
 		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 
-		const QList<ProgramResource> groups = resourcesOf(inTemp("mod.exe"), RT_GROUP_ICON);
-		const QList<ProgramResource> images = resourcesOf(inTemp("mod.exe"), RT_ICON);
+		const QList<ProgramResource> groups = resourcesOf(inTemp("mod.exe"), MAKEINTRESOURCEA(14) /* RT_GROUP_ICON */);
+		const QList<ProgramResource> images = resourcesOf(inTemp("mod.exe"), MAKEINTRESOURCEA(3) /* RT_ICON */);
 		QCOMPARE(groups.size(), 1);
 		QCOMPARE(images.size(), 2);
 

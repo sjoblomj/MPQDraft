@@ -36,7 +36,7 @@ BOOL WINAPI PatchCreateProcessA(
   DWORD dwCreationFlags,					 // creation flags
   LPVOID lpEnvironment,					  // new environment block
   LPCSTR lpCurrentDirectory,				// current directory name
-  LPSTARTUPINFO lpStartupInfo,			   // startup information
+  LPSTARTUPINFOA lpStartupInfo,			   // startup information
   LPPROCESS_INFORMATION lpProcessInformation // process information
 )
 {
@@ -161,7 +161,7 @@ void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN LPCSTR
 // Adds the functions that show windows to the hooks
 void AddWindowHooks(IN OUT IMPORTHOOKLIST &list)
 {
-	HMODULE hUser32 = GetModuleHandle("User32.dll");
+	HMODULE hUser32 = GetModuleHandleA("User32.dll");
 	AddImportHook(list, hUser32, "CreateWindowExA", fnCreateWindowExA, FunctionCast<FARPROC>(PatchCreateWindowExA));
 	AddImportHook(list, hUser32, "CreateWindowExW", fnCreateWindowExW, FunctionCast<FARPROC>(PatchCreateWindowExW));
 	AddImportHook(list, hUser32, "ShowWindow", fnShowWindow, FunctionCast<FARPROC>(PatchShowWindow));
@@ -182,7 +182,7 @@ BOOL FindWindowFunctions()
 	if (fnCreateWindowExA && fnCreateWindowExW && fnShowWindow)
 		return TRUE;
 
-	HMODULE hFound = GetModuleHandle("User32.dll");
+	HMODULE hFound = GetModuleHandleA("User32.dll");
 	if (!hFound)
 		return FALSE;
 
@@ -210,7 +210,7 @@ void WatchForGameWindow()
 		return;
 
 	bWatchWindows = TRUE;
-	PatchWindowFunctions(GetModuleHandle(NULL));
+	PatchWindowFunctions(GetModuleHandleA(NULL));
 	// Where a plugin has hooked them, our hooks are below the plugin's already
 }
 

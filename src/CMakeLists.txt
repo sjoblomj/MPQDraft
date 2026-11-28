@@ -41,14 +41,15 @@ configure_file(version_rc.h.in ${MPQDRAFT_GENERATED_DIR}/version_rc.h @ONLY)
 # definitions.
 add_library(mpqdraft_headers INTERFACE)
 target_include_directories(mpqdraft_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR} ${MPQDRAFT_GENERATED_DIR})
-target_compile_definitions(mpqdraft_headers INTERFACE WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS _MBCS)
+target_compile_definitions(mpqdraft_headers INTERFACE WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS)
 
-# Every target, the Qt GUI included, uses the ANSI versions of the Windows API
-# functions (char* instead of wchar_t*), as the code calls many of them without
-# an A or W suffix. MXE, and Qt 6, define UNICODE by default, so it's undefined
-# here; these options come after the definitions on the command line.
+# The code names the A or W version of every Windows function and structure it
+# uses, as text in the system code page is meant in most places and UTF-16 in a
+# few. UNICODE is defined for every target, as Qt defines it for those that use
+# it, so they're all built alike, and a call without the suffix that's given a
+# char* doesn't compile.
+add_compile_definitions(UNICODE _UNICODE)
 if(MINGW)
-    add_compile_options(-UUNICODE -U_UNICODE)
     # Release builds otherwise keep debug information from the static libraries
     # they link in. It makes the files larger, and antivirus software less sure
     # of them.

@@ -143,7 +143,7 @@ BOOL CreateAndPatchProcess(
 	IN OPTIONAL LPVOID lpszEnvironment,
 	IN OPTIONAL LPCSTR lpszCurrentDirectory,
 
-	IN LPSTARTUPINFO lpStartupInfo,
+	IN LPSTARTUPINFOA lpStartupInfo,
 	OUT LPPROCESS_INFORMATION lpProcessInformation,
 
 	// The patch context to use

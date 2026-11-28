@@ -15,10 +15,10 @@ SEMPQBinaries embeddedSEMPQBinaries()
 {
 	SEMPQBinaries binaries;
 	binaries.writeStub = [](const std::string& path) {
-		return ExtractResource(NULL, MAKEINTRESOURCE(IDR_SEMPQSTUB), "EXE", path.c_str()) != FALSE;
+		return ExtractResource(NULL, MAKEINTRESOURCEA(IDR_SEMPQSTUB), "EXE", path.c_str()) != FALSE;
 	};
 	binaries.writePatcherDLL = [](const std::string& path) {
-		return ExtractResource(NULL, MAKEINTRESOURCE(IDR_PATCHERDLL), "DLL", path.c_str()) != FALSE;
+		return ExtractResource(NULL, MAKEINTRESOURCEA(IDR_PATCHERDLL), "DLL", path.c_str()) != FALSE;
 	};
 	return binaries;
 }
@@ -26,7 +26,7 @@ SEMPQBinaries embeddedSEMPQBinaries()
 bool extractEmbeddedPatcherDLL(std::string& path)
 {
 	char szPath[MAX_PATH + 1];
-	if (!ExtractTempResource(NULL, MAKEINTRESOURCE(IDR_PATCHERDLL), "DLL", szPath))
+	if (!ExtractTempResource(NULL, MAKEINTRESOURCEA(IDR_PATCHERDLL), "DLL", szPath))
 		return false;
 	path = szPath;
 	return true;

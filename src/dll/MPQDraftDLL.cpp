@@ -105,7 +105,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	// This is a feature I've used plenty to debug the patching system. If you hold down shift and control while this process is starting up, it will ask you if you want to break into the debugger. If you attach to the process with a debugger then, it will throw a breakpoint exception before most of the patching code gets executed.
 	if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000))
 	{
-		if (MessageBox(NULL, "MPQDraft debugging feature enabled. Do you wish to break for debugger?", "MPQDraft", MB_YESNO) == IDYES)
+		if (MessageBoxA(NULL, "MPQDraft debugging feature enabled. Do you wish to break for debugger?", "MPQDraft", MB_YESNO) == IDYES)
 			DebugBreak();
 	}
 #endif
@@ -282,7 +282,7 @@ BOOL LoadContext()
 // Whether this process runs the game's program. Get the handle of the executable module and compare it to the module of the one we want. Usually if they're not the same the target module won't even be loaded, but perhaps in some rare circumstances it will be, so it's best to get both and compare the two.
 static BOOL IsTargetProgram()
 {
-	return GetModuleHandle(NULL) == GetModuleHandle(g_patch.lpPatchContext->szTargetPath);
+	return GetModuleHandleA(NULL) == GetModuleHandleA(g_patch.lpPatchContext->szTargetPath);
 }
 
 // Determines whether this is the process we want to patch, based on several different settings
@@ -334,7 +334,7 @@ BOOL PatchFunctions()
 	}
 
 	// Get the module handle for the executable and patch the imports of everything beneath it recursively
-	HMODULE hHostProcess = GetModuleHandle(NULL);
+	HMODULE hHostProcess = GetModuleHandleA(NULL);
 	QDebugWriteEntry("PatchFunctions : GetModuleHandle returned %p", hHostProcess);
 
 	bRetVal = PatchModuleFunctions(hHostProcess);
@@ -350,7 +350,7 @@ BOOL LocateStorm()
 
 	for (DWORD iCurName = 0; lpszStormNames[iCurName]; iCurName++)
 	{
-		g_storm.hStormDLL = GetModuleHandle(lpszStormNames[iCurName]);
+		g_storm.hStormDLL = GetModuleHandleA(lpszStormNames[iCurName]);
 		QDebugWriteEntry("LocateStorm : GetModuleHandle returned %p for \"%s\"", g_storm.hStormDLL, lpszStormNames[iCurName]);
 
 		if (g_storm.hStormDLL)
@@ -437,7 +437,7 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	assert(hModule);
 
 	// Get the addresses of the Kernel32 functions we're going to patch. We have to use GetProcAddress because simply referencing the functions would give us the address of the functions in our own import table, not the true addresses of the functions, which is what we need.
-	hKernel32 = GetModuleHandle("Kernel32");
+	hKernel32 = GetModuleHandleA("Kernel32");
 	QDebugWriteEntry("PatchModuleFunctions : GetModuleHandle returned %p", hKernel32);
 	if (hKernel32 == NULL)
 		return FALSE;
