@@ -21,6 +21,7 @@
 #include <QPushButton>
 #include <QCheckBox>
 #include <QLabel>
+#include <QVBoxLayout>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QGroupBox>
@@ -69,6 +70,12 @@ private slots:
     void onGameListContextMenu(const QPoint &pos);
 
 private:
+    // The constructor's parts: each tab, and the custom tab's sections
+    void addDetectedGamesTab();
+    void addCustomExecutableTab();
+    void addAdvancedSettings(QWidget *customScrollWidget, QVBoxLayout *customLayout);
+    void addRememberApplication(QWidget *customScrollWidget, QVBoxLayout *customLayout);
+
     void validateTargetPath();
     void populateInstalledGames();
     void saveSettings();

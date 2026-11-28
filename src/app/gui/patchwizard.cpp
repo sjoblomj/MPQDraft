@@ -148,35 +148,27 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     tabWidget = new QTabWidget(this);
     mainLayout->addWidget(tabWidget);
 
-    //=========================================================================
-    // Tab 1: Detected Games
-    //=========================================================================
-    QWidget *detectedGamesTab = new QWidget(tabWidget);
-    QVBoxLayout *detectedLayout = new QVBoxLayout(detectedGamesTab);
+    addDetectedGamesTab();
 
-    QLabel *detectedLabel = new QLabel(
-        tr("The following games have been detected on your computer, based on the "
-        "Windows Registry. Select a game from the list below, and MPQDraft will "
-        "automatically use the correct settings."),
-        detectedGamesTab);
-    detectedLabel->setWordWrap(true);
-    detectedLayout->addWidget(detectedLabel);
+    addCustomExecutableTab();
 
-    detectedLayout->addSpacing(10);
+    // Connect text change to completeChanged signal for validation
+    connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::completeChanged);
+    connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::completeChanged);
 
-    gameList = new QListWidget(detectedGamesTab);
-    gameList->setObjectName("gameList");
-    gameList->setIconSize(QSize(32, 32));
-    gameList->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(gameList, &QListWidget::currentItemChanged, this, &TargetSelectionPage::onGameSelectionChanged);
-    connect(gameList, &QListWidget::customContextMenuRequested, this, &TargetSelectionPage::onGameListContextMenu);
-    detectedLayout->addWidget(gameList);
+    // Connect field changes to save settings
+    connect(gameList, &QListWidget::currentRowChanged, this, &TargetSelectionPage::saveSettings);
+    connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::saveSettings);
+    connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
+    connect(customParametersEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
+    connect(customExtendedRedirCheck, &QCheckBox::stateChanged, this, &TargetSelectionPage::saveSettings);
+    connect(customShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &TargetSelectionPage::saveSettings);
+    connect(customNoSpawningCheck, &QCheckBox::stateChanged, this, &TargetSelectionPage::saveSettings);
+}
 
-    // Populate the list with detected games
-    populateInstalledGames();
-
-    tabWidget->addTab(detectedGamesTab, tr("Detected &Games"));
-
+// The tab for a program picked by its path
+void TargetSelectionPage::addCustomExecutableTab()
+{
     //=========================================================================
     // Tab 2: Custom Executable
     //=========================================================================
@@ -227,163 +219,51 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
 
     customLayout->addSpacing(15);
 
-    // Advanced Settings - collapsible section
-    QPushButton *advancedToggle = new QPushButton(tr("Advanced &Settings"), customScrollWidget);
-    advancedToggle->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
-    advancedToggle->setFlat(true);
-    advancedToggle->setStyleSheet("QPushButton { text-align: left; font-weight: bold; }");
-    advancedToggle->setCursor(Qt::PointingHandCursor);
-    customLayout->addWidget(advancedToggle);
+    addAdvancedSettings(customScrollWidget, customLayout);
 
-    advancedWidget = new QWidget(customScrollWidget);
-    advancedWidget->setVisible(false);  // Hidden by default
-    QVBoxLayout *advancedLayout = new QVBoxLayout(advancedWidget);
-    advancedLayout->setContentsMargins(20, 0, 0, 0);  // Indent the content
+    addRememberApplication(customScrollWidget, customLayout);
 
-    // Connect toggle button - capture pointer to widget
-    QWidget *advancedWidgetPtr = advancedWidget;
-    connect(advancedToggle, &QPushButton::clicked, [advancedToggle, advancedWidgetPtr, customScrollWidget]() {
-        bool isVisible = advancedWidgetPtr->isVisible();
-        advancedWidgetPtr->setVisible(!isVisible);
-        advancedToggle->setIcon(customScrollWidget->style()->standardIcon(
-            isVisible ? QStyle::SP_ArrowRight : QStyle::SP_ArrowDown));
-    });
+    customLayout->addStretch();
 
-    // Parameters with help icon
-    QHBoxLayout *paramsLayout = new QHBoxLayout();
-    QLabel *paramsLabel = new QLabel(tr("<b>Command-line Parameters (optional):</b>"), advancedWidget);
-    paramsLayout->addWidget(paramsLabel);
+    tabWidget->addTab(customExeTab, tr("Custom &Executable"));
+}
 
-    QLabel *paramsHelp = new QLabel(advancedWidget);
-    paramsHelp->setText(" ? ");
-    paramsHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    paramsHelp->setToolTip(
-        tr("<b>Command-Line Parameters</b><br><br>"
-        "Optional arguments that will be passed to the target executable when it launches.<br><br>"
-        "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."));
-    paramsHelp->setCursor(Qt::WhatsThisCursor);
-    paramsLayout->addWidget(paramsHelp);
-    paramsLayout->addStretch();
-    advancedLayout->addLayout(paramsLayout);
+// The tab of the games found on this computer, and the applications the user saved
+void TargetSelectionPage::addDetectedGamesTab()
+{
+    //=========================================================================
+    // Tab 1: Detected Games
+    //=========================================================================
+    QWidget *detectedGamesTab = new QWidget(tabWidget);
+    QVBoxLayout *detectedLayout = new QVBoxLayout(detectedGamesTab);
 
-    customParametersEdit = new QLineEdit(advancedWidget);
-    advancedLayout->addWidget(customParametersEdit);
+    QLabel *detectedLabel = new QLabel(
+        tr("The following games have been detected on your computer, based on the "
+        "Windows Registry. Select a game from the list below, and MPQDraft will "
+        "automatically use the correct settings."),
+        detectedGamesTab);
+    detectedLabel->setWordWrap(true);
+    detectedLayout->addWidget(detectedLabel);
 
-    advancedLayout->addSpacing(10);
+    detectedLayout->addSpacing(10);
 
-    // Extended redirect option with info icon
-    QHBoxLayout *extendedRedirLayout = new QHBoxLayout();
+    gameList = new QListWidget(detectedGamesTab);
+    gameList->setObjectName("gameList");
+    gameList->setIconSize(QSize(32, 32));
+    gameList->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(gameList, &QListWidget::currentItemChanged, this, &TargetSelectionPage::onGameSelectionChanged);
+    connect(gameList, &QListWidget::customContextMenuRequested, this, &TargetSelectionPage::onGameListContextMenu);
+    detectedLayout->addWidget(gameList);
 
-    customExtendedRedirCheck = new QCheckBox(tr("Use extended file redirection"), advancedWidget);
-    customExtendedRedirCheck->setChecked(defaultExtendedRedir(nullptr));
-    extendedRedirLayout->addWidget(customExtendedRedirCheck);
+    // Populate the list with detected games
+    populateInstalledGames();
 
-    // Info icon with detailed explanation
-    QLabel *extendedRedirHelp = new QLabel(advancedWidget);
-    extendedRedirHelp->setText(" ? ");
-    extendedRedirHelp->setStyleSheet(
-        "QLabel { "
-        "background-color: #0079ff; "
-        "color: white; "
-        "border-radius: 10px; "
-        "font-weight: bold; "
-        "font-size: 12px; "
-        "padding: 2px; "
-        "min-width: 16px; "
-        "max-width: 16px; "
-        "min-height: 16px; "
-        "max-height: 16px; "
-        "qproperty-alignment: AlignCenter; "
-        "}");
-    extendedRedirHelp->setToolTip(
-        tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
-        "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
-        "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
-        "a specific archive handle.<br><br>"
-        "When enabled, MPQDraft hooks these functions to force them to search through "
-        "the entire MPQ priority chain (including your custom MPQs), even when the game "
-        "tries to read from a specific archive.<br><br>"
-        "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
-        "require this for mods to work correctly.<br><br>"
-        "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
-        "use these Storm functions, or if you experience compatibility issues."));
-    extendedRedirHelp->setCursor(Qt::WhatsThisCursor);
-    extendedRedirLayout->addWidget(extendedRedirHelp);
+    tabWidget->addTab(detectedGamesTab, tr("Detected &Games"));
+}
 
-    extendedRedirLayout->addStretch();
-    advancedLayout->addLayout(extendedRedirLayout);
-    advancedLayout->addSpacing(10);
-
-    // No Spawning flag
-    QHBoxLayout *noSpawningLayout = new QHBoxLayout();
-
-    customNoSpawningCheck = new QCheckBox(tr("Do not inject into child processes"), advancedWidget);
-    customNoSpawningCheck->setChecked(false);  // Default to unchecked
-    noSpawningLayout->addWidget(customNoSpawningCheck);
-
-    QLabel *noSpawningHelp = new QLabel(advancedWidget);
-    noSpawningHelp->setText(" ? ");
-    noSpawningHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    noSpawningHelp->setToolTip(
-        tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
-        "By default, MPQDraft injects itself into any child processes created by the game. "
-        "This ensures that patches work even if the game launches additional executables.<br><br>"
-        "<b>When to enable:</b> Some games launch helper processes (updaters, launchers, "
-        "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
-        "into them. Enable this flag to prevent injection into child processes.<br><br>"
-        "<b>When to disable (default):</b> Most games work fine with child process injection, "
-        "and some games require it for patches to work correctly."));
-    noSpawningHelp->setCursor(Qt::WhatsThisCursor);
-    noSpawningLayout->addWidget(noSpawningHelp);
-
-    noSpawningLayout->addStretch();
-    advancedLayout->addLayout(noSpawningLayout);
-
-    advancedLayout->addSpacing(10);
-
-    // Shunt Count
-    QHBoxLayout *shuntCountLabelLayout = new QHBoxLayout();
-    QLabel *shuntCountLabel = new QLabel(tr("<b>Shunt Count:</b>"), advancedWidget);
-    shuntCountLabelLayout->addWidget(shuntCountLabel);
-
-    QLabel *shuntCountHelp = new QLabel(advancedWidget);
-    shuntCountHelp->setText(" ? ");
-    shuntCountHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    shuntCountHelp->setToolTip(
-        tr("<b>Shunt Count</b><br><br>"
-        "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
-        "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
-        "<b>1:</b> Wait for the game to restart itself once before activating. Some games with "
-        "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
-        "needs to wait for this restart.<br><br>"
-        "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
-        "during its startup sequence."));
-    shuntCountHelp->setCursor(Qt::WhatsThisCursor);
-    shuntCountLabelLayout->addWidget(shuntCountHelp);
-    shuntCountLabelLayout->addStretch();
-    advancedLayout->addLayout(shuntCountLabelLayout);
-
-    customShuntCountSpinBox = new QSpinBox(advancedWidget);
-    customShuntCountSpinBox->setMinimum(0);
-    customShuntCountSpinBox->setMaximum(INT_MAX);
-    customShuntCountSpinBox->setValue(0);
-    advancedLayout->addWidget(customShuntCountSpinBox);
-
-    customLayout->addWidget(advancedWidget);
-    customLayout->addSpacing(15);
-
+// The custom tab's part for saving what's entered as an application in the list
+void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QVBoxLayout *customLayout)
+{
     // Remember Application - collapsible section
     QPushButton *rememberAppToggle = new QPushButton(tr("&Remember Application"), customScrollWidget);
     rememberAppToggle->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
@@ -674,23 +554,167 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     });
 
     customLayout->addWidget(rememberAppWidget);
+}
 
-    customLayout->addStretch();
+// The custom tab's advanced settings: parameters, extended redirection, spawning and the shunt count
+void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBoxLayout *customLayout)
+{
+    // Advanced Settings - collapsible section
+    QPushButton *advancedToggle = new QPushButton(tr("Advanced &Settings"), customScrollWidget);
+    advancedToggle->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
+    advancedToggle->setFlat(true);
+    advancedToggle->setStyleSheet("QPushButton { text-align: left; font-weight: bold; }");
+    advancedToggle->setCursor(Qt::PointingHandCursor);
+    customLayout->addWidget(advancedToggle);
 
-    tabWidget->addTab(customExeTab, tr("Custom &Executable"));
+    advancedWidget = new QWidget(customScrollWidget);
+    advancedWidget->setVisible(false);  // Hidden by default
+    QVBoxLayout *advancedLayout = new QVBoxLayout(advancedWidget);
+    advancedLayout->setContentsMargins(20, 0, 0, 0);  // Indent the content
 
-    // Connect text change to completeChanged signal for validation
-    connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::completeChanged);
-    connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::completeChanged);
+    // Connect toggle button - capture pointer to widget
+    QWidget *advancedWidgetPtr = advancedWidget;
+    connect(advancedToggle, &QPushButton::clicked, [advancedToggle, advancedWidgetPtr, customScrollWidget]() {
+        bool isVisible = advancedWidgetPtr->isVisible();
+        advancedWidgetPtr->setVisible(!isVisible);
+        advancedToggle->setIcon(customScrollWidget->style()->standardIcon(
+            isVisible ? QStyle::SP_ArrowRight : QStyle::SP_ArrowDown));
+    });
 
-    // Connect field changes to save settings
-    connect(gameList, &QListWidget::currentRowChanged, this, &TargetSelectionPage::saveSettings);
-    connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::saveSettings);
-    connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
-    connect(customParametersEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
-    connect(customExtendedRedirCheck, &QCheckBox::stateChanged, this, &TargetSelectionPage::saveSettings);
-    connect(customShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &TargetSelectionPage::saveSettings);
-    connect(customNoSpawningCheck, &QCheckBox::stateChanged, this, &TargetSelectionPage::saveSettings);
+    // Parameters with help icon
+    QHBoxLayout *paramsLayout = new QHBoxLayout();
+    QLabel *paramsLabel = new QLabel(tr("<b>Command-line Parameters (optional):</b>"), advancedWidget);
+    paramsLayout->addWidget(paramsLabel);
+
+    QLabel *paramsHelp = new QLabel(advancedWidget);
+    paramsHelp->setText(" ? ");
+    paramsHelp->setStyleSheet(
+        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
+        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
+        "max-width: 16px; min-height: 16px; max-height: 16px; "
+        "qproperty-alignment: AlignCenter; }");
+    paramsHelp->setToolTip(
+        tr("<b>Command-Line Parameters</b><br><br>"
+        "Optional arguments that will be passed to the target executable when it launches.<br><br>"
+        "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."));
+    paramsHelp->setCursor(Qt::WhatsThisCursor);
+    paramsLayout->addWidget(paramsHelp);
+    paramsLayout->addStretch();
+    advancedLayout->addLayout(paramsLayout);
+
+    customParametersEdit = new QLineEdit(advancedWidget);
+    advancedLayout->addWidget(customParametersEdit);
+
+    advancedLayout->addSpacing(10);
+
+    // Extended redirect option with info icon
+    QHBoxLayout *extendedRedirLayout = new QHBoxLayout();
+
+    customExtendedRedirCheck = new QCheckBox(tr("Use extended file redirection"), advancedWidget);
+    customExtendedRedirCheck->setChecked(defaultExtendedRedir(nullptr));
+    extendedRedirLayout->addWidget(customExtendedRedirCheck);
+
+    // Info icon with detailed explanation
+    QLabel *extendedRedirHelp = new QLabel(advancedWidget);
+    extendedRedirHelp->setText(" ? ");
+    extendedRedirHelp->setStyleSheet(
+        "QLabel { "
+        "background-color: #0079ff; "
+        "color: white; "
+        "border-radius: 10px; "
+        "font-weight: bold; "
+        "font-size: 12px; "
+        "padding: 2px; "
+        "min-width: 16px; "
+        "max-width: 16px; "
+        "min-height: 16px; "
+        "max-height: 16px; "
+        "qproperty-alignment: AlignCenter; "
+        "}");
+    extendedRedirHelp->setToolTip(
+        tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
+        "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
+        "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
+        "a specific archive handle.<br><br>"
+        "When enabled, MPQDraft hooks these functions to force them to search through "
+        "the entire MPQ priority chain (including your custom MPQs), even when the game "
+        "tries to read from a specific archive.<br><br>"
+        "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
+        "require this for mods to work correctly.<br><br>"
+        "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
+        "use these Storm functions, or if you experience compatibility issues."));
+    extendedRedirHelp->setCursor(Qt::WhatsThisCursor);
+    extendedRedirLayout->addWidget(extendedRedirHelp);
+
+    extendedRedirLayout->addStretch();
+    advancedLayout->addLayout(extendedRedirLayout);
+    advancedLayout->addSpacing(10);
+
+    // No Spawning flag
+    QHBoxLayout *noSpawningLayout = new QHBoxLayout();
+
+    customNoSpawningCheck = new QCheckBox(tr("Do not inject into child processes"), advancedWidget);
+    customNoSpawningCheck->setChecked(false);  // Default to unchecked
+    noSpawningLayout->addWidget(customNoSpawningCheck);
+
+    QLabel *noSpawningHelp = new QLabel(advancedWidget);
+    noSpawningHelp->setText(" ? ");
+    noSpawningHelp->setStyleSheet(
+        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
+        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
+        "max-width: 16px; min-height: 16px; max-height: 16px; "
+        "qproperty-alignment: AlignCenter; }");
+    noSpawningHelp->setToolTip(
+        tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
+        "By default, MPQDraft injects itself into any child processes created by the game. "
+        "This ensures that patches work even if the game launches additional executables.<br><br>"
+        "<b>When to enable:</b> Some games launch helper processes (updaters, launchers, "
+        "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
+        "into them. Enable this flag to prevent injection into child processes.<br><br>"
+        "<b>When to disable (default):</b> Most games work fine with child process injection, "
+        "and some games require it for patches to work correctly."));
+    noSpawningHelp->setCursor(Qt::WhatsThisCursor);
+    noSpawningLayout->addWidget(noSpawningHelp);
+
+    noSpawningLayout->addStretch();
+    advancedLayout->addLayout(noSpawningLayout);
+
+    advancedLayout->addSpacing(10);
+
+    // Shunt Count
+    QHBoxLayout *shuntCountLabelLayout = new QHBoxLayout();
+    QLabel *shuntCountLabel = new QLabel(tr("<b>Shunt Count:</b>"), advancedWidget);
+    shuntCountLabelLayout->addWidget(shuntCountLabel);
+
+    QLabel *shuntCountHelp = new QLabel(advancedWidget);
+    shuntCountHelp->setText(" ? ");
+    shuntCountHelp->setStyleSheet(
+        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
+        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
+        "max-width: 16px; min-height: 16px; max-height: 16px; "
+        "qproperty-alignment: AlignCenter; }");
+    shuntCountHelp->setToolTip(
+        tr("<b>Shunt Count</b><br><br>"
+        "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
+        "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
+        "<b>1:</b> Wait for the game to restart itself once before activating. Some games with "
+        "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
+        "needs to wait for this restart.<br><br>"
+        "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
+        "during its startup sequence."));
+    shuntCountHelp->setCursor(Qt::WhatsThisCursor);
+    shuntCountLabelLayout->addWidget(shuntCountHelp);
+    shuntCountLabelLayout->addStretch();
+    advancedLayout->addLayout(shuntCountLabelLayout);
+
+    customShuntCountSpinBox = new QSpinBox(advancedWidget);
+    customShuntCountSpinBox->setMinimum(0);
+    customShuntCountSpinBox->setMaximum(INT_MAX);
+    customShuntCountSpinBox->setValue(0);
+    advancedLayout->addWidget(customShuntCountSpinBox);
+
+    customLayout->addWidget(advancedWidget);
+    customLayout->addSpacing(15);
 }
 
 bool TargetSelectionPage::isComplete() const

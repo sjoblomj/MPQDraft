@@ -132,6 +132,11 @@ private slots:
     void onPasteTargetFileClicked();
 
 private:
+    // The constructor's parts: each tab
+    QWidget *createSupportedGamesTab();
+    QWidget *createCustomRegistryTab();
+    QWidget *createCustomTargetTab();
+
     bool isRegistryBased() const;
     void validateCustomPath();
     void updateExtendedRedirCheckbox();
