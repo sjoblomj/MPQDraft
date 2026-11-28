@@ -1288,12 +1288,15 @@ PatchWizard::~PatchWizard()
 
 void PatchWizard::accept()
 {
-    if (runningGame || !startPatch()) {
+    // The last page is checked before the game starts, as it's where the plugins are asked
+    // whether they're ready. QWizard::accept would only check it afterwards.
+    if (runningGame || !validateCurrentPage() || !startPatch()) {
         return;
     }
 
     // The game is running. The wizard closes, and its caller waits for the game with waitForGame.
-    QWizard::accept();
+    // The page has been checked, so QWizard's own check, which would ask the plugins again, is skipped.
+    QDialog::done(QDialog::Accepted);
 }
 
 QString PatchWizard::waitForGame()

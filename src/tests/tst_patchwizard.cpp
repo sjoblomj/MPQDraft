@@ -156,6 +156,8 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_PREPARE");
 		qunsetenv("MPQDRAFT_TEST_REPORTS");
 		qunsetenv("MPQDRAFT_TEST_ABORT");
+		qunsetenv("MPQDRAFT_TEST_NOT_READY");
+		qunsetenv("MPQDRAFT_TEST_WARN");
 		dir.reset();
 	}
 
@@ -353,6 +355,49 @@ private slots:
 		QCOMPARE(wizard.waitForGame(), QString());
 
 		QCOMPARE(reported("launch.thread"), QStringList({QString::number(GetCurrentThreadId())}));
+	}
+
+	// The plugins are asked whether they're ready before the game starts, not after
+	void aPluginThatIsNotReadyStopsTheGameFromStarting()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		// Had the game been started, this waits for it
+		QCOMPARE(wizard.waitForGame(), QString());
+
+		QVERIFY(reported("cwd").isEmpty());
+		QCOMPARE(messagesShown.size(), 1);
+		QVERIFY2(messagesShown.first().contains("No file chosen"), qPrintable(messagesShown.first()));
+		QVERIFY(wizard.isVisible());
+		QCOMPARE(wizard.result(), (int)QDialog::Rejected);
+
+		// And once it's ready, Launch starts the game
+		qunsetenv("MPQDRAFT_TEST_NOT_READY");
+		messagesShown.clear();
+		wizard.accept();
+		QCOMPARE(wizard.result(), (int)QDialog::Accepted);
+		QCOMPARE(wizard.waitForGame(), QString());
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+	}
+
+	// Answering No to the plugins' warnings doesn't start the game, and they're asked once
+	void answeringNoToThePluginsWarningsDoesNotStartTheGame()
+	{
+		qputenv("MPQDRAFT_TEST_WARN", "1");
+		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		wizard.accept();
+		QCOMPARE(wizard.waitForGame(), QString());
+
+		QVERIFY(reported("cwd").isEmpty());
+		QCOMPARE(messagesShown.size(), 1);
+		QVERIFY2(messagesShown.first().contains("Untested game version"), qPrintable(messagesShown.first()));
+		QCOMPARE(reported("ready.game").size(), 1);
+		QVERIFY(wizard.isVisible());
 	}
 
 	// So that the user can change what's wrong and try again, with everything still as it was entered
