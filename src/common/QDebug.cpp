@@ -6,7 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2007 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "QDebug.h"
+#include "common/QDebug.h"
 #include <stdio.h>
 #include <assert.h>
 #include <string.h>

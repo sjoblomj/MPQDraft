@@ -10,7 +10,7 @@
 #if !defined(GAMEDETECTION_H)
 #define GAMEDETECTION_H
 
-#include "GameData.h"
+#include "core/GameData.h"
 #include <string>
 #include <vector>
 

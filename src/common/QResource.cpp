@@ -6,7 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2007 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "QResource.h"
+#include "common/QResource.h"
 #include <algorithm>
 #include <assert.h>
 

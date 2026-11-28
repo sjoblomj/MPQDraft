@@ -8,9 +8,9 @@
 
 // AnsiArgs.cpp : Converts command-line values for the patcher
 
-#include "AnsiArgs.h"
-#include "../../core/LaunchPaths.h"
-#include "../../core/TextEncoding.h"
+#include "app/cli/AnsiArgs.h"
+#include "core/LaunchPaths.h"
+#include "core/TextEncoding.h"
 #include <windows.h>
 #include <algorithm>
 

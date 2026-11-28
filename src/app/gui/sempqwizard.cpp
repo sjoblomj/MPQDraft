@@ -9,21 +9,21 @@
     4. Progress, while the SEMPQ is made
 */
 
-#include "sempqwizard.h"
-#include "pluginpage.h"
-#include "helpers/ansilengthvalidator.h"
-#include "helpers/writablefolder.h"
-#include "helpers/ansitext.h"
-#include "../../core/GameDetection.h"
-#include "../../core/GameData.h"
-#include "../../core/LaunchPaths.h"
-#include "helpers/gamedata_qt.h"
-#include "../../sempq/SEMPQCreator.h"
+#include "app/gui/sempqwizard.h"
+#include "app/gui/pluginpage.h"
+#include "app/gui/helpers/ansilengthvalidator.h"
+#include "app/gui/helpers/writablefolder.h"
+#include "app/gui/helpers/ansitext.h"
+#include "core/GameDetection.h"
+#include "core/GameData.h"
+#include "core/LaunchPaths.h"
+#include "app/gui/helpers/gamedata_qt.h"
+#include "sempq/SEMPQCreator.h"
 #ifdef _WIN32
-#include "../../sempq/IconFile.h"
+#include "sempq/IconFile.h"
 #endif
-#include "helpers/sempqparamsbuilder.h"
-#include "helpers/coremessagetext.h"
+#include "app/gui/helpers/sempqparamsbuilder.h"
+#include "app/gui/helpers/coremessagetext.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>

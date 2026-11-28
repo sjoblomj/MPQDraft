@@ -18,12 +18,12 @@
 #include <stdio.h>
 #include <vector>
 #include <string>
-#include "../common/QResource.h"
-#include "cli/main_cli.h"
-#include "cli/CommandParser.h"
-#include "cli/Console.h"
+#include "common/QResource.h"
+#include "app/cli/main_cli.h"
+#include "app/cli/CommandParser.h"
+#include "app/cli/Console.h"
 #ifndef MPQDRAFT_NO_GUI
-#include "gui/main_gui.h"
+#include "app/gui/main_gui.h"
 #endif
 
 /////////////////////////////////////////////////////////////////////////////

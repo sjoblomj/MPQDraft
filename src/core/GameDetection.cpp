@@ -6,8 +6,8 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "GameDetection.h"
-#include "PatcherFlags.h"
+#include "core/GameDetection.h"
+#include "core/PatcherFlags.h"
 #include <map>
 #include <set>
 

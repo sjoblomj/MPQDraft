@@ -8,26 +8,26 @@
 
 // SEMPQCreator.cpp - SEMPQ creation implementation
 
-#include "SEMPQCreator.h"
-#include "../core/MPQDraftPlugin.h"
+#include "sempq/SEMPQCreator.h"
+#include "core/MPQDraftPlugin.h"
 
 #ifdef _WIN32
-#include "SEMPQData.h"
-#include "../core/PatcherFlags.h"
-#include "../core/PatchLimits.h"
-#include "../core/LaunchPaths.h"
-#include "../core/ModuleNames.h"
-#include "IconFile.h"
-#include "../common/QResource.h"
-#include "../common/ScopedHandle.h"
-#include "../app/resource_ids.h"
+#include "sempq/SEMPQData.h"
+#include "core/PatcherFlags.h"
+#include "core/PatchLimits.h"
+#include "core/LaunchPaths.h"
+#include "core/ModuleNames.h"
+#include "sempq/IconFile.h"
+#include "common/QResource.h"
+#include "common/ScopedHandle.h"
+#include "app/resource_ids.h"
 #include <windows.h>
 #include <stdio.h>
 #include <shlwapi.h>
 #include <memory>
 #include <new>
 #include <utility>
-#include "../core/TextEncoding.h"
+#include "core/TextEncoding.h"
 
 // A path in the system code page, in UTF-8, for a message
 static std::string utf8Path(const std::string& path)

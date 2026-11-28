@@ -8,7 +8,7 @@
 
 // PluginDescription.cpp : Reads a new-style plugin's description
 
-#include "PluginDescription.h"
+#include "core/PluginDescription.h"
 #include <algorithm>
 #include <set>
 #include <stdio.h>

@@ -32,21 +32,16 @@ math(EXPR VER_PATCH "${VER_PATCH}")
 # Generated into the build directory, so several builds of one source tree
 # can each have their own version
 set(MPQDRAFT_GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
-configure_file(app/cli/version.h.in ${MPQDRAFT_GENERATED_DIR}/version.h @ONLY)
+configure_file(version.h.in ${MPQDRAFT_GENERATED_DIR}/version.h @ONLY)
 configure_file(version_rc.h.in ${MPQDRAFT_GENERATED_DIR}/version_rc.h @ONLY)
 
-# Common include directories used by multiple targets
-set(COMMON_INCLUDE_DIRS
-    ${MPQDRAFT_GENERATED_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/common
-    ${CMAKE_CURRENT_SOURCE_DIR}/core
-    ${CMAKE_CURRENT_SOURCE_DIR}/dll
-    ${CMAKE_CURRENT_SOURCE_DIR}/sempq
-)
-
-# Common compile definitions
-set(COMMON_DEFINITIONS WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS _MBCS)
+# Every file includes MPQDraft's own headers by their path from this folder,
+# such as "core/PluginManager.h", which is the only folder searched besides the
+# generated one. Everything built here links this, for that and the common
+# definitions.
+add_library(mpqdraft_headers INTERFACE)
+target_include_directories(mpqdraft_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR} ${MPQDRAFT_GENERATED_DIR})
+target_compile_definitions(mpqdraft_headers INTERFACE WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS _MBCS)
 
 # Every target, the Qt GUI included, uses the ANSI versions of the Windows API
 # functions (char* instead of wchar_t*), as the code calls many of them without
@@ -73,11 +68,18 @@ function(mpqdraft_warnings target)
     endif()
 endfunction()
 
-# Helper function to configure Windows targets with common settings
+# A static library of MPQDraft's own code, which programs and tests link. Only
+# the objects a program uses end up in it, so the patcher DLL and the stub can
+# link the same libraries as the rest.
+function(mpqdraft_library target)
+    add_library(${target} STATIC ${ARGN})
+    target_link_libraries(${target} PUBLIC mpqdraft_headers)
+    mpqdraft_warnings(${target})
+endfunction()
+
+# Where a program or DLL of MPQDraft's own is built to
 function(configure_windows_target target)
-    target_include_directories(${target} PRIVATE ${COMMON_INCLUDE_DIRS})
-    target_compile_definitions(${target} PRIVATE ${COMMON_DEFINITIONS})
-    target_link_libraries(${target} PRIVATE shlwapi psapi)
+    target_link_libraries(${target} PRIVATE mpqdraft_headers)
     mpqdraft_warnings(${target})
     if(MSVC)
         # In the build directory itself, not a folder for each configuration, so
@@ -91,34 +93,72 @@ function(configure_windows_target target)
 endfunction()
 
 #############################################################################
+# Libraries, one for each folder
+#############################################################################
+
+# The core of MPQDraft, which needs neither Qt nor the GUI: the game table,
+# plugins, the reports from the game, and the limits of a patch
+set(MPQDRAFT_CORE_SOURCES
+    core/CoreMessage.cpp
+    core/GameData.cpp
+    core/GameDetection.cpp
+    core/GameReports.cpp
+    core/LaunchPaths.cpp
+    core/ModuleNames.cpp
+    core/PatchLimits.cpp
+    core/PluginDescription.cpp
+    core/PluginLoader.cpp
+    core/PluginManager.cpp
+    core/PluginSettings.cpp
+    core/ProgramVersion.cpp
+    core/TextEncoding.cpp
+)
+
+if(WIN32 OR MINGW)
+    # Windows helpers: the debug log, hooking, injection and resources
+    mpqdraft_library(mpqdraft_common
+        common/QDebug.cpp
+        common/QHookAPI.cpp
+        common/QInjectDLL.cpp
+        common/QResource.cpp
+    )
+    target_link_libraries(mpqdraft_common PUBLIC shlwapi psapi)
+
+    mpqdraft_library(mpqdraft_core ${MPQDRAFT_CORE_SOURCES})
+    target_link_libraries(mpqdraft_core PUBLIC mpqdraft_common version)
+
+    # Making SEMPQs
+    mpqdraft_library(mpqdraft_sempq sempq/SEMPQCreator.cpp sempq/IconFile.cpp)
+    target_link_libraries(mpqdraft_sempq PUBLIC mpqdraft_core)
+
+    # The parts of the patcher DLL that can be tested on their own: the patch
+    # context and injection, the plugin server, and crash logs
+    mpqdraft_library(mpqdraft_patcher dll/Patcher.cpp dll/PluginServer.cpp dll/CrashLog.cpp)
+    target_link_libraries(mpqdraft_patcher PUBLIC mpqdraft_core)
+
+    # The command line, without its main
+    mpqdraft_library(mpqdraft_cli
+        app/cli/AnsiArgs.cpp
+        app/cli/CommandParser.cpp
+        app/cli/Console.cpp
+        app/cli/MPQDraftCLI.cpp
+    )
+    target_link_libraries(mpqdraft_cli PUBLIC mpqdraft_sempq mpqdraft_core)
+else()
+    # Only the GUI is built elsewhere, which shares the core and SEMPQ code
+    mpqdraft_library(mpqdraft_core ${MPQDRAFT_CORE_SOURCES} sempq/SEMPQCreator.cpp)
+    add_library(mpqdraft_sempq ALIAS mpqdraft_core)
+endif()
+
+#############################################################################
 # Windows-only targets: MPQDraftDLL and MPQStub
 #############################################################################
 if(WIN32 OR MINGW)
     # MPQDraftDLL - The injection DLL
-    set(DLL_SOURCES
-        dll/MPQDraftDLL.cpp
-        dll/Patcher.cpp
-        dll/PluginServer.cpp
-        core/PluginLoader.cpp
-        core/PluginDescription.cpp
-        core/CoreMessage.cpp
-        core/ProgramVersion.cpp
-        core/PluginSettings.cpp
-        core/TextEncoding.cpp
-        dll/CrashLog.cpp
-        core/PatchLimits.cpp
-        common/QDebug.cpp
-        common/QHookAPI.cpp
-        common/QInjectDLL.cpp
-        core/GameData.cpp
-        core/GameReports.cpp
-        dll/MPQDraftDLL.rc
-    )
-
-    add_library(MPQDraftDLL SHARED ${DLL_SOURCES})
+    add_library(MPQDraftDLL SHARED dll/MPQDraftDLL.cpp dll/MPQDraftDLL.rc)
     configure_windows_target(MPQDraftDLL)
     target_compile_definitions(MPQDraftDLL PRIVATE _USRDLL MPQDRAFTDLL_EXPORTS)
-    target_link_libraries(MPQDraftDLL PRIVATE version)
+    target_link_libraries(MPQDraftDLL PRIVATE mpqdraft_patcher)
     set_target_properties(MPQDraftDLL PROPERTIES PREFIX "")
 
     # Module definition file for exports
@@ -132,16 +172,9 @@ if(WIN32 OR MINGW)
     endif()
 
     # MPQStub - The SEMPQ stub executable
-    add_executable(MPQStub WIN32
-        sempq/stub/MPQStub.cpp
-        sempq/stub/Stub.rc
-        core/ModuleNames.cpp
-        common/QDebug.cpp
-        common/QResource.cpp
-        core/LaunchPaths.cpp
-        core/GameReports.cpp
-    )
+    add_executable(MPQStub WIN32 sempq/stub/MPQStub.cpp sempq/stub/Stub.rc)
     configure_windows_target(MPQStub)
+    target_link_libraries(MPQStub PRIVATE mpqdraft_core)
     add_dependencies(MPQStub MPQDraftDLL)
 
     install(TARGETS MPQDraftDLL MPQStub RUNTIME DESTINATION bin)
@@ -174,38 +207,12 @@ else()
     endif()
 endif()
 
-# What MPQDraft's own program is made of besides its GUI, which needs no Qt:
-# the command line, and what it shares with the GUI
-set(CORE_SOURCES
-    sempq/SEMPQCreator.cpp
-    core/ModuleNames.cpp
-    core/PluginManager.cpp
-    core/PluginLoader.cpp
-    core/PluginDescription.cpp
-    core/CoreMessage.cpp
-    core/ProgramVersion.cpp
-    core/PluginSettings.cpp
-    core/TextEncoding.cpp
-    core/GameData.cpp
-    core/GameDetection.cpp
-    core/GameReports.cpp
-)
-
+# The program's own sources: what decides between the GUI and the command line
 if(WIN32 OR MINGW)
-    set(CLI_SOURCES
+    set(PROGRAM_SOURCES
         app/MPQDraft.cpp
         app/cli/main_cli.cpp
-        app/cli/Console.cpp
-        app/cli/AnsiArgs.cpp
-        app/cli/MPQDraftCLI.cpp
-        app/cli/CommandParser.cpp
-        core/PatchLimits.cpp
-        core/LaunchPaths.cpp
-        sempq/IconFile.cpp
-        common/QDebug.cpp
-        common/QResource.cpp
         MPQDraft.rc
-        ${CORE_SOURCES}
     )
 endif()
 
@@ -217,13 +224,8 @@ endif()
 set(EMBEDDED_BINARIES_DIR ${CMAKE_CURRENT_BINARY_DIR})
 
 function(configure_mpqdraft_program target)
-    target_include_directories(${target} PRIVATE
-        ${COMMON_INCLUDE_DIRS}
-        ${CMAKE_CURRENT_SOURCE_DIR}/app
-        ${CMAKE_CURRENT_SOURCE_DIR}/app/cli
-    )
-    target_compile_definitions(${target} PRIVATE MPQDRAFT_INTEGRATED_BUILD ${COMMON_DEFINITIONS})
-    target_link_libraries(${target} PRIVATE shlwapi psapi version)
+    target_compile_definitions(${target} PRIVATE MPQDRAFT_INTEGRATED_BUILD)
+    target_link_libraries(${target} PRIVATE mpqdraft_headers mpqdraft_cli)
     add_dependencies(${target} MPQDraftDLL MPQStub)
     # MPQDraft.rc embeds the patcher DLL and the SEMPQ stub, so it must be
     # compiled again when either changes. Otherwise MPQDraft keeps old copies.
@@ -242,8 +244,10 @@ function(configure_mpqdraft_program target)
 endfunction()
 
 if(BUILD_GUI)
-    set(GUI_SOURCES
-        app/gui/main_gui.cpp
+    # The wizards, their pages and helpers, without the GUI's main. The
+    # program's images are a resource file of its own, as Qt's resources in a
+    # static library aren't linked into a program that doesn't name them.
+    mpqdraft_library(mpqdraft_gui
         app/gui/mainwindow.cpp
         app/gui/patchwizard.cpp
         app/gui/sempqwizard.cpp
@@ -256,15 +260,16 @@ if(BUILD_GUI)
         app/gui/helpers/mpqfiles.cpp
         app/gui/helpers/qttranslations.cpp
     )
+    target_link_libraries(mpqdraft_gui PUBLIC
+        mpqdraft_sempq
+        mpqdraft_core
+        Qt${QT_VERSION_MAJOR}::Core
+        Qt${QT_VERSION_MAJOR}::Widgets
+        Qt${QT_VERSION_MAJOR}::Svg
+    )
 
-
-    if(WIN32 OR MINGW)
-        set(MAIN_SOURCES ${GUI_SOURCES} ${CLI_SOURCES})
-    else()
-        set(MAIN_SOURCES ${GUI_SOURCES} ${CORE_SOURCES})
-    endif()
-
-    add_executable(MPQDraft WIN32 ${MAIN_SOURCES} app/gui/resources/mpqdraft.qrc)
+    add_executable(MPQDraft WIN32 app/gui/main_gui.cpp ${PROGRAM_SOURCES} app/gui/resources/mpqdraft.qrc)
+    target_link_libraries(MPQDraft PRIVATE mpqdraft_gui)
     if(WIN32 OR MINGW)
         configure_mpqdraft_program(MPQDraft)
     else()
@@ -343,19 +348,6 @@ if(BUILD_GUI)
     # Install translation files
     install(FILES ${QM_FILES} DESTINATION translations)
 
-    target_include_directories(MPQDraft PRIVATE
-        ${COMMON_INCLUDE_DIRS}
-        ${CMAKE_CURRENT_SOURCE_DIR}/app
-        ${CMAKE_CURRENT_SOURCE_DIR}/app/gui
-        ${CMAKE_CURRENT_SOURCE_DIR}/app/gui/helpers
-    )
-
-    target_link_libraries(MPQDraft PRIVATE
-        Qt${QT_VERSION_MAJOR}::Core
-        Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Svg
-    )
-
     # A static Qt links in every image format plugin it has, and each brings
     # libraries with it, whose licenses then have to come with the exe
     # (THIRD-PARTY-NOTICES.txt). MPQDraft's own images are .ico, .svg and .png,
@@ -372,7 +364,7 @@ if(BUILD_GUI)
     endif()
 elseif(WIN32 OR MINGW)
     # Without Qt, MPQDraft is only its command line
-    add_executable(MPQDraft WIN32 ${CLI_SOURCES})
+    add_executable(MPQDraft WIN32 ${PROGRAM_SOURCES})
     target_compile_definitions(MPQDraft PRIVATE MPQDRAFT_NO_GUI)
     configure_mpqdraft_program(MPQDraft)
 endif()
@@ -413,7 +405,8 @@ add_custom_target(PluginSDK ALL DEPENDS ${PLUGIN_SDK_ZIP})
 #############################################################################
 # Unit tests
 #############################################################################
-if(BUILD_GUI AND (WIN32 OR MINGW))
+# They need Qt Test, and only those of the GUI need more of Qt than its core
+if((WIN32 OR MINGW) AND QT_VERSION_MAJOR)
     enable_testing()
     add_subdirectory(tests)
 endif()

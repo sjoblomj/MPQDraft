@@ -8,16 +8,16 @@
 
 // PluginManager.cpp : Implementation of frontend-free plugin management
 
-#include "PluginManager.h"
-#include "ProgramVersion.h"
-#include "PluginSettings.h"
-#include "GameData.h"
+#include "core/PluginManager.h"
+#include "core/ProgramVersion.h"
+#include "core/PluginSettings.h"
+#include "core/GameData.h"
 #include <fstream>
-#include "PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
+#include "core/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
 #include <cctype>
 #ifdef _WIN32
-#include "TextEncoding.h"
+#include "core/TextEncoding.h"
 #endif
 
 // A path in the system code page, in UTF-8, for a message
@@ -66,8 +66,8 @@ static CoreMessage removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modu
 #ifdef _WIN32
 #include <windows.h>
 #include <shlwapi.h>
-#include "PluginLoader.h"
-#include "TextEncoding.h"
+#include "core/PluginLoader.h"
+#include "core/TextEncoding.h"
 
 static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error);
 

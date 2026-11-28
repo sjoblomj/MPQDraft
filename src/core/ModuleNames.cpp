@@ -8,8 +8,8 @@
 
 // ModuleNames.cpp : The file names of plugins' modules in SEMPQs
 
-#include "ModuleNames.h"
-#include "CodePageText.h"
+#include "core/ModuleNames.h"
+#include "core/CodePageText.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

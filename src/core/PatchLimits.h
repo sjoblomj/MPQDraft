@@ -12,7 +12,7 @@
 #define PATCHLIMITS_H
 
 #include <string>
-#include "MPQDraftPlugin.h"
+#include "core/MPQDraftPlugin.h"
 
 // Returns NULL if every pointer the patcher needs was given, and otherwise a
 // description of what's missing. The MPQ names and the modules are only needed

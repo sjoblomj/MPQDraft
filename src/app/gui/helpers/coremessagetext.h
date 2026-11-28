@@ -12,7 +12,7 @@
 #define COREMESSAGETEXT_H
 
 #include <QString>
-#include "../../../core/CoreMessage.h"
+#include "core/CoreMessage.h"
 
 // The text of a code, translated, with %1, %2 and on for the values
 QString coreMessageTemplate(CoreMessageCode code);

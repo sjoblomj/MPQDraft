@@ -8,8 +8,8 @@
 
 #include <windows.h>
 #include <assert.h>
-#include "../common/QDebug.h"
-#include "MPQDraftDLL.h"
+#include "common/QDebug.h"
+#include "dll/MPQDraftDLL.h"
 
 // Trivial constructor and destructor
 CPluginServer::CPluginServer()

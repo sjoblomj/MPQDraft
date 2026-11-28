@@ -13,7 +13,7 @@
 #define PLUGINMANAGER_H
 
 #ifdef _WIN32
-#include "CoreMessage.h"
+#include "core/CoreMessage.h"
 #include <windows.h>
 #else
 // Stub types for non-Windows builds
@@ -25,8 +25,8 @@ typedef void* HMODULE;
 #include <map>
 #include <set>
 #include <cstdint>
-#include "PatcherApi.h"
-#include "PluginDescription.h"
+#include "core/PatcherApi.h"
+#include "core/PluginDescription.h"
 
 class CPlugin;  // See PluginLoader.h
 

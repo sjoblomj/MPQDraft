@@ -6,8 +6,8 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "droppedfiles.h"
-#include "mpqfiles.h"
+#include "app/gui/helpers/droppedfiles.h"
+#include "app/gui/helpers/mpqfiles.h"
 #include <QDir>
 #include <QFileInfo>
 

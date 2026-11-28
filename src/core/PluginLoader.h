@@ -22,7 +22,7 @@
 #include <windows.h>
 #include <string>
 #include <vector>
-#include "MPQDraftPlugin.h"
+#include "core/MPQDraftPlugin.h"
 
 class CPlugin
 {

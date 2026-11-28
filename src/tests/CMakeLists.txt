@@ -1,4 +1,6 @@
 # Unit tests. They need Windows APIs, so cross-compiled builds run them with Wine.
+# Most need only Qt Core, and are built without the GUI as well; those of the
+# GUI are built with it.
 #
 # Run them with: ctest --test-dir <build directory> -C Release --output-on-failure
 
@@ -15,221 +17,105 @@ endif()
 # Builds everything the tests need
 add_custom_target(MPQDraftAllTests)
 
+# The tests' names, for CI to run them on Windows with the same arguments
+# ctest gives them (see the end of this file)
+set_property(GLOBAL PROPERTY MPQDRAFT_TEST_NAMES "")
+
+# A test program, from its sources and the libraries it tests, which are given
+# after LIBRARIES
 function(add_mpqdraft_test name)
-    # Everything that tells the user something in core needs these
-    add_executable(${name} ${ARGN} ../core/CoreMessage.cpp)
+    cmake_parse_arguments(TEST "" "" "LIBRARIES" ${ARGN})
+    add_executable(${name} ${TEST_UNPARSED_ARGUMENTS})
     set_target_properties(${name} PROPERTIES AUTOMOC ON)
-    target_include_directories(${name} PRIVATE ${COMMON_INCLUDE_DIRS})
-    target_compile_definitions(${name} PRIVATE ${COMMON_DEFINITIONS})
     target_link_libraries(${name} PRIVATE
+        mpqdraft_headers
+        ${TEST_LIBRARIES}
         Qt${QT_VERSION_MAJOR}::Core
         Qt${QT_VERSION_MAJOR}::Test
-        shlwapi
     )
     # The results are also kept in a file beside the test, as what a test prints
     # doesn't reach ctest through Wine, and a test that only fails now and then
     # would otherwise leave no trace of which it was
     add_test(NAME ${name} COMMAND ${name} -o -,txt -o ${CMAKE_CURRENT_BINARY_DIR}/${name}.results.txt,txt)
     add_dependencies(MPQDraftAllTests ${name})
+    set_property(GLOBAL APPEND PROPERTY MPQDRAFT_TEST_NAMES ${name})
 endfunction()
 
-add_mpqdraft_test(PathTests
-    tst_paths.cpp
-    ../app/cli/CommandParser.cpp
-    ../app/cli/AnsiArgs.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-    ../core/LaunchPaths.cpp
-    ../core/GameDetection.cpp
-)
+# KernelTests and others make SEMPQs, which takes the patcher DLL and the stub
+# from their own resources, as MPQDraft does
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc CONTENT
+    "#include \"${CMAKE_SOURCE_DIR}/app/resource_ids.h\"\nIDR_PATCHERDLL DLL \"$<TARGET_FILE:MPQDraftDLL>\"\nIDR_SEMPQSTUB EXE \"$<TARGET_FILE:MPQStub>\"\n")
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc PROPERTIES
+    OBJECT_DEPENDS "${EMBEDDED_BINARIES_DIR}/MPQDraftDLL.dll;${EMBEDDED_BINARIES_DIR}/MPQStub.exe")
+set(EMBEDDED_RESOURCES ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc)
 
-add_mpqdraft_test(LimitTests
-    tst_limits.cpp
-    ../app/cli/CommandParser.cpp
-    ../app/cli/AnsiArgs.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-    ../core/LaunchPaths.cpp
-    ../core/PatchLimits.cpp
-    ../sempq/IconFile.cpp
-    ../sempq/SEMPQCreator.cpp
-    ../core/ModuleNames.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-)
+#############################################################################
+# Tests without the GUI
+#############################################################################
 
-add_mpqdraft_test(LaunchTests
-    tst_launch.cpp
-    ../app/cli/CommandParser.cpp
-    ../app/cli/AnsiArgs.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-    ../core/LaunchPaths.cpp
-    ../core/PatchLimits.cpp
-    ../sempq/IconFile.cpp
-    ../sempq/SEMPQCreator.cpp
-    ../core/ModuleNames.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-)
+add_mpqdraft_test(PathTests tst_paths.cpp LIBRARIES mpqdraft_cli)
+add_mpqdraft_test(LimitTests tst_limits.cpp LIBRARIES mpqdraft_cli mpqdraft_sempq)
+add_mpqdraft_test(LaunchTests tst_launch.cpp LIBRARIES mpqdraft_cli mpqdraft_sempq)
 
 # The steps that put the patcher in a new process, on a process that never runs
-add_mpqdraft_test(InjectionTests
-    tst_injection.cpp
-    ../dll/Patcher.cpp
-    ../common/QInjectDLL.cpp
-    ../common/QDebug.cpp
-    ../core/PluginLoader.cpp
-    ../core/PluginDescription.cpp
-    ../core/PluginSettings.cpp
-    ../core/ProgramVersion.cpp
-    ../core/TextEncoding.cpp
-)
-target_link_libraries(InjectionTests PRIVATE version)
+add_mpqdraft_test(InjectionTests tst_injection.cpp LIBRARIES mpqdraft_patcher)
 
-add_mpqdraft_test(IconTests
-    tst_icons.cpp
-    ../core/LaunchPaths.cpp
-    ../core/PatchLimits.cpp
-    ../sempq/IconFile.cpp
-    ../sempq/SEMPQCreator.cpp
-    ../core/ModuleNames.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-    ../core/TextEncoding.cpp
-)
-
-add_mpqdraft_test(EFSTests
-    tst_efs.cpp
-    ../core/ModuleNames.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-)
-
+add_mpqdraft_test(IconTests tst_icons.cpp LIBRARIES mpqdraft_sempq)
+add_mpqdraft_test(EFSTests tst_efs.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(HandleTests tst_handles.cpp)
+add_mpqdraft_test(BinaryTests tst_binaries.cpp LIBRARIES version)
+add_mpqdraft_test(HookTests tst_hookapi.cpp LIBRARIES mpqdraft_common)
+add_mpqdraft_test(CrashLogTests tst_crashlog.cpp LIBRARIES mpqdraft_patcher)
+add_mpqdraft_test(QDebugTests tst_qdebug.cpp LIBRARIES mpqdraft_common)
+add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
+add_mpqdraft_test(PluginTests tst_plugins.cpp LIBRARIES mpqdraft_core)
 
-add_mpqdraft_test(BinaryTests tst_binaries.cpp)
-target_link_libraries(BinaryTests PRIVATE version)
+add_mpqdraft_test(KernelTests tst_kernel.cpp ${EMBEDDED_RESOURCES} LIBRARIES mpqdraft_sempq)
+add_dependencies(KernelTests MPQDraftDLL MPQStub)
+set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
 
-if(Qt6_FOUND)
-    qt6_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
-else()
-    qt5_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+# Making SEMPQs, which needs the same two resources. One test runs MPQDraft.exe,
+# which MPQDraftTestFiles puts beside the tests.
+add_mpqdraft_test(SEMPQTests tst_sempq.cpp ${EMBEDDED_RESOURCES} LIBRARIES mpqdraft_sempq)
+add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
+
+#############################################################################
+# Tests of the GUI
+#############################################################################
+if(BUILD_GUI)
+    if(Qt6_FOUND)
+        qt6_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+    else()
+        qt5_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+    endif()
+    add_mpqdraft_test(TranslationTests tst_translations.cpp ${TEST_QT_TRANSLATIONS_RCC} LIBRARIES mpqdraft_gui)
+
+    add_mpqdraft_test(CoreMessageTests tst_coremessages.cpp LIBRARIES mpqdraft_gui)
+
+    # The wizards' pages, driven through their widgets
+    add_mpqdraft_test(GuiTests tst_gui.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
+    set_target_properties(GuiTests PROPERTIES AUTORCC ON)
+    add_dependencies(GuiTests TestPlugin)  # Copied next to the tests by MPQDraftTestFiles
+
+    # The dialog for new-style plugins' settings
+    add_mpqdraft_test(SettingsDialogTests tst_settingsdialog.cpp LIBRARIES mpqdraft_gui)
+
+    # The patch wizard's MPQ page
+    add_mpqdraft_test(MPQPageTests tst_mpqpage.cpp LIBRARIES mpqdraft_gui)
+
+    # The plugin page both wizards share
+    add_mpqdraft_test(PluginPageTests tst_pluginpage.cpp LIBRARIES mpqdraft_gui)
+
+    # The SEMPQ wizard as a whole, making SEMPQs with the test plugins beside it
+    add_mpqdraft_test(SEMPQWizardTests tst_sempqwizard.cpp ${EMBEDDED_RESOURCES} ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
+    set_target_properties(SEMPQWizardTests PROPERTIES AUTORCC ON)
+    add_dependencies(SEMPQWizardTests MPQDraftDLL MPQStub)
+
+    # The patch wizard as a whole, starting the kernel tests' dummy game
+    add_mpqdraft_test(PatchWizardTests tst_patchwizard.cpp ${EMBEDDED_RESOURCES} ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
+    set_target_properties(PatchWizardTests PROPERTIES AUTORCC ON)
+    add_dependencies(PatchWizardTests MPQDraftDLL MPQStub)
 endif()
-add_mpqdraft_test(TranslationTests tst_translations.cpp ../app/gui/helpers/qttranslations.cpp ${TEST_QT_TRANSLATIONS_RCC})
-target_include_directories(TranslationTests PRIVATE ../app/gui/helpers)
-
-# The wizards' pages, driven through their widgets
-find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Widgets Svg)
-add_mpqdraft_test(GuiTests
-    tst_gui.cpp
-    ../app/gui/patchwizard.cpp
-    ../app/gui/mpqpage.cpp
-    ../app/gui/sempqwizard.cpp
-    ../app/gui/pluginpage.cpp
-    ../app/gui/pluginsettingsdialog.cpp
-    ../app/gui/helpers/sempqparamsbuilder.cpp
-    ../app/gui/helpers/droppedfiles.cpp
-    ../app/gui/helpers/mpqfiles.cpp
-    ../app/gui/resources/mpqdraft.qrc
-    ../core/GameData.cpp
-    ../core/GameDetection.cpp
-    ../core/GameReports.cpp
-    ../core/PluginManager.cpp
-    ../core/PluginLoader.cpp
-    ../core/PluginDescription.cpp
-    ../core/PluginSettings.cpp
-    ../core/ProgramVersion.cpp
-    ../core/TextEncoding.cpp
-    ../core/ModuleNames.cpp
-    ../core/PatchLimits.cpp
-    ../core/LaunchPaths.cpp
-    ../sempq/SEMPQCreator.cpp
-    ../sempq/IconFile.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-    ../app/gui/helpers/coremessagetext.cpp
-)
-set_target_properties(GuiTests PROPERTIES AUTORCC ON)
-target_include_directories(GuiTests PRIVATE ../app ../app/gui ../app/gui/helpers)
-target_link_libraries(GuiTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Svg psapi version)
-add_dependencies(GuiTests TestPlugin)  # Copied next to the tests by MPQDraftTestFiles
-
-add_mpqdraft_test(HookTests
-    tst_hookapi.cpp
-    ../common/QHookAPI.cpp
-)
-
-add_mpqdraft_test(CoreMessageTests
-    tst_coremessages.cpp
-    ../app/gui/helpers/coremessagetext.cpp
-)
-
-add_mpqdraft_test(CrashLogTests
-    tst_crashlog.cpp
-    ../dll/CrashLog.cpp
-)
-
-add_mpqdraft_test(QDebugTests
-    tst_qdebug.cpp
-    ../common/QDebug.cpp
-)
-
-add_mpqdraft_test(DescriptionTests
-    tst_description.cpp
-    ../core/PluginDescription.cpp
-)
-
-add_mpqdraft_test(PluginTests
-    tst_plugins.cpp
-    ../core/PluginManager.cpp
-    ../core/ProgramVersion.cpp
-    ../core/PluginSettings.cpp
-    ../core/PluginLoader.cpp
-    ../core/PluginDescription.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-)
-target_link_libraries(PluginTests PRIVATE version)
-
-# The dialog for new-style plugins' settings, which needs Qt's widgets
-find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Widgets)
-add_mpqdraft_test(SettingsDialogTests
-    tst_settingsdialog.cpp
-    ../app/gui/pluginsettingsdialog.cpp
-    ../core/PluginManager.cpp
-    ../core/PluginLoader.cpp
-    ../core/PluginDescription.cpp
-    ../core/PluginSettings.cpp
-    ../core/ProgramVersion.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-)
-target_link_libraries(SettingsDialogTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
-
-# The patch wizard's MPQ page
-add_mpqdraft_test(MPQPageTests
-    tst_mpqpage.cpp
-    ../app/gui/mpqpage.cpp
-    ../app/gui/helpers/mpqfiles.cpp
-)
-target_link_libraries(MPQPageTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
-
-# The plugin page both wizards share
-add_mpqdraft_test(PluginPageTests
-    tst_pluginpage.cpp
-    ../app/gui/pluginpage.cpp
-    ../app/gui/pluginsettingsdialog.cpp
-    ../core/PluginManager.cpp
-    ../core/PluginLoader.cpp
-    ../core/PluginDescription.cpp
-    ../core/PluginSettings.cpp
-    ../core/ProgramVersion.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-    ../app/gui/helpers/coremessagetext.cpp
-)
-target_link_libraries(PluginPageTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
 
 # Gives a test plugin a description, from an .ini file, as plugin authors would
 # with an .rc file
@@ -250,8 +136,7 @@ endfunction()
 function(add_test_plugin name def)
     add_library(${name} SHARED testplugin.cpp ${def})
     set_target_properties(${name} PROPERTIES PREFIX "")
-    target_include_directories(${name} PRIVATE ${COMMON_INCLUDE_DIRS})
-    target_compile_definitions(${name} PRIVATE ${COMMON_DEFINITIONS})
+    target_link_libraries(${name} PRIVATE mpqdraft_headers)
     if(MINGW)
         target_link_options(${name} PRIVATE "-Wl,--enable-stdcall-fixup")
     endif()
@@ -275,8 +160,7 @@ add_plugin_description(TestPluginFuture testpluginfuture.ini)
 # A new-style plugin written in C, exported without a .def file
 add_library(TestPluginC SHARED testpluginc.c)
 set_target_properties(TestPluginC PROPERTIES PREFIX "")
-target_include_directories(TestPluginC PRIVATE ${COMMON_INCLUDE_DIRS})
-target_compile_definitions(TestPluginC PRIVATE ${COMMON_DEFINITIONS})
+target_link_libraries(TestPluginC PRIVATE mpqdraft_headers)
 add_plugin_description(TestPluginC testpluginc.ini)
 
 # The plugin SDK's sample plugin, built from the files plugin authors get, with
@@ -294,8 +178,7 @@ set_target_properties(TestHelper PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY $
     ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helped)
 add_library(TestPluginHelped SHARED testpluginhelped.c)
 set_target_properties(TestPluginHelped PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/helped)
-target_include_directories(TestPluginHelped PRIVATE ${COMMON_INCLUDE_DIRS})
-target_compile_definitions(TestPluginHelped PRIVATE ${COMMON_DEFINITIONS})
+target_link_libraries(TestPluginHelped PRIVATE mpqdraft_headers)
 target_link_libraries(TestPluginHelped PRIVATE TestHelper)
 add_plugin_description(TestPluginHelped testpluginhelped.ini)
 
@@ -334,7 +217,7 @@ function(add_fake_storm target dll_name)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${dll_name} PREFIX ""
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target}
         ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target})
-    target_compile_definitions(${target} PRIVATE ${COMMON_DEFINITIONS})
+    target_link_libraries(${target} PRIVATE mpqdraft_headers)
 endfunction()
 
 add_fake_storm(FakeStormFull Storm ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
@@ -347,13 +230,13 @@ add_library(ExitCloser SHARED kernel/exitcloser.c)
 set_target_properties(ExitCloser PROPERTIES PREFIX "")
 
 add_executable(DummyGame kernel/dummygame.cpp kernel/dummygame.rc)
-target_compile_definitions(DummyGame PRIVATE ${COMMON_DEFINITIONS})
-target_link_libraries(DummyGame PRIVATE FakeStormFull ExitCloser)
+
+target_link_libraries(DummyGame PRIVATE mpqdraft_headers FakeStormFull ExitCloser)
 
 # The same game with Storm by the name some builds of the games give it
 add_executable(DummyGameAE kernel/dummygame.cpp kernel/dummygame.rc)
-target_compile_definitions(DummyGameAE PRIVATE ${COMMON_DEFINITIONS})
-target_link_libraries(DummyGameAE PRIVATE FakeStormAE ExitCloser)
+
+target_link_libraries(DummyGameAE PRIVATE mpqdraft_headers FakeStormAE ExitCloser)
 set_target_properties(DummyGameAE PROPERTIES OUTPUT_NAME DummyGame
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/DummyGameAE)
 
@@ -366,104 +249,6 @@ target_link_libraries(LateReader PRIVATE FakeStormFull)
 add_executable(NoStormGame kernel/nostormgame.cpp)
 set_target_properties(NoStormGame PROPERTIES OUTPUT_NAME DummyGame
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/NoStormGame)
-
-# KernelTests also makes SEMPQs, which takes the patcher DLL and the stub from
-# its own resources, as MPQDraft does
-file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc CONTENT
-    "#include \"${CMAKE_SOURCE_DIR}/app/resource_ids.h\"\nIDR_PATCHERDLL DLL \"$<TARGET_FILE:MPQDraftDLL>\"\nIDR_SEMPQSTUB EXE \"$<TARGET_FILE:MPQStub>\"\n")
-set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc PROPERTIES
-    OBJECT_DEPENDS "${EMBEDDED_BINARIES_DIR}/MPQDraftDLL.dll;${EMBEDDED_BINARIES_DIR}/MPQStub.exe")
-add_mpqdraft_test(KernelTests
-    tst_kernel.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
-    ../sempq/SEMPQCreator.cpp
-    ../core/ModuleNames.cpp
-    ../sempq/IconFile.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-    ../core/PatchLimits.cpp
-    ../core/LaunchPaths.cpp
-    ../core/GameReports.cpp
-    ../core/TextEncoding.cpp
-)
-add_dependencies(KernelTests MPQDraftDLL MPQStub)
-set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
-
-# Making SEMPQs, which needs the same two resources. One test runs MPQDraft.exe,
-# which MPQDraftTestFiles puts beside the tests.
-add_mpqdraft_test(SEMPQTests
-    tst_sempq.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
-    ../sempq/SEMPQCreator.cpp
-    ../core/ModuleNames.cpp
-    ../sempq/IconFile.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-    ../core/PatchLimits.cpp
-    ../core/LaunchPaths.cpp
-    ../core/TextEncoding.cpp
-)
-add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
-
-# The SEMPQ wizard as a whole, making SEMPQs with the test plugins beside it
-add_mpqdraft_test(SEMPQWizardTests
-    tst_sempqwizard.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
-    ../app/gui/sempqwizard.cpp
-    ../app/gui/pluginpage.cpp
-    ../app/gui/pluginsettingsdialog.cpp
-    ../app/gui/helpers/sempqparamsbuilder.cpp
-    ../app/gui/resources/mpqdraft.qrc
-    ../core/PluginManager.cpp
-    ../core/PluginLoader.cpp
-    ../core/PluginDescription.cpp
-    ../core/PluginSettings.cpp
-    ../core/ProgramVersion.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-    ../core/GameDetection.cpp
-    ../core/LaunchPaths.cpp
-    ../core/PatchLimits.cpp
-    ../core/ModuleNames.cpp
-    ../sempq/SEMPQCreator.cpp
-    ../sempq/IconFile.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-    ../app/gui/helpers/coremessagetext.cpp
-)
-target_link_libraries(SEMPQWizardTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
-set_target_properties(SEMPQWizardTests PROPERTIES AUTORCC ON)
-add_dependencies(SEMPQWizardTests MPQDraftDLL MPQStub)
-
-# The patch wizard as a whole, starting the kernel tests' dummy game
-add_mpqdraft_test(PatchWizardTests
-    tst_patchwizard.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc
-    ../app/gui/patchwizard.cpp
-    ../app/gui/mpqpage.cpp
-    ../app/gui/pluginpage.cpp
-    ../app/gui/pluginsettingsdialog.cpp
-    ../app/gui/helpers/droppedfiles.cpp
-    ../app/gui/helpers/mpqfiles.cpp
-    ../app/gui/resources/mpqdraft.qrc
-    ../core/PluginManager.cpp
-    ../core/PluginLoader.cpp
-    ../core/PluginDescription.cpp
-    ../core/PluginSettings.cpp
-    ../core/ProgramVersion.cpp
-    ../core/TextEncoding.cpp
-    ../core/GameData.cpp
-    ../core/GameDetection.cpp
-    ../core/GameReports.cpp
-    ../core/LaunchPaths.cpp
-    ../core/PatchLimits.cpp
-    ../common/QResource.cpp
-    ../common/QDebug.cpp
-    ../app/gui/helpers/coremessagetext.cpp
-)
-target_link_libraries(PatchWizardTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets version)
-set_target_properties(PatchWizardTests PROPERTIES AUTORCC ON)
-add_dependencies(PatchWizardTests MPQDraftDLL MPQStub)
 
 #############################################################################
 # Files the tests need next to them
@@ -492,3 +277,25 @@ add_custom_target(MPQDraftTestFiles ALL
     DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE KernelTests
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)
+
+#############################################################################
+# The tests for CI, which runs them on Windows, from a cross-built tree that
+# ctest can't use there. The list is the one above, so a new test can't be
+# left out, and each gets the same arguments as from ctest.
+#############################################################################
+get_property(MPQDRAFT_TEST_NAMES GLOBAL PROPERTY MPQDRAFT_TEST_NAMES)
+set(RUN_TESTS_SCRIPT "# Generated by CMake from src/tests/CMakeLists.txt. Runs every test in this folder.\n$tests = @(\n")
+foreach(test_name ${MPQDRAFT_TEST_NAMES})
+    string(APPEND RUN_TESTS_SCRIPT "    '${test_name}'\n")
+endforeach()
+string(APPEND RUN_TESTS_SCRIPT [=[
+)
+$failed = @()
+foreach ($test in $tests) {
+    Write-Host "=== $test"
+    & ".\$test.exe" -o '-,txt' -o "$test.results.txt,txt"
+    if ($LASTEXITCODE -ne 0) { $failed += $test }
+}
+if ($failed.Count -gt 0) { throw "Failed: $($failed -join ', ')" }
+]=])
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/run-tests.ps1 CONTENT "${RUN_TESTS_SCRIPT}")

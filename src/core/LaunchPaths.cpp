@@ -11,8 +11,8 @@
 #include <windows.h>
 #include <shlwapi.h>
 #include <string.h>
-#include "LaunchPaths.h"
-#include "CodePageText.h"
+#include "core/LaunchPaths.h"
+#include "core/CodePageText.h"
 
 std::string buildCommandLine(const std::string& targetPath, const std::string& parameters)
 {

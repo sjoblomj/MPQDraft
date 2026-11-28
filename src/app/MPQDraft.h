@@ -19,6 +19,6 @@
 #pragma once
 
 // Include game data definitions (used by both CLI and GUI)
-#include "../core/GameData.h"
+#include "core/GameData.h"
 
 #endif // !defined(AFX_MPQDRAFT_H__E554FE73_9CB1_4CFC_8AAF_6299644E02A9__INCLUDED_)

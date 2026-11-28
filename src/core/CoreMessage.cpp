@@ -8,7 +8,7 @@
 
 // CoreMessage.cpp : Messages for the user as codes and values. See CoreMessage.h.
 
-#include "CoreMessage.h"
+#include "core/CoreMessage.h"
 
 const char *coreMessageEnglish(CoreMessageCode code)
 {

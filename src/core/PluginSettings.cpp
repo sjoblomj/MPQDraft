@@ -8,7 +8,7 @@
 
 // PluginSettings.cpp : How new-style plugins' settings reach the game
 
-#include "PluginSettings.h"
+#include "core/PluginSettings.h"
 
 std::string FormatSettingValues(const std::vector<std::pair<std::string, std::string>> &values)
 {

@@ -13,7 +13,7 @@
 #ifndef PLUGINDESCRIPTION_H
 #define PLUGINDESCRIPTION_H
 
-#include "CoreMessage.h"
+#include "core/CoreMessage.h"
 #include <stdint.h>
 #include <map>
 #include <string>

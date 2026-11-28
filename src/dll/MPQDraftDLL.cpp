@@ -13,19 +13,19 @@
 #include <algorithm>
 #include <map>
 #include <vector>
-#include "../common/QDebug.h"
-#include "../common/FunctionCast.h"
-#include "MPQDraftDLL.h"
-#include "CrashLog.h"
-#include "PatchLimits.h"
-#include "PluginLoader.h"
-#include "TextEncoding.h"
-#include "GameData.h"
-#include "PluginDescription.h"
-#include "PluginSettings.h"
-#include "ProgramVersion.h"
-#include "GameReports.h"
-#include "CrashLog.h"
+#include "common/QDebug.h"
+#include "common/FunctionCast.h"
+#include "dll/MPQDraftDLL.h"
+#include "dll/CrashLog.h"
+#include "core/PatchLimits.h"
+#include "core/PluginLoader.h"
+#include "core/TextEncoding.h"
+#include "core/GameData.h"
+#include "core/PluginDescription.h"
+#include "core/PluginSettings.h"
+#include "core/ProgramVersion.h"
+#include "core/GameReports.h"
+#include "dll/CrashLog.h"
 
 // Typedefs for the Storm function pointers we're going to use in this DLL
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);

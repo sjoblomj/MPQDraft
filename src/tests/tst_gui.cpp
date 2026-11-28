@@ -26,13 +26,13 @@
 #include <QTabWidget>
 #include <QImage>
 #include <QSignalSpy>
-#include "patchwizard.h"
-#include "sempqwizard.h"
-#include "pluginpage.h"
-#include "droppedfiles.h"
-#include "mpqfiles.h"
-#include "ansilengthvalidator.h"
-#include "highdpi.h"
+#include "app/gui/patchwizard.h"
+#include "app/gui/sempqwizard.h"
+#include "app/gui/pluginpage.h"
+#include "app/gui/helpers/droppedfiles.h"
+#include "app/gui/helpers/mpqfiles.h"
+#include "app/gui/helpers/ansilengthvalidator.h"
+#include "app/gui/helpers/highdpi.h"
 #include <QWizard>
 #include "core/GameData.h"
 

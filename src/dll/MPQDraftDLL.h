@@ -11,9 +11,9 @@
 // Other than those things mentioned, that just leaves plugin loading and operation for us to deal with.
 
 #include <windows.h>
-#include "../common/QHookAPI.h"
-#include "../core/PatcherApi.h"
-#include "Patcher.h"
+#include "common/QHookAPI.h"
+#include "core/PatcherApi.h"
+#include "dll/Patcher.h"
 
 extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWORD nDataSize);
   BOOL LoadContext();

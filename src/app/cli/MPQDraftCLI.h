@@ -16,10 +16,10 @@
 
 #include <windows.h>
 #include <vector>
-#include "../../core/PluginManager.h"
+#include "core/PluginManager.h"
 #include <string>
-#include "../../core/PatcherApi.h"
-#include "CommandParser.h"
+#include "core/PatcherApi.h"
+#include "app/cli/CommandParser.h"
 
 /////////////////////////////////////////////////////////////////////////////
 /*	CMPQDraftCLI

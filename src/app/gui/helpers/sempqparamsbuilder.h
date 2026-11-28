@@ -17,8 +17,8 @@
 #include <string>
 #include <vector>
 #include <cstdint>
-#include "../../../core/MPQDraftPlugin.h"  // For MPQDRAFTPLUGINMODULE
-#include "../../../core/CoreMessage.h"
+#include "core/MPQDraftPlugin.h"  // For MPQDRAFTPLUGINMODULE
+#include "core/CoreMessage.h"
 
 // Forward declarations
 struct GameComponent;

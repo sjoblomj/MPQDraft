@@ -11,10 +11,10 @@
 #include <windows.h>
 #include <string.h>
 #include <stdio.h>
-#include "PatchLimits.h"
-#include "PatcherLimits.h"
-#include "PatcherFlags.h"
-#include "CodePageText.h"
+#include "core/PatchLimits.h"
+#include "core/PatcherLimits.h"
+#include "core/PatcherFlags.h"
+#include "core/CodePageText.h"
 
 const char* checkPatchArguments(LPCSTR lpszMPQDraftDir, LPCSTR lpszTargetPath, const void* lpStartupInfo,
 	DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules)

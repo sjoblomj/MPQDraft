@@ -15,8 +15,8 @@
 #include <QDialog>
 #include <QList>
 #include <functional>
-#include "../../core/PluginDescription.h"
-#include "../../core/PluginManager.h"
+#include "core/PluginDescription.h"
+#include "core/PluginManager.h"
 
 class QWidget;
 

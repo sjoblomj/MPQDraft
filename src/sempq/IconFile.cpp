@@ -8,8 +8,8 @@
 
 // IconFile.cpp : A check that an .ico file is safe to read
 
-#include "IconFile.h"
-#include "../core/TextEncoding.h"
+#include "sempq/IconFile.h"
+#include "core/TextEncoding.h"
 #include <vector>
 
 bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessage)

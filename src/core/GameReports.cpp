@@ -6,9 +6,9 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "GameReports.h"
-#include "../common/FunctionCast.h"
-#include "MPQDraftPlugin.h"
+#include "core/GameReports.h"
+#include "common/FunctionCast.h"
+#include "core/MPQDraftPlugin.h"
 #include <stdio.h>
 #include <stdlib.h>
 

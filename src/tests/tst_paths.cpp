@@ -23,7 +23,7 @@
 #include <QTemporaryDir>
 #include <string>
 #include <vector>
-#include "testhelpers.h"
+#include "tests/testhelpers.h"
 #include "app/gui/helpers/ansitext.h"
 #include "core/GameDetection.h"
 #include "core/GameData.h"

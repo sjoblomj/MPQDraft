@@ -50,8 +50,8 @@ typedef STARTUPINFO* LPSTARTUPINFO;
 #define OPTIONAL
 #endif
 
-#include "PatcherFlags.h"
-#include "MPQDraftPlugin.h"
+#include "core/PatcherFlags.h"
+#include "core/MPQDraftPlugin.h"
 
 /*
 	* MPQDraftPatcher *

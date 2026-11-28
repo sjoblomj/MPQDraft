@@ -8,20 +8,20 @@
     3. Select and configure plugins
 */
 
-#include "patchwizard.h"
-#include "../../common/FunctionCast.h"
-#include "pluginpage.h"
-#include "../../core/PatcherLimits.h"
-#include "../../core/GameData.h"
-#include "../../core/GameDetection.h"
-#include "../../core/PluginLoader.h"
-#include "../../core/PatchLimits.h"
-#include "../../core/LaunchPaths.h"
-#include "../../core/GameReports.h"
-#include "helpers/gamedata_qt.h"
-#include "helpers/ansitext.h"
-#include "helpers/mpqfiles.h"
-#include "helpers/samepath.h"
+#include "app/gui/patchwizard.h"
+#include "common/FunctionCast.h"
+#include "app/gui/pluginpage.h"
+#include "core/PatcherLimits.h"
+#include "core/GameData.h"
+#include "core/GameDetection.h"
+#include "core/PluginLoader.h"
+#include "core/PatchLimits.h"
+#include "core/LaunchPaths.h"
+#include "core/GameReports.h"
+#include "app/gui/helpers/gamedata_qt.h"
+#include "app/gui/helpers/ansitext.h"
+#include "app/gui/helpers/mpqfiles.h"
+#include "app/gui/helpers/samepath.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -51,11 +51,11 @@
 #include <memory>
 
 #ifdef _WIN32
-#include "../../core/PatcherApi.h"
-#include "../../core/PluginManager.h"
-#include "../../common/QResource.h"
-#include "../../common/QDebug.h"
-#include "../resource_ids.h"
+#include "core/PatcherApi.h"
+#include "core/PluginManager.h"
+#include "common/QResource.h"
+#include "common/QDebug.h"
+#include "app/resource_ids.h"
 #include <shlwapi.h>
 #endif
 

@@ -8,7 +8,7 @@
 
 #ifdef _WIN32
 
-#include "TextEncoding.h"
+#include "core/TextEncoding.h"
 #include <windows.h>
 
 static std::wstring toWide(UINT nCodePage, DWORD dwFlags, const std::string& text, bool& bValid)

@@ -244,7 +244,7 @@ Note: This may have compatibility issues if the Qt installation uses a different
 
 ### Running the tests
 
-The unit tests are in **src/tests** and are built along with the GUI. New code should be written test-first.
+The unit tests are in **src/tests**. They need Qt Test; those of the GUI are built along with it, and the rest also without it (`-DBUILD_GUI=OFF`). New code should be written test-first.
 
 ```bash
 ctest --test-dir <build directory> -C Release --output-on-failure
@@ -255,6 +255,8 @@ Cross-compiled builds run the tests with Wine. Under Wine, the test programs' me
 ```bash
 wine <build directory>/tests/PathTests.exe -o result.txt,txt
 ```
+
+CI runs them on Windows with **run-tests.ps1**, which CMake writes beside them from the same list ctest has.
 
 **KernelTests** runs the code that goes into a game's process, by starting a dummy game with a fake `Storm.dll` through the real patcher (see **src/tests/kernel**). If a game gets stuck, most likely on an error dialog, the test kills it after a timeout. A test that expects this shows the dialog for a few seconds if you run the tests on your desktop.
 
@@ -301,7 +303,7 @@ MPQDraft is licensed under CDDL. The sample plugin in **sdk/sample** is licensed
 
 ### Third-party code
 
-- The CLI uses [CLI11](https://github.com/CLIUtils/CLI11) (**src/app/cli/CLI11.hpp**) for command line parsing. CLI11 is licensed under BSD-3-Clause.
+- The CLI uses [CLI11](https://github.com/CLIUtils/CLI11) (**src/third_party/CLI11/CLI11.hpp**) for command line parsing. CLI11 is licensed under BSD-3-Clause.
 - The GUI uses [Qt 5](https://www.qt.io/), licensed under the [LGPL version 3](https://www.gnu.org/licenses/lgpl-3.0.html). Releases link Qt statically. To use MPQDraft with a different or modified version of Qt, build MPQDraft from this source code against that Qt, as described under [Development](#development).
 
 ### Graphics and icons

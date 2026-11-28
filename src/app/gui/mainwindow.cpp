@@ -6,11 +6,11 @@
     2. Create Self-Executing MPQ - Opens the SEMPQ wizard
 */
 
-#include "mainwindow.h"
-#include "patchwizard.h"
-#include "sempqwizard.h"
-#include "helpers/qttranslations.h"
-#include "../../core/PluginManager.h"
+#include "app/gui/mainwindow.h"
+#include "app/gui/patchwizard.h"
+#include "app/gui/sempqwizard.h"
+#include "app/gui/helpers/qttranslations.h"
+#include "core/PluginManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>

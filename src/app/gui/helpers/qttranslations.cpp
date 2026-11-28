@@ -1,4 +1,4 @@
-#include "qttranslations.h"
+#include "app/gui/helpers/qttranslations.h"
 #include <QLocale>
 #include <QTranslator>
 

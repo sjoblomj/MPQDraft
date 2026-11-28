@@ -10,7 +10,7 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
-#include "helpers/droppedfiles.h"
+#include "app/gui/helpers/droppedfiles.h"
 #include <QPushButton>
 #include <QIcon>
 #include <QString>

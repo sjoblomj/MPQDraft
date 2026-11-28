@@ -10,7 +10,7 @@
 // See CoreMessage.h. Each text here is the same as the English one there, which
 // a test checks.
 
-#include "coremessagetext.h"
+#include "app/gui/helpers/coremessagetext.h"
 #include <QCoreApplication>
 
 namespace {

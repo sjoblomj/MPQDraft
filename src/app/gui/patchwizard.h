@@ -12,7 +12,7 @@
 #define PATCHWIZARD_H
 
 #include <QWizard>
-#include "helpers/droppedfiles.h"
+#include "app/gui/helpers/droppedfiles.h"
 #include <QWizardPage>
 #include <QListWidget>
 #include <QTreeWidget>
@@ -25,7 +25,7 @@
 #include <QTabWidget>
 #include <QGroupBox>
 
-#include "mpqpage.h"
+#include "app/gui/mpqpage.h"
 
 // Forward declarations
 class PluginPage;

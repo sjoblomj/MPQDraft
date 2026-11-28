@@ -10,7 +10,7 @@
 // Written for MPQDraft in 2026, replacing ExceptionHandlers.cpp, whose license
 // wasn't known.
 
-#include "CrashLog.h"
+#include "dll/CrashLog.h"
 #include <tlhelp32.h>
 #include <stdio.h>
 

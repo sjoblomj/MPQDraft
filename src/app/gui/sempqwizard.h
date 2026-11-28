@@ -26,8 +26,8 @@
 #include <atomic>
 #include <cstdint>
 
-#include "helpers/sempqparamsbuilder.h"
-#include "../../sempq/SEMPQCreator.h"
+#include "app/gui/helpers/sempqparamsbuilder.h"
+#include "sempq/SEMPQCreator.h"
 
 // Forward declarations
 class PluginPage;

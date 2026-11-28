@@ -12,7 +12,7 @@
 
 #include <QtTest>
 #include <QTranslator>
-#include "qttranslations.h"
+#include "app/gui/helpers/qttranslations.h"
 
 class TranslationTests : public QObject
 {

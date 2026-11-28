@@ -13,7 +13,7 @@
 #ifndef SEMPQCREATOR_H
 #define SEMPQCREATOR_H
 
-#include "../core/CoreMessage.h"
+#include "core/CoreMessage.h"
 #include <string>
 #include <vector>
 #include <functional>

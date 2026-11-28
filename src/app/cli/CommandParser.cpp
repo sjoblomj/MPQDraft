@@ -6,15 +6,15 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "CommandParser.h"
-#include "../../core/PatcherFlags.h"
-#include "CLI11.hpp"
-#include "AnsiArgs.h"
+#include "app/cli/CommandParser.h"
+#include "core/PatcherFlags.h"
+#include "third_party/CLI11/CLI11.hpp"
+#include "app/cli/AnsiArgs.h"
 #include "version.h"
-#include "../../core/GameData.h"
-#include "../../core/LaunchPaths.h"
-#include "../../core/PatcherLimits.h"
-#include "../../sempq/SEMPQData.h"
+#include "core/GameData.h"
+#include "core/LaunchPaths.h"
+#include "core/PatcherLimits.h"
+#include "sempq/SEMPQData.h"
 #include <sstream>
 
 // The commands. Anything else that doesn't start with a dash opens the GUI.

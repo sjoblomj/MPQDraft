@@ -8,10 +8,10 @@
 
 // sempqparamsbuilder.cpp - Implementation of SEMPQ parameter building logic
 
-#include "sempqparamsbuilder.h"
-#include "../../../core/GameData.h"
-#include "../../../core/PatcherFlags.h"
-#include "../../../sempq/SEMPQCreator.h"
+#include "app/gui/helpers/sempqparamsbuilder.h"
+#include "core/GameData.h"
+#include "core/PatcherFlags.h"
+#include "sempq/SEMPQCreator.h"
 
 bool SEMPQParamsBuilder::buildParams(
     const SEMPQBasicSettings& basicSettings,

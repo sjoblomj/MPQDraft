@@ -6,13 +6,13 @@
     compatibility with the existing plugin system.
 */
 
-#include "main_gui.h"
+#include "app/gui/main_gui.h"
 #include <QApplication>
 #include <QMessageBox>
 #include <QIcon>
 #include <QTimer>
-#include "mainwindow.h"
-#include "helpers/highdpi.h"
+#include "app/gui/mainwindow.h"
+#include "app/gui/helpers/highdpi.h"
 #include "version.h"
 
 // Core Qt GUI initialization - used by both standalone and integrated builds

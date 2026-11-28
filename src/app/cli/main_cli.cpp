@@ -8,16 +8,16 @@
 
 // main_cli.cpp : CLI entry point logic
 
-#include "main_cli.h"
+#include "app/cli/main_cli.h"
 #include <windows.h>
 #include <stdio.h>
-#include "../../common/QDebug.h"
-#include "../../common/QResource.h"
-#include "MPQDraftCLI.h"
-#include "CommandParser.h"
-#include "../resource_ids.h"
+#include "common/QDebug.h"
+#include "common/QResource.h"
+#include "app/cli/MPQDraftCLI.h"
+#include "app/cli/CommandParser.h"
+#include "app/resource_ids.h"
 #include "version.h"
-#include "../../core/TextEncoding.h"
+#include "core/TextEncoding.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // Helper function to extract patcher DLL

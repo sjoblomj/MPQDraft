@@ -6,7 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "pluginsettingsdialog.h"
+#include "app/gui/pluginsettingsdialog.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>

@@ -1,4 +1,4 @@
-#include "GameData.h"
+#include "core/GameData.h"
 
 std::vector<SupportedGame> getSupportedGames() {
     std::vector<SupportedGame> games;

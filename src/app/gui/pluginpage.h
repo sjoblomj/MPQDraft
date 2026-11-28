@@ -15,8 +15,8 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QLabel>
-#include "../../core/PluginManager.h"
-#include "../../sempq/SEMPQCreator.h"  // For MPQDRAFTPLUGINMODULE
+#include "core/PluginManager.h"
+#include "sempq/SEMPQCreator.h"  // For MPQDRAFTPLUGINMODULE
 #include <QScopedPointer>
 #include <QTemporaryDir>
 #include <functional>

@@ -17,7 +17,7 @@
 #include <QTemporaryDir>
 #include <string>
 #include <vector>
-#include "testhelpers.h"
+#include "tests/testhelpers.h"
 #include "core/PatchLimits.h"
 #include "core/PatcherApi.h"
 #include "core/PatcherFlags.h"

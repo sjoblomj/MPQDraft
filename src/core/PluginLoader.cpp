@@ -8,12 +8,12 @@
 
 #ifdef _WIN32
 
-#include "PluginLoader.h"
-#include "../common/FunctionCast.h"
-#include "PatcherApi.h"
-#include "PatcherLimits.h"
+#include "core/PluginLoader.h"
+#include "common/FunctionCast.h"
+#include "core/PatcherApi.h"
+#include "core/PatcherLimits.h"
 #include "version_rc.h"
-#include "TextEncoding.h"
+#include "core/TextEncoding.h"
 #include <string.h>
 
 typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(IN const MPQDRAFTHOST2 *lpHost, OUT const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);

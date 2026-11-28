@@ -6,7 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "Console.h"
+#include "app/cli/Console.h"
 #include <windows.h>
 #include <stdio.h>
 

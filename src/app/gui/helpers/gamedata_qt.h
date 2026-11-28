@@ -1,8 +1,8 @@
 #ifndef GAMEDATA_QT_H
 #define GAMEDATA_QT_H
 
-#include "../../../core/GameData.h"
-#include "../../../core/GameDetection.h"
+#include "core/GameData.h"
+#include "core/GameDetection.h"
 #include <QString>
 #include <QVector>
 

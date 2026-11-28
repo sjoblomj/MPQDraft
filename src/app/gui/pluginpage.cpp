@@ -8,12 +8,12 @@
     - Configure individual plugins
 */
 
-#include "pluginpage.h"
-#include "pluginsettingsdialog.h"
-#include "helpers/ansitext.h"
-#include "helpers/samepath.h"
-#include "helpers/coremessagetext.h"
-#include "../../core/PatcherLimits.h"
+#include "app/gui/pluginpage.h"
+#include "app/gui/pluginsettingsdialog.h"
+#include "app/gui/helpers/ansitext.h"
+#include "app/gui/helpers/samepath.h"
+#include "app/gui/helpers/coremessagetext.h"
+#include "core/PatcherLimits.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>

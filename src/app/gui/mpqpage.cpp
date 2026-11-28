@@ -2,10 +2,10 @@
     MPQSelectionPage - The patch wizard's page for choosing the MPQs to load
 */
 
-#include "mpqpage.h"
-#include "../../core/PatcherLimits.h"
-#include "helpers/mpqfiles.h"
-#include "helpers/samepath.h"
+#include "app/gui/mpqpage.h"
+#include "core/PatcherLimits.h"
+#include "app/gui/helpers/mpqfiles.h"
+#include "app/gui/helpers/samepath.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
