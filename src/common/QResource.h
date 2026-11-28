@@ -140,6 +140,14 @@ BOOL WINAPI AddToEFSFile(
 );
 
 /*
+	* FindEFSArchiveEnd *
+	Finds the EFS file in a file on disk, as GetEFSHandleFromMappedFile does in memory, and gives the offset just after its end. Mapping the file up to there is enough for GetEFSHandleFromMappedFile, so whatever follows, such as a SEMPQ's MPQ, needn't be mapped. Returns FALSE if the file has no EFS file.*/
+BOOL WINAPI FindEFSArchiveEnd(
+	IN HANDLE hFile,
+	OUT LPDWORD lpdwEnd
+);
+
+/*
 	* GetEFSHandleFromMappedFile *
 	GetEFSHandleFromMappedFile creates an EFSHANDLEFORREAD handle from any EFS file which has been loaded ENTIRELY into memory, preferrably in the form of a memory-mapped file. This handle can be used with either of the EFS file reading functions. If the mapped file does not contain an EFS file, or some other failure occurs, GetEFSHandleFromMappedFile will return NULL.
 	Note that, like a resource found with LookupResource, this EFSHANDLEFORREAD does not need to be explicitely closed. However, this handle will be invalid if the mapped file is unmapped.*/

@@ -741,6 +741,25 @@ BOOL WINAPI AddToEFSFile(
 	IN DWORD dwFileID
 );*/
 
+BOOL WINAPI FindEFSArchiveEnd(
+	IN HANDLE hFile,
+	OUT LPDWORD lpdwEnd
+)
+{
+	assert(lpdwEnd);
+
+	DWORD dwHeaderOffset = 0, dwBytesRead = 0;
+	EFSFILEHEADER header;
+	if (!FindEFSHeader(hFile, &dwHeaderOffset) ||
+		SetFilePointer(hFile, dwHeaderOffset, NULL, FILE_BEGIN) == INVALID_SET_FILE_POINTER ||
+		!ReadFile(hFile, &header, sizeof(header), &dwBytesRead, NULL) || dwBytesRead < sizeof(header))
+		return FALSE;
+
+	// FindEFSHeader has checked that the archive is within the file, so this can't wrap around
+	*lpdwEnd = dwHeaderOffset + header.dwFileSize;
+	return TRUE;
+}
+
 EFSHANDLEFORREAD WINAPI GetEFSHandleFromMappedFile(
 	IN const BYTE *lpbyFileData, 
 	IN DWORD dwFileSize

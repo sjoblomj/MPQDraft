@@ -244,6 +244,40 @@ private slots:
 		QCOMPARE(header.mid(20).toHex(), QByteArray(12, '\0').toHex());
 	}
 
+	// The stub maps only this much of a SEMPQ, rather than the MPQ after it too, which
+	// needs a free block of address space as large as the whole SEMPQ
+	void theEndOfTheEmbeddedFilesIsFoundBeforeWhatFollowsThem()
+	{
+		int headerOffset = 0;
+		QByteArray data = fileWithEmbeddedFiles(headerOffset);
+		const int efsEnd = headerOffset + (int)headerOf(data, headerOffset)[HEADER_FILE_SIZE];
+		QVERIFY(efsEnd <= data.size());
+		data += QByteArray(100000, 'M');  // The MPQ
+
+		QTemporaryDir dir;
+		const QByteArray path = QDir::toNativeSeparators(dir.filePath("sempq.exe")).toLocal8Bit();
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(data);
+		file.close();
+
+		HANDLE hFile = CreateFileA(path.constData(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		QVERIFY(hFile != INVALID_HANDLE_VALUE);
+		DWORD dwEnd = 0;
+		const BOOL bFound = FindEFSArchiveEnd(hFile, &dwEnd);
+		CloseHandle(hFile);
+		QVERIFY(bFound);
+		QCOMPARE((int)dwEnd, efsEnd);
+
+		// And they can be read from that much alone
+		EFSHANDLEFORREAD hEFS = GetEFSHandleFromMappedFile((const BYTE*)data.constData(), dwEnd);
+		QVERIFY(hEFS);
+		LPCVOID lpData = NULL;
+		DWORD dwSize = 0;
+		QVERIFY(LookupEFSFile(hEFS, 1, 2, &lpData, &dwSize, NULL));
+		QCOMPARE(QByteArray((const char*)lpData, (int)dwSize), QByteArray("second"));
+	}
+
 	// --- Module names --------------------------------------------------------
 
 	void moduleNamesAreKeptWithoutTheirFolders()

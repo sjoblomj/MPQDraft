@@ -265,15 +265,21 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	if (hSEMPQ == INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	// Map the SEMPQ into memory (yes, it is kinda strange to have two copies in memory)
-	DWORD dwSEMPQSize = GetFileSize(hSEMPQ, NULL);
-	HANDLE hSEMPQMapping = CreateFileMapping(hSEMPQ, NULL, PAGE_READONLY, 0, 0, NULL);
+	// Map the SEMPQ into memory (yes, it is kinda strange to have two copies in memory), up to the end of
+	// the embedded files. The MPQ after them would need a free block of address space as large as itself.
+	DWORD dwSEMPQSize = 0;
+	if (!FindEFSArchiveEnd(hSEMPQ, &dwSEMPQSize))
+	{
+		CloseHandle(hSEMPQ);
+		return FALSE;
+	}
+	HANDLE hSEMPQMapping = CreateFileMapping(hSEMPQ, NULL, PAGE_READONLY, 0, dwSEMPQSize, NULL);
 
 	CloseHandle(hSEMPQ);
 	if (!hSEMPQMapping)
 		return FALSE;
 
-	LPVOID lpvSEMPQMapping = MapViewOfFile(hSEMPQMapping, FILE_MAP_READ, 0, 0, 0);
+	LPVOID lpvSEMPQMapping = MapViewOfFile(hSEMPQMapping, FILE_MAP_READ, 0, 0, dwSEMPQSize);
 
 	CloseHandle(hSEMPQMapping);
 	if (!lpvSEMPQMapping)

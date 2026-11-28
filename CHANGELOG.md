@@ -40,6 +40,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Messages about plugins and SEMPQs, such as why a plugin can't be loaded or used with another, why a setting's value is wrong, or why a SEMPQ can't be made, are now in Swedish, Korean and Chinese too, as is the message that a SEMPQ was made. Some details are still in English: those from the plugins themselves and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 
 ### Fixed
+- A SEMPQ with a very large MPQ no longer says it's corrupted when it's started, as it no longer has to load all of itself to find its plugins.
 - On Japanese, Chinese and Korean Windows, a SEMPQ whose program is given by a relative path now finds it in a folder whose name ends in certain letters, and plugin files whose names have such letters keep their names in a SEMPQ.
 - When a game fails to open one of its files just as the mod's MPQs are loaded again, it now gets the real reason, rather than one that the plugins left behind.
 - With "do not inject into child processes", a program the game starts is no longer given the mod when the game finds the function that starts it in an unusual way.
