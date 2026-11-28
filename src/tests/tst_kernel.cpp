@@ -482,6 +482,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");
+		qunsetenv("MPQDRAFT_TEST_EXIT_ARCHIVE");
 		qunsetenv("MPQDRAFT_TEST_OPEN_MPQS");
 		qunsetenv("MPQDRAFT_TEST_MPQ_CHANGES");
 		qunsetenv("MPQDRAFT_TEST_WINDOW");
@@ -1479,6 +1480,18 @@ private slots:
 		const GameRun run = runGame("stormae", {"open:" + writeBaseArchive(), "exit"}, writeMod(), {besideTests("TestPlugin2.dll")});
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("exiting"), QString("1"));
+		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
+	}
+
+	// Once a plugin has been told the game is exiting, it isn't told of MPQs, such as one it opens then
+	void aPluginIsNotToldOfMPQsOnceTheGameIsExiting()
+	{
+		qputenv("MPQDRAFT_TEST_MPQ_CHANGES", "patch.txt");
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		qputenv("MPQDRAFT_TEST_EXIT_ARCHIVE", writeArchive("own.mpq", {{"own.txt", "own"}}).toLocal8Bit());
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, writeMod(), {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("plugin.gameexit.archive"), QString("1"));
 		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
 	}
 

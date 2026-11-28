@@ -866,16 +866,19 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 {
 	QDebugWriteEntry("PatchExitProcess(%lu)", nExitCode);
 
-	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
-	NotifyPluginsOfGameExit();
-
-	ReportStormNeverLoaded();
-
-	// The plugins have been told the game is exiting, so they aren't told of MPQs closing now. The patch MPQs stay open: other threads may still be reading from them, until Windows ends those, and so may the game's own DLLs as they're unloaded. Windows frees them with the process.
+	// The plugins are about to be told the game is exiting, so they aren't told of MPQs that open or close from now on,
+	// such as one a plugin closes in OnGameExit, or another thread opens meanwhile. The patch MPQs stay open: other threads
+	// may still be reading from them, until Windows ends those, and so may the game's own DLLs as they're unloaded.
+	// Windows frees them with the process.
 	EnterCriticalSection(&g_csDataLock);
 	bTellMPQChanges = FALSE;
 	pendingNotices.clear();
 	LeaveCriticalSection(&g_csDataLock);
+
+	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
+	NotifyPluginsOfGameExit();
+
+	ReportStormNeverLoaded();
 
 	// Goodnight, world
 	ExitProcess(nExitCode);
@@ -1714,14 +1717,15 @@ static BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWO
 }
 
 // What new-style plugins are told they're used with, through their servers. Set up by DescribeGame, then constant. The strings mustn't move once pointed to.
+// Never freed, like hostMPQs, as a plugin's hook can still read them, or call Report or GetPluginInterface, after this DLL is unloaded.
 struct PLUGINTEXT
 {
 	std::string id, name, version;
 	std::vector<PluginSetting> settings;
 };
-static std::string gameName, targetPath, gameVersion, parentPath;
-static std::vector<PLUGINTEXT> pluginTexts;
-static std::vector<MPQDRAFTPLUGININFO2> pluginInfos;
+static std::string &gameName = *new std::string, &targetPath = *new std::string, &gameVersion = *new std::string, &parentPath = *new std::string;
+static std::vector<PLUGINTEXT> &pluginTexts = *new std::vector<PLUGINTEXT>;
+static std::vector<MPQDRAFTPLUGININFO2> &pluginInfos = *new std::vector<MPQDRAFTPLUGININFO2>;
 
 // Describes each plugin among the modules from its description resource, which doesn't run it, in the language plugins are told there, where the plugin has it in that. Old-style plugins have none, so theirs are empty.
 static void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules, IN DWORD dwWhere, OUT std::vector<PLUGINTEXT> &texts)
@@ -2330,12 +2334,13 @@ static LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers)
 }
 
 // The values of each new-style plugin's settings, by its place in the list of plugins. Set up by LoadPlugins, then constant. The strings mustn't move once pointed to.
+// Never freed, as pluginTexts, since plugins are given pointers to them.
 struct PLUGINSETTINGS
 {
 	std::vector<std::pair<std::string, std::string> > values;
 	std::vector<MPQDRAFTSETTING2> settings;
 };
-static PLUGINSETTINGS PluginSettings2[MAX_MPQDRAFT_PLUGINS];
+static PLUGINSETTINGS *const PluginSettings2 = new PLUGINSETTINGS[MAX_MPQDRAFT_PLUGINS];
 
 // Reads a whole file, or returns an empty string
 static std::string ReadWholeFile(IN LPCSTR lpszPath)

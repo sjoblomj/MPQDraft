@@ -69,6 +69,10 @@
 // it's initialized in a game, and report "plugin.init.read=<contents>", or
 // "(none)" if it can't.
 //
+// MPQDRAFT_TEST_EXIT_ARCHIVE names an archive that the new-style plugin opens
+// and closes through Storm in OnGameExit, reporting "plugin.gameexit.archive=1",
+// or 0 if it can't.
+//
 // MPQDRAFT_TEST_OPEN_MPQS makes the new-style plugin list the open MPQs, and
 // read the file it names from each, when it's initialized in a game, and again
 // in OnGameExit if it has one. It reports, with the prefix "plugin.init" or
@@ -1035,6 +1039,9 @@ static void WINAPI onGameExit2()
 {
 	crashIfAskedIn("exit");
 	report("plugin.gameexit=1");
+	char szArchive[MAX_PATH] = "";
+	if (GetEnvironmentVariableA("MPQDRAFT_TEST_EXIT_ARCHIVE", szArchive, sizeof(szArchive)))
+		report(openAndCloseThroughStorm(szArchive) ? "plugin.gameexit.archive=1" : "plugin.gameexit.archive=0");
 	askForInterface("interface.exit");
 	reportOpenMPQs("plugin.gameexit");
 	if (isSet("MPQDRAFT_TEST_REPORTS") && g_lpServer && g_lpServer->Report)
