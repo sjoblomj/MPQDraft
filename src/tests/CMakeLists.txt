@@ -78,9 +78,26 @@ add_mpqdraft_test(PluginTests tst_plugins.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(GameLauncherTests tst_gamelauncher.cpp LIBRARIES mpqdraft_core)
 add_dependencies(GameLauncherTests MPQDraftDLL)
 
-add_mpqdraft_test(KernelTests tst_kernel.cpp LIBRARIES mpqdraft_sempq)
-add_dependencies(KernelTests MPQDraftDLL MPQStub)
-set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)
+# The kernel tests, one program for each part of the patcher, which run the
+# dummy game through it. They share kernel/kernelfixture.h. A test whose game
+# hangs ends every dummy game, so those that run it don't run at the same time.
+set(KERNEL_TEST_PARTS plugins mpqs hooks processes reports sempqs)
+foreach(part ${KERNEL_TEST_PARTS})
+    string(SUBSTRING ${part} 0 1 first)
+    string(TOUPPER ${first} first)
+    string(SUBSTRING ${part} 1 -1 rest)
+    set(name Kernel${first}${rest}Tests)
+    if(part STREQUAL "mpqs")
+        set(name KernelMPQTests)
+    elseif(part STREQUAL "sempqs")
+        set(name KernelSEMPQTests)
+    endif()
+    add_mpqdraft_test(${name} tst_kernel_${part}.cpp kernel/kernelfixture.h LIBRARIES mpqdraft_sempq)
+    add_dependencies(${name} MPQDraftDLL MPQStub)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 600 RESOURCE_LOCK dummygame)
+    list(APPEND KERNEL_TESTS ${name})
+endforeach()
+set_tests_properties(GameLauncherTests PROPERTIES RESOURCE_LOCK dummygame)
 
 # Making SEMPQs. One test runs MPQDraft.exe, which MPQDraftTestFiles puts beside
 # the tests, with the patcher DLL and the stub.
@@ -123,6 +140,7 @@ if(BUILD_GUI)
     add_mpqdraft_test(PatchWizardTests tst_patchwizard.cpp ${EMBEDDED_RESOURCES} ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
     set_target_properties(PatchWizardTests PROPERTIES AUTORCC ON)
     add_dependencies(PatchWizardTests MPQDraftDLL MPQStub)
+    set_tests_properties(PatchWizardTests PROPERTIES RESOURCE_LOCK dummygame)
 endif()
 
 # Gives a test plugin a description, from an .ini file, as plugin authors would
@@ -266,23 +284,23 @@ set_target_properties(NoStormGame PROPERTIES OUTPUT_NAME DummyGame
 # run when a test program is relinked. The tests would then keep using an old
 # patcher DLL after it's changed.
 add_custom_target(MPQDraftTestFiles ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/full
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/stormae
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/kernel/latestorm
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelTests>/kernel/full
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelTests>/kernel/minimal
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelTests>/kernel/nostorm
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/full
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/minimal
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/nostorm
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/stormae
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/latestorm
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/full
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/minimal
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/nostorm
     # The game without Storm, which loads it with LateReader.dll
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE_DIR:KernelTests>/kernel/latestorm
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelTests>/kernel/stormae
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/latestorm
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/stormae
     # Under a name without the version, so the tests can run its command line
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraft> $<TARGET_FILE_DIR:KernelTests>/MPQDraft.exe
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelTests>
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelTests>/helped
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelTests>/helped
-    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE KernelTests
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraft> $<TARGET_FILE_DIR:KernelPluginsTests>/MPQDraft.exe
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelPluginsTests>
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/helped
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelPluginsTests>/helped
+    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE ${KERNEL_TESTS}
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)
 

@@ -1,0 +1,176 @@
+/*
+	The contents of this file are subject to the Common Development and Distribution License Version 1.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.sun.com/cddl/cddl.html.
+
+	Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for the specific language governing rights and limitations under the License.
+
+	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
+*/
+
+// tst_kernel_processes.cpp : Starting the game: injection, starting without waiting, the section the
+// patch is passed in, and what the patcher returns
+
+#include "tests/kernel/kernelfixture.h"
+
+class KernelProcessesTests : public KernelFixture
+{
+	Q_OBJECT
+
+private slots:
+	// --- Injection ----------------------------------------------------------
+
+	// Security software flags memory that is both writable and executable
+	void theInjectedLoaderLeavesNoWritableExecutableMemory()
+	{
+		const GameRun run = runGame("full", {"writableexec"}, {}, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("writableexec"), QString("0"));
+	}
+
+	// --- Starting a game without waiting for it -----------------------------
+
+	// MPQDraft's wizard starts the game and then waits elsewhere, so its window isn't stuck while the game runs
+	void aGameCanBeStartedWithoutWaitingForItToEnd()
+	{
+		startThenWait = true;
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"}, {mod}, {besideTests("TestPlugin2.dll")});
+		QCOMPARE(run.dwPatcherError, (DWORD)0);
+		QVERIFY(run.bStarted);
+		QVERIFY(!run.bFinishedWhenStarted);
+		QVERIFY(run.bFinished);
+		QVERIFY(run.bPatcherResult);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
+	void waitingForAGameThatEndsWithinTwoSecondsCountsAsFailure()
+	{
+		startThenWait = true;
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(run.bStarted);
+		QVERIFY(run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+	}
+
+	// The plugins are only called while the game is being started, on the thread that asks for it
+	void pluginsPrepareOnTheThreadThatStartsTheGame()
+	{
+		startThenWait = true;
+		qputenv("MPQDRAFT_TEST_PREPARE", "report");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:2500"}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(run.bStarted);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("launch.thread"), QString::number(run.dwStartThread));
+	}
+
+	void aPluginCanStopAGameStartedWithoutWaiting()
+	{
+		startThenWait = true;
+		qputenv("MPQDRAFT_TEST_PREPARE", "silentfail");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bStarted);
+		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_CANCELLED);
+		QVERIFY(!run.bFinished);
+		QVERIFY(!run.report.contains("open"));
+	}
+
+	// --- The section the patch is passed to the game in -----------------------
+
+	// The patcher names the section after its process's ID, and a game from an
+	// earlier run keeps its section for as long as it runs. If this process has
+	// got the ID that the one that started that game had, the name is taken,
+	// and the section is that game's: not ours to write to, and maybe too small.
+	void aSectionLeftByAnEarlierRunIsLeftAlone_data()
+	{
+		QTest::addColumn<QStringList>("suffixes");
+		QTest::newRow("one") << QStringList({""});
+		QTest::newRow("several") << QStringList({"", "_2", "_3"});
+	}
+
+	void aSectionLeftByAnEarlierRunIsLeftAlone()
+	{
+		QFETCH(QStringList, suffixes);
+
+		const DWORD dwSize = 0x10000;
+		std::vector<HANDLE> sections;
+		std::vector<BYTE*> views;
+		for (const QString& suffix : suffixes)
+		{
+			const QString name = QString("MPQDRAFT_%1_SECTION%2").arg(GetCurrentProcessId(), 8, 16, QChar('0')).arg(suffix);
+			HANDLE hSection = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, dwSize, name.toLocal8Bit().constData());
+			QVERIFY(hSection != NULL);
+			QVERIFY2(GetLastError() != ERROR_ALREADY_EXISTS, "A section by that name was left by an earlier test");
+			BYTE* lpView = (BYTE*)MapViewOfFile(hSection, FILE_MAP_WRITE, 0, 0, 0);
+			QVERIFY(lpView != NULL);
+			memset(lpView, 0xAB, dwSize);
+			sections.push_back(hSection);
+			views.push_back(lpView);
+		}
+
+		// Looked at once the game has got to its end, and then let go of, as a patcher waiting for one of them to go would never return
+		bool bGameFinished = false, bLeftAlone = true;
+		whileGameRuns = [&]() {
+			QElapsedTimer timer;
+			timer.start();
+			while (!bGameFinished && timer.elapsed() < 15000)
+			{
+				QTest::qSleep(100);
+				bGameFinished = readReport().contains("finished");
+			}
+			for (size_t i = 0; i < sections.size(); i++)
+			{
+				for (DWORD iByte = 0; iByte < dwSize; iByte++)
+					bLeftAlone = bLeftAlone && views[i][iByte] == 0xAB;
+				UnmapViewOfFile(views[i]);
+				CloseHandle(sections[i]);
+			}
+		};
+
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QVERIFY(bGameFinished);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QVERIFY2(bLeftAlone, "The patcher wrote to a section that wasn't its own");
+	}
+
+	// The patcher still waits for the game when its section has another name than usual
+	void thePatcherWaitsForAGameWhoseSectionHadToBeNamedAnew()
+	{
+		const QString name = QString("MPQDRAFT_%1_SECTION").arg(GetCurrentProcessId(), 8, 16, QChar('0'));
+		HANDLE hSection = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 0x10000, name.toLocal8Bit().constData());
+		QVERIFY(hSection != NULL);
+
+		// Let go of before the game has got to its end
+		whileGameRuns = [&]() {
+			QTest::qSleep(500);
+			CloseHandle(hSection);
+		};
+
+		QElapsedTimer timer;
+		timer.start();
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:3000"});
+		QVERIFY(run.bFinished);
+		QVERIFY2(timer.elapsed() >= 3000, "The patcher returned before the game had ended");
+	}
+
+	// --- The patcher's result -----------------------------------------------
+
+	// A very short run is taken to mean that something went wrong in the game
+	void aGameEndingWithinTwoSecondsCountsAsFailure()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+	}
+
+	void aGameRunningLongerCountsAsSuccess()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:2500"});
+		QVERIFY(run.bFinished);
+		QVERIFY(run.bPatcherResult);
+	}
+};
+
+QTEST_GUILESS_MAIN(KernelProcessesTests)
+#include "tst_kernel_processes.moc"
