@@ -53,6 +53,11 @@ if(MINGW)
     # they link in. It makes the files larger, and antivirus software less sure
     # of them.
     add_link_options($<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-s>)
+    # Each function in a section of its own, so that a program only gets the
+    # functions it uses from a library's file, not all of the file. The stub
+    # and the patcher DLL take a few functions from files with many.
+    add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-ffunction-sections>)
+    add_link_options($<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-Wl,--gc-sections>)
 endif()
 
 # The compiler's usual warnings and its extra ones, for MPQDraft's own programs.
