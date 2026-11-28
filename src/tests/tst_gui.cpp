@@ -298,6 +298,32 @@ private slots:
 		QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 3);
 	}
 
+	// Loading the page used to store the selected game's defaults in place of these three
+	void loadingTheTargetPageKeepsWhatWasSaved()
+	{
+		// Diablo: a shunt count of 1, and extended redirection
+		const QString game = gameWithShuntCount(1);
+		const bool gameDefault = true;
+		QSettings settings;
+		settings.setValue("SEMPQWizard/Target/selectedGame", game);
+		settings.setValue("SEMPQWizard/Target/customRegShuntCount", 2);
+		settings.setValue("SEMPQWizard/Target/customRegExtendedRedir", !gameDefault);
+		settings.setValue("SEMPQWizard/Target/customTargetExtendedRedir", true);
+		settings.sync();
+
+		for (int load = 0; load < 2; ++load)
+		{
+			SEMPQTargetPage page;
+			page.initializePage();
+			QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 2);
+
+			QSettings stored;
+			QCOMPARE(stored.value("SEMPQWizard/Target/customRegShuntCount").toInt(), 2);
+			QCOMPARE(stored.value("SEMPQWizard/Target/customRegExtendedRedir").toBool(), !gameDefault);
+			QCOMPARE(stored.value("SEMPQWizard/Target/customTargetExtendedRedir").toBool(), true);
+		}
+	}
+
 	// --- SEMPQ wizard: name ----------------------------------------------------
 
 	void sempqNameStopsAt31Bytes()

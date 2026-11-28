@@ -1698,6 +1698,9 @@ void SEMPQTargetPage::loadSettings()
 
     // Update the enabled state of filename fields based on isFullPath checkbox
     onIsFullPathChanged(0);
+
+    // The updates above can have saved the page while these three still had the game's defaults
+    saveSettings();
 }
 
 void SEMPQTargetPage::updateCustomRegistryPlaceholders()

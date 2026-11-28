@@ -40,6 +40,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Messages about plugins and SEMPQs, such as why a plugin can't be loaded or used with another, why a setting's value is wrong, or why a SEMPQ can't be made, are now in Swedish, Korean and Chinese too, as is the message that a SEMPQ was made. Some details are still in English: those from the plugins themselves and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 
 ### Fixed
+- The SEMPQ wizard no longer forgets a custom target's extended redirection, or a custom registry entry's shunt count and extended redirection, when a game was selected last time.
 - The patch wizard asks the plugins whether they're ready before it starts the game again, rather than once the game is already running, so a plugin that isn't ready stops the game from starting.
 - MPQDraft could miss an installed game, or take a wrong folder for it, when the game's folder was stored in the registry in an unusual way.
 - A game whose files are packed or built in an unusual way could miss some of MPQDraft's changes, or, rarely, crash while MPQDraft set itself up, if the game was running something else at the same time.
