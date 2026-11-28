@@ -18,7 +18,7 @@
 #include <vector>
 #include "core/PluginManager.h"
 #include <string>
-#include "core/PatcherApi.h"
+#include "core/GameLauncher.h"
 #include "app/cli/CommandParser.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -32,8 +32,7 @@ class CMPQDraftCLI
 public:
 	// Execute patch command - patch and launch a game
 	BOOL ExecutePatch(
-		IN const PatchCommand& cmd,
-		IN LPCSTR lpszPatcherDLLPath
+		IN const PatchCommand& cmd
 	);
 
 	// Execute SEMPQ command - create a Self-Executing MPQ
@@ -57,16 +56,10 @@ private:
 		OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 	);
 
-	// Execute the patcher with the given parameters
+	// Starts the game and waits for it to end, then prints every report, and
+	// keeps them in pluginLog unless it's empty
 	BOOL ExecutePatcher(
-		IN LPCSTR lpszPatcherDLLPath,
-		IN LPCSTR lpszProgramPath,
-		IN LPCSTR lpszTargetPath,
-		IN LPCSTR lpszParameters,
-		IN DWORD dwFlags,
-		IN int shuntCount,
-		IN const std::vector<const char*>& mpqs,
-		IN const std::vector<MPQDRAFTPLUGINMODULE>& modules,
+		IN const GameLaunch& launch,
 		IN const std::string& pluginLog
 	);
 };

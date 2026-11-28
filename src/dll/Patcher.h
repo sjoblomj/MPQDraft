@@ -44,10 +44,10 @@ struct MPQDRAFTPATCHCONTEXT
 
 	// Modules must have been already extracted to files on disk by the caller, so we need only to pass the paths to the modules to the patch target.
 
-	// The language plugins are told in the game, as given to MPQDraftSetLanguage, or empty for the Windows display language. Constant.
+	// The language plugins are told in the game, as the request gave it, or empty for the Windows display language. Constant.
 	char szLanguage[16];
 
-	// The file that collects what plugins report in the game, as given to MPQDraftSetReportFile, or empty if nothing collects it. Constant.
+	// The file that collects what plugins report in the game, as the request named it, or empty if nothing collects it. Constant.
 	char szReportFile[MPQDRAFT_MAX_PATH];
 
 	// The name of the event that MPQDraft waits for, which the game's processes hold. See WaitForContextClose. Constant.
@@ -72,6 +72,9 @@ BOOL CreatePatchContext(
 	IN OPTIONAL LPCSTR *lplpszMPQNames, 
 	// The auxiliary modules to load. Modules that are flagged as executable will be loaded as plugins. Earlier ones have a lower priority.
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules,
+	// The language plugins are told, or NULL or empty for the Windows display language, and the file that collects the game's reports, or NULL or empty for none. Checked by the caller.
+	IN OPTIONAL LPCSTR lpszLanguage,
+	IN OPTIONAL LPCSTR lpszReportFile,
 
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,
@@ -95,8 +98,8 @@ BOOL DuplicatePatchContextInChild(
 MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext);
 // Closes everything associated with the patch context - the HANDLE to the context mapping, and the mapping itself.
 void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext);
-// Waits for the game to end: for every process of the game's program, and every one started before the game, such as a launcher, that began with us to close, so that we can return to the caller (MPQDraft itself). Other programs the game starts, such as a helper that runs on after it, aren't waited for. Each process that's waited for holds the event CreatePatchContext made, and the caller must have closed its own handle to it.
-void WaitForContextClose();
+// Waits for the game to end: for every process of the game's program, and every one started before the game, such as a launcher, that began with us to close, so that we can return to the caller (MPQDraft itself). Other programs the game starts, such as a helper that runs on after it, aren't waited for. Each process that's waited for holds the event CreatePatchContext made, by the name in the context's szRunningName, and the caller must have closed its own handle to it.
+void WaitForContextClose(IN LPCSTR lpszRunningName);
 
 // Data and functions relating to the patching operation itself
 
@@ -162,8 +165,5 @@ BOOL CreateAndPatchProcess(
 #define PATCH_FAILED_AT_START 1		// The program couldn't be started
 #define PATCH_FAILED_64_BIT 2		// It's a 64-bit program, started by MPQDraft itself, which can't be patched
 #define PATCH_FAILED_AT_INJECTION 3	// It was started, but the patcher couldn't be put in it
-
-// The file that collects what's reported for the game this process starts, as given to MPQDraftSetReportFile. Empty if nothing collects it.
-LPCSTR GetLaunchReportFile();
 
 #endif

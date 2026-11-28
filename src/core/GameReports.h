@@ -10,9 +10,13 @@
 // with MPQDRAFTSERVER2::Report.
 //
 // The game is another process, which may crash or be ended at any time, so the
-// reports go through a file: whoever starts the game names one with the
-// patcher DLL's MPQDraftSetReportFile, the patcher adds a line to it for each
-// report as it's made, and the file is read once the game has ended.
+// reports go through a file: whoever starts the game names one in the patcher
+// DLL's MPQDRAFTPATCHREQUEST, the patcher adds a line to it for each report as
+// it's made, and the file is read once the game has ended.
+//
+// The file is for what the user is told: why a patch failed, and what the
+// plugins reported. What a developer reads is the debug log (common/QDebug.h),
+// which is only written when it's turned on.
 //
 // Each line is "<severity>\t<plugin's name>\t<message>", in UTF-8, where the
 // severity is the number of one of MPQDRAFT_REPORT_*. In the name and the
@@ -91,16 +95,14 @@ std::string formatGameReportLine(const GameReport& report);
 bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& reports);
 
 #ifdef _WIN32
-#include <windows.h>
+// A new, empty temporary file for a game's reports, for the patch request.
+// Returns its path in the system code page, for takeGameReports, or an empty
+// string if it can't be made.
+std::string createGameReportFile();
 
-// Has the patcher DLL collect the reports of the next game it starts, in a
-// new temporary file. Returns the file's path in the system code page, for
-// finishCollectingGameReports, or an empty string if they can't be collected.
-std::string startCollectingGameReports(HMODULE hPatcherDLL);
-
-// Once the game has ended, returns the reports it made, deletes the file, and
-// has the patcher DLL stop collecting. An empty path gives no reports.
-std::vector<GameReport> finishCollectingGameReports(HMODULE hPatcherDLL, const std::string& reportFile);
+// Once the game has ended, returns the reports it made, and deletes the file.
+// An empty path gives no reports.
+std::vector<GameReport> takeGameReports(const std::string& reportFile);
 #endif
 
 #endif // GAMEREPORTS_H

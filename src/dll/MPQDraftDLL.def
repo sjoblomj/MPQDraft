@@ -1,7 +1,4 @@
 EXPORTS
-	MPQDraftPatcher=MPQDraftPatcher
-	MPQDraftPatcherStart=MPQDraftPatcherStart
-	MPQDraftPatcherWait=MPQDraftPatcherWait
-	MPQDraftSetLanguage=MPQDraftSetLanguage
-	MPQDraftSetReportFile=MPQDraftSetReportFile
-	MPQDraftSetHost=MPQDraftSetHost
+	MPQDraftPatch=MPQDraftPatch
+	MPQDraftPatchStart=MPQDraftPatchStart
+	MPQDraftPatchWait=MPQDraftPatchWait

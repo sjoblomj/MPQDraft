@@ -247,6 +247,10 @@ private:
 	QString launcherName;
 	// How many times the game is passed over before it's patched, as for Diablo
 	DWORD shuntCount = 0;
+	// What runGame's request has besides: the language, the host and the
+	// report file, if they're set
+	std::string language, reportFile;
+	const MPQDRAFTHOST2* host = NULL;
 	// If set, runGame calls this on the test's thread once the patcher has been
 	// started, before waiting for the game to end
 	std::function<void()> whileGameRuns;
@@ -254,9 +258,9 @@ private:
 	bool launcherSkipsGame = false;
 	// If set, runGame starts this program instead of a dummy game, and it's also the one to patch
 	QString programOverride;
-	// If set, runGame starts the game with MPQDraftPatcherStart and then waits
-	// for it with MPQDraftPatcherWait, as the patch wizard does, rather than
-	// with MPQDraftPatcher, which does both
+	// If set, runGame starts the game with MPQDraftPatchStart and then waits
+	// for it with MPQDraftPatchWait, as the patch wizard does, rather than
+	// with MPQDraftPatch, which does both
 	bool startThenWait = false;
 	// Changes what a SEMPQ is made with in runSEMPQ
 	std::function<void(SEMPQCreationParams&)> adjustSEMPQ;
@@ -317,9 +321,9 @@ private:
 	GameRun runGame(const QString& stormVariant, const QStringList& commands, const QStringList& mpqs = {},
 		const QStringList& plugins = {}, DWORD dwFlags = 0, int timeoutMs = DEFAULT_TIMEOUT_MS)
 	{
-		MPQDraftPatcherPtr patcher = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcher");
+		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
 		if (!patcher)
-			qFatal("MPQDraftPatcher not found");
+			qFatal("MPQDraftPatch not found");
 
 		std::string target = besideTests("kernel/" + stormVariant + "/DummyGame.exe").toStdString();
 		if (!gameName.isEmpty())
@@ -346,9 +350,9 @@ private:
 		if (!programOverride.isEmpty())
 			program = target = programOverride.toStdString();
 
-		std::string commandLine = "\"" + program + "\"";
+		std::string parameters;
 		for (const QString& command : allCommands)
-			commandLine += " \"" + command.toStdString() + "\"";
+			parameters += (parameters.empty() ? "\"" : " \"") + command.toStdString() + "\"";
 
 		std::vector<std::string> mpqStorage;
 		for (const QString& mpq : mpqs)
@@ -378,14 +382,28 @@ private:
 
 		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
 
+		MPQDRAFTPATCHREQUEST request = {};
+		request.cbSize = sizeof(request);
+		request.lpszProgramPath = program.c_str();
+		request.lpszParameters = parameters.c_str();
+		request.lpszStartFolder = directory.c_str();
+		request.lpszTargetPath = target.c_str();
+		request.dwFlags = dwFlags;
+		request.nShuntCount = shuntCount;
+		request.nMPQs = (DWORD)mpqPointers.size();
+		request.lplpszMPQs = mpqPointers.empty() ? NULL : mpqPointers.data();
+		request.nModules = (DWORD)modules.size();
+		request.lpModules = modules.empty() ? NULL : modules.data();
+		request.lpszLanguage = language.empty() ? NULL : language.c_str();
+		request.lpszReportFile = reportFile.empty() ? NULL : reportFile.c_str();
+		request.lpHost = host;
+
 		GameRun run;
 		QScopedPointer<QThread> thread(QThread::create([&]() {
-			STARTUPINFOA si;
-			GetStartupInfoA(&si);
 			if (startThenWait)
 			{
-				MPQDraftPatcherPtr start = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcherStart");
-				MPQDraftPatcherWaitPtr wait = (MPQDraftPatcherWaitPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcherWait");
+				MPQDraftPatchStartPtr start = (MPQDraftPatchStartPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchStart");
+				MPQDraftPatchWaitPtr wait = (MPQDraftPatchWaitPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchWait");
 				if (!start || !wait)
 				{
 					run.dwPatcherError = ERROR_PROC_NOT_FOUND;
@@ -393,24 +411,21 @@ private:
 				}
 
 				run.dwStartThread = GetCurrentThreadId();
-				run.bStarted = start(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
-					&si, dwFlags, directory.c_str(), target.c_str(), shuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
-					mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
+				MPQDRAFTPATCHSESSION* lpSession = start(&request);
+				run.bStarted = lpSession != NULL;
 				run.dwPatcherError = run.bStarted ? 0 : GetLastError();
 				run.bFinishedWhenStarted = readReport().contains("finished");
 				if (run.bStarted)
 				{
 					// Waiting calls no plugin, so it can be left to another thread
-					QScopedPointer<QThread> waiter(QThread::create([&]() { run.bPatcherResult = wait(); }));
+					QScopedPointer<QThread> waiter(QThread::create([&]() { run.bPatcherResult = wait(lpSession); }));
 					waiter->start();
 					waiter->wait();
 				}
 				return;
 			}
 
-			run.bPatcherResult = patcher(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(),
-				&si, dwFlags, directory.c_str(), target.c_str(), shuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
-				mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
+			run.bPatcherResult = patcher(&request);
 			run.dwPatcherError = run.bPatcherResult ? 0 : GetLastError();
 		}));
 		thread->start();
@@ -500,34 +515,47 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_PREPARE_FILE");
 		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
 		qunsetenv("MPQDRAFT_TEST_NO_MESSAGE");
-		setHost(NULL);
-		setLanguage(NULL);
-		setReportFile(NULL);
+		host = NULL;
+		language.clear();
+		reportFile.clear();
 	}
 
-	BOOL setLanguage(LPCSTR lpszLanguage)
+	// What the next games' requests have
+	void setLanguage(LPCSTR lpszLanguage)
 	{
-		MPQDraftSetLanguagePtr pfn = (MPQDraftSetLanguagePtr)GetProcAddress(hPatcherDLL, "MPQDraftSetLanguage");
-		return pfn && pfn(lpszLanguage);
+		language = lpszLanguage ? lpszLanguage : "";
 	}
 
 	void setHost(const MPQDRAFTHOST2* lpHost)
 	{
-		MPQDraftSetHostPtr pfn = (MPQDraftSetHostPtr)GetProcAddress(hPatcherDLL, "MPQDraftSetHost");
-		if (pfn)
-			pfn(lpHost);
+		host = lpHost;
 	}
 
-	BOOL setReportFile(LPCSTR lpszReportFile)
+	void setReportFile(LPCSTR lpszReportFile)
 	{
-		MPQDraftSetReportFilePtr pfn = (MPQDraftSetReportFilePtr)GetProcAddress(hPatcherDLL, "MPQDraftSetReportFile");
-		return pfn && pfn(lpszReportFile);
+		reportFile = lpszReportFile ? lpszReportFile : "";
+	}
+
+	// Has the next games' reports collected in a new temporary file, as the
+	// launcher does, and returns its path for finishCollecting
+	std::string startCollecting()
+	{
+		reportFile = createGameReportFile();
+		return reportFile;
+	}
+
+	// The reports, once the game has ended. The file is deleted, and the next
+	// games' reports aren't collected.
+	std::vector<GameReport> finishCollecting(const std::string& file)
+	{
+		reportFile.clear();
+		return takeGameReports(file);
 	}
 
 	// As the GUI does, with the language it's shown in
 	void newStylePluginsInTheGameAreToldTheLanguageGiven()
 	{
-		QVERIFY(setLanguage("ko"));
+		setLanguage("ko");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("host.language"), QString("ko"));
@@ -536,12 +564,12 @@ private slots:
 	// Plugins' names are in that language too, where they have them: those plugins are told of each other, and those their reports go under
 	void pluginsInTheGameAreNamedInTheLanguageGiven()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
-		QVERIFY(setLanguage("sv"));
+		const std::string reportFile = startCollecting();
+		setLanguage("sv");
 		qputenv("MPQDRAFT_TEST_REPORTS", "1");
 		qputenv("MPQDRAFT_TEST_PREPARE", "warn");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll"), besideTests("TestPlugin.dll")});
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("game.plugins"), QString("org.mpqdraft.test2:Testinsticksprogram 2:2.0|::"));
 		QCOMPARE(run.value("launch.plugins"), QString("org.mpqdraft.test2:Testinsticksprogram 2:2.0|::"));
@@ -553,7 +581,7 @@ private slots:
 
 	void pluginsInTheGameAreNamedAsWrittenInALanguageTheyHaveNotGot()
 	{
-		QVERIFY(setLanguage("ko"));
+		setLanguage("ko");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("game.plugins"), QString("org.mpqdraft.test2:Test plugin 2:2.0"));
@@ -728,7 +756,7 @@ private slots:
 
 	void aPluginPreparingTheGameIsToldTheLanguageGiven()
 	{
-		QVERIFY(setLanguage("ko"));
+		setLanguage("ko");
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
@@ -740,7 +768,7 @@ private slots:
 	{
 		MPQDRAFTHOST2 host = {sizeof(MPQDRAFTHOST2), 20261201, MPQDRAFT_HOST_SETUP, "sv"};
 		setHost(&host);
-		QVERIFY(setLanguage("ko"));
+		setLanguage("ko");
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
@@ -761,10 +789,10 @@ private slots:
 
 	void aPluginCanStopTheGameFromStarting()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		qputenv("MPQDRAFT_TEST_PREPARE", "fail");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(!run.bHung);
 		QVERIFY(!run.bPatcherResult);
 		QCOMPARE(run.report.count("launch.pid"), 1);
@@ -775,10 +803,10 @@ private slots:
 
 	void aPluginThatStopsTheGameWithoutSayingWhyIsReported()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		qputenv("MPQDRAFT_TEST_PREPARE", "silentfail");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(!run.bPatcherResult);
 		QVERIFY(!run.report.contains("open"));
 		QCOMPARE(describeGameErrors(reports), std::string("Test plugin 2: Stopped the game from starting, without saying why"));
@@ -786,10 +814,10 @@ private slots:
 
 	void aWarningWhilePreparingTheGameIsCollectedAndTheGameStarts()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		qputenv("MPQDRAFT_TEST_PREPARE", "warn");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(run.bFinished);
 		QCOMPARE((int)reports.size(), 1);
 		QCOMPARE(reports[0].severity, (unsigned int)MPQDRAFT_REPORT_WARNING);
@@ -921,11 +949,11 @@ private slots:
 
 	void aPluginThatRefusesTheGamesProgramStopsTheGameWithItsReason()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
 		const DWORD dwError = run.dwPatcherError;
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(!run.bHung);
 		QVERIFY(!run.bPatcherResult);
 		QCOMPARE(dwError, (DWORD)ERROR_CANCELLED);
@@ -936,12 +964,12 @@ private slots:
 
 	void aPluginThatRefusesTheGamesProgramWithoutAReasonIsReportedWithTheProgram()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
 		qputenv("MPQDRAFT_TEST_NO_MESSAGE", "1");
 		gameName = "StarCraft.exe";
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(!run.bPatcherResult);
 		QVERIFY(!run.report.contains("open"));
 		QCOMPARE(describeGameErrors(reports), std::string("Test plugin 2: Can't be used with this copy of the game (StarCraft.exe, version 1.16.1.1)"));
@@ -950,13 +978,13 @@ private slots:
 	// Nothing is prepared for a game that won't start
 	void noPluginPreparesTheGameIfOneRefusesItsProgram()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
 		// The second has no CanPatchExecutable, and comes first
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
 			{besideTests("TestPluginRelated.dll"), besideTests("TestPlugin2.dll")}, 0, 8000);
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(!run.bPatcherResult);
 		QVERIFY(!run.report.contains("launch.pid"));
 		// Each plugin that refuses is reported
@@ -1001,9 +1029,9 @@ private slots:
 
 	void theSamplePluginReportsTheFilesTheGameOpens()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "read:missing.txt"}, {}, {besideTests("SamplePlugin.dll")});
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(run.bFinished);
 		// The game still gets its files
 		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
@@ -1033,9 +1061,9 @@ private slots:
 	void theSamplePluginFollowsItsSettings()
 	{
 		giveSettings("filter=PATCH\nlog_mpqs=0\nlimit=all\n");
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "read:only-base.txt"}, {}, {besideTests("SamplePlugin.dll")});
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(run.bFinished);
 		const QStringList info = messagesOf(reports, MPQDRAFT_REPORT_INFO);
 		QCOMPARE(info.mid(1), QStringList({"Opened: patch.txt", "The game asked for 2 files, of which 1 matched"}));
@@ -1047,9 +1075,9 @@ private slots:
 		for (int i = 0; i < 103; i++)
 			commands << "read:patch.txt";
 		giveSettings("filter=\nlog_mpqs=0\nlimit=hundred\n");
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		const GameRun run = runGame("full", commands, {}, {besideTests("SamplePlugin.dll")});
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(run.bFinished);
 		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_INFO).filter("Opened: ").size(), 100);
 		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_WARNING).size(), 1);
@@ -1058,9 +1086,9 @@ private slots:
 
 	void theSamplePluginSaysSoInAGameWithoutStorm()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		const GameRun run = runGame("nostorm", {}, {}, {besideTests("SamplePlugin.dll")});
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(run.bFinished);
 		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_WARNING), QStringList({"The game doesn't use Storm.dll, so there are no files to log"}));
 	}
@@ -2584,8 +2612,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_CRASH", lpszCall);
 		const std::string reportFile = inTemp("game-reports.txt").toLocal8Bit().toStdString();
-		if (!setReportFile(reportFile.c_str()))
-			return {"(no report file)"};
+		setReportFile(reportFile.c_str());
 
 		QStringList paths;
 		for (const QString& plugin : plugins)
@@ -3072,8 +3099,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_REPORTS", "1");
 		const std::string reportFile = inTemp("game-reports.txt").toLocal8Bit().toStdString();
-		if (!setReportFile(reportFile.c_str()))
-			return {"(no report file)"};
+		setReportFile(reportFile.c_str());
 
 		const GameRun run = runGame("full", commands, {}, {besideTests(plugin)}, 0, 8000);
 		if (lpRun)
@@ -3129,21 +3155,92 @@ private slots:
 		QCOMPARE(run.value("plugin.report"), QString("called"));
 	}
 
-	// Only the next games are affected, so the file can be per game
-	void theReportFileCanBeTakenAwayAgain()
+	// Each request names its own file, so a game without one writes to none an earlier game had
+	void aGameWithoutAReportFileWritesToNone()
 	{
-		QVERIFY(setReportFile(inTemp("game-reports.txt").toLocal8Bit().constData()));
-		QVERIFY(setReportFile(NULL));
 		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		setReportFile(inTemp("game-reports.txt").toLocal8Bit().constData());
+		const GameRun first = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(first.bFinished);
+		QVERIFY(QFile::remove(inTemp("game-reports.txt")));
+
+		setReportFile(NULL);
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QVERIFY(!QFile::exists(inTemp("game-reports.txt")));
 	}
 
+	// It wouldn't fit the patch context, so the game isn't started
 	void aReportFileWithTooLongAPathIsRefused()
 	{
-		QVERIFY(!setReportFile(std::string(MPQDRAFT_MAX_PATH, 'x').c_str()));
-		QVERIFY(setReportFile(std::string(MPQDRAFT_MAX_PATH - 1, 'x').c_str()));
+		setReportFile(std::string(MPQDRAFT_MAX_PATH, 'x').c_str());
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_INVALID_PARAMETER);
+		QVERIFY(!run.bFinished);
+	}
+
+	// Nor is it for a language that isn't a language tag
+	void aLanguageThatIsNotATagIsRefused()
+	{
+		setLanguage("not a tag");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
+		QVERIFY(!run.bPatcherResult);
+		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_INVALID_PARAMETER);
+		QVERIFY(!run.bFinished);
+	}
+
+	// A request from another version of MPQDraft, of another size, is refused without reading it
+	void aRequestOfAnotherSizeIsRefused()
+	{
+		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
+		QVERIFY(patcher);
+		MPQDRAFTPATCHREQUEST request = {};
+		request.cbSize = sizeof(request) - 4;
+		request.lpszProgramPath = "C:\\Missing.exe";
+		SetLastError(0);
+		QVERIFY(!patcher(&request));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		SetLastError(0);
+		QVERIFY(!patcher(NULL));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+	}
+
+	// Each game has a session of its own, so two can run at once and be waited for in either order
+	void twoGamesCanRunAtOnce()
+	{
+		MPQDraftPatchStartPtr start = (MPQDraftPatchStartPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchStart");
+		MPQDraftPatchWaitPtr wait = (MPQDraftPatchWaitPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchWait");
+		QVERIFY(start && wait);
+
+		const std::string program = besideTests("kernel/full/DummyGame.exe").toStdString();
+		const std::string directory = nativePath(tempDir->path()).toStdString();
+		const std::string firstReports = createGameReportFile(), secondReports = createGameReportFile();
+		const std::string base = writeBaseArchive().toStdString();
+		const std::string longer = "\"open:" + base + "\" \"sleep:1500\"", shorter = "\"open:" + base + "\"";
+
+		MPQDRAFTPATCHREQUEST request = {};
+		request.cbSize = sizeof(request);
+		request.lpszProgramPath = program.c_str();
+		request.lpszStartFolder = directory.c_str();
+		request.lpszParameters = longer.c_str();
+		request.lpszReportFile = firstReports.c_str();
+		MPQDRAFTPATCHSESSION* lpFirst = start(&request);
+		QVERIFY(lpFirst);
+		request.lpszParameters = shorter.c_str();
+		request.lpszReportFile = secondReports.c_str();
+		MPQDRAFTPATCHSESSION* lpSecond = start(&request);
+		QVERIFY(lpSecond);
+
+		// The one started last ends first
+		QElapsedTimer timer;
+		timer.start();
+		QVERIFY(wait(lpSecond));
+		QVERIFY(wait(lpFirst));
+		QCOMPARE(judgeGameReports(readGameReportFile(firstReports)), GAME_PATCHED);
+		QCOMPARE(judgeGameReports(readGameReportFile(secondReports)), GAME_PATCHED);
+		takeGameReports(firstReports);
+		takeGameReports(secondReports);
 	}
 
 	void reportsSurviveBeingWrittenAndRead()
@@ -3233,7 +3330,7 @@ private slots:
 	// As MPQDraft, the command line and SEMPQs do
 	void reportsAreCollectedInATemporaryFileThatIsDeletedAfterwards()
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		QVERIFY(!reportFile.empty());
 		QVERIFY(QFile::exists(QString::fromLocal8Bit(reportFile.c_str())));
 
@@ -3241,7 +3338,7 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QCOMPARE((int)reports.size(), 5);
 		QCOMPARE(reports[0].message, std::string("Missing file"));
 		QVERIFY(!QFile::exists(QString::fromLocal8Bit(reportFile.c_str())));
@@ -3250,7 +3347,7 @@ private slots:
 		const GameRun next = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(next.bFinished);
 		QVERIFY(!QFile::exists(QString::fromLocal8Bit(reportFile.c_str())));
-		QVERIFY(finishCollectingGameReports(hPatcherDLL, std::string()).empty());
+		QVERIFY(finishCollecting(std::string()).empty());
 	}
 
 	void aMissingReportFileHasNoReports()
@@ -3414,9 +3511,9 @@ private slots:
 	GameRun runGameCollecting(const QString& stormVariant, const QStringList& commands, const QStringList& mpqs = {},
 		const QStringList& plugins = {}, DWORD dwFlags = 0, int timeoutMs = 8000)
 	{
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		GameRun run = runGame(stormVariant, commands, mpqs, plugins, dwFlags, timeoutMs);
-		run.reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		run.reports = finishCollecting(reportFile);
 		return run;
 	}
 
@@ -3595,11 +3692,11 @@ private slots:
 		QFETCH(bool, patched);
 
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
-		const std::string reportFile = startCollectingGameReports(hPatcherDLL);
+		const std::string reportFile = startCollecting();
 		QVERIFY(SetFileAttributesA(reportFile.c_str(), FILE_ATTRIBUTE_READONLY));
 		const GameRun run = runGame("full", QStringList({"open:" + writeBaseArchive()}) + commands, {mod});
 		SetFileAttributesA(reportFile.c_str(), FILE_ATTRIBUTE_NORMAL);
-		const std::vector<GameReport> reports = finishCollectingGameReports(hPatcherDLL, reportFile);
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
 
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));

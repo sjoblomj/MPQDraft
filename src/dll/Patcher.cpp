@@ -13,7 +13,6 @@
 #include "dll/Patcher.h"
 #include "core/PatcherApi.h"
 #include "common/QInjectDLL.h"
-#include "core/PluginLoader.h"
 
 // The maximum length of a patch context name
 #define CONTEXT_NAME_LENGTH 48
@@ -22,57 +21,6 @@
 const char szSectionName[] = "MPQDRAFT_%08lx_SECTION";
 // The same with a number added, for when that name is taken
 const char szNumberedSectionName[] = "MPQDRAFT_%08lx_SECTION_%lu";
-// The name of the section CreatePatchContext made last, which WaitForContextClose waits for
-static char szOwnContextName[CONTEXT_NAME_LENGTH] = "";
-
-// The language plugins are told in the game, as given to MPQDraftSetLanguage
-static char szLaunchLanguage[16] = "";
-
-// Exported. Sets the language plugins in the games MPQDraftPatcher starts are
-// told, as a language tag such as "sv". NULL or an empty string tells them the
-// Windows display language, as they're told if this is never called. Returns
-// FALSE, changing nothing, if it isn't a language tag.
-extern "C" BOOL WINAPI MPQDraftSetLanguage(IN LPCSTR lpszLanguage)
-{
-	if (!lpszLanguage || !*lpszLanguage)
-	{
-		szLaunchLanguage[0] = '\0';
-		return TRUE;
-	}
-	if (!IsLanguageTag(lpszLanguage))
-		return FALSE;
-	strcpy(szLaunchLanguage, lpszLanguage);
-	return TRUE;
-}
-
-// Exported. Gives the host that new-style plugins get when MPQDraftPatcher
-// loads them in this process, to prepare the game; see MPQDraftSetHostPtr.
-extern "C" void WINAPI MPQDraftSetHost(IN OPTIONAL const MPQDRAFTHOST2 *lpHost)
-{
-	SetSetupHost(lpHost);
-}
-
-// The file that collects what plugins report in the game, as given to MPQDraftSetReportFile
-static char szLaunchReportFile[MPQDRAFT_MAX_PATH] = "";
-
-// Exported. Names the file that collects what new-style plugins report in the
-// games MPQDraftPatcher starts; see GameReports.h. NULL or an empty string, as
-// if this is never called, means the reports aren't collected. Returns FALSE,
-// changing nothing, if the path is too long.
-extern "C" BOOL WINAPI MPQDraftSetReportFile(IN LPCSTR lpszReportFile)
-{
-	if (!lpszReportFile)
-		lpszReportFile = "";
-	if (strlen(lpszReportFile) >= sizeof(szLaunchReportFile))
-		return FALSE;
-	strcpy(szLaunchReportFile, lpszReportFile);
-	return TRUE;
-}
-
-LPCSTR GetLaunchReportFile()
-{
-	return szLaunchReportFile;
-}
 
 BOOL CreatePatchContext(
 	// Various patching flags
@@ -91,6 +39,8 @@ BOOL CreatePatchContext(
 	IN OPTIONAL LPCSTR *lplpszMPQNames, 
 	// The auxiliary modules to load. Modules that are flagged as executable will be loaded as plugins. Earlier ones have a lower priority.
 	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules,
+	IN OPTIONAL LPCSTR lpszLanguage,
+	IN OPTIONAL LPCSTR lpszReportFile,
 
 	// The memory mapped file HANDLE for the patch context
 	OUT HANDLE &rhContext,
@@ -99,7 +49,7 @@ BOOL CreatePatchContext(
 	OUT HANDLE &rhRunning
 )
 {
-	// MPQDraftPatcherStart has checked these with checkPatchArguments; the asserts only catch new callers in debug builds
+	// MPQDraftPatchStart has checked these with checkPatchRequest; the asserts only catch new callers in debug builds
 	assert(lpszMPQDraftDir);
 
 	assert(lpszTargetPath);
@@ -157,8 +107,6 @@ BOOL CreatePatchContext(
 
 	if (rhContext)
 	{
-		strcpy(szOwnContextName, szContextName);
-
 		// Map the context so that we can fill it in
 		MPQDRAFTPATCHCONTEXT *pContext = (MPQDRAFTPATCHCONTEXT *)MapViewOfFile(rhContext, FILE_MAP_WRITE, 0, 0, 0);
 
@@ -180,8 +128,8 @@ BOOL CreatePatchContext(
 			strncpy(pContext->szTargetPath, lpszTargetPath, MPQDRAFT_MAX_PATH);
 			pContext->szTargetPath[MPQDRAFT_MAX_PATH - 1] = '\0';
 			pContext->nShuntCount = /*pContext->nShuntRemaining =*/ nShuntCount;
-			strcpy(pContext->szLanguage, szLaunchLanguage);
-			strcpy(pContext->szReportFile, szLaunchReportFile);
+			strncpy(pContext->szLanguage, lpszLanguage ? lpszLanguage : "", sizeof(pContext->szLanguage) - 1);
+			strncpy(pContext->szReportFile, lpszReportFile ? lpszReportFile : "", sizeof(pContext->szReportFile) - 1);
 			strcpy(pContext->szRunningName, szRunningName);
 
 			// Compute offsets for the MPQs and modules from array sizes
@@ -257,13 +205,10 @@ void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext)
 	CloseHandle(hContext);
 }
 
-void WaitForContextClose()
+void WaitForContextClose(IN LPCSTR lpszRunningName)
 {
 	// This is an evil but effective hack to wait for patching completion. We give a HANDLE to the event to every process that's waited for, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the reference count reaches 0, at which point we won't be able to open it by its name anymore. It used to be the section's, which every process the game starts holds, so a helper of the game's that ran on after it kept MPQDraft waiting.
-	char szRunningName[CONTEXT_NAME_LENGTH + 16] = "";
-	sprintf(szRunningName, "%s_RUNNING", szOwnContextName);
-
-	HANDLE hRunning = OpenEventA(SYNCHRONIZE, FALSE, szRunningName);
+	HANDLE hRunning = OpenEventA(SYNCHRONIZE, FALSE, lpszRunningName);
 	while (hRunning)
 	{
 		// It's still there. The patch is still going. Close the handle and wait a bit before trying again.
@@ -271,7 +216,7 @@ void WaitForContextClose()
 
 		Sleep(1000);
 
-		hRunning = OpenEventA(SYNCHRONIZE, FALSE, szRunningName);
+		hRunning = OpenEventA(SYNCHRONIZE, FALSE, lpszRunningName);
 	}
 
 	// It's not there. The patching process is finished.

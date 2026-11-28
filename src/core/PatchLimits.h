@@ -13,12 +13,14 @@
 
 #include <string>
 #include "core/MPQDraftPlugin.h"
+#include "core/PatcherApi.h"
 
-// Returns NULL if every pointer the patcher needs was given, and otherwise a
-// description of what's missing. The MPQ names and the modules are only needed
-// when their counts aren't 0. The other checks below assume this one passed.
-const char* checkPatchArguments(LPCSTR lpszMPQDraftDir, LPCSTR lpszTargetPath, const void* lpStartupInfo,
-	DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules);
+// Returns NULL if the request is one this patcher can use, of its own size,
+// with every pointer the patcher needs, and every path and text short enough,
+// and otherwise a description of the problem. The MPQ names and the modules are
+// only needed when their counts aren't 0. The language isn't checked here, as
+// that takes PluginLoader. The other checks below assume this one passed.
+const char* checkPatchRequest(const MPQDRAFTPATCHREQUEST* lpRequest);
 
 // Returns NULL if the patch fits the fixed-size arrays that the patching kernel
 // uses in the game process, and otherwise a description of the problem.

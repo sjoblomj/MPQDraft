@@ -102,6 +102,7 @@ set(MPQDRAFT_CORE_SOURCES
     core/CoreMessage.cpp
     core/GameData.cpp
     core/GameDetection.cpp
+    core/GameLauncher.cpp
     core/GameReports.cpp
     core/LaunchPaths.cpp
     core/ModuleNames.cpp

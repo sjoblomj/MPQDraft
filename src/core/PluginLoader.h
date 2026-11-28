@@ -118,7 +118,9 @@ bool SetPluginLanguage(LPCSTR lpszLanguage);
 // descriptions are shown in it too.
 std::string GetPluginLanguage(DWORD dwWhere);
 
-// The host new-style plugins get outside the game, with MPQDRAFT_HOST_SETUP
+// The host new-style plugins get outside the game, with MPQDRAFT_HOST_SETUP.
+// A program that has plugins loaded gives it to the patcher DLL in the patch
+// request, so those that prepare the game get the host they have already.
 const MPQDRAFTHOST2 *GetSetupHost();
 
 // Has LoadPlugin give new-style plugins this host outside the game, in place
@@ -126,10 +128,6 @@ const MPQDRAFTHOST2 *GetSetupHost();
 // patcher DLL, which has its own copy of this code, to give plugins the host
 // they already got from the program that loaded the DLL.
 void SetSetupHost(IN OPTIONAL const MPQDRAFTHOST2 *lpHost);
-
-// Gives the patcher DLL this program's host, with its MPQDraftSetHost, so the
-// plugins it loads to prepare the game get the host they have already
-void SharePluginHost(IN HMODULE hPatcherDLL);
 
 /*
 	LoadPlugin

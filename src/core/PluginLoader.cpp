@@ -290,24 +290,14 @@ static const MPQDRAFTHOST2 *lpSharedSetupHost = NULL;
 
 const MPQDRAFTHOST2 *GetSetupHost()
 {
+	if (!bLanguageSet)
+		SetPluginLanguage(NULL);
 	return lpSharedSetupHost ? lpSharedSetupHost : &SetupHost;
 }
 
 void SetSetupHost(const MPQDRAFTHOST2 *lpHost)
 {
 	lpSharedSetupHost = lpHost;
-}
-
-void SharePluginHost(HMODULE hPatcherDLL)
-{
-	typedef void (WINAPI *SetHostPtr)(const MPQDRAFTHOST2 *);
-	SetHostPtr pfnSetHost = hPatcherDLL ? FunctionCast<SetHostPtr>(GetProcAddress(hPatcherDLL, "MPQDraftSetHost")) : NULL;
-	if (pfnSetHost)
-	{
-		if (!bLanguageSet)
-			SetPluginLanguage(NULL);
-		pfnSetHost(GetSetupHost());
-	}
 }
 
 bool IsLanguageTag(LPCSTR lpszLanguage)

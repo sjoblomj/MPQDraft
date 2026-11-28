@@ -7,7 +7,6 @@
 */
 
 #include "core/GameReports.h"
-#include "common/FunctionCast.h"
 #include "core/MPQDraftPlugin.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -241,32 +240,17 @@ bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& 
 }
 
 #ifdef _WIN32
-typedef BOOL (WINAPI *SetReportFilePtr)(LPCSTR lpszReportFile);
-
-static BOOL setReportFile(HMODULE hPatcherDLL, LPCSTR lpszReportFile)
-{
-	SetReportFilePtr pfnSetReportFile = hPatcherDLL ? FunctionCast<SetReportFilePtr>(GetProcAddress(hPatcherDLL, "MPQDraftSetReportFile")) : NULL;
-	return pfnSetReportFile && pfnSetReportFile(lpszReportFile);
-}
-
-std::string startCollectingGameReports(HMODULE hPatcherDLL)
+std::string createGameReportFile()
 {
 	char szFolder[MAX_PATH] = "", szPath[MAX_PATH] = "";
 	const DWORD nLength = GetTempPathA(sizeof(szFolder), szFolder);
 	if (!nLength || nLength >= sizeof(szFolder) || !GetTempFileNameA(szFolder, "mqr", 0, szPath))
 		return std::string();
-
-	if (!setReportFile(hPatcherDLL, szPath))
-	{
-		DeleteFileA(szPath);
-		return std::string();
-	}
 	return szPath;
 }
 
-std::vector<GameReport> finishCollectingGameReports(HMODULE hPatcherDLL, const std::string& reportFile)
+std::vector<GameReport> takeGameReports(const std::string& reportFile)
 {
-	setReportFile(hPatcherDLL, NULL);
 	if (reportFile.empty())
 		return std::vector<GameReport>();
 

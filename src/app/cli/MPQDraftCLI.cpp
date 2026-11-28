@@ -114,8 +114,7 @@ static bool findGameByAlias(const std::string& alias,
 // CMPQDraftCLI implementation
 
 BOOL CMPQDraftCLI::ExecutePatch(
-	IN const PatchCommand& cmd,
-	IN LPCSTR lpszPatcherDLLPath
+	IN const PatchCommand& cmd
 )
 {
 	printf("MPQDraft CLI - Patch Mode\n");
@@ -171,13 +170,6 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		QDebugOut("No plugins specified");
 	}
 
-	// Convert MPQ paths to LPCSTR array
-	std::vector<const char*> mpqPtrs;
-	for (size_t i = 0; i < cmd.mpqs.size(); i++)
-	{
-		mpqPtrs.push_back(cmd.mpqs[i].c_str());
-	}
-
 	// Compile the flags
 	const DWORD dwFlags = patchFlags(cmd);
 	if ((dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !modules.empty())
@@ -186,27 +178,28 @@ BOOL CMPQDraftCLI::ExecutePatch(
 		fflush(stdout);
 	}
 
-	// Execute the patcher
-	QDebugOut("About to call ExecutePatcher with %d MPQs and %d modules", (int)mpqPtrs.size(), (int)modules.size());
-	BOOL bSuccess = ExecutePatcher(
-		lpszPatcherDLLPath,
-		cmd.target.c_str(),
-		patchTarget.c_str(),
-		cmd.parameters.c_str(),
-		dwFlags,
-		cmd.shuntCount,
-		mpqPtrs,
-		modules,
-		cmd.pluginLog
-	);
-
-	if (!bSuccess)
+	// The patcher DLL, as a copy for this patch only. The last --mpq has the highest priority, as the patcher gives later ones.
+	GameLaunch launch;
+	if (!extractEmbeddedPatcherDLL(launch.patcherDLLPath))
 	{
-		QDebugOut("MPQDraftPatcher failed");
-		printf("MPQDraftPatcher failed\n");
+		printf("Failed to extract patcher DLL\n");
+		QDebugOut("Failed to extract patcher DLL");
+		return FALSE;
 	}
+	launch.deletePatcherDLL = true;
+	launch.programPath = cmd.target;
+	launch.parameters = cmd.parameters;
+	launch.targetPath = patchTarget;
+	launch.flags = dwFlags;
+	launch.shuntCount = (unsigned int)cmd.shuntCount;
+	launch.mpqs = cmd.mpqs;
+	launch.modules = modules;
+	launch.language = PluginManager::getLanguage();
+	// The plugins are loaded here already, and prepare the game with the host they have
+	launch.host = GetSetupHost();
 
-	return bSuccess;
+	QDebugOut("About to call ExecutePatcher with %d MPQs and %d modules", (int)launch.mpqs.size(), (int)launch.modules.size());
+	return ExecutePatcher(launch, cmd.pluginLog);
 }
 
 
@@ -355,95 +348,17 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 }
 
 BOOL CMPQDraftCLI::ExecutePatcher(
-	IN LPCSTR lpszPatcherDLLPath,
-	IN LPCSTR lpszProgramPath,
-	IN LPCSTR lpszTargetPath,
-	IN LPCSTR lpszParameters,
-	IN DWORD dwFlags,
-	IN int shuntCount,
-	IN const std::vector<const char*>& mpqs,
-	IN const std::vector<MPQDRAFTPLUGINMODULE>& modules,
+	IN const GameLaunch& launch,
 	IN const std::string& pluginLog
 )
 {
-	if (!lpszPatcherDLLPath || !lpszProgramPath || !lpszParameters)
-		return FALSE;
+	GameLauncher launcher(launch);
+	if (launcher.start())
+		launcher.wait();
 
-	// Load the patcher DLL, and free it on the way out, as Windows won't delete it while it's loaded
-	HMODULE hDLL = LoadLibrary(lpszPatcherDLLPath);
-	if (!hDLL)
-	{
-		printf("Failed to load patcher DLL: %s\n", lpszPatcherDLLPath);
-		QDebugOut("Failed to load patcher DLL: %s", lpszPatcherDLLPath);
-		return FALSE;
-	}
-	struct LibraryRelease
-	{
-		HMODULE hModule;
-		~LibraryRelease() { FreeLibrary(hModule); }
-	} releaseDLL = { hDLL };
-
-	// Get the patcher function
-	MPQDraftPatcherPtr MPQDraftPatcher = FunctionCast<MPQDraftPatcherPtr>(GetProcAddress(hDLL, "MPQDraftPatcher"));
-	if (!MPQDraftPatcher)
-	{
-		printf("Failed to get MPQDraftPatcher function\n");
-		QDebugOut("Failed to get MPQDraftPatcher function");
-		return FALSE;
-	}
-
-	const char* lpszPathError = checkPatchPaths(lpszProgramPath, (DWORD)mpqs.size(), mpqs.data());
-	if (lpszPathError)
-	{
-		printf("%s\n", lpszPathError);
-		QDebugOut("%s", lpszPathError);
-		return FALSE;
-	}
-
-	char szCurDir[MAX_PATH + 1];
-
-	// Get the startup directory (directory of the target program)
-	const std::string startDir = parentDirectory(lpszProgramPath);
-
-	// Get the current directory (directory of MPQDraft)
-	GetModuleFileName(NULL, szCurDir, MAX_PATH);
-	PathRemoveFileSpec(szCurDir);
-
-	// Build the command line from the program and parameters
-	std::string commandLine = buildCommandLine(lpszProgramPath, lpszParameters);
-
-	// Use the same environment as for MPQDraft
-	STARTUPINFO si;
-	GetStartupInfo(&si);
-
-	// What the plugins report in the game is printed once it has ended
-	const std::string reportFile = startCollectingGameReports(hDLL);
-	// The plugins are loaded here already, and prepare the game with the host they have
-	SharePluginHost(hDLL);
-
-	// Execute the patcher
-	BOOL bPatchSuccess = MPQDraftPatcher(
-		lpszProgramPath,           // Application name
-		&commandLine[0],           // Command line
-		NULL,                      // Process attributes
-		NULL,                      // Thread attributes
-		FALSE,                     // Inherit handles
-		0,                         // Creation flags
-		NULL,                      // Environment
-		startDir.c_str(),          // Current directory
-		&si,                       // Startup info
-		dwFlags,                   // Patching flags
-		szCurDir,                  // MPQDraft directory
-		lpszTargetPath,            // The program to patch, which the one started may start in turn
-		(DWORD)shuntCount,         // Shunt count
-		(DWORD)mpqs.size(),        // Number of MPQs
-		(DWORD)modules.size(),     // Number of modules
-		mpqs.empty() ? NULL : const_cast<LPCSTR*>(&mpqs[0]),  // MPQ array
-		modules.empty() ? NULL : const_cast<MPQDRAFTPLUGINMODULE*>(&modules[0])  // Module array
-	);
-
-	// Every report, as the command line is also how plugins are tested
-	const std::vector<GameReport> reports = finishCollectingGameReports(hDLL, reportFile);
+	// Every report, as the command line is also how plugins are tested. Why MPQDraft couldn't
+	// start or patch the game is among them.
+	const std::vector<GameReport>& reports = launcher.reports();
 	for (size_t i = 0; i < reports.size(); i++)
 	{
 		// Reports are UTF-8
@@ -459,7 +374,14 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 			printf("ERROR: What the plugins reported could not be written to %s\n", pluginLog.c_str());
 	}
 
-	return bPatchSuccess;
+	// A plugin that stopped the game has said why itself
+	if (launcher.outcome() == LaunchOutcome::Failed)
+	{
+		printf("%s\n", LaunchProblemTexts().failed.c_str());
+		QDebugOut("The patch failed");
+	}
+
+	return launcher.succeeded();
 }
 
 /////////////////////////////////////////////////////////////////////////////

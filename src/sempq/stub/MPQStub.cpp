@@ -14,7 +14,7 @@
 #include "sempq/stub/resource.h"
 #include "common/FunctionCast.h"
 #include "sempq/SEMPQData.h"
-#include "core/PatcherApi.h"
+#include "core/GameLauncher.h"
 #include "core/LaunchPaths.h"
 #include "core/ModuleNames.h"
 #include "core/PatcherFlags.h"
@@ -299,19 +299,10 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	}
 }
 
-// Shows why the patch failed, from what was reported, which is in UTF-8, under the SEMPQ's name, which is in the system code page: the patcher's own reasons as they are, and then the plugins'. If nothing was reported, only that it failed, unless a plugin stopped the game, which has then said why itself.
-static void ShowPatchProblem(IN const std::vector<GameReport> &reports, IN BOOL bPatched, IN BOOL bStoppedByPlugin, IN LPCSTR lpszTitle)
+// Shows why the patch failed, from what was reported, which is in UTF-8, under the SEMPQ's name, which is in the system code page
+static void ShowPatchProblem(IN const GameLauncher &launcher, IN LPCSTR lpszTitle)
 {
-	const std::string ownErrors = describeOwnErrors(reports), pluginErrors = describePluginErrors(reports);
-	std::string problem = ownErrors;
-	if (!pluginErrors.empty())
-	{
-		if (!problem.empty())
-			problem += "\n\n";
-		problem += (bStoppedByPlugin ? "A plugin stopped the game from starting:\n\n" : "A plugin reported a problem in the game:\n\n") + pluginErrors;
-	}
-	if (problem.empty() && !bPatched && !bStoppedByPlugin)
-		problem = "The patch was unsuccessful.";
+	const std::string problem = describeLaunchProblem(launcher.outcome(), launcher.reports());
 	if (problem.empty())
 		return;
 
@@ -344,16 +335,11 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	// Get the myriad of paths we're going to need to do this
 	char szMPQPath[MAX_PATH + 1], szDLLPath[MAX_PATH + 1], 
 		szTargetPath[MAX_PATH + 1], szSpawnPath[MAX_PATH + 1],
-		szMessage[MAX_PATH + 1], szCurrentDir[MAX_PATH + 1],
-		szSpawnDir[MAX_PATH + 1];
-	LPCSTR lpszMPQNames = szMPQPath;
+		szMessage[MAX_PATH + 1];
 
 	// Get the name of the SEMPQ
 	GetModuleFileName(NULL, szMPQPath, MAX_PATH);
 
-	// Get the "MPQDraft" directory, which is really the directory we're in now
-	GetModuleFileName(NULL, szCurrentDir, MAX_PATH);
-	PathRemoveFileSpec(szCurrentDir);
 
 	// Find the patch target and its paths
 	if (!LocatePatchTarget(lpStubData->patchTarget, szSpawnPath, szTargetPath))
@@ -363,12 +349,6 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 
 		return 1;
 	}
-
-	// Get the startup directory - the directory of the program to start, as when it's started on its own, and as MPQDraft starts it
-	strcpy(szSpawnDir, szSpawnPath);
-	PathRemoveFileSpec(szSpawnDir);
-
-	std::string commandLine = buildCommandLine(szTargetPath, lpStubData->patchTarget.lpszArguments);
 
 	BOOL bCorrupted = TRUE;
 
@@ -386,49 +366,27 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 			// Unpack the modules
 			if (UnpackAuxFiles(hEFSFile, pAuxModules, nNumAuxFiles, szDLLPath, &nModules, unpackFolder))
 			{
-				// Finally, do the patch
-				STARTUPINFO si;
-				GetStartupInfo(&si);
-
-				HMODULE hDLL = LoadLibrary(szDLLPath);
-				MPQDraftPatcherPtr MPQDraftPatcher = hDLL ? FunctionCast<MPQDraftPatcherPtr>(GetProcAddress(hDLL, "MPQDraftPatcher")) : NULL;
-				if (!MPQDraftPatcher)
-				{
-					// The SEMPQ unpacked it a moment ago, so something has removed or blocked it since
-					MessageBox(NULL, "Unable to perform the patch: MPQDraft's patcher could not be loaded. Antivirus software may have removed or blocked it.",
-						lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
-
-					if (hDLL)
-						FreeLibrary(hDLL);
-					delete [] pAuxModules;
-					DeleteUnpackFolder(unpackFolder);
-					UnmapViewOfFile(lpvSEMPQMapping);
-					DeleteTemporaryFiles();
-					QResourceDestroy();
-					return 1;
-				}
-
-				// Determine MPQ count and names based on whether this SEMPQ has an embedded MPQ
-				DWORD nPatchMPQs = lpStubData->bHasMPQ ? 1 : 0;
-				LPCSTR *lplpszMPQNames = lpStubData->bHasMPQ ? &lpszMPQNames : NULL;
-
-				// The errors the plugins report in the game are shown once it has ended
-				const std::string reportFile = startCollectingGameReports(hDLL);
-
-				const BOOL bPatched = MPQDraftPatcher(szSpawnPath, &commandLine[0], NULL,
-					NULL, FALSE, 0, NULL, szSpawnDir, &si,
-					lpStubData->patchTarget.grfFlags, szCurrentDir,
-					szTargetPath,lpStubData->patchTarget.nShuntCount, nPatchMPQs,
-					nModules, lplpszMPQNames, pAuxModules);
-				// A plugin refused the game's program, or stopped the game, while preparing for it or as it started. The error code is read before anything else is called.
-				const BOOL bStoppedByPlugin = !bPatched && GetLastError() == ERROR_CANCELLED;
+				// Finally, do the patch. The program to start is started in its own folder, as when it's started on its own, and as MPQDraft starts it.
+				GameLaunch launch;
+				launch.patcherDLLPath = szDLLPath;
+				launch.programPath = szSpawnPath;
+				launch.parameters = lpStubData->patchTarget.lpszArguments ? lpStubData->patchTarget.lpszArguments : "";
+				launch.targetPath = szTargetPath;
+				launch.flags = lpStubData->patchTarget.grfFlags;
+				launch.shuntCount = lpStubData->patchTarget.nShuntCount;
+				// The SEMPQ itself is the MPQ, if it has one
+				if (lpStubData->bHasMPQ)
+					launch.mpqs.push_back(szMPQPath);
+				launch.modules.assign(pAuxModules, pAuxModules + nModules);
 
 				// Why the patch failed, if it did, is among what was reported. A plugin only reports before the game starts if it stops it.
-				const std::vector<GameReport> reports = finishCollectingGameReports(hDLL, reportFile);
-				ShowPatchProblem(reports, bPatched, bStoppedByPlugin, lpStubData->szCustomName);
-
-				// Windows won't delete it while it's loaded
-				FreeLibrary(hDLL);
+				// The launcher lets go of the patcher DLL before the unpacked files are deleted.
+				{
+					GameLauncher launcher(launch);
+					if (launcher.start())
+						launcher.wait();
+					ShowPatchProblem(launcher, lpStubData->szCustomName);
+				}
 
 				bCorrupted = FALSE;
 			}

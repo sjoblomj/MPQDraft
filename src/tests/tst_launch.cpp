@@ -87,20 +87,22 @@ private:
 
 	BOOL callPatcher(const std::string& target, const std::string& mpq) const
 	{
-		MPQDraftPatcherPtr patcher = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcher");
+		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
 		if (!patcher)
-			qFatal("MPQDraftPatcher not found");
+			qFatal("MPQDraftPatch not found");
 
 		LPCSTR mpqs[] = { mpq.c_str() };
 		const std::string directory = QDir::toNativeSeparators(tempDir->path()).toStdString();
-		std::string commandLine = "\"" + target + "\"";
 
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
+		MPQDRAFTPATCHREQUEST request = {};
+		request.cbSize = sizeof(request);
+		request.lpszProgramPath = target.c_str();
+		request.lpszStartFolder = directory.c_str();
+		request.nMPQs = 1;
+		request.lplpszMPQs = mpqs;
 
 		SetLastError(0);
-		return patcher(target.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(), &si, 0,
-			directory.c_str(), target.c_str(), 0, 1, 0, mpqs, NULL);
+		return patcher(&request);
 	}
 
 private slots:

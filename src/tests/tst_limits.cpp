@@ -63,42 +63,48 @@ private:
 	// can start, whatever the patcher decides.
 	BOOL callPatcher(std::vector<std::string> mpqs, const std::vector<MPQDRAFTPLUGINMODULE>& modules, DWORD dwFlags = 0, DWORD nShuntCount = 0) const
 	{
-		MPQDraftPatcherPtr patcher = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcher");
-		if (!patcher)
-			qFatal("MPQDraftPatcher not found");
-
 		std::vector<LPCSTR> mpqPointers;
 		for (const std::string& mpq : mpqs)
 			mpqPointers.push_back(mpq.c_str());
 
-		const std::string target = QDir::toNativeSeparators(tempDir->path() + "/Missing.exe").toStdString();
-		const std::string directory = QDir::toNativeSeparators(tempDir->path()).toStdString();
-		std::string commandLine = "\"" + target + "\"";
+		const std::string target = missingTarget();
+		const std::string folder = directory();
 
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
-
-		SetLastError(0);
-		return patcher(target.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, directory.c_str(), &si, dwFlags,
-			directory.c_str(), target.c_str(), nShuntCount, (DWORD)mpqPointers.size(), (DWORD)modules.size(),
-			mpqPointers.empty() ? NULL : mpqPointers.data(), modules.empty() ? NULL : modules.data());
+		MPQDRAFTPATCHREQUEST request = {};
+		request.cbSize = sizeof(request);
+		request.lpszProgramPath = target.c_str();
+		request.lpszStartFolder = folder.c_str();
+		request.dwFlags = dwFlags;
+		request.nShuntCount = nShuntCount;
+		request.nMPQs = (DWORD)mpqPointers.size();
+		request.lplpszMPQs = mpqPointers.empty() ? NULL : mpqPointers.data();
+		request.nModules = (DWORD)modules.size();
+		request.lpModules = modules.empty() ? NULL : modules.data();
+		return callPatcherWith(request);
 	}
 
-	// Calls the real patcher with the arguments as given, any of which may be NULL,
-	// and the rest as callPatcher has them
-	BOOL callPatcherWith(LPCSTR lpszTarget, LPCSTR lpszMPQDraftDir, LPSTARTUPINFOA lpStartupInfo,
-		DWORD nMPQs, LPCSTR* lplpszMPQs, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules) const
+	// Calls the real patcher with the request as given
+	BOOL callPatcherWith(const MPQDRAFTPATCHREQUEST& request) const
 	{
-		MPQDraftPatcherPtr patcher = (MPQDraftPatcherPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatcher");
+		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
 		if (!patcher)
-			qFatal("MPQDraftPatcher not found");
-
-		const std::string program = QDir::toNativeSeparators(tempDir->path() + "/Missing.exe").toStdString();
-		std::string commandLine = "\"" + program + "\"";
+			qFatal("MPQDraftPatch not found");
 
 		SetLastError(0);
-		return patcher(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, NULL, lpStartupInfo, 0,
-			lpszMPQDraftDir, lpszTarget, 0, nMPQs, nModules, lplpszMPQs, lpModules);
+		return patcher(&request);
+	}
+
+	// A request for a program that doesn't exist, with the lists as given, any of which may be NULL
+	MPQDRAFTPATCHREQUEST requestWith(LPCSTR lpszProgram, DWORD nMPQs, LPCSTR* lplpszMPQs, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules) const
+	{
+		MPQDRAFTPATCHREQUEST request = {};
+		request.cbSize = sizeof(request);
+		request.lpszProgramPath = lpszProgram;
+		request.nMPQs = nMPQs;
+		request.lplpszMPQs = lplpszMPQs;
+		request.nModules = nModules;
+		request.lpModules = lpModules;
+		return request;
 	}
 
 	std::string missingTarget() const
@@ -412,58 +418,50 @@ private slots:
 	// Shows that the tests below fail because of what's missing, not the missing target
 	void patcherPassesCompleteArgumentsOnToStartTheProcess()
 	{
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
 		LPCSTR mpqs[] = {"C:\\mod.mpq"};
 		const MPQDRAFTPLUGINMODULE modules[] = {makeModule(FALSE)};
-		QVERIFY(!callPatcherWith(missingTarget().c_str(), directory().c_str(), &si, 1, mpqs, 1, modules));
+		const std::string target = missingTarget();
+		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 1, mpqs, 1, modules)));
 		QVERIFY(GetLastError() != ERROR_INVALID_PARAMETER);
 	}
 
-	void patcherRejectsNoTarget()
+	void patcherRejectsNoProgram()
 	{
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
-		QVERIFY(!callPatcherWith(NULL, directory().c_str(), &si, 0, NULL, 0, NULL));
+		QVERIFY(!callPatcherWith(requestWith(NULL, 0, NULL, 0, NULL)));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
-	}
-
-	void patcherRejectsNoMPQDraftFolder()
-	{
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
-		QVERIFY(!callPatcherWith(missingTarget().c_str(), NULL, &si, 0, NULL, 0, NULL));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
-	}
-
-	void patcherRejectsNoStartupInfo()
-	{
-		QVERIFY(!callPatcherWith(missingTarget().c_str(), directory().c_str(), NULL, 0, NULL, 0, NULL));
+		QVERIFY(!callPatcherWith(requestWith("", 0, NULL, 0, NULL)));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
 	}
 
 	void patcherRejectsMPQsWithoutTheirNames()
 	{
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
-		QVERIFY(!callPatcherWith(missingTarget().c_str(), directory().c_str(), &si, 1, NULL, 0, NULL));
+		const std::string target = missingTarget();
+		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 1, NULL, 0, NULL)));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
 	}
 
 	void patcherRejectsAnMPQWithoutAName()
 	{
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
 		LPCSTR mpqs[] = {"C:\\mod.mpq", NULL};
-		QVERIFY(!callPatcherWith(missingTarget().c_str(), directory().c_str(), &si, 2, mpqs, 0, NULL));
+		const std::string target = missingTarget();
+		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 2, mpqs, 0, NULL)));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
 	}
 
 	void patcherRejectsModulesWithoutTheirList()
 	{
-		STARTUPINFOA si;
-		GetStartupInfoA(&si);
-		QVERIFY(!callPatcherWith(missingTarget().c_str(), directory().c_str(), &si, 0, NULL, 1, NULL));
+		const std::string target = missingTarget();
+		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 0, NULL, 1, NULL)));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+	}
+
+	// They'd be cut short in the patch context
+	void patcherRejectsAStartFolderThatIsTooLong()
+	{
+		const std::string target = missingTarget(), folder(MAX_PATH, 'x');
+		MPQDRAFTPATCHREQUEST request = requestWith(target.c_str(), 0, NULL, 0, NULL);
+		request.lpszStartFolder = folder.c_str();
+		QVERIFY(!callPatcherWith(request));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
 	}
 

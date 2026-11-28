@@ -15,31 +15,8 @@
 #include "common/QResource.h"
 #include "app/cli/MPQDraftCLI.h"
 #include "app/cli/CommandParser.h"
-#include "app/resource_ids.h"
 #include "version.h"
 #include "core/TextEncoding.h"
-
-/////////////////////////////////////////////////////////////////////////////
-// Helper function to extract patcher DLL
-
-static BOOL GetPatcherDLLPath(char* szPatcherPath, DWORD dwBufferSize)
-{
-	// ExtractTempResource writes up to MAX_PATH characters
-	if (dwBufferSize < MAX_PATH)
-		return FALSE;
-
-	// Extract the patcher DLL to a temporary location
-	BOOL bSuccess = ExtractTempResource(NULL, MAKEINTRESOURCE(IDR_PATCHERDLL),
-		"DLL", szPatcherPath);
-
-	if (!bSuccess)
-	{
-		printf("Failed to extract patcher DLL\n");
-		QDebugOut("Failed to extract patcher DLL");
-	}
-
-	return bSuccess;
-}
 
 /////////////////////////////////////////////////////////////////////////////
 // CLI entry point - called from main entry point
@@ -74,18 +51,9 @@ int runCli(int argc, char** argv)
 		{
 			const PatchCommand& cmd = cmdParser.GetPatchCommand();
 
-			// Get patcher DLL path
-			char szPatcherPath[MAX_PATH + 1];
-			if (!GetPatcherDLLPath(szPatcherPath, sizeof(szPatcherPath)))
-			{
-				printf("Failed to get patcher DLL path\n");
-				QDebugOut("Failed to get patcher DLL path");
-				return 1;
-			}
-
 			// Create CLI handler and execute
 			CMPQDraftCLI cli;
-			BOOL bSuccess = cli.ExecutePatch(cmd, szPatcherPath);
+			BOOL bSuccess = cli.ExecutePatch(cmd);
 			return bSuccess ? 0 : 1;
 		}
 

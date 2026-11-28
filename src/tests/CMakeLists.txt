@@ -71,6 +71,10 @@ add_mpqdraft_test(QDebugTests tst_qdebug.cpp LIBRARIES mpqdraft_common)
 add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(PluginTests tst_plugins.cpp LIBRARIES mpqdraft_core)
 
+# Starting a game, as the wizard, the command line and SEMPQs do, with the dummy game
+add_mpqdraft_test(GameLauncherTests tst_gamelauncher.cpp LIBRARIES mpqdraft_core)
+add_dependencies(GameLauncherTests MPQDraftDLL)
+
 add_mpqdraft_test(KernelTests tst_kernel.cpp LIBRARIES mpqdraft_sempq)
 add_dependencies(KernelTests MPQDraftDLL MPQStub)
 set_tests_properties(KernelTests PROPERTIES TIMEOUT 600)

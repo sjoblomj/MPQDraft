@@ -51,11 +51,11 @@
 #include <memory>
 
 #ifdef _WIN32
-#include "core/PatcherApi.h"
+#include "core/GameLauncher.h"
+#include "app/EmbeddedBinaries.h"
 #include "core/PluginManager.h"
 #include "common/QResource.h"
 #include "common/QDebug.h"
-#include "app/resource_ids.h"
 #include <shlwapi.h>
 #endif
 
@@ -1223,36 +1223,16 @@ PatchWizard::PatchWizard(QWidget *parent)
 struct PatchWizard::RunningGame
 {
 #ifdef _WIN32
-    HMODULE hPatcherDLL = NULL;
-    std::string patcherPath;        // The copy of the patcher DLL that's only for this patch
-    std::string reportFile;         // Collects what the plugins report in the game
-    bool reportsCollected = true;   // Whether the patcher DLL has been told to stop collecting them
-    QThread *waiter = nullptr;      // Waits for the game to end, so the wizard's thread doesn't have to
-    std::atomic<bool> succeeded{false};
-    std::atomic<bool> stoppedByPlugin{false};   // A plugin stopped the game as it started, and has told the user why itself
+    explicit RunningGame(const GameLaunch &launch) : launcher(launch) {}
 
-    // What the plugins reported in the game. Only once it has ended.
-    std::vector<GameReport> collectReports()
-    {
-        reportsCollected = true;
-        return finishCollectingGameReports(hPatcherDLL, reportFile);
-    }
+    GameLauncher launcher;          // Owns the patcher DLL's copy and the report file
+    QThread *waiter = nullptr;      // Waits for the game to end, so the wizard's thread doesn't have to
 
     ~RunningGame()
     {
         if (waiter) {
             waiter->wait();
             delete waiter;
-        }
-        if (!reportsCollected) {
-            collectReports();
-        }
-        // Windows won't delete the DLL while it's loaded, and it would otherwise pile up until MPQDraft exits
-        if (hPatcherDLL) {
-            FreeLibrary(hPatcherDLL);
-        }
-        if (!patcherPath.empty()) {
-            DeleteFileA(patcherPath.c_str());
         }
     }
 #endif
@@ -1262,20 +1242,12 @@ struct PatchWizard::RunningGame
 // What the user is told when the game couldn't be started or patched, from what was reported: the
 // patcher's own reasons as they are, which are in English, and then the plugins'. If nothing was
 // reported, only that it failed, unless a plugin stopped the game, which has then said why itself.
-static QString describePatchProblem(const std::vector<GameReport> &reports, bool failed, bool stoppedByPlugin)
+static QString describePatchProblem(const GameLauncher &launcher)
 {
-    const std::string ownErrors = describeOwnErrors(reports), pluginErrors = describePluginErrors(reports);
-    QStringList parts;
-    if (!ownErrors.empty()) {
-        parts << QString::fromUtf8(ownErrors.c_str());
-    }
-    if (!pluginErrors.empty()) {
-        parts << PatchWizard::tr("A plugin reported a problem in the game:\n\n%1").arg(QString::fromUtf8(pluginErrors.c_str()));
-    }
-    if (parts.isEmpty() && failed && !stoppedByPlugin) {
-        parts << PatchWizard::tr("MPQDraftPatcher failed");
-    }
-    return parts.join("\n\n");
+    LaunchProblemTexts texts;
+    texts.pluginStopped = texts.pluginReported = PatchWizard::tr("A plugin reported a problem in the game:\n\n%1").arg(QString()).toUtf8().toStdString();
+    texts.failed = PatchWizard::tr("MPQDraftPatcher failed").toUtf8().toStdString();
+    return QString::fromUtf8(describeLaunchProblem(launcher.outcome(), launcher.reports(), texts).c_str());
 }
 #endif
 
@@ -1317,7 +1289,7 @@ QString PatchWizard::waitForGame()
     game->waiter->wait();
 
     // Why the patch failed, if it did, is among what was reported
-    problem = describePatchProblem(game->collectReports(), !game->succeeded, game->stoppedByPlugin);
+    problem = describePatchProblem(game->launcher);
     if (!problem.isEmpty()) {
         qDebug("Problems in the game: %s", qPrintable(problem));
     }
@@ -1348,46 +1320,6 @@ bool PatchWizard::startPatch()
     qDebug() << "===========================";
 
 #ifdef _WIN32
-    // Extract the patcher DLL to a temporary location. This copy is only for this patch, and is
-    // freed and deleted with the RunningGame: on the way out if the game can't be started, or
-    // else once the game has ended.
-    std::unique_ptr<RunningGame> game(new RunningGame);
-    char szPatcherPath[MAX_PATH + 1];
-    if (!ExtractTempResource(NULL, MAKEINTRESOURCE(IDR_PATCHERDLL), "DLL", szPatcherPath))
-    {
-        QMessageBox::critical(this, tr("Error"), tr("Failed to extract patcher DLL"));
-        qDebug("Failed to extract patcher DLL");
-        return false;
-    }
-    game->patcherPath = szPatcherPath;
-
-    // Load the patcher DLL
-    game->hPatcherDLL = LoadLibraryA(szPatcherPath);
-    HMODULE hDLL = game->hPatcherDLL;
-    if (!hDLL)
-    {
-        QMessageBox::critical(this, tr("Error"), tr("Failed to load patcher DLL: %1").arg(szPatcherPath));
-        qDebug("Failed to load patcher DLL: %s", szPatcherPath);
-        return false;
-    }
-
-    // Get the patcher functions. Starting the game and waiting for it to end are separate, as the
-    // first asks the plugins, on this thread, and the second is left to another thread.
-    MPQDraftPatcherPtr MPQDraftPatcherStart = FunctionCast<MPQDraftPatcherPtr>(GetProcAddress(hDLL, "MPQDraftPatcherStart"));
-    MPQDraftPatcherWaitPtr MPQDraftPatcherWait = (MPQDraftPatcherWaitPtr)GetProcAddress(hDLL, "MPQDraftPatcherWait");
-    if (!MPQDraftPatcherStart || !MPQDraftPatcherWait)
-    {
-        QMessageBox::critical(this, tr("Error"), tr("Failed to get MPQDraftPatcher function"));
-        qDebug("Failed to get MPQDraftPatcher function");
-        return false;
-    }
-
-    // Plugins in the game are told the language MPQDraft is shown in. An older
-    // patcher DLL without this tells them nothing, which isn't worth stopping for.
-    MPQDraftSetLanguagePtr MPQDraftSetLanguage = FunctionCast<MPQDraftSetLanguagePtr>(GetProcAddress(hDLL, "MPQDraftSetLanguage"));
-    if (MPQDraftSetLanguage)
-        MPQDraftSetLanguage(PluginManager::getLanguage().c_str());
-
     // The plugins' modules, from the plugin page, which keeps the plugins loaded, as they're
     // promised, and the files carrying their settings, until the game has ended
     std::vector<MPQDRAFTPLUGINMODULE> modules;
@@ -1401,9 +1333,7 @@ bool PatchWizard::startPatch()
         }
     }
 
-    // Convert MPQ paths to LPCSTR array
-    std::vector<std::string> mpqStdStrings;
-    std::vector<const char*> mpqPtrs;
+    GameLaunch launch;
     // MPQs higher up in the list take priority, but the patcher gives later
     // entries the higher priority, so pass the list bottom to top.
     for (int i = mpqs.size() - 1; i >= 0; --i)
@@ -1414,92 +1344,51 @@ bool PatchWizard::startPatch()
             QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(mpqs[i]));
             return false;
         }
-        mpqStdStrings.push_back(mpqPath);
-    }
-    for (const std::string& mpq : mpqStdStrings)
-    {
-        mpqPtrs.push_back(mpq.c_str());
+        launch.mpqs.push_back(mpqPath);
     }
 
-    // Build flags
-    DWORD dwFlags = 0;
     if (extendedRedir)
-        dwFlags |= MPQD_EXTENDED_REDIR;
+        launch.flags |= MPQD_EXTENDED_REDIR;
     if (noSpawning)
-        dwFlags |= MPQD_NO_SPAWNING;
+        launch.flags |= MPQD_NO_SPAWNING;
+    launch.shuntCount = (unsigned int)shuntCount;
 
-    // Build paths
-    std::string programPath;
-    if (!toAnsiPath(targetPath, programPath))
+    if (!toAnsiPath(targetPath, launch.programPath))
     {
         QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(targetPath));
         return false;
     }
-    std::string parametersStr;
-    if (!toAnsiText(parameters, parametersStr))
+    if (!toAnsiText(parameters, launch.parameters))
     {
         QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(parameters));
         return false;
     }
 
-    const char* pathError = checkPatchPaths(programPath.c_str(), (DWORD)mpqPtrs.size(), mpqPtrs.data());
-    if (pathError)
+    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+    launch.targetPath = patchTargetForProgram(launch.programPath);
+    launch.modules = modules;
+    // Plugins in the game are told the language MPQDraft is shown in
+    launch.language = PluginManager::getLanguage();
+    // The plugins are loaded here already, and prepare the game with the host they have
+    launch.host = GetSetupHost();
+
+    // A copy of the patcher DLL that's only for this patch, which the launcher frees and deletes:
+    // on the way out if the game can't be started, or else once the game has ended
+    if (!extractEmbeddedPatcherDLL(launch.patcherDLLPath))
     {
-        QMessageBox::critical(this, tr("Error"), QString::fromLatin1(pathError));
+        QMessageBox::critical(this, tr("Error"), tr("Failed to extract patcher DLL"));
+        qDebug("Failed to extract patcher DLL");
         return false;
     }
+    launch.deletePatcherDLL = true;
 
-    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-    const std::string patchTarget = patchTargetForProgram(programPath);
-
-    char szCurDir[MAX_PATH + 1];
-
-    // Get the startup directory (directory of the target program)
-    const std::string startDir = parentDirectory(programPath);
-
-    // Get the current directory (directory of MPQDraft)
-    GetModuleFileNameA(NULL, szCurDir, MAX_PATH);
-    PathRemoveFileSpecA(szCurDir);
-
-    // Build the command line
-    std::string commandLine = buildCommandLine(programPath, parametersStr);
-
-    // Get startup info
-    STARTUPINFOA si;
-    GetStartupInfoA(&si);
-
-    // The errors the plugins report in the game are shown once it has ended
-    game->reportFile = startCollectingGameReports(hDLL);
-    game->reportsCollected = false;
-    // The plugins are loaded here already, and prepare the game with the host they have
-    SharePluginHost(hDLL);
-
-    // Start the game
-    qDebug("Calling MPQDraftPatcherStart with %d MPQs and %d modules", (int)mpqPtrs.size(), (int)modules.size());
-    BOOL bStarted = MPQDraftPatcherStart(
-        programPath.c_str(),       // Application name
-        &commandLine[0],           // Command line
-        NULL,                      // Process attributes
-        NULL,                      // Thread attributes
-        FALSE,                     // Inherit handles
-        0,                         // Creation flags
-        NULL,                      // Environment
-        startDir.c_str(),          // Current directory
-        &si,                       // Startup info
-        dwFlags,                   // Patching flags
-        szCurDir,                  // MPQDraft directory
-        patchTarget.c_str(),       // The program to patch, which the one started may start in turn
-        (DWORD)shuntCount,         // Shunt count
-        (DWORD)mpqPtrs.size(),     // Number of MPQs
-        (DWORD)modules.size(),     // Number of modules
-        mpqPtrs.empty() ? NULL : const_cast<LPCSTR*>(&mpqPtrs[0]),  // MPQ array
-        modules.empty() ? NULL : const_cast<MPQDRAFTPLUGINMODULE*>(&modules[0])  // Module array
-    );
-
-    if (!bStarted)
+    // Start the game. The plugins that prepare it are asked on this thread.
+    qDebug("Starting the game with %d MPQs and %d modules", (int)launch.mpqs.size(), (int)launch.modules.size());
+    std::unique_ptr<RunningGame> game(new RunningGame(launch));
+    if (!game->launcher.start())
     {
         // Why it couldn't be started is among what was reported: by the patcher, or by a plugin that stopped it
-        const QString problem = describePatchProblem(game->collectReports(), true, false);
+        const QString problem = describePatchProblem(game->launcher);
         QMessageBox::critical(this, tr("Error"), problem);
         qDebug("The game could not be started: %s", qPrintable(problem));
         return false;
@@ -1507,13 +1396,8 @@ bool PatchWizard::startPatch()
 
     // The game is running. Waiting for it to end calls no plugin, and is left to a thread of its
     // own, so that this one, which MPQDraft's windows are on, isn't stuck for as long as the game runs.
-    RunningGame *started = game.get();
-    game->waiter = QThread::create([started, MPQDraftPatcherWait]() {
-        const bool succeeded = MPQDraftPatcherWait() != FALSE;
-        // The error code is this thread's own
-        started->stoppedByPlugin = !succeeded && GetLastError() == ERROR_CANCELLED;
-        started->succeeded = succeeded;
-    });
+    GameLauncher *launcher = &game->launcher;
+    game->waiter = QThread::create([launcher]() { launcher->wait(); });
     game->waiter->start();
     runningGame = game.release();
 #endif

@@ -16,26 +16,34 @@
 #include "core/PatcherFlags.h"
 #include "core/CodePageText.h"
 
-const char* checkPatchArguments(LPCSTR lpszMPQDraftDir, LPCSTR lpszTargetPath, const void* lpStartupInfo,
-	DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules)
+const char* checkPatchRequest(const MPQDRAFTPATCHREQUEST* lpRequest)
 {
-	if (!lpszTargetPath)
-		return "No program to patch was given.";
-	if (!lpszMPQDraftDir)
-		return "No MPQDraft folder was given.";
-	if (!lpStartupInfo)
-		return "No startup information was given for the program.";
+	if (!lpRequest)
+		return "Nothing was given to patch.";
+	// The DLL always comes with the program that asks it, so another size is a mistake
+	if (lpRequest->cbSize != sizeof(MPQDRAFTPATCHREQUEST))
+		return "The patch was asked for by another version of MPQDraft than its patcher's.";
+	if (!lpRequest->lpszProgramPath || !lpRequest->lpszProgramPath[0])
+		return "No program to start was given.";
 
-	if (nPatchMPQs && !lplpszMPQNames)
+	if (lpRequest->nMPQs && !lpRequest->lplpszMPQs)
 		return "No list of MPQs was given.";
-	for (DWORD iMPQ = 0; iMPQ < nPatchMPQs; iMPQ++)
+	for (DWORD iMPQ = 0; iMPQ < lpRequest->nMPQs; iMPQ++)
 	{
-		if (!lplpszMPQNames[iMPQ])
+		if (!lpRequest->lplpszMPQs[iMPQ])
 			return "An MPQ was given without a path.";
 	}
 
-	if (nModules && !lpModules)
+	if (lpRequest->nModules && !lpRequest->lpModules)
 		return "No list of plugin files was given.";
+
+	// They go into the patch context's fixed-size buffers
+	if (lpRequest->lpszStartFolder && strlen(lpRequest->lpszStartFolder) >= MAX_PATH)
+		return "The path of the folder to start the program in is too long.";
+	if (lpRequest->lpszReportFile && strlen(lpRequest->lpszReportFile) >= MPQDRAFT_MAX_PATH)
+		return "The path of the file for the game's reports is too long.";
+	if (lpRequest->lpszLanguage && strlen(lpRequest->lpszLanguage) >= 16)
+		return "The language given is too long.";
 
 	return NULL;
 }
