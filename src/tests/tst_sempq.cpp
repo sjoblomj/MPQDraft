@@ -793,6 +793,23 @@ private slots:
 		QVERIFY2(create(params, errorMessage), errorMessage.text().c_str());
 	}
 
+	// Windows' own temporary names need 14 characters to spare, and the SEMPQ's path doesn't
+	void aSEMPQCanBeMadeInAFolderWithALongPath()
+	{
+		const QString mpq = writeFile("mod.mpq", mpqContents());
+		QString folder = QDir::toNativeSeparators(tempDir->path());
+		while (folder.length() < 247)
+			folder += "\\" + QString(qMin(100, 247 - folder.length() - 1), 'f');
+		QCOMPARE(folder.length(), 247);
+		QVERIFY(QDir().mkpath(folder));
+
+		CoreMessage errorMessage;
+		const QString output = folder + "\\m.exe";
+		QVERIFY2(create(paramsFor(output, mpq), errorMessage), errorMessage.text().c_str());
+		QVERIFY(QFile::exists(output));
+		QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList({"m.exe"}));
+	}
+
 	void aSEMPQInAFolderThatDoesNotExistGivesAnError()
 	{
 		const QString mpq = writeFile("mod.mpq", mpqContents());

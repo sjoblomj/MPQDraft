@@ -40,6 +40,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Messages about plugins and SEMPQs, such as why a plugin can't be loaded or used with another, why a setting's value is wrong, or why a SEMPQ can't be made, are now in Swedish, Korean and Chinese too, as is the message that a SEMPQ was made. Some details are still in English: those from the plugins themselves and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 
 ### Fixed
+- A SEMPQ can now be saved in a folder with a very long path, as long as the SEMPQ's own path isn't too long.
 - For plugin authors, a very long message from a plugin that's checked before the game starts is now cut short, rather than sometimes replaced by one saying it isn't valid text.
 - Plugins can now bring all 256 files of their own, as the plugins themselves are no longer counted among them.
 - For plugin authors, a plugin that needs a later MPQDraft is now always told so, rather than about something else in its description this MPQDraft doesn't know, and keys under a choice that aren't a language are skipped, so later versions can add them.

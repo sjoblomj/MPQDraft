@@ -135,16 +135,41 @@ public:
 			DeleteFileA(path.c_str());
 	}
 
-	// Creates the file, empty, beside where the SEMPQ will be
+	// Creates the file, empty, beside where the SEMPQ will be. Its name is '~' and hexadecimal
+	// digits, no longer than the SEMPQ's, so that its path is short enough wherever the SEMPQ's
+	// is. GetTempFileName needs 14 characters to spare in the folder's path.
 	bool create(const std::string& outputPath)
 	{
-		const std::string folder = parentDirectory(FullPath(outputPath));
-		char szPath[MAX_PATH + 1];
-		if (folder.empty() || !GetTempFileNameA(folder.c_str(), "MQD", 0, szPath))
+		const std::string fullPath = FullPath(outputPath);
+		const std::string folder = parentDirectory(fullPath);
+		const std::string prefix = folder.empty() || folder.back() == '\\' ? folder : folder + "\\";
+		if (folder.empty() || fullPath.length() <= prefix.length())
+			return false;
+		const size_t nameLength = fullPath.length() - prefix.length();
+		const int nDigits = (int)(nameLength < 5 ? nameLength - 1 : 4);
+		if (nDigits < 1)
 			return false;
 
-		path = szPath;
-		return true;
+		const DWORD nNames = 1u << (4 * nDigits);
+		const DWORD dwStart = GetTickCount() ^ GetCurrentProcessId();
+		for (DWORD i = 0; i < nNames; i++)
+		{
+			char szName[8];
+			snprintf(szName, sizeof(szName), "~%0*lX", nDigits, (unsigned long)((dwStart + i) % nNames));
+			const std::string candidate = prefix + szName;
+			HANDLE hFile = CreateFileA(candidate.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+			if (hFile != INVALID_HANDLE_VALUE)
+			{
+				CloseHandle(hFile);
+				path = candidate;
+				return true;
+			}
+			// Only a name that's taken is worth trying again with another
+			const DWORD dwError = GetLastError();
+			if (dwError != ERROR_FILE_EXISTS && dwError != ERROR_ALREADY_EXISTS && dwError != ERROR_ACCESS_DENIED)
+				return false;
+		}
+		return false;
 	}
 
 	// Gives it the SEMPQ's name, in place of any file that has it
