@@ -172,16 +172,29 @@ static std::string toLowerEnglish(const std::string &text)
 	return lower;
 }
 
-// As plugins are told the language: 1 to 15 English letters, digits and '-', not starting with '-'
+// As plugins are told the language: at most 15 characters, two or three English letters, and then
+// parts of one to eight letters and digits, each after a '-'
 static bool isLanguageTag(const std::string &text)
 {
-	if (text.empty() || text.length() > 15 || text[0] == '-')
+	if (text.empty() || text.length() > 15)
 		return false;
-	for (size_t i = 0; i < text.length(); i++)
+	// A language of two or three letters, as "sv" or "zh", and then parts such as a country, as in "zh-TW",
+	// so that a key such as "choice.low.description" isn't taken for a translation
+	size_t partStart = 0;
+	for (size_t i = 0; i <= text.length(); i++)
 	{
-		const char c = text[i];
-		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'))
+		if (i < text.length() && text[i] != '-')
+		{
+			const char c = text[i];
+			const bool bLetter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+			if (!bLetter && !(partStart > 0 && c >= '0' && c <= '9'))
+				return false;
+			continue;
+		}
+		const size_t partLength = i - partStart;
+		if (partStart == 0 ? partLength < 2 || partLength > 3 : partLength < 1 || partLength > 8)
 			return false;
+		partStart = i + 1;
 	}
 	return true;
 }
@@ -243,8 +256,12 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 	else if (bChoice && key.find('.', 7) != std::string::npos)
 	{
 		choiceName = key.substr(7, key.find('.', 7) - 7);
-		if (isValidSettingName(choiceName) && isTranslationOf(key, "choice." + choiceName, language))
+		if (isValidSettingName(choiceName))
+		{
+			if (!isTranslationOf(key, "choice." + choiceName, language))
+				return true;  // A key under the choice, left for later versions of MPQDraft
 			lpTranslations = &choiceLabels[choiceName];
+		}
 	}
 	if (lpTranslations)
 	{
@@ -406,6 +423,30 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 	return true;
 }
 
+// The 'mpqdraft' date of a description, from before its first section, or 0 if it has none or
+// it isn't a date. The description is read in full afterwards, which finds what's wrong with it.
+static uint32_t neededMPQDraftVersion(const std::string &text, size_t position)
+{
+	uint32_t needed = 0;
+	while (position <= text.size())
+	{
+		size_t end = text.find('\n', position);
+		if (end == std::string::npos)
+			end = text.size();
+		const std::string line = trim(text.substr(position, end - position));
+		position = end + 1;
+
+		if (!line.empty() && line[0] == '[')
+			break;
+		const size_t equals = line.find('=');
+		uint32_t date = 0;
+		if (equals != std::string::npos && line[0] != ';' && line[0] != '#' && trim(line.substr(0, equals)) == "mpqdraft"
+			&& parseDate(trim(line.substr(equals + 1)), date) && date > needed)
+			needed = date;
+	}
+	return needed;
+}
+
 bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, std::string &error)
 {
 	description = PluginDescription();
@@ -419,6 +460,15 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 
 	// Notepad starts UTF-8 files with a byte order mark
 	size_t position = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
+
+	// A plugin for a later MPQDraft can have what this one doesn't know, so that's what it's told,
+	// whatever else it would find wrong
+	const uint32_t needed = neededMPQDraftVersion(text, position);
+	if (needed > mpqdraftVersion)
+	{
+		error = "The plugin needs MPQDraft from " + formatDate(needed) + " or later.";
+		return false;
+	}
 
 	std::set<std::string> seen;
 	// The section being read: none, a setting, or one this version doesn't know of, which is skipped

@@ -431,6 +431,18 @@ private slots:
 		QCOMPARE(QString::fromStdString(swedish.settings[1].label), QString("Player"));
 	}
 
+	// So that a later MPQDraft can add keys under a choice
+	void keysUnderAChoiceThatArentALanguageAreSkipped()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n[setting s]\ntype=choice\nlabel=S\n"
+			"choice.low=Low\nchoice.low.x_y=Z\nchoice.low.description=Lower\nchoice.low.sv=L\xC3\xA5g\n", description, error), error.c_str());
+		QCOMPARE((int)description.settings[0].choices.size(), 1);
+		QCOMPARE(QString::fromStdString(LocalizePluginDescription(description, "description").settings[0].choices[0].label), QString("Low"));
+		QCOMPARE(QString::fromUtf8(LocalizePluginDescription(description, "sv").settings[0].choices[0].label.c_str()), QString::fromUtf8("L\xC3\xA5g"));
+	}
+
 	void aTranslationGivenTwiceIsRefused()
 	{
 		QVERIFY(errorFor("id=a\nname=Example\nname.sv=Ett\nname.sv=Tv\xC3\xA5\n").find("name.sv") != std::string::npos);
@@ -496,6 +508,18 @@ private slots:
 		QVERIFY(parses("id=a\nname=Example\nmpqdraft=20261117\n"));
 		const QString error = QString::fromStdString(errorFor("id=a\nname=Example\nmpqdraft=20261118\n"));
 		QVERIFY(error.contains("2026-11-18"));
+	}
+
+	// That's what the date is for: a later MPQDraft's descriptions can have what this one
+	// doesn't know, and refuses for other reasons
+	void aNewerMPQDraftIsWhatIsSaidToBeNeeded()
+	{
+		const QString error = QString::fromStdString(errorFor("id=a\nname=Example\nmpqdraft=20270601\n"
+			"[setting s]\ntype=colour\nlabel=S\n"));
+		QVERIFY2(error.contains("2027-06-01"), qPrintable(error));
+		// Even without an id, or with the date after other mistakes
+		const QString later = QString::fromStdString(errorFor("name=Example\nname=Again\nmpqdraft=20270601\n"));
+		QVERIFY2(later.contains("2027-06-01"), qPrintable(later));
 	}
 
 	void theMPQDraftVersionIsADate()

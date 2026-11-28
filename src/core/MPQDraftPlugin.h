@@ -706,7 +706,9 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	is patched, a plugin for either can be used.
 
 	mpqdraft: Optional. The oldest version of MPQDraft the plugin works with,
-	as YYYYMMDD. Older versions refuse the plugin without running it.
+	as YYYYMMDD. Older versions refuse the plugin without running it, and
+	say it needs a later MPQDraft, whatever else they don't know in the
+	description.
 
 	after, needs, conflicts: Optional. Other plugins, by their IDs,
 	separated by commas, such as "needs=com.example.library":
@@ -741,7 +743,11 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 		description.zh-TW=...
 
 	The language is a tag as in MPQDRAFTHOST2::szLanguage, such as "sv",
-	"ko" or "zh-TW", in any letter case. MPQDraft shows each text in the
+	"ko" or "zh-TW", in any letter case: two or three letters, and then
+	parts of letters and digits, each after a '-'. A key with something
+	else after its '.' isn't a translation, and is skipped if MPQDraft
+	doesn't know it, as is "choice.<name>.<key>", so later versions can
+	add more. MPQDraft shows each text in the
 	language the plugin is told there: the translation for the whole tag if
 	there is one, or else the one for the part before the first '-', so
 	"zh" is used for "zh-CN" unless there's a "zh-CN" too. A translation
