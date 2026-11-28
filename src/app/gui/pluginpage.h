@@ -39,8 +39,9 @@ public:
     void setFilesToAdd(const QStringList &paths);
     // Adds plugins the user picked, ticked. One that's already listed is ticked.
     void addPlugins(const QStringList &paths);
-    // The selected plugins' modules, including those carrying their settings.
-    // Returns false with why in error if those can't be made.
+    // The selected plugins' modules, including those carrying their settings,
+    // as validatePage prepared them, or prepared now if anything has changed
+    // since. Returns false with why in error if those can't be made.
     bool getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QString &error);
     // The values the user gave a plugin's settings, by its path in the system
     // code page. Settings without one get their defaults.
@@ -50,8 +51,9 @@ public:
     bool getSettingsFolder(std::string &folder);
     bool isComplete() const override;
 
-    // Asks the selected plugins whether they're ready, when the user goes on from
-    // this page. Errors keep the user on the page, and warnings ask whether to go on.
+    // Prepares the selected plugins with PluginManager::prepare when the user
+    // goes on from this page, which asks them whether they're ready. Errors keep
+    // the user on the page, and warnings ask whether to go on.
     bool validatePage() override;
 
     // Set by the wizard: what the plugins will be used with, for their check
@@ -76,6 +78,8 @@ private:
     // Lists a plugin that crashed MPQDraft as it was loaded, without loading it
     void addCrashedPlugin(const QString &path, bool checked);
     void validatePluginSelection();
+    // Prepares the ticked plugins, as validatePage and getSelectedPluginModules do
+    bool prepareSelection(PluginManager::Preparation &prepared, QString &error);
     void updateSettingsSummary();
     // Greys out the plugins that can't be used with what the wizard is set to,
     // and gives back the ticks of those that can again. Only plugins that are
@@ -98,6 +102,12 @@ private:
     // The values the user gave plugins' settings, by plugin path in the system code page
     std::map<std::string, PluginManager::SettingValues> settingValues;
     QScopedPointer<QTemporaryDir> settingsFolder;
+
+    // What validatePage last prepared, for the plugins and settings it was for
+    PluginManager::Preparation prepared;
+    std::vector<std::string> preparedSelection;
+    std::map<std::string, PluginManager::SettingValues> preparedSettings;
+    bool isPrepared = false;
 
     // Plugin business logic manager
     PluginManager *pluginManager;

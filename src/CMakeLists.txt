@@ -116,6 +116,8 @@ set(MPQDRAFT_CORE_SOURCES
     core/PluginDescription.cpp
     core/PluginLoader.cpp
     core/PluginManager.cpp
+    core/PluginManagerSettings.cpp
+    core/PluginSelection.cpp
     core/PluginSettings.cpp
     core/ProgramVersion.cpp
     core/TextEncoding.cpp

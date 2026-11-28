@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include "core/PluginManager.h"
+#include "core/PluginLoader.h"
 #include "core/PluginDescription.h"
 #include "core/PluginSettings.h"
 #include "core/PatcherLimits.h"
@@ -137,7 +138,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_LONG_WARNING");
 		qunsetenv("MPQDRAFT_TEST_NO_CHECK");
 		qunsetenv("MPQDRAFT_TEST_GUARDED");
-		PluginManager::setLanguage("");
+		SetPluginLanguage("");
 	}
 
 	// --- New-style plugins --------------------------------------------------
@@ -333,7 +334,7 @@ private slots:
 	void pluginsAreToldTheLanguageMPQDraftIsShownIn()
 	{
 		Report report;
-		QVERIFY(PluginManager::setLanguage("sv"));
+		QVERIFY(SetPluginLanguage("sv"));
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
@@ -345,7 +346,7 @@ private slots:
 	void pluginsSeeTheLanguageChange()
 	{
 		Report report;
-		QVERIFY(PluginManager::setLanguage("sv"));
+		QVERIFY(SetPluginLanguage("sv"));
 		setModuleCounts(1, 1);
 		PluginManager manager;
 		CoreMessage errorMessage;
@@ -353,7 +354,7 @@ private slots:
 		QVERIFY(manager.validateSelection({newStylePluginPath()}).valid);
 		QCOMPARE(report.value("host.language.now"), QString("sv"));
 
-		QVERIFY(PluginManager::setLanguage("zh-CN"));
+		QVERIFY(SetPluginLanguage("zh-CN"));
 		manager.getPluginModules(newStylePluginPath());
 		QCOMPARE(report.value("host.language.now"), QString("zh-CN"));
 	}
@@ -361,7 +362,7 @@ private slots:
 	// The wizards show what the plugin manager has, so that's where the language is chosen
 	void aPluginsDescriptionIsInTheLanguageMPQDraftIsShownIn()
 	{
-		QVERIFY(PluginManager::setLanguage("sv"));
+		QVERIFY(SetPluginLanguage("sv"));
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
@@ -377,7 +378,7 @@ private slots:
 
 	void aPluginsDescriptionIsAsWrittenInALanguageItHasNotGot()
 	{
-		QVERIFY(PluginManager::setLanguage("ko"));
+		QVERIFY(SetPluginLanguage("ko"));
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
@@ -387,7 +388,7 @@ private slots:
 	// The plugin is loaded once it's used, and keeps the name it's shown by
 	void aTranslatedPluginKeepsItsNameWhenItIsLoaded()
 	{
-		QVERIFY(PluginManager::setLanguage("sv"));
+		QVERIFY(SetPluginLanguage("sv"));
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
@@ -413,7 +414,7 @@ private slots:
 
 	void theSamplePluginIsTranslated()
 	{
-		QVERIFY(PluginManager::setLanguage("sv"));
+		QVERIFY(SetPluginLanguage("sv"));
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath("SamplePlugin.dll"), errorMessage));
@@ -424,10 +425,10 @@ private slots:
 
 	void onlyLanguageTagsAreAccepted()
 	{
-		QVERIFY(PluginManager::setLanguage("ko"));
-		QVERIFY(!PluginManager::setLanguage("not a language"));
-		QVERIFY(!PluginManager::setLanguage("sv;rm -rf"));
-		QVERIFY(!PluginManager::setLanguage("abcdefghijklmnop"));  // 16 characters, with no room for the final NULL
+		QVERIFY(SetPluginLanguage("ko"));
+		QVERIFY(!SetPluginLanguage("not a language"));
+		QVERIFY(!SetPluginLanguage("sv;rm -rf"));
+		QVERIFY(!SetPluginLanguage("abcdefghijklmnop"));  // 16 characters, with no room for the final NULL
 
 		Report report;
 		PluginManager manager;
@@ -1495,6 +1496,123 @@ private slots:
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 1);
 		QCOMPARE((int)modules.size(), 2);
 		QVERIFY(memchr(modules[1].szModuleFileName, '\0', sizeof(modules[1].szModuleFileName)) != NULL);
+	}
+
+	// What MPQDraft is set to is kept as given, for the patch request, as the plugins in the game are told the same
+	void theLanguageChosenIsKeptAsGiven()
+	{
+		QCOMPARE(GetChosenPluginLanguage(), std::string());
+		QVERIFY(SetPluginLanguage("zh-CN"));
+		QCOMPARE(GetChosenPluginLanguage(), std::string("zh-CN"));
+		QVERIFY(!SetPluginLanguage("not a language"));
+		QCOMPARE(GetChosenPluginLanguage(), std::string("zh-CN"));
+		QVERIFY(SetPluginLanguage(""));
+		QCOMPARE(GetChosenPluginLanguage(), std::string());
+	}
+
+	// --- The whole selection at once ------------------------------------------
+
+	// What MPQDraft's command line and the plugin page do with the plugins chosen, in one call:
+	// ordered, checked, asked whether they're ready, and their modules with those of their settings
+	void aSelectionIsPreparedInTheOrderTheyLoadWithTheirModules()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		for (const std::string& path : {related, newStylePluginPath(), pluginPath()})
+			QVERIFY(manager.addPlugin(path, errorMessage));
+
+		QTemporaryDir temp;
+		PluginManager::Preparation prepared;
+		QVERIFY2(manager.prepare({related, pluginPath(), newStylePluginPath()}, PluginManager::ReadinessInput(),
+			QDir::toNativeSeparators(temp.path()).toStdString(), prepared), prepared.error.text().c_str());
+		QCOMPARE(prepared.ordered, std::vector<std::string>({pluginPath(), newStylePluginPath(), related}));
+		QVERIFY(prepared.incompatible.empty());
+
+		// Each plugin's DLL, in that order, and the new-style ones' settings after their own
+		std::vector<std::string> executed;
+		for (const MPQDRAFTPLUGINMODULE& module : prepared.modules)
+		{
+			if (module.bExecute)
+				executed.push_back(module.szModuleFileName);
+		}
+		QCOMPARE(executed, prepared.ordered);
+		QVERIFY(prepared.modules.size() > executed.size());
+	}
+
+	void aSelectionThatCanNotBeUsedTogetherIsNotPrepared()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		const std::string related = pluginPath("TestPluginRelated.dll");
+		QVERIFY(manager.addPlugin(related, errorMessage));
+
+		QTemporaryDir temp;
+		PluginManager::Preparation prepared;
+		// It needs TestPlugin2
+		QVERIFY(!manager.prepare({related}, PluginManager::ReadinessInput(), QDir::toNativeSeparators(temp.path()).toStdString(), prepared));
+		QVERIFY(!prepared.error.empty());
+		QVERIFY(prepared.modules.empty());
+	}
+
+	// A plugin for another game is named, with why
+	void aPluginForAnotherGameIsNotPrepared()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		const std::string diablo = pluginPath("TestPluginDiablo.dll");
+		QVERIFY(manager.addPlugin(diablo, errorMessage));
+		PluginManager::ReadinessInput input;
+		input.game = "starcraft";
+
+		QTemporaryDir temp;
+		PluginManager::Preparation prepared;
+		QVERIFY(!manager.prepare({diablo}, input, QDir::toNativeSeparators(temp.path()).toStdString(), prepared));
+		QCOMPARE((int)prepared.incompatible.size(), 1);
+		QCOMPARE(prepared.incompatible[0].first, diablo);
+		QVERIFY(!prepared.incompatible[0].second.otherGames.empty());
+		QVERIFY(prepared.modules.empty());
+	}
+
+	// Every plugin's messages are kept, warnings as well as errors
+	void aPluginThatIsNotReadyStopsThePreparation()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+
+		QTemporaryDir temp;
+		PluginManager::Preparation prepared;
+		QVERIFY(!manager.prepare({newStylePluginPath()}, PluginManager::ReadinessInput(), QDir::toNativeSeparators(temp.path()).toStdString(), prepared));
+		QCOMPARE((int)prepared.messages.size(), 1);
+		QVERIFY(prepared.messages[0].error);
+		QVERIFY(prepared.error.empty());
+		QVERIFY(prepared.modules.empty());
+	}
+
+	// The settings given are checked, and carried by their own module
+	void theSettingsGivenArePrepared()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		const std::string required = pluginPath("TestPluginRequired.dll");
+		QVERIFY(manager.addPlugin(required, errorMessage));
+		QTemporaryDir temp;
+		const std::string folder = QDir::toNativeSeparators(temp.path()).toStdString();
+
+		PluginManager::Preparation without;
+		QVERIFY(!manager.prepare({required}, PluginManager::ReadinessInput(), folder, without));
+		QVERIFY(!without.messages.empty());
+
+		QFile mod(temp.filePath("mod.dat"));
+		QVERIFY(mod.open(QIODevice::WriteOnly));
+		mod.close();
+		PluginManager::ReadinessInput input;
+		input.settings[required] = {{"mod_file", QDir::toNativeSeparators(mod.fileName()).toStdString()}};
+		PluginManager::Preparation with;
+		QVERIFY2(manager.prepare({required}, input, folder, with), with.error.text().c_str());
+		QVERIFY(with.modules.size() >= 2);
 	}
 };
 

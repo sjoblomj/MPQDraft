@@ -1369,7 +1369,7 @@ bool PatchWizard::startPatch()
     launch.setTarget(target);
     launch.modules = modules;
     // Plugins in the game are told the language MPQDraft is shown in
-    launch.language = PluginManager::getLanguage();
+    launch.language = GetChosenPluginLanguage();
     // The plugins are loaded here already, and prepare the game with the host they have
     launch.host = GetSetupHost();
 

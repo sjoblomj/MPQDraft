@@ -202,31 +202,42 @@ std::vector<std::string> PluginPage::getSelectedPluginPaths() const
     return selectedPaths;
 }
 
-bool PluginPage::getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QString &error)
+bool PluginPage::prepareSelection(PluginManager::Preparation &result, QString &error)
 {
-    modules.clear();
     std::string folder;
     if (!getSettingsFolder(folder)) {
         error = tr("A folder for temporary files couldn't be made.");
         return false;
     }
 
-    for (const std::string &pathStr : getSelectedPluginPaths()) {
-        // Get all modules for this plugin (plugin DLL + any auxiliary data files), and those carrying its settings
-        std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
-        CoreMessage modulesError;
-        if (!pluginManager->getPluginModules(pathStr, pluginModules, modulesError)
-            || !pluginManager->getSettingModules(pathStr, getSettingValues(pathStr), folder, pluginModules, modulesError)) {
-            const PluginInfo *info = pluginManager->getPluginInfo(pathStr);
-            error = tr("Plugin '%1': %2").arg(info ? QString::fromStdString(info->strPluginName) : fromAnsi(pathStr),
-                                               coreMessageText(modulesError));
-            return false;
-        }
+    PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
+    input.settings = settingValues;
+    if (pluginManager->prepare(getSelectedPluginPaths(), input, folder, result)) {
+        return true;
+    }
+    if (!result.error.empty()) {
+        error = result.errorPlugin.empty() ? coreMessageText(result.error)
+            : tr("Plugin '%1': %2").arg(QString::fromUtf8(result.errorPlugin.c_str()), coreMessageText(result.error));
+    }
+    return false;
+}
 
-        // Append to our result
-        modules.insert(modules.end(), pluginModules.begin(), pluginModules.end());
+bool PluginPage::getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QString &error)
+{
+    modules.clear();
+    if (isPrepared && preparedSelection == getSelectedPluginPaths() && preparedSettings == settingValues) {
+        modules = prepared.modules;
+        return true;
     }
 
+    PluginManager::Preparation now;
+    if (!prepareSelection(now, error)) {
+        if (error.isEmpty()) {
+            error = tr("The plugins can't be used as things are.");
+        }
+        return false;
+    }
+    modules = now.modules;
     return true;
 }
 
@@ -458,21 +469,35 @@ bool PluginPage::validatePage()
         return true;
     }
 
-    // With the plugins loaded, their own files are counted too
-    const PluginManager::ValidationResult validation = pluginManager->validateSelection(selected);
-    if (!validation.valid) {
+    // Ordered, checked, asked whether they're ready, and their modules made, in one go
+    isPrepared = false;
+    QString error;
+    const bool ready = prepareSelection(prepared, error);
+    if (!ready && !prepared.error.empty()) {
+        // Such as too many plugins once their own files are counted, which is shown on the page
         validatePluginSelection();
-        warningText->setText(warningHtml(coreMessageText(validation.errorMessage)));
-        warningText->show();
-        emit completeChanged();
+        if (prepared.errorPlugin.empty()) {
+            warningText->setText(warningHtml(error));
+            warningText->show();
+            emit completeChanged();
+        } else {
+            QMessageBox::critical(this, tr("Error"), error);
+        }
         return false;
     }
-
-    PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
-    input.plugins = selected;
-    input.settings = settingValues;
-    std::vector<PluginManager::ReadinessMessage> messages;
-    const bool ready = pluginManager->checkReadiness(input, messages);
+    if (ready) {
+        preparedSelection = selected;
+        preparedSettings = settingValues;
+        isPrepared = true;
+    }
+    const std::vector<PluginManager::ReadinessMessage> &messages = prepared.messages;
+    if (messages.empty() && !ready) {
+        // The plugins became unusable with the program since they were last checked
+        validatePluginSelection();
+        emit completeChanged();
+        QMessageBox::critical(this, tr("Plugins Can't Be Used"), tr("The plugins can't be used as things are."));
+        return false;
+    }
     if (messages.empty()) {
         return true;
     }

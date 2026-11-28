@@ -192,7 +192,7 @@ BOOL CMPQDraftCLI::ExecutePatch(
 	launch.setTarget(target);
 	launch.mpqs = cmd.mpqs;
 	launch.modules = modules;
-	launch.language = PluginManager::getLanguage();
+	launch.language = GetChosenPluginLanguage();
 	// The plugins are loaded here already, and prepare the game with the host they have
 	launch.host = GetSetupHost();
 
@@ -250,44 +250,9 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 
 	}
 
-	// A plugin is loaded after those it says it needs or comes after. Otherwise the order given is kept.
-	CoreMessage orderError;
-	if (!pluginManager.orderSelection(givenPaths, qdpPaths, orderError))
-	{
-		std::string text;
-		text = utf8ToAnsiLossy(orderError.text());
-		printf("ERROR: %s\n", text.c_str());
-		QDebugOut("ERROR: %s", text.c_str());
-		return FALSE;
-	}
-
-	// Plugins for other games, or that refuse the program, can't be used. A SEMPQ's
-	// players may have another version of the game, so only the games are checked then.
-	const std::string program = readiness.forSEMPQ ? std::string() : readiness.targetPath;
-	bool bAllCompatible = true;
-	for (const std::string& pluginPath : qdpPaths)
-	{
-		const PluginManager::Compatibility compatibility = pluginManager.checkCompatibility(pluginPath, readiness.gamesItMayBe(), program, true);
-		if (compatibility.compatible)
-			continue;
-
-		std::string pluginName, games;
-		pluginName = utf8ToAnsiLossy(pluginManager.getPluginInfo(pluginPath)->strPluginName);
-		for (const std::string& game : compatibility.otherGames)
-			games += (games.empty() ? "" : ", ") + game;
-		if (compatibility.refusesProgram)
-			printf("ERROR: Plugin '%s' can't be used with %s.\n", pluginName.c_str(), program.c_str());
-		else
-			printf("ERROR: Plugin '%s' is only for %s.\n", pluginName.c_str(), games.c_str());
-		QDebugOut("ERROR: Plugin '%s' isn't compatible", pluginName.c_str());
-		bAllCompatible = false;
-	}
-	if (!bAllCompatible)
-		return FALSE;
-
-	// The plugins' settings, which the plugins are checked with
+	// The plugins' settings, given as on the command line, which the plugins are checked with
 	CoreMessage optionError;
-	if (!pluginManager.assignSettingOptions(qdpPaths, pluginOptions, readiness.settings, optionError))
+	if (!pluginManager.assignSettingOptions(givenPaths, pluginOptions, readiness.settings, optionError))
 	{
 		std::string text;
 		text = utf8ToAnsiLossy(optionError.text());
@@ -296,12 +261,30 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		return FALSE;
 	}
 
-	// Ask the plugins whether they're ready, all at once, so every problem is shown
+	// Ordered, checked against the game and each other, asked whether they're ready, and their modules
 	readiness.noUI = true;
-	readiness.plugins = qdpPaths;
-	std::vector<PluginManager::ReadinessMessage> messages;
-	const bool ready = pluginManager.checkReadiness(readiness, messages);
-	for (const PluginManager::ReadinessMessage& message : messages)
+	PluginManager::Preparation prepared;
+	const bool bPrepared = pluginManager.prepare(givenPaths, readiness, tempDir, prepared);
+
+	// Plugins for other games, or that refuse the program, can't be used. A SEMPQ's
+	// players may have another version of the game, so only the games are checked then.
+	for (const auto& refused : prepared.incompatible)
+	{
+		const PluginManager::Compatibility& compatibility = refused.second;
+		std::string pluginName, games;
+		pluginName = utf8ToAnsiLossy(pluginManager.getPluginInfo(refused.first)->strPluginName);
+		for (const std::string& game : compatibility.otherGames)
+			games += (games.empty() ? "" : ", ") + game;
+		if (compatibility.refusesProgram)
+			printf("ERROR: Plugin '%s' can't be used with %s.\n", pluginName.c_str(), readiness.targetPath.c_str());
+		else
+			printf("ERROR: Plugin '%s' is only for %s.\n", pluginName.c_str(), games.c_str());
+		QDebugOut("ERROR: Plugin '%s' isn't compatible", pluginName.c_str());
+	}
+
+	// Every message the plugins gave when asked whether they're ready
+	bool bNotReady = false;
+	for (const PluginManager::ReadinessMessage& message : prepared.messages)
 	{
 		// Letters the console's code page lacks become question marks
 		std::string pluginName, text;
@@ -309,39 +292,27 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		text = utf8ToAnsiLossy(message.text.text());
 		printf("%s: Plugin '%s': %s\n", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
 		QDebugOut("%s: Plugin '%s': %s", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
+		bNotReady = bNotReady || message.error;
 	}
-	if (!ready)
+	if (bNotReady)
 	{
 		printf("       The plugins aren't ready. Their settings can be given with --plugin-option, and old-style plugins can be set up in the GUI version of MPQDraft.\n");
 		return FALSE;
 	}
 
-	// Get all modules for each plugin (plugin DLL + any auxiliary modules), and those carrying its settings
-	for (const std::string& pluginPath : qdpPaths)
+	if (!prepared.error.empty())
 	{
-		std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
-		CoreMessage settingsError;
-		if (!pluginManager.getPluginModules(pluginPath, pluginModules, settingsError)
-			|| !pluginManager.getSettingModules(pluginPath, readiness.settings[pluginPath], tempDir, pluginModules, settingsError))
-		{
-			std::string text, pluginName;
-			text = utf8ToAnsiLossy(settingsError.text());
-			pluginName = utf8ToAnsiLossy(pluginManager.getPluginInfo(pluginPath)->strPluginName);
-			printf("ERROR: Plugin '%s': %s\n", pluginName.c_str(), text.c_str());
-			QDebugOut("ERROR: %s", text.c_str());
-			return FALSE;
-		}
-		modules.insert(modules.end(), pluginModules.begin(), pluginModules.end());
+		const std::string text = utf8ToAnsiLossy(prepared.error.text());
+		if (prepared.errorPlugin.empty())
+			printf("ERROR: %s\n", text.c_str());
+		else
+			printf("ERROR: Plugin '%s': %s\n", utf8ToAnsiLossy(prepared.errorPlugin).c_str(), text.c_str());
+		QDebugOut("ERROR: %s", text.c_str());
 	}
-
-	PluginManager::ValidationResult validation = pluginManager.validateSelection(qdpPaths);
-	if (!validation.valid)
-	{
-		printf("ERROR: %s\n", utf8ToAnsiLossy(validation.errorMessage.text()).c_str());
-		QDebugOut("ERROR: %s", validation.errorMessage.text().c_str());
+	if (!bPrepared)
 		return FALSE;
-	}
 
+	modules = prepared.modules;
 	return TRUE;
 }
 

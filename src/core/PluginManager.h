@@ -79,12 +79,20 @@ struct PluginInfo
 	This class is completely frontend-free and uses only STL containers.
 	It can be used by both GUI and CLI code.
 
-	Responsibilities:
-	- Loading and unloading plugin DLLs
-	- Tracking loaded and failed plugins
-	- Validating plugin selection against limits
-	- Providing plugin information
-	- Managing plugin lifecycle (cleanup on destruction)
+	It does three jobs, each in a file of its own:
+	- PluginManager.cpp: the list of known plugins, loading and unloading
+	  their DLLs, and their modules
+	- PluginSelection.cpp: the rules of what can be used together: the order
+	  plugins load in, what they need and conflict with, the games they're
+	  for, MPQDraft's limits, and whether they're ready
+	- PluginManagerSettings.cpp: new-style plugins' settings: given, resolved
+	  against what they declare, and written as modules
+
+	prepare does the whole selection at once, in the order it has to be done,
+	which is what the command line and the plugin page use to start a game or
+	make a SEMPQ. The single steps are for showing the selection's state as
+	it changes. The language plugins are told is PluginLoader's, which owns
+	the host they get.
 */
 
 class PluginManager {
@@ -116,18 +124,6 @@ public:
             - Failed plugins are tracked in failedPlugins set */
     bool addPlugin(const std::string &path, CoreMessage &errorMessage);
 
-    /*	setLanguage
-        Sets the language new-style plugins are told MPQDraft is shown in, as a
-        BCP 47 language tag such as "sv" or "zh-CN", for every plugin, loaded or
-        not. An empty string goes back to the Windows display language, which
-        they're told until this is called. Returns false, and changes nothing,
-        if the language isn't a tag of at most 15 letters, digits and '-'. */
-    static bool setLanguage(const std::string &language);
-
-    /*	getLanguage
-        The language last given to setLanguage, or an empty string if none has
-        been. Used to tell plugins in the game the same language. */
-    static std::string getLanguage();
 
     /*	removePlugin
         Unloads a plugin and removes it from tracking.
@@ -364,6 +360,34 @@ public:
     bool resolveSettings(const std::string &path, const SettingValues &given,
                          std::vector<std::pair<std::string, std::string>> &values,
                          std::vector<ReadinessMessage> &messages) const;
+
+    /*	prepare
+        Everything between "these plugins are chosen" and "these are the
+        modules to start the game or make the SEMPQ with", in the order it has
+        to be done: orders the selection as orderSelection does, checks that
+        each plugin can be used with the game and its program as
+        checkCompatibility does (only the games for a SEMPQ), checks the
+        selection as validateSelection does, asks the plugins whether they're
+        ready as checkReadiness does, with input's settings, and gets each
+        plugin's modules and those of its settings, which are written to
+        tempDir, in the system code page. input's plugins are ignored. Returns
+        true if the plugins can be used: prepared then has them in order, with
+        their modules, and the warnings they gave. Otherwise it returns false,
+        and prepared says why: in incompatible, the plugins that can't be used
+        with the game, in messages, the errors the plugins gave, or in error,
+        anything else, with the plugin's name in errorPlugin if it was one
+        plugin's. The single steps stay, for showing the state of the
+        selection as it changes. */
+    struct Preparation {
+        std::vector<std::string> ordered;            // The plugins, in the order they're loaded in
+        std::vector<MPQDRAFTPLUGINMODULE> modules;   // Each plugin's, and those of its settings, in that order
+        std::vector<ReadinessMessage> messages;      // What the plugins said when asked whether they're ready
+        std::vector<std::pair<std::string, Compatibility>> incompatible;  // By plugin path
+        CoreMessage error;
+        std::string errorPlugin;                     // UTF-8, or empty
+    };
+    bool prepare(const std::vector<std::string> &selection, ReadinessInput input, const std::string &tempDir,
+                 Preparation &prepared) const;
 
     /*	getPluginModuleCount
         Gets the number of auxiliary modules for a plugin.

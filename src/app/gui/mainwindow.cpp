@@ -11,6 +11,9 @@
 #include "app/gui/sempqwizard.h"
 #include "app/gui/helpers/qttranslations.h"
 #include "core/PluginManager.h"
+#ifdef _WIN32
+#include "core/PluginLoader.h"
+#endif
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -166,7 +169,9 @@ bool MainWindow::loadLanguage(const QString &code)
     currentLanguageCode = code;
 
     // Plugins are told the language too, for their own messages
-    PluginManager::setLanguage(code.toStdString());
+#ifdef _WIN32
+    SetPluginLanguage(code.toStdString().c_str());
+#endif
 
     QSettings settings;
     settings.setValue(QStringLiteral("language"), code);

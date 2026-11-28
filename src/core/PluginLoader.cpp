@@ -328,6 +328,14 @@ void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize)
 }
 
 
+// The language SetPluginLanguage was last given, or empty
+static std::string chosenLanguage;
+
+std::string GetChosenPluginLanguage()
+{
+	return chosenLanguage;
+}
+
 bool SetPluginLanguage(LPCSTR lpszLanguage)
 {
 	char szLanguage[sizeof(SetupHost.szLanguage)] = "";
@@ -336,9 +344,13 @@ bool SetPluginLanguage(LPCSTR lpszLanguage)
 		if (!IsLanguageTag(lpszLanguage))
 			return false;
 		strcpy(szLanguage, lpszLanguage);
+		chosenLanguage = lpszLanguage;
 	}
 	else
+	{
 		GetWindowsLanguage(szLanguage, sizeof(szLanguage));
+		chosenLanguage.clear();
+	}
 
 	// In place, as plugins keep the host they're given
 	strcpy(SetupHost.szLanguage, szLanguage);
