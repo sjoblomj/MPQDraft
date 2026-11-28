@@ -696,6 +696,9 @@ void MPQSelectionPage::onDropped(QTreeWidgetItem *parent, int row)
     mpqListWidget->clearSelection();
     for (QTreeWidgetItem *item : dragged) {
         QTreeWidgetItem *placed = place(item, parent, row);
+        if (item == dragged.first()) {
+            mpqListWidget->setCurrentItem(placed, 0, QItemSelectionModel::NoUpdate);
+        }
         placed->setSelected(true);
         parent = placed->parent();
         row = indexOf(placed) + 1;
@@ -708,10 +711,12 @@ void MPQSelectionPage::onDropped(QTreeWidgetItem *parent, int row)
 
 void MPQSelectionPage::onMoveUpClicked()
 {
-    QTreeWidgetItem *item = mpqListWidget->currentItem();
-    if (!item) {
+    // The one selected entry, which enables the button, and needn't be the current one
+    const QList<QTreeWidgetItem *> selected = mpqListWidget->selectedItems();
+    if (selected.size() != 1) {
         return;
     }
+    QTreeWidgetItem *item = selected.first();
 
     // From the top of a folder, it's put above the folder
     const int row = indexOf(item);
@@ -729,10 +734,12 @@ void MPQSelectionPage::onMoveUpClicked()
 
 void MPQSelectionPage::onMoveDownClicked()
 {
-    QTreeWidgetItem *item = mpqListWidget->currentItem();
-    if (!item) {
+    // The one selected entry, which enables the button, and needn't be the current one
+    const QList<QTreeWidgetItem *> selected = mpqListWidget->selectedItems();
+    if (selected.size() != 1) {
         return;
     }
+    QTreeWidgetItem *item = selected.first();
 
     // From the bottom of a folder, it's put below the folder
     const int row = indexOf(item);

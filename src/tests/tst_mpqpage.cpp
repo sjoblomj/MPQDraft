@@ -104,6 +104,25 @@ private slots:
 		QSettings().clear();
 	}
 
+	// The buttons are enabled by the one selected entry, and used to move the current
+	// one, which a drag left on another entry
+	void afterADragTheMoveButtonsMoveTheDraggedEntry()
+	{
+		const QString a = existing("A.mpq"), b = existing("B.mpq"), c = existing("C.mpq");
+		remember({{a, true}, {b, true}, {c, true}});
+		Wizard w;
+		MPQTreeWidget* list = static_cast<MPQTreeWidget*>(w.list());
+		list->setCurrentItem(list->topLevelItem(2));
+		list->dropped(nullptr, 0);
+		QCOMPARE(rememberedPaths(), QStringList({c, a, b}));
+		QCOMPARE(list->selectedItems().size(), 1);
+
+		QMetaObject::invokeMethod(w.page, "onMoveDownClicked");
+		QCOMPARE(rememberedPaths(), QStringList({a, c, b}));
+		QMetaObject::invokeMethod(w.page, "onMoveUpClicked");
+		QCOMPARE(rememberedPaths(), QStringList({c, a, b}));
+	}
+
 	// Such as on a removable drive that isn't there now
 	void missingMPQsStayInTheList()
 	{
