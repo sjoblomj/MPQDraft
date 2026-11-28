@@ -53,6 +53,7 @@
 //   spawn            Starts this program again with the commands after this
 //                    one, as a game that restarts itself does, waits for it,
 //                    and runs no more commands itself
+//   spawnvia         As spawn, using a pointer to CreateProcessA from GetProcAddress
 //   spawnexe:<path>  As spawn, but starts another program, as a launcher does
 //   startexe:<path>  As spawnexe, but doesn't wait for it, so the game can end
 //                    while the other program runs on
@@ -392,11 +393,11 @@ int main(int argc, char** argv)
 			SetWindowPos(hLastWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
 		}
-		else if (name == "spawn" || name == "spawnexe" || name == "startexe")
+		else if (name == "spawn" || name == "spawnvia" || name == "spawnexe" || name == "startexe")
 		{
 			char szSelf[MAX_PATH] = "";
 			GetModuleFileNameA(NULL, szSelf, sizeof(szSelf));
-			const std::string program = name == "spawn" ? szSelf : argument;
+			const std::string program = name == "spawn" || name == "spawnvia" ? szSelf : argument;
 			const bool bWait = name != "startexe";
 			std::string commandLine = "\"" + program + "\"";
 			for (int j = i + 1; j < argc; j++)
@@ -406,7 +407,9 @@ int main(int argc, char** argv)
 			PROCESS_INFORMATION pi;
 			memset(&si, 0, sizeof(si));
 			si.cb = sizeof(si);
-			const BOOL bStarted = CreateProcessA(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+			typedef BOOL (WINAPI *CreateProcessPtr)(LPCSTR, LPSTR, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES, BOOL, DWORD, LPVOID, LPCSTR, LPSTARTUPINFOA, LPPROCESS_INFORMATION);
+			CreateProcessPtr pfnCreateProcess = name == "spawnvia" ? (CreateProcessPtr)lookUp(moduleNamed("kernel32"), "CreateProcessA") : CreateProcessA;
+			const BOOL bStarted = pfnCreateProcess && pfnCreateProcess(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
 			report(name, bStarted ? "1" : "0");
 			if (bStarted)
 			{

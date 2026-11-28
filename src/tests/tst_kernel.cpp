@@ -589,6 +589,15 @@ private slots:
 		QCOMPARE(run.report.values("game.parent"), QStringList({"DummyGame.exe", ""}));
 	}
 
+	// The game isn't patched again when it starts itself, however it finds CreateProcessA
+	void withNoSpawningAGameStartedThroughGetProcAddressIsNotPatched()
+	{
+		const GameRun run = runGame("full", {"spawnvia", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, MPQD_NO_SPAWNING);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("spawnvia"), QString("1"));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
 	void aPluginInAGameThatRestartedItselfTwiceIsToldSo()
 	{
 		const GameRun run = runGame("full", {"spawn", "spawn", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});

@@ -51,9 +51,11 @@ CRITICAL_SECTION g_csDataLock;	// Protects writable global data
 CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See the hooks plugins make, below.
 
 // Global MPQDraft variables
-// The patch context, constant
+// The patch context, constant until MPQDraftTerminate closes it, after which it's NULL. The hooks don't read it, as they can still be called then.
 HANDLE hPatchContext = NULL;
 MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
+// Whether the game is patched in this process only, from the context's MPQD_NO_SPAWNING. Set up as the process starts, then constant.
+static BOOL bNoSpawning = FALSE;
 
 DWORD nShuntRemaining;	// *Constant
 // Where this process is among those of the patch, as MPQDRAFTPATCHERDATA has it, and whether it's the patch target itself. Set up as the process starts, then constant.
@@ -1068,7 +1070,8 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	// Finally, check if it's one of our Kernel32 hooks. These are looked up by name, and an ordinal isn't a string that can be compared.
 	if ((hModule == hKernel32) && !bIsOrdinal)
 	{
-		if (!_stricmp(lpProcName, "CreateProcessA"))
+		// Only where the game is patched in the processes it starts, as with the import table
+		if (!_stricmp(lpProcName, "CreateProcessA") && !bNoSpawning)
 			return FunctionCast<FARPROC>(PatchCreateProcessA);
 		if (!_stricmp(lpProcName, "ExitProcess"))
 			return FunctionCast<FARPROC>(PatchExitProcess);
@@ -1269,6 +1272,7 @@ BOOL LoadContext()
 
 	memcpy(szReportFile, lpPatchContext->szReportFile, sizeof(szReportFile));
 	szReportFile[sizeof(szReportFile) - 1] = '\0';
+	bNoSpawning = (lpPatchContext->dwFlags & MPQD_NO_SPAWNING) ? TRUE : FALSE;
 
 	// Determine whether this is the desired patch target, as well as whether we should load MPQs or plugins in this process
 	bIsTargetProgram = IsTargetProgram();
@@ -1297,7 +1301,7 @@ BOOL IsPatchTarget()
 	QDebugWriteEntry("IsPatchTarget()");
 
 	// If we don't support spawning, we don't need to worry about patch targets
-	if (lpPatchContext->dwFlags & MPQD_NO_SPAWNING)
+	if (bNoSpawning)
 		return TRUE;
 
 	if (!bIsTargetProgram)
@@ -1468,7 +1472,7 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	AddImportHook(list, hKernel32, "GetProcAddress", fnGetProcAddress, FunctionCast<FARPROC>(PatchGetProcAddress));
 	AddImportHook(list, hKernel32, "ExitProcess", fnExitProcess, FunctionCast<FARPROC>(PatchExitProcess));
 
-	if (!(lpPatchContext->dwFlags & MPQD_NO_SPAWNING))
+	if (!bNoSpawning)
 		AddImportHook(list, hKernel32, "CreateProcessA", fnCreateProcessA, FunctionCast<FARPROC>(PatchCreateProcessA));
 
 	if (bWatchStorm)
@@ -1821,7 +1825,7 @@ static FARPROC OwnHookFor(IN FARPROC pfnReal)
 			return FunctionCast<FARPROC>(PatchGetProcAddress);
 		if (pfnReal == GetProcAddress(hKernel32, "ExitProcess"))
 			return FunctionCast<FARPROC>(PatchExitProcess);
-		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !(lpPatchContext->dwFlags & MPQD_NO_SPAWNING))
+		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !bNoSpawning)
 			return FunctionCast<FARPROC>(PatchCreateProcessA);
 	}
 
