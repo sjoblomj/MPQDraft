@@ -1450,14 +1450,28 @@ private slots:
 		QCOMPARE((int)huge.size(), 1);
 	}
 
+	// The limit is on the plugins' modules besides their DLLs, as MPQDraftPlugin.h says
 	void selectionWithTooManyModulesIsInvalid()
 	{
-		setModuleCounts(MAX_AUXILIARY_MODULES, MAX_AUXILIARY_MODULES);
+		setModuleCounts(MAX_AUXILIARY_MODULES / 2 + 1, MAX_AUXILIARY_MODULES / 2 + 1);
 
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
-		QVERIFY(!manager.validateSelection({pluginPath()}).valid);  // One more than the limit, with the plugin itself
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(!manager.validateSelection({pluginPath(), newStylePluginPath()}).valid);
+	}
+
+	void aSelectionWithAsManyModulesAsAllowedIsValid()
+	{
+		setModuleCounts(MAX_AUXILIARY_MODULES / 2, MAX_AUXILIARY_MODULES / 2);
+
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({pluginPath(), newStylePluginPath()});
+		QVERIFY2(result.valid, result.errorMessage.text().c_str());
 	}
 
 	void moduleFileNamesAreAlwaysTerminated()

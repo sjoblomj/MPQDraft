@@ -922,9 +922,8 @@ PluginManager::ValidationResult PluginManager::validateSelection(
 
         result.selectedCount++;
 
-        // Each plugin counts as 1 module (the plugin DLL itself)
-        result.totalModules++;
-
+        // The limit is on the plugins' modules besides their DLLs, which MAX_MPQDRAFT_PLUGINS limits,
+        // and besides the modules MPQDraft makes for their settings
         // Get the plugin info to count auxiliary modules. This loads a
         // new-style plugin, if it isn't already and loadPlugins is set.
         PluginInfo *info = it->second;

@@ -45,7 +45,8 @@
 	as Embedded*.tmp, without their names.
 	A plugin can't rely on its modules being where they were on the setup
 	side, and should always ask GetPluginModule for them in the game. All
-	plugins together may have up to 256 modules besides their DLLs.
+	plugins together may have up to 256 modules besides their DLLs, and
+	besides the ones MPQDraft makes for their settings.
 
 	- SETUP SIDE -
 	There are two halves to each plugin: a setup side and a patching side. The

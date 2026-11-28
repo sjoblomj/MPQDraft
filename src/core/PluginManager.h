@@ -212,7 +212,7 @@ public:
     struct ValidationResult {
         bool valid;                  // true if selection is valid
         int selectedCount;           // Number of selected plugins
-        int totalModules;            // Total number of modules (plugins + auxiliary)
+        int totalModules;            // The plugins' modules besides their DLLs
         CoreMessage errorMessage;    // Error description if !valid
     };
 
