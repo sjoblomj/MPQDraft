@@ -172,6 +172,15 @@ private slots:
 		QCOMPARE(pathFromFolder("", "C:\\Games\\SC"), std::string("C:\\Games\\SC"));
 	}
 
+	// On code page 932, the second byte of a letter such as 表 (0x95 0x5C) is a backslash
+	void aFolderEndingInADoubleByteLetterIsKeptWhole()
+	{
+		const std::string folder = "C:\\Games\\\x95\x5C";
+		QCOMPARE(QByteArray(pathFromFolder("Game.exe", folder, 932).c_str()), QByteArray((folder + "\\Game.exe").c_str()));
+		QCOMPARE(QByteArray(pathFromFolder("", folder, 932).c_str()), QByteArray(folder.c_str()));
+		QCOMPARE(QByteArray(pathFromFolder("Game.exe", folder + "\\", 932).c_str()), QByteArray((folder + "\\Game.exe").c_str()));
+	}
+
 	void aFullPathIsKept()
 	{
 		QCOMPARE(pathFromFolder("D:\\SC\\Game.exe", "C:\\Games"), std::string("D:\\SC\\Game.exe"));

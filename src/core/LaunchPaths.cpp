@@ -12,6 +12,7 @@
 #include <shlwapi.h>
 #include <string.h>
 #include "LaunchPaths.h"
+#include "CodePageText.h"
 
 std::string buildCommandLine(const std::string& targetPath, const std::string& parameters)
 {
@@ -86,15 +87,16 @@ bool hasExeExtension(const std::string& path)
 	return _stricmp(fileName.c_str() + fileName.length() - extensionLength, lpszExtension) == 0;
 }
 
-std::string pathFromFolder(const std::string& path, const std::string& folder)
+std::string pathFromFolder(const std::string& path, const std::string& folder, unsigned int codePage)
 {
 	if (!path.empty() && !PathIsRelativeA(path.c_str()))
 		return path;
 
+	// By character, as a folder can end in a letter whose second byte is a backslash
 	std::string joined = folder;
 	if (!path.empty())
 	{
-		if (!joined.empty() && joined.back() != '\\' && joined.back() != '/')
+		if (!joined.empty() && !endsWithCharacterOf(joined, "\\/", codePage))
 			joined += '\\';
 		joined += path;
 	}
@@ -103,7 +105,7 @@ std::string pathFromFolder(const std::string& path, const std::string& folder)
 	char szCanonical[MAX_PATH];
 	if (joined.size() < MAX_PATH && PathCanonicalizeA(szCanonical, joined.c_str()))
 		joined = szCanonical;
-	if (joined.size() > 3 && joined.back() == '\\')
+	if (joined.size() > 3 && endsWithCharacterOf(joined, "\\", codePage))
 		joined.pop_back();
 	return joined;
 }

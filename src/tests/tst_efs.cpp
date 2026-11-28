@@ -293,6 +293,17 @@ private slots:
 		QVERIFY(IsSafeModuleName("..hidden"));
 	}
 
+	// On code page 932, the second byte of a letter such as 能 (0x94 0x5C) is a backslash
+	void doubleByteNamesAreKeptWhole()
+	{
+		const std::string name = "\x8B\x40\x94\x5C.dll";  // 機能.dll
+		QVERIFY(IsSafeModuleName(name, 932));
+		QVERIFY(!IsSafeModuleName("\x94\x5C\\..\\evil.dll", 932));
+		const std::map<ModuleKey, std::string> names = ParseModuleNames(FormatModuleNames({{{1, 2}, "C:\\Plugins\\" + name}}, 932), 932);
+		QCOMPARE((int)names.size(), 1);
+		QCOMPARE(QByteArray(names.at(ModuleKey(1, 2)).c_str()), QByteArray(name.c_str()));
+	}
+
 	void invalidLinesAreSkipped()
 	{
 		const std::map<ModuleKey, std::string> names = ParseModuleNames("nonsense\n1 2\nzz 2 a.dll\n1 2 good.dll\n");

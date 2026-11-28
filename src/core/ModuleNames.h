@@ -36,17 +36,19 @@ struct NamedModule
 	std::string path;  // The module's file, of which only the name is kept
 };
 
-// The names entry's text
-std::string FormatModuleNames(const std::vector<NamedModule> &modules);
+// The names entry's text. The paths are in the code page given, or the
+// system's for 0, as are the names in the next two.
+std::string FormatModuleNames(const std::vector<NamedModule> &modules, unsigned int codePage = 0);
 
 // Reads the names entry's text. Lines that aren't valid, or give a name that
 // isn't safe, are skipped, so those modules get no name.
-std::map<ModuleKey, std::string> ParseModuleNames(const std::string &text);
+std::map<ModuleKey, std::string> ParseModuleNames(const std::string &text, unsigned int codePage = 0);
 
 // Whether a name is only a file name, so it can't lead out of a folder: not
 // empty, not "." or "..", without '\\', '/' or ':', without characters below
-// 32 or any of <>"|?*, not ending in a space or a dot, and short enough.
-bool IsSafeModuleName(const std::string &name);
+// 32 or any of <>"|?*, not ending in a space or a dot, and short enough. A
+// double-byte letter whose second byte is one of those is a letter.
+bool IsSafeModuleName(const std::string &name, unsigned int codePage = 0);
 
 // Where a module is unpacked, under the folder for the SEMPQ's modules: in a
 // folder for its plugin, named by the component ID, under its own name. A

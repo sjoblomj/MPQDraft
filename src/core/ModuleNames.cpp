@@ -9,6 +9,7 @@
 // ModuleNames.cpp : The file names of plugins' modules in SEMPQs
 
 #include "ModuleNames.h"
+#include "CodePageText.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,9 +17,10 @@
 // The longest name kept, so that a path with the folders above it stays within MAX_PATH
 #define MAX_MODULE_NAME 128
 
-static std::string fileNameOf(const std::string &path)
+// By character, as the second byte of a letter can be a backslash
+static std::string fileNameOf(const std::string &path, unsigned int codePage)
 {
-	const size_t slash = path.find_last_of("\\/");
+	const size_t slash = findLastCharacterOf(path, "\\/", codePage);
 	return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
@@ -41,15 +43,15 @@ static bool parseHex(const std::string &text, uint32_t &value)
 	return true;
 }
 
-std::string FormatModuleNames(const std::vector<NamedModule> &modules)
+std::string FormatModuleNames(const std::vector<NamedModule> &modules, unsigned int codePage)
 {
 	std::string text;
 	for (size_t i = 0; i < modules.size(); i++)
-		text += hex(modules[i].key.first) + " " + hex(modules[i].key.second) + " " + fileNameOf(modules[i].path) + "\n";
+		text += hex(modules[i].key.first) + " " + hex(modules[i].key.second) + " " + fileNameOf(modules[i].path, codePage) + "\n";
 	return text;
 }
 
-std::map<ModuleKey, std::string> ParseModuleNames(const std::string &text)
+std::map<ModuleKey, std::string> ParseModuleNames(const std::string &text, unsigned int codePage)
 {
 	std::map<ModuleKey, std::string> names;
 	size_t position = 0;
@@ -69,26 +71,28 @@ std::map<ModuleKey, std::string> ParseModuleNames(const std::string &text)
 		uint32_t dwComponentID, dwModuleID;
 		const std::string name = line.substr(second + 1);
 		if (!parseHex(line.substr(0, first), dwComponentID) || !parseHex(line.substr(first + 1, second - first - 1), dwModuleID)
-			|| !IsSafeModuleName(name))
+			|| !IsSafeModuleName(name, codePage))
 			continue;
 		names[ModuleKey(dwComponentID, dwModuleID)] = name;
 	}
 	return names;
 }
 
-bool IsSafeModuleName(const std::string &name)
+bool IsSafeModuleName(const std::string &name, unsigned int codePage)
 {
 	if (name.empty() || name.size() > MAX_MODULE_NAME || name == "." || name == "..")
 		return false;
-	for (size_t i = 0; i < name.size(); i++)
+	// By character, as the second byte of a letter can be one of these
+	size_t last = 0;
+	for (size_t i = 0; i < name.size(); i += characterLengthAt(name, i, codePage))
 	{
 		const unsigned char c = (unsigned char)name[i];
 		if (c < 32 || strchr("\\/:<>\"|?*", c))
 			return false;
+		last = i;
 	}
 	// Windows drops these from the end of a name, which could make two names one
-	const char last = name[name.size() - 1];
-	return last != ' ' && last != '.';
+	return last + 1 < name.size() || (name[last] != ' ' && name[last] != '.');
 }
 
 static std::string lowerAscii(std::string text)

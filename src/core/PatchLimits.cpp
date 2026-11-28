@@ -14,6 +14,7 @@
 #include "PatchLimits.h"
 #include "PatcherLimits.h"
 #include "PatcherFlags.h"
+#include "CodePageText.h"
 
 const char* checkPatchArguments(LPCSTR lpszMPQDraftDir, LPCSTR lpszTargetPath, const void* lpStartupInfo,
 	DWORD nPatchMPQs, const LPCSTR* lplpszMPQNames, DWORD nModules, const MPQDRAFTPLUGINMODULE* lpModules)
@@ -127,10 +128,10 @@ std::string describePluginLoadError(const std::string& plugin, const std::string
 	return message;
 }
 
-// The file's name, without its folder
+// The file's name, without its folder. By character, as the second byte of a letter can be a backslash.
 static std::string fileNameOf(const std::string& path)
 {
-	const size_t separator = path.find_last_of("\\/");
+	const size_t separator = findLastCharacterOf(path, "\\/", 0);
 	return separator == std::string::npos ? path : path.substr(separator + 1);
 }
 
