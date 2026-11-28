@@ -25,4 +25,9 @@ struct DroppedFiles {
 // don't include the program's name. Everything else is ignored.
 DroppedFiles findDroppedFiles(const QStringList &arguments);
 
+// The arguments after the program's name, from an argv in UTF-8, as MPQDraft's
+// WinMain makes it. QApplication::arguments() would read it as the system code
+// page once it isn't ASCII, as it differs from the C runtime's own.
+QStringList utf8Arguments(int argc, char *argv[]);
+
 #endif // DROPPEDFILES_H

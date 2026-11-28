@@ -501,6 +501,17 @@ private slots:
 		QCOMPARE(findDroppedFiles({mpq}).mpqs, QStringList({mpq}));
 	}
 
+	// MPQDraft gives Qt its arguments in UTF-8, which Qt reads as the system code page
+	// once they aren't ASCII. They're read from argv as UTF-8 instead.
+	void droppedFilesWithNonAsciiNamesAreReadFromUtf8Arguments()
+	{
+		const QString mpq = createFile(QString::fromWCharArray(L"Bl\u00e5\u65e5.mpq"));
+		QByteArray program("MPQDraft.exe"), file(mpq.toUtf8());
+		char* argv[] = {program.data(), file.data(), nullptr};
+		QCOMPARE(utf8Arguments(2, argv), QStringList({mpq}));
+		QCOMPARE(findDroppedFiles(utf8Arguments(2, argv)).mpqs, QStringList({mpq}));
+	}
+
 	void droppedMPQsAreAddedTicked()
 	{
 		const QString remembered = createFile("remembered.mpq");

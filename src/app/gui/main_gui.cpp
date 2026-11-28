@@ -16,7 +16,9 @@
 #include "version.h"
 
 // Core Qt GUI initialization - used by both standalone and integrated builds
-static int runQtGuiCore(int argc, char *argv[])
+// argvInUtf8 is whether argv is in UTF-8, as MPQDraft.cpp's WinMain makes it,
+// rather than as the C runtime gives it to main
+static int runQtGuiCore(int argc, char *argv[], bool argvInUtf8)
 {
     enableHighDpiScaling();
     QApplication app(argc, argv);
@@ -41,7 +43,7 @@ static int runQtGuiCore(int argc, char *argv[])
 
     // MPQs, plugins and folders dropped on the exe go straight to the patch wizard.
     // Other arguments are ignored, as in 2009.
-    const DroppedFiles dropped = findDroppedFiles(QApplication::arguments().mid(1));
+    const DroppedFiles dropped = findDroppedFiles(argvInUtf8 ? utf8Arguments(argc, argv) : QApplication::arguments().mid(1));
     if (!dropped.isEmpty()) {
         QTimer::singleShot(0, &mainWindow, [&mainWindow, dropped]() {
             mainWindow.openPatchWizard(dropped);
@@ -54,13 +56,13 @@ static int runQtGuiCore(int argc, char *argv[])
 // Entry point for integrated build (called from MPQDraft.cpp)
 int runQtGui(int argc, char *argv[])
 {
-    return runQtGuiCore(argc, argv);
+    return runQtGuiCore(argc, argv, true);
 }
 
 // Standalone entry point for Qt-only builds (CMake/Linux development)
 #ifndef MPQDRAFT_INTEGRATED_BUILD
 int main(int argc, char *argv[])
 {
-    return runQtGuiCore(argc, argv);
+    return runQtGuiCore(argc, argv, false);
 }
 #endif

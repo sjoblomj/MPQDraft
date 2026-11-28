@@ -12,7 +12,7 @@
 #define MAIN_GUI_H
 
 // Entry point for the Qt GUI
-// Called from the main entry point when no CLI arguments are provided
+// Called from the main entry point when no CLI arguments are provided, with argv in UTF-8
 int runQtGui(int argc, char *argv[]);
 
 #endif // MAIN_GUI_H

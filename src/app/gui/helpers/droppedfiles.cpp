@@ -36,3 +36,12 @@ DroppedFiles findDroppedFiles(const QStringList &arguments)
     }
     return files;
 }
+
+QStringList utf8Arguments(int argc, char *argv[])
+{
+    QStringList arguments;
+    for (int i = 1; i < argc && argv[i]; ++i) {
+        arguments << QString::fromUtf8(argv[i]);
+    }
+    return arguments;
+}
