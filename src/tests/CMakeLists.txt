@@ -67,6 +67,9 @@ add_mpqdraft_test(HandleTests tst_handles.cpp)
 add_mpqdraft_test(BinaryTests tst_binaries.cpp LIBRARIES version)
 add_mpqdraft_test(HookTests tst_hookapi.cpp LIBRARIES mpqdraft_common)
 add_mpqdraft_test(CrashLogTests tst_crashlog.cpp LIBRARIES mpqdraft_patcher)
+# The patcher DLL's game side, called directly, without a game
+add_mpqdraft_test(GameSideTests tst_gameside.cpp LIBRARIES mpqdraft_game)
+add_dependencies(GameSideTests TestHelper)  # Copied next to the tests by MPQDraftTestFiles
 add_mpqdraft_test(QDebugTests tst_qdebug.cpp LIBRARIES mpqdraft_common)
 add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(PluginTests tst_plugins.cpp LIBRARIES mpqdraft_core)
