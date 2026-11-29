@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- For developers, an automated test that stops partway is now counted as failed, even when it ends without an error, and the tests' results are shown when run on Linux too.
 - The automated build on GitHub uses fixed versions of the tools it runs, and only publishes builds of `main` and of releases. Builds of other branches keep only their plain exe.
 - MPQDraft is always built with Qt 5, even on a computer that also has Qt 6, as Qt 6 can't make 32-bit programs for Windows.
 - MPQDraft's exe is smaller, as it no longer includes support for image formats it doesn't use. The licenses of the libraries that remain in it now come with it too.

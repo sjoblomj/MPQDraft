@@ -22,6 +22,18 @@ add_custom_target(MPQDraftAllTests)
 # ctest gives them (see the end of this file)
 set_property(GLOBAL PROPERTY MPQDRAFT_TEST_NAMES "")
 
+# Runs a test program through RunTest.cmake, which fails it unless its results
+# file is complete, and prints the file, as what a test prints doesn't reach
+# ctest through Wine. The file stays beside the test, as a test that only fails
+# now and then would otherwise leave no trace of which it was.
+function(add_results_checked_test name program)
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
+        -DPROGRAM=$<TARGET_FILE:${program}>
+        -DRESULTS=${CMAKE_CURRENT_BINARY_DIR}/${program}.results.txt
+        "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/RunTest.cmake)
+endfunction()
+
 # A test program, from its sources and the libraries it tests, which are given
 # after LIBRARIES
 function(add_mpqdraft_test name)
@@ -34,13 +46,19 @@ function(add_mpqdraft_test name)
         Qt${QT_VERSION_MAJOR}::Core
         Qt${QT_VERSION_MAJOR}::Test
     )
-    # The results are also kept in a file beside the test, as what a test prints
-    # doesn't reach ctest through Wine, and a test that only fails now and then
-    # would otherwise leave no trace of which it was
-    add_test(NAME ${name} COMMAND ${name} -o -,txt -o ${CMAKE_CURRENT_BINARY_DIR}/${name}.results.txt,txt)
+    add_results_checked_test(${name} ${name})
     add_dependencies(MPQDraftAllTests ${name})
     set_property(GLOBAL APPEND PROPERTY MPQDRAFT_TEST_NAMES ${name})
 endfunction()
+
+# A test program that ends partway without an error, as a crashed one can under
+# Wine, must count as failed. Not one of CI's tests, as it's meant to fail.
+add_executable(CrashedTestProgram tst_crashedtest.cpp)
+set_target_properties(CrashedTestProgram PROPERTIES AUTOMOC ON)
+target_link_libraries(CrashedTestProgram PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Test)
+add_dependencies(MPQDraftAllTests CrashedTestProgram)
+add_results_checked_test(CrashedTestsFail CrashedTestProgram)
+set_tests_properties(CrashedTestsFail PROPERTIES WILL_FAIL TRUE)
 
 #############################################################################
 # Tests on every system
@@ -345,8 +363,13 @@ string(APPEND RUN_TESTS_SCRIPT [=[
 $failed = @()
 foreach ($test in $tests) {
     Write-Host "=== $test"
+    # Fails a test whose results stop before its totals, as RunTest.cmake does
+    Remove-Item -ErrorAction SilentlyContinue "$test.results.txt"
     & ".\$test.exe" -o '-,txt' -o "$test.results.txt,txt"
-    if ($LASTEXITCODE -ne 0) { $failed += $test }
+    $exitCode = $LASTEXITCODE
+    $complete = (Test-Path "$test.results.txt") -and
+        (Select-String -Path "$test.results.txt" -Pattern '^Totals: \d+ passed, 0 failed,' -Quiet)
+    if ($exitCode -ne 0 -or -not $complete) { $failed += $test }
 }
 if ($failed.Count -gt 0) { throw "Failed: $($failed -join ', ')" }
 ]=])
