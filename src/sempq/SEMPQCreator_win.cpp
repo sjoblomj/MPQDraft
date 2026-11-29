@@ -128,6 +128,8 @@ public:
 
 		const DWORD nNames = 1u << (4 * nDigits);
 		const DWORD dwStart = GetTickCount() ^ GetCurrentProcessId();
+		// Access is denied for a name that's a folder, or a file being deleted, but also for every name in a folder that can't be written to, so it's only tried again a few times in a row
+		DWORD nDeniedInARow = 0;
 		for (DWORD i = 0; i < nNames; i++)
 		{
 			char szName[8];
@@ -142,7 +144,8 @@ public:
 			}
 			// Only a name that's taken is worth trying again with another
 			const DWORD dwError = GetLastError();
-			if (dwError != ERROR_FILE_EXISTS && dwError != ERROR_ALREADY_EXISTS && dwError != ERROR_ACCESS_DENIED)
+			nDeniedInARow = dwError == ERROR_ACCESS_DENIED ? nDeniedInARow + 1 : 0;
+			if ((dwError != ERROR_FILE_EXISTS && dwError != ERROR_ALREADY_EXISTS && dwError != ERROR_ACCESS_DENIED) || nDeniedInARow >= 8)
 				return false;
 		}
 		return false;
