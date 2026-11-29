@@ -92,6 +92,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	// Initialize QResource system (needed for both CLI and GUI)
 	QResourceInitialize();
+	// Such as the patcher DLL, if a program the game started was still running when an earlier run ended
+	DeleteLeftoverTemporaryFiles();
 
 	// Convert command line to argc/argv
 	int argc;

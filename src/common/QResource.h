@@ -34,6 +34,18 @@ void WINAPI QResourceDestroy();
 BOOL WINAPI DeleteTemporaryFiles();
 
 /*
+	* GetTemporaryFolder *
+	The folder this run unpacks its temporary files into, made on first use: a folder of its own in an MPQDraft folder in the Windows temporary folder. Beside it is a lock file of the same name with ".tmp" added, which is held open until DeleteTemporaryFiles, or until the process ends, so that DeleteLeftoverTemporaryFiles in another process leaves the folder alone meanwhile. lpszFolder receives the path without a final backslash, and must have room for MAX_PATH + 1 characters.
+*/
+BOOL WINAPI GetTemporaryFolder(OUT LPSTR lpszFolder);
+
+/*
+	* DeleteLeftoverTemporaryFiles *
+	Deletes what runs that have ended left in the MPQDraft folder in the Windows temporary folder, such as a patcher DLL that a program the game started still had loaded as they ended. Runs still going, this one included, are left alone. A file still in use stays, to be tried again next time.
+*/
+void WINAPI DeleteLeftoverTemporaryFiles();
+
+/*
 	* LookupResource *
 	Loads a resource into memory from any module that is already loaded, and returns a pointer to the resource and the resource's size. The resource is memory mapped, and so does not consume additional memory; the memory the resource is loaded into does not need to be explicitly freed; however, the resource will disappear if the module containing it is unloaded with FreeLibrary.
 	If the resource cannot be found or cannot be loaded, LookupResource will return FALSE.

@@ -8,6 +8,8 @@
 
 #include "common/QResource.h"
 #include <algorithm>
+#include <string>
+#include <vector>
 #include <assert.h>
 
 BOOL AddTempFileToList(LPCSTR lpszFileName);
@@ -93,6 +95,12 @@ EXTRACTEDFILE *pFirstExtractedFile = NULL, *pLastExtractedFile = NULL;
 
 CRITICAL_SECTION csExtrListLock;
 
+// The folder this run unpacks into, empty until it's made, and the lock beside it that's held open meanwhile. Protected by csExtrListLock.
+static char szRunFolder[MAX_PATH + 1] = "";
+static HANDLE hRunLock = INVALID_HANDLE_VALUE;
+
+static void DeleteFolderTree(IN const std::string &folder);
+
 // Adds a file to the temporary file list
 BOOL AddTempFileToList(IN LPCSTR lpszFileName)
 {
@@ -164,9 +172,160 @@ BOOL WINAPI DeleteTemporaryFiles()
 		pExtrFile = pNextExtrFile;
 	}
 	pFirstExtractedFile = pLastExtractedFile = NULL;
+
+	// Everything in the run's folder is the run's own. What's still in use stays, and once the lock is closed, a later run deletes it.
+	if (szRunFolder[0])
+	{
+		DeleteFolderTree(szRunFolder);
+		CloseHandle(hRunLock);
+		hRunLock = INVALID_HANDLE_VALUE;
+
+		// And the MPQDraft folder, if this was the last run, and left nothing
+		const char *lpszLastSlash = strrchr(szRunFolder, '\\');
+		if (lpszLastSlash)
+			RemoveDirectoryA(std::string(szRunFolder, lpszLastSlash - szRunFolder).c_str());
+		szRunFolder[0] = '\0';
+	}
 	LeaveCriticalSection(&csExtrListLock);
 
 	return TRUE;
+}
+
+// The MPQDraft folder in the Windows temporary folder, without a final backslash
+static BOOL GetMPQDraftTempFolder(OUT std::string &folder)
+{
+	char szTempDir[MAX_PATH + 1];
+	const DWORD nLength = GetTempPathA(sizeof(szTempDir), szTempDir);
+	if (!nLength || nLength >= sizeof(szTempDir))
+		return FALSE;
+
+	folder.assign(szTempDir, nLength);
+	if (folder[folder.size() - 1] != '\\')
+		folder += '\\';
+	folder += "MPQDraft";
+	return TRUE;
+}
+
+// Deletes a folder and what's in it, as far as it can. A junction is removed, not followed.
+static void DeleteFolderTree(IN const std::string &folder)
+{
+	WIN32_FIND_DATAA findData;
+	HANDLE hFind = FindFirstFileA((folder + "\\*").c_str(), &findData);
+	if (hFind != INVALID_HANDLE_VALUE)
+	{
+		do
+		{
+			if (!strcmp(findData.cFileName, ".") || !strcmp(findData.cFileName, ".."))
+				continue;
+
+			const std::string path = folder + "\\" + findData.cFileName;
+			if ((findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(findData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+				DeleteFolderTree(path);
+			else if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+				RemoveDirectoryA(path.c_str());
+			else
+				DeleteFileA(path.c_str());
+		} while (FindNextFileA(hFind, &findData));
+		FindClose(hFind);
+	}
+	RemoveDirectoryA(folder.c_str());
+}
+
+BOOL WINAPI GetTemporaryFolder(OUT LPSTR lpszFolder)
+{
+	assert(lpszFolder);
+
+	EnterCriticalSection(&csExtrListLock);
+
+	std::string base;
+	if (!szRunFolder[0] && GetMPQDraftTempFolder(base))
+	{
+		// The lock is a file GetTempFileName makes with a name of its own, and the folder has that name without ".tmp". The lock is held before the folder is made, so another run never finds the folder without it. Another run may delete the lock before it's opened, or a folder of that name may be left from a run that ended; then another name is tried.
+		// The MPQDraft folder itself is removed when the last run ends, which may be just now.
+		for (int nTries = 0; nTries < 16 && !szRunFolder[0]; nTries++)
+		{
+			char szLock[MAX_PATH + 1];
+			if (!CreateDirectoryA(base.c_str(), NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+				break;
+			if (!GetTempFileNameA(base.c_str(), "Run", 0, szLock))
+				continue;
+
+			// Not shared for deleting, so that another run can't delete it while it's held, and deleted when it's closed, which Windows does when the process ends, however it ends
+			HANDLE hLock = CreateFileA(szLock, GENERIC_READ | GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+				OPEN_EXISTING, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+			if (hLock == INVALID_HANDLE_VALUE)
+			{
+				DeleteFileA(szLock);
+				continue;
+			}
+
+			const std::string folder(szLock, strlen(szLock) - 4);
+			if (CreateDirectoryA(folder.c_str(), NULL))
+			{
+				strcpy(szRunFolder, folder.c_str());
+				hRunLock = hLock;
+			}
+			else
+				CloseHandle(hLock);
+		}
+	}
+
+	const BOOL bRetVal = szRunFolder[0] != '\0';
+	if (bRetVal)
+		strcpy(lpszFolder, szRunFolder);
+
+	LeaveCriticalSection(&csExtrListLock);
+
+	return bRetVal;
+}
+
+void WINAPI DeleteLeftoverTemporaryFiles()
+{
+	std::string base;
+	if (!GetMPQDraftTempFolder(base))
+		return;
+
+	EnterCriticalSection(&csExtrListLock);
+	const std::string ownFolder = szRunFolder;
+	LeaveCriticalSection(&csExtrListLock);
+
+	std::vector<WIN32_FIND_DATAA> entries;
+	WIN32_FIND_DATAA findData;
+	HANDLE hFind = FindFirstFileA((base + "\\*").c_str(), &findData);
+	if (hFind == INVALID_HANDLE_VALUE)
+		return;
+	do
+	{
+		if (strcmp(findData.cFileName, ".") && strcmp(findData.cFileName, ".."))
+			entries.push_back(findData);
+	} while (FindNextFileA(hFind, &findData));
+	FindClose(hFind);
+
+	for (size_t i = 0; i < entries.size(); i++)
+	{
+		const std::string path = base + "\\" + entries[i].cFileName;
+		if (!(entries[i].dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+		{
+			// A lock that a run still holds can't be deleted
+			DeleteFileA(path.c_str());
+			continue;
+		}
+		if (!lstrcmpiA(path.c_str(), ownFolder.c_str()))
+			continue;
+		if (entries[i].dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+		{
+			RemoveDirectoryA(path.c_str());
+			continue;
+		}
+
+		// A run still going holds its lock, so it can't be deleted
+		if (!DeleteFileA((path + ".tmp").c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
+			continue;
+		DeleteFolderTree(path);
+	}
+
+	// Only if it's empty, so no run is going
+	RemoveDirectoryA(base.c_str());
 }
 
 BOOL WINAPI LookupResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LPCSTR lpszResType, OUT LPCVOID *lpvResData, OUT LPDWORD lpdwResSize)
@@ -238,9 +397,9 @@ BOOL WINAPI ExtractTempResource(IN HMODULE hModule, IN LPCSTR lpszResName, IN LP
 	assert(lpszResType);
 	assert(lpszOutFileName);
 
-	// Obtain a unique file name for the temporary file in the Windows temporary files directory using the standard Windows functions.
+	// Obtain a unique file name for the temporary file in this run's temporary folder using the standard Windows functions.
 	char szTempDir[MAX_PATH + 1], szTempFileName[MAX_PATH + 1];
-	if (!GetTempPathA(MAX_PATH, szTempDir) ||
+	if (!GetTemporaryFolder(szTempDir) ||
 		!GetTempFileNameA(szTempDir, "Resource", 0, szTempFileName))
 		return FALSE;
 	
@@ -888,9 +1047,9 @@ BOOL WINAPI ExtractTempEFSFile(
 	assert(lpszOutFileName);
 
 	// Once more, as before
-	// Get a unique file name in the Windows temporary file path
+	// Get a unique file name in this run's temporary folder
 	char szTempDir[MAX_PATH + 1], szTempFileName[MAX_PATH + 1];
-	if (!GetTempPathA(MAX_PATH, szTempDir) ||
+	if (!GetTemporaryFolder(szTempDir) ||
 		!GetTempFileNameA(szTempDir, "Embedded", 0, szTempFileName))
 		return FALSE;
 

@@ -134,12 +134,12 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	return TRUE;
 }
 
-// The folder plugins' modules are unpacked into under their own names, and what's in it, so it can all be deleted afterwards
+// The folder plugins' modules are unpacked into under their own names, which is the run's temporary folder, and what's in it, so it can all be deleted afterwards
 struct UNPACKFOLDER
 {
 	std::string path;					// Empty until it's made
 	std::vector<std::string> files;		// In the order they were unpacked
-	std::vector<std::string> folders;	// In the order they were made, the folder itself first
+	std::vector<std::string> folders;	// The plugins' folders in it, in the order they were made
 	std::set<std::string> usedPaths;	// For ModuleUnpackPath
 };
 
@@ -159,12 +159,9 @@ static BOOL UnpackNamed(IN EFSHANDLEFORREAD hEFSFile, IN ModuleKey key, IN const
 {
 	if (folder.path.empty())
 	{
-		char szTempDir[MAX_PATH], szPath[MAX_PATH];
-		// GetTempFileName makes a file with a unique name, which becomes the folder
-		if (!GetTempPathA(sizeof(szTempDir), szTempDir) || !GetTempFileNameA(szTempDir, "MQD", 0, szPath))
-			return FALSE;
-		DeleteFileA(szPath);
-		if (!MakeFolder(szPath, folder))
+		// The run's own folder, which DeleteTemporaryFiles deletes, or a later run if something in it is still in use
+		char szPath[MAX_PATH + 1];
+		if (!GetTemporaryFolder(szPath))
 			return FALSE;
 		folder.path = szPath;
 	}
@@ -318,6 +315,8 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
                      int       /*nCmdShow*/)
 {
 	QResourceInitialize();
+	// Such as the patcher DLL, if a program the game started was still running when an earlier run ended
+	DeleteLeftoverTemporaryFiles();
 
 	// First of all, fish the stub data out
 	char stubDataBuffer[STUBDATASIZE];

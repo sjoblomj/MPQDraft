@@ -46,6 +46,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- Files that MPQDraft and SEMPQs unpack while a game runs are now kept in a folder of their own in the temporary folder. If a program the game started is still running when MPQDraft or the SEMPQ closes, what it still uses is deleted the next time MPQDraft or a SEMPQ starts, rather than being left behind.
 - A SEMPQ with a very large MPQ no longer says it's corrupted when it's started, as it no longer has to load all of itself to find its plugins.
 - On Japanese, Chinese and Korean Windows, a SEMPQ whose program is given by a relative path now finds it in a folder whose name ends in certain letters, and plugin files whose names have such letters keep their names in a SEMPQ.
 - When a game fails to open one of its files just as the mod's MPQs are loaded again, it now gets the real reason, rather than one that the plugins left behind.

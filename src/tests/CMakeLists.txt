@@ -104,6 +104,8 @@ add_mpqdraft_test(InjectionTests tst_injection.cpp LIBRARIES mpqdraft_patcher)
 
 add_mpqdraft_test(IconTests tst_icons.cpp LIBRARIES mpqdraft_sempq)
 add_mpqdraft_test(EFSTests tst_efs.cpp LIBRARIES mpqdraft_core)
+# Where unpacked files go, and deleting what earlier runs left
+add_mpqdraft_test(TempFileTests tst_tempfiles.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(HandleTests tst_handles.cpp)
 add_mpqdraft_test(BinaryTests tst_binaries.cpp LIBRARIES version)
 add_mpqdraft_test(HookTests tst_hookapi.cpp LIBRARIES mpqdraft_common)
