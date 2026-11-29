@@ -10,6 +10,7 @@
 
 #include "app/gui/patchwizard.h"
 #include "app/gui/helpers/appsettings.h"
+#include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/pluginpage.h"
 #include "core/PatcherLimits.h"
 #include "core/GameData.h"
@@ -28,7 +29,6 @@
 #include <QMessageBox>
 #include <QLabel>
 #include <QPixmap>
-#include <QPainter>
 #include <QFileInfo>
 #include <QDir>
 #include <QIcon>
@@ -580,18 +580,10 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
     QLabel *paramsLabel = new QLabel(tr("<b>Command-line Parameters (optional):</b>"), advancedWidget);
     paramsLayout->addWidget(paramsLabel);
 
-    QLabel *paramsHelp = new QLabel(advancedWidget);
-    paramsHelp->setText(" ? ");
-    paramsHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    paramsHelp->setToolTip(
+    QLabel *paramsHelp = createHelpLabel(
         tr("<b>Command-Line Parameters</b><br><br>"
         "Optional arguments that will be passed to the target executable when it launches.<br><br>"
-        "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."));
-    paramsHelp->setCursor(Qt::WhatsThisCursor);
+        "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."), advancedWidget);
     paramsLayout->addWidget(paramsHelp);
     paramsLayout->addStretch();
     advancedLayout->addLayout(paramsLayout);
@@ -609,23 +601,7 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
     extendedRedirLayout->addWidget(customExtendedRedirCheck);
 
     // Info icon with detailed explanation
-    QLabel *extendedRedirHelp = new QLabel(advancedWidget);
-    extendedRedirHelp->setText(" ? ");
-    extendedRedirHelp->setStyleSheet(
-        "QLabel { "
-        "background-color: #0079ff; "
-        "color: white; "
-        "border-radius: 10px; "
-        "font-weight: bold; "
-        "font-size: 12px; "
-        "padding: 2px; "
-        "min-width: 16px; "
-        "max-width: 16px; "
-        "min-height: 16px; "
-        "max-height: 16px; "
-        "qproperty-alignment: AlignCenter; "
-        "}");
-    extendedRedirHelp->setToolTip(
+    QLabel *extendedRedirHelp = createHelpLabel(
         tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
         "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
         "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
@@ -636,8 +612,7 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
         "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
         "require this for mods to work correctly.<br><br>"
         "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
-        "use these Storm functions, or if you experience compatibility issues."));
-    extendedRedirHelp->setCursor(Qt::WhatsThisCursor);
+        "use these Storm functions, or if you experience compatibility issues."), advancedWidget);
     extendedRedirLayout->addWidget(extendedRedirHelp);
 
     extendedRedirLayout->addStretch();
@@ -651,14 +626,7 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
     customNoSpawningCheck->setChecked(false);  // Default to unchecked
     noSpawningLayout->addWidget(customNoSpawningCheck);
 
-    QLabel *noSpawningHelp = new QLabel(advancedWidget);
-    noSpawningHelp->setText(" ? ");
-    noSpawningHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    noSpawningHelp->setToolTip(
+    QLabel *noSpawningHelp = createHelpLabel(
         tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
         "By default, MPQDraft injects itself into any child processes created by the game. "
         "This ensures that patches work even if the game launches additional executables.<br><br>"
@@ -666,8 +634,7 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
         "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
         "into them. Enable this flag to prevent injection into child processes.<br><br>"
         "<b>When to disable (default):</b> Most games work fine with child process injection, "
-        "and some games require it for patches to work correctly."));
-    noSpawningHelp->setCursor(Qt::WhatsThisCursor);
+        "and some games require it for patches to work correctly."), advancedWidget);
     noSpawningLayout->addWidget(noSpawningHelp);
 
     noSpawningLayout->addStretch();
@@ -680,14 +647,7 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
     QLabel *shuntCountLabel = new QLabel(tr("<b>Shunt Count:</b>"), advancedWidget);
     shuntCountLabelLayout->addWidget(shuntCountLabel);
 
-    QLabel *shuntCountHelp = new QLabel(advancedWidget);
-    shuntCountHelp->setText(" ? ");
-    shuntCountHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    shuntCountHelp->setToolTip(
+    QLabel *shuntCountHelp = createHelpLabel(
         tr("<b>Shunt Count</b><br><br>"
         "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
         "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
@@ -695,8 +655,7 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
         "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
         "needs to wait for this restart.<br><br>"
         "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
-        "during its startup sequence."));
-    shuntCountHelp->setCursor(Qt::WhatsThisCursor);
+        "during its startup sequence."), advancedWidget);
     shuntCountLabelLayout->addWidget(shuntCountHelp);
     shuntCountLabelLayout->addStretch();
     advancedLayout->addLayout(shuntCountLabelLayout);
@@ -1107,43 +1066,8 @@ PatchWizard::PatchWizard(QWidget *parent)
     // Set window icon (needed after setWindowFlags resets it)
     setWindowIcon(QIcon(":/icons/mpqdraft.ico"));
 
-    // Set the wizard sidebar image with margin and frame
-    QPixmap originalPixmap(":/images/wizard.png");
-    int innerMargin = 10;  // Space between frame and image
-    int outerMargin = 25;  // Space between canvas edge and frame, at the sides
-    int outerMarginY = 10; // Above and below the frame, which keeps the wizard low
-    int frameWidth = 1;
-
-    // Calculate total canvas size
-    QPixmap pixmapWithMargin(originalPixmap.width()  + innerMargin * 2 + frameWidth * 2 + outerMargin * 2,
-                             originalPixmap.height() + innerMargin * 2 + frameWidth * 2 + outerMarginY * 2);
-    pixmapWithMargin.fill(Qt::transparent);
-    QPainter painter(&pixmapWithMargin);
-    painter.setRenderHint(QPainter::Antialiasing, false);
-
-    // Calculate positions
-    int frameX = outerMargin;
-    int frameY = outerMarginY;
-    int frameRectWidth  = originalPixmap.width()  + innerMargin * 2 + frameWidth * 2;
-    int frameRectHeight = originalPixmap.height() + innerMargin * 2 + frameWidth * 2;
-    int imageX = outerMargin + frameWidth + innerMargin;
-    int imageY = outerMarginY + frameWidth + innerMargin;
-
-    // Draw the background inside the frame (light gray)
-    painter.fillRect(frameX + frameWidth, frameY + frameWidth,
-                     frameRectWidth - frameWidth * 2, frameRectHeight - frameWidth * 2,
-                     QColor(200, 200, 200));
-
-    // Draw the frame border
-    painter.setPen(QPen(QColor(100, 100, 100), frameWidth));  // Dark gray
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRect(frameX, frameY, frameRectWidth - 1, frameRectHeight - 1);
-
-    // Draw the image inside the frame
-    painter.drawPixmap(imageX, imageY, originalPixmap);
-
-    painter.end();
-    setPixmap(QWizard::WatermarkPixmap, pixmapWithMargin);
+    // The sidebar image, framed. Little room above and below it keeps the wizard low.
+    setPixmap(QWizard::WatermarkPixmap, framedSidebarPixmap(QPixmap(":/images/wizard.png"), 10));
 
     // Create pages
     introPage  = new PatchIntroPage(this);

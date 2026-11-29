@@ -34,6 +34,8 @@
 #include "app/gui/helpers/mpqfiles.h"
 #include "app/gui/helpers/ansilengthvalidator.h"
 #include "app/gui/helpers/highdpi.h"
+#include "app/gui/helpers/wizardwidgets.h"
+#include <QLabel>
 #include <QWizard>
 #include "core/GameData.h"
 #include "core/GameDetection.h"
@@ -930,6 +932,46 @@ private slots:
 		PatchWizard wizard;
 		wizard.show();
 		QVERIFY(wizard.width() >= wizard.height() * 3 / 2);
+	}
+
+	// Each option's "?" explains it in its tooltip
+	void helpLabelExplainsInItsTooltip()
+	{
+		QWidget parent;
+		QLabel* help = createHelpLabel("<b>Explained</b>", &parent);
+		QCOMPARE(help->parentWidget(), &parent);
+		QCOMPARE(help->text(), QString(" ? "));
+		QCOMPARE(help->toolTip(), QString("<b>Explained</b>"));
+		QCOMPARE(help->cursor().shape(), Qt::WhatsThisCursor);
+		QVERIFY(help->styleSheet().contains("#0079ff"));
+	}
+
+	// The sidebar's image sits in a grey frame, with room around it
+	void sidebarFramesItsImage()
+	{
+		QPixmap image(4, 3);
+		image.fill(Qt::red);
+		const QImage sidebar = framedSidebarPixmap(image, 7).toImage();
+
+		// 25 at the sides and 7 above and below, a frame of 1, and 10 inside it
+		QCOMPARE(sidebar.size(), QSize(4 + 2 * (25 + 1 + 10), 3 + 2 * (7 + 1 + 10)));
+		QCOMPARE(sidebar.pixelColor(0, 0).alpha(), 0);
+		QCOMPARE(sidebar.pixelColor(25, 7), QColor(100, 100, 100));
+		QCOMPARE(sidebar.pixelColor(26, 8), QColor(200, 200, 200));
+		QCOMPARE(sidebar.pixelColor(36, 18), QColor(Qt::red));
+		QCOMPARE(sidebar.pixelColor(39, 20), QColor(Qt::red));
+		QCOMPARE(sidebar.pixelColor(40, 21), QColor(200, 200, 200));
+	}
+
+	// The patch wizard has less room above and below its sidebar, which keeps it low
+	void wizardsFrameTheirSidebars()
+	{
+		const QSize image = QPixmap(":/images/wizard.png").size();
+		QVERIFY(!image.isEmpty());
+		PatchWizard patch;
+		QCOMPARE(patch.pixmap(QWizard::WatermarkPixmap).size(), image + QSize(72, 42));
+		SEMPQWizard sempq;
+		QCOMPARE(sempq.pixmap(QWizard::WatermarkPixmap).size(), image + QSize(72, 72));
 	}
 
 	void droppedEntriesStayListed()

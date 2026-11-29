@@ -11,6 +11,7 @@
 
 #include "app/gui/sempqwizard.h"
 #include "app/gui/helpers/appsettings.h"
+#include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/pluginpage.h"
 #include "app/gui/helpers/ansilengthvalidator.h"
 #include "app/gui/helpers/writablefolder.h"
@@ -29,7 +30,6 @@
 #include <QMessageBox>
 #include <QLabel>
 #include <QPixmap>
-#include <QPainter>
 #include <QFileInfo>
 #include <QIcon>
 #include <QScrollArea>
@@ -745,14 +745,7 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
     QLabel *customTargetShuntCountLabel = new QLabel(tr("Shunt Count:"), customTargetContentWidget);
     customTargetShuntCountLabelLayout->addWidget(customTargetShuntCountLabel);
 
-    QLabel *customTargetShuntCountHelp = new QLabel(customTargetContentWidget);
-    customTargetShuntCountHelp->setText(" ? ");
-    customTargetShuntCountHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    customTargetShuntCountHelp->setToolTip(
+    QLabel *customTargetShuntCountHelp = createHelpLabel(
         tr("<b>Shunt Count</b><br><br>"
         "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
         "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
@@ -760,8 +753,7 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
         "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
         "needs to wait for this restart.<br><br>"
         "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
-        "during its startup sequence."));
-    customTargetShuntCountHelp->setCursor(Qt::WhatsThisCursor);
+        "during its startup sequence."), customTargetContentWidget);
     customTargetShuntCountLabelLayout->addWidget(customTargetShuntCountHelp);
     customTargetShuntCountLabelLayout->addStretch();
     customLayout->addLayout(customTargetShuntCountLabelLayout);
@@ -779,18 +771,10 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
     QLabel *customTargetParamsLabel = new QLabel(tr("Command-Line Parameters (optional):"), customTargetContentWidget);
     customTargetParamsLayout->addWidget(customTargetParamsLabel);
 
-    QLabel *customTargetParamsHelp = new QLabel(customTargetContentWidget);
-    customTargetParamsHelp->setText(" ? ");
-    customTargetParamsHelp->setStyleSheet(
-            "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-            "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-            "max-width: 16px; min-height: 16px; max-height: 16px; "
-            "qproperty-alignment: AlignCenter; }");
-    customTargetParamsHelp->setToolTip(
+    QLabel *customTargetParamsHelp = createHelpLabel(
             tr("<b>Command-Line Parameters</b><br><br>"
                "Optional arguments that will be passed to the target executable when it launches.<br><br>"
-               "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."));
-    customTargetParamsHelp->setCursor(Qt::WhatsThisCursor);
+               "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."), customTargetContentWidget);
     customTargetParamsLayout->addWidget(customTargetParamsHelp);
     customTargetParamsLayout->addStretch();
     customLayout->addLayout(customTargetParamsLayout);
@@ -810,14 +794,7 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
         customTargetContentWidget);
     customTargetNoSpawningLayout->addWidget(customTargetNoSpawningCheckbox);
 
-    QLabel *customTargetNoSpawningHelp = new QLabel(customTargetContentWidget);
-    customTargetNoSpawningHelp->setText(" ? ");
-    customTargetNoSpawningHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    customTargetNoSpawningHelp->setToolTip(
+    QLabel *customTargetNoSpawningHelp = createHelpLabel(
         tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
         "By default, MPQDraft injects itself into any child processes created by the game. "
         "This ensures that patches work even if the game launches additional executables.<br><br>"
@@ -825,8 +802,7 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
         "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
         "into them. Enable this flag to prevent injection into child processes.<br><br>"
         "<b>When to disable (default):</b> Most games work fine with child process injection, "
-        "and some games require it for patches to work correctly."));
-    customTargetNoSpawningHelp->setCursor(Qt::WhatsThisCursor);
+        "and some games require it for patches to work correctly."), customTargetContentWidget);
     customTargetNoSpawningLayout->addWidget(customTargetNoSpawningHelp);
 
     customTargetNoSpawningLayout->addStretch();
@@ -839,14 +815,7 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
     customTargetExtendedRedirCheckbox->setChecked(defaultExtendedRedir(nullptr));
     customTargetExtendedRedirLayout->addWidget(customTargetExtendedRedirCheckbox);
 
-    QLabel *customTargetExtendedRedirHelp = new QLabel(customTargetContentWidget);
-    customTargetExtendedRedirHelp->setText(" ? ");
-    customTargetExtendedRedirHelp->setStyleSheet(
-            "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-            "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-            "max-width: 16px; min-height: 16px; max-height: 16px; "
-            "qproperty-alignment: AlignCenter; }");
-    customTargetExtendedRedirHelp->setToolTip(
+    QLabel *customTargetExtendedRedirHelp = createHelpLabel(
             tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
                "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
                "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
@@ -857,8 +826,7 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
                "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
                "require this for mods to work correctly.<br><br>"
                "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
-               "use these Storm functions, or if you experience compatibility issues."));
-    customTargetExtendedRedirHelp->setCursor(Qt::WhatsThisCursor);
+               "use these Storm functions, or if you experience compatibility issues."), customTargetContentWidget);
     customTargetExtendedRedirLayout->addWidget(customTargetExtendedRedirHelp);
 
     customTargetExtendedRedirLayout->addStretch();
@@ -915,20 +883,12 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     QLabel *regKeyLabel = new QLabel(tr("Registry Key:"), customRegContentWidget);
     regKeyLabelLayout->addWidget(regKeyLabel);
 
-    QLabel *regKeyHelp = new QLabel(customRegContentWidget);
-    regKeyHelp->setText(" ? ");
-    regKeyHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    regKeyHelp->setToolTip(
+    QLabel *regKeyHelp = createHelpLabel(
         tr("<b>Registry Key</b><br><br>"
         "The Windows registry path where the game stores its installation information.<br><br>"
         "<b>Example:</b> SOFTWARE\\Blizzard Entertainment\\StarCraft<br><br>"
         "To find this, open Registry Editor (regedit.exe) and navigate to HKEY_LOCAL_MACHINE "
-        "or HKEY_CURRENT_USER to find where your game stores its installation path."));
-    regKeyHelp->setCursor(Qt::WhatsThisCursor);
+        "or HKEY_CURRENT_USER to find where your game stores its installation path."), customRegContentWidget);
     regKeyLabelLayout->addWidget(regKeyHelp);
     regKeyLabelLayout->addStretch();
     customRegLayout->addLayout(regKeyLabelLayout);
@@ -954,14 +914,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     QLabel *regValueLabel = new QLabel(tr("Registry Value Name:"), customRegContentWidget);
     regValueLabelLayout->addWidget(regValueLabel);
 
-    QLabel *regValueHelp = new QLabel(customRegContentWidget);
-    regValueHelp->setText(" ? ");
-    regValueHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    regValueHelp->setToolTip(
+    QLabel *regValueHelp = createHelpLabel(
         tr("<b>Registry Value Name</b><br><br>"
         "The name of the registry value that contains the game's installation path.<br><br>"
         "<b>Common examples:</b>"
@@ -969,8 +922,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
         "<li>InstallPath</li>"
         "<li>Directory</li>"
         "<li>DiabloInstall</li></ul>"
-        "Look in the registry key you specified above to find the exact value name."));
-    regValueHelp->setCursor(Qt::WhatsThisCursor);
+        "Look in the registry key you specified above to find the exact value name."), customRegContentWidget);
     regValueLabelLayout->addWidget(regValueHelp);
     regValueLabelLayout->addStretch();
     customRegLayout->addLayout(regValueLabelLayout);
@@ -996,22 +948,14 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     QLabel *exeFileLabel = new QLabel(tr("Executable file name:"), customRegContentWidget);
     exeFileLabelLayout->addWidget(exeFileLabel);
 
-    QLabel *exeFileHelp = new QLabel(customRegContentWidget);
-    exeFileHelp->setText(" ? ");
-    exeFileHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    exeFileHelp->setToolTip(
+    QLabel *exeFileHelp = createHelpLabel(
         tr("<b>Executable file name</b><br><br>"
         "The name of the game's executable file that will be launched.<br><br>"
         "<b>Example:</b> StarCraft.exe<br><br>"
         "This file will be combined with the path from the registry to create the full "
         "path to the game executable. Make sure to include the .exe extension.<br><br>"
         "<b>Note:</b> This field is unused when 'Registry value contains full path to "
-        "executable' is checked."));
-    exeFileHelp->setCursor(Qt::WhatsThisCursor);
+        "executable' is checked."), customRegContentWidget);
     exeFileLabelLayout->addWidget(exeFileHelp);
     exeFileLabelLayout->addStretch();
     customRegLayout->addLayout(exeFileLabelLayout);
@@ -1036,14 +980,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     QLabel *targetFileLabel = new QLabel(tr("Target file name:"), customRegContentWidget);
     targetFileLabelLayout->addWidget(targetFileLabel);
 
-    QLabel *targetFileHelp = new QLabel(customRegContentWidget);
-    targetFileHelp->setText(" ? ");
-    targetFileHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    targetFileHelp->setToolTip(
+    QLabel *targetFileHelp = createHelpLabel(
         tr("<b>Target file name</b><br><br>"
         "The file that MPQDraft will inject into and patch.<br><br>"
         "<b>Most common case:</b> This is the same as the Executable file name. "
@@ -1051,8 +988,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
         "<b>Special case:</b> Some games use a launcher that starts a different executable. "
         "For example, Diablo II has 'Diablo II.exe' (launcher) and 'Game.exe' (actual game). "
         "In such cases, the Executable Filename is 'Diablo II.exe' and the Target File Name is 'Game.exe'.<br><br>"
-        "<b>Note:</b> This field is unused when 'Registry value contains full path to executable' is checked."));
-    targetFileHelp->setCursor(Qt::WhatsThisCursor);
+        "<b>Note:</b> This field is unused when 'Registry value contains full path to executable' is checked."), customRegContentWidget);
     targetFileLabelLayout->addWidget(targetFileHelp);
     targetFileLabelLayout->addStretch();
     customRegLayout->addLayout(targetFileLabelLayout);
@@ -1081,14 +1017,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     connect(customRegIsFullPathCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onIsFullPathChanged);
     isFullPathLayout->addWidget(customRegIsFullPathCheckbox);
 
-    QLabel *isFullPathHelp = new QLabel(customRegContentWidget);
-    isFullPathHelp->setText(" ? ");
-    isFullPathHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    isFullPathHelp->setToolTip(
+    QLabel *isFullPathHelp = createHelpLabel(
         tr("<b>Registry Value Contains Full Path</b><br><br>"
         "Controls how the registry value is interpreted when the SEMPQ runs on the end user's machine.<br><br>"
         "<b>Unchecked (default):</b> The registry value contains only the installation directory. "
@@ -1100,8 +1029,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
         "<b>Example:</b> If the registry contains 'C:\\Program Files\\StarCraft\\StarCraft.exe', "
         "this path will be used directly.<br><br>"
         "Most games store only the directory path, so leave this unchecked unless you've verified "
-        "that the registry value includes the .exe filename."));
-    isFullPathHelp->setCursor(Qt::WhatsThisCursor);
+        "that the registry value includes the .exe filename."), customRegContentWidget);
     isFullPathLayout->addWidget(isFullPathHelp);
 
     isFullPathRefLabel = new QLabel(customRegContentWidget);
@@ -1118,14 +1046,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     QLabel *shuntCountLabel = new QLabel(tr("Shunt Count:"), customRegContentWidget);
     shuntCountLabelLayout->addWidget(shuntCountLabel);
 
-    QLabel *shuntCountHelp = new QLabel(customRegContentWidget);
-    shuntCountHelp->setText(" ? ");
-    shuntCountHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    shuntCountHelp->setToolTip(
+    QLabel *shuntCountHelp = createHelpLabel(
         tr("<b>Shunt Count</b><br><br>"
         "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
         "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
@@ -1133,8 +1054,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
         "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
         "needs to wait for this restart.<br><br>"
         "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
-        "during its startup sequence."));
-    shuntCountHelp->setCursor(Qt::WhatsThisCursor);
+        "during its startup sequence."), customRegContentWidget);
     shuntCountLabelLayout->addWidget(shuntCountHelp);
     shuntCountLabelLayout->addStretch();
     customRegLayout->addLayout(shuntCountLabelLayout);
@@ -1161,18 +1081,10 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     QLabel *customRegParamsLabel = new QLabel(tr("Command-Line Parameters (optional):"), customRegContentWidget);
     customRegParamsLayout->addWidget(customRegParamsLabel);
 
-    QLabel *customRegParamsHelp = new QLabel(customRegContentWidget);
-    customRegParamsHelp->setText(" ? ");
-    customRegParamsHelp->setStyleSheet(
-            "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-            "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-            "max-width: 16px; min-height: 16px; max-height: 16px; "
-            "qproperty-alignment: AlignCenter; }");
-    customRegParamsHelp->setToolTip(
+    QLabel *customRegParamsHelp = createHelpLabel(
             tr("<b>Command-Line Parameters</b><br><br>"
                "Optional arguments that will be passed to the target executable when it launches.<br><br>"
-               "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."));
-    customRegParamsHelp->setCursor(Qt::WhatsThisCursor);
+               "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."), customRegContentWidget);
     customRegParamsLayout->addWidget(customRegParamsHelp);
     customRegParamsLayout->addStretch();
     customRegLayout->addLayout(customRegParamsLayout);
@@ -1192,14 +1104,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
         customRegContentWidget);
     noSpawningLayout->addWidget(customRegNoSpawningCheckbox);
 
-    QLabel *noSpawningHelp = new QLabel(customRegContentWidget);
-    noSpawningHelp->setText(" ? ");
-    noSpawningHelp->setStyleSheet(
-        "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-        "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-        "max-width: 16px; min-height: 16px; max-height: 16px; "
-        "qproperty-alignment: AlignCenter; }");
-    noSpawningHelp->setToolTip(
+    QLabel *noSpawningHelp = createHelpLabel(
         tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
         "By default, MPQDraft injects itself into any child processes created by the game. "
         "This ensures that patches work even if the game launches additional executables.<br><br>"
@@ -1207,8 +1112,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
         "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
         "into them. Enable this flag to prevent injection into child processes.<br><br>"
         "<b>When to disable (default):</b> Most games work fine with child process injection, "
-        "and some games require it for patches to work correctly."));
-    noSpawningHelp->setCursor(Qt::WhatsThisCursor);
+        "and some games require it for patches to work correctly."), customRegContentWidget);
     noSpawningLayout->addWidget(noSpawningHelp);
 
     noSpawningRefLabel = new QLabel(customRegContentWidget);
@@ -1225,14 +1129,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     customRegExtendedRedirCheckbox->setChecked(defaultExtendedRedir(nullptr));
     customRegExtendedRedirLayout->addWidget(customRegExtendedRedirCheckbox);
 
-    QLabel *customRegExtendedRedirHelp = new QLabel(customRegContentWidget);
-    customRegExtendedRedirHelp->setText(" ? ");
-    customRegExtendedRedirHelp->setStyleSheet(
-            "QLabel { background-color: #0079ff; color: white; border-radius: 10px; "
-            "font-weight: bold; font-size: 12px; padding: 2px; min-width: 16px; "
-            "max-width: 16px; min-height: 16px; max-height: 16px; "
-            "qproperty-alignment: AlignCenter; }");
-    customRegExtendedRedirHelp->setToolTip(
+    QLabel *customRegExtendedRedirHelp = createHelpLabel(
             tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
                "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
                "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
@@ -1243,8 +1140,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
                "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
                "require this for mods to work correctly.<br><br>"
                "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
-               "use these Storm functions, or if you experience compatibility issues."));
-    customRegExtendedRedirHelp->setCursor(Qt::WhatsThisCursor);
+               "use these Storm functions, or if you experience compatibility issues."), customRegContentWidget);
     customRegExtendedRedirLayout->addWidget(customRegExtendedRedirHelp);
 
     extendedRedirRefLabel = new QLabel(customRegContentWidget);
@@ -2315,42 +2211,8 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     // Set window icon (needed after setWindowFlags resets it)
     setWindowIcon(QIcon(":/icons/mpqdraft.ico"));
 
-    // Set the wizard sidebar image with margin and frame
-    QPixmap originalPixmap(":/images/wizard.png");
-    int innerMargin = 10;  // Space between frame and image
-    int outerMargin = 25;  // Space between canvas edge and frame
-    int frameWidth = 1;
-
-    // Calculate total canvas size
-    QPixmap pixmapWithMargin(originalPixmap.width()  + innerMargin * 2 + frameWidth * 2 + outerMargin * 2,
-                             originalPixmap.height() + innerMargin * 2 + frameWidth * 2 + outerMargin * 2);
-    pixmapWithMargin.fill(Qt::transparent);
-    QPainter painter(&pixmapWithMargin);
-    painter.setRenderHint(QPainter::Antialiasing, false);
-
-    // Calculate positions
-    int frameX = outerMargin;
-    int frameY = outerMargin;
-    int frameRectWidth  = originalPixmap.width()  + innerMargin * 2 + frameWidth * 2;
-    int frameRectHeight = originalPixmap.height() + innerMargin * 2 + frameWidth * 2;
-    int imageX = outerMargin + frameWidth + innerMargin;
-    int imageY = outerMargin + frameWidth + innerMargin;
-
-    // Draw the background inside the frame (light gray)
-    painter.fillRect(frameX + frameWidth, frameY + frameWidth,
-                     frameRectWidth - frameWidth * 2, frameRectHeight - frameWidth * 2,
-                     QColor(200, 200, 200));
-
-    // Draw the frame border
-    painter.setPen(QPen(QColor(100, 100, 100), frameWidth));  // Dark gray
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRect(frameX, frameY, frameRectWidth - 1, frameRectHeight - 1);
-
-    // Draw the image inside the frame
-    painter.drawPixmap(imageX, imageY, originalPixmap);
-
-    painter.end();
-    setPixmap(QWizard::WatermarkPixmap, pixmapWithMargin);
+    // The sidebar image, framed
+    setPixmap(QWizard::WatermarkPixmap, framedSidebarPixmap(QPixmap(":/images/wizard.png"), 25));
 
     // Create pages
     introPage    = new SEMPQIntroPage(this);

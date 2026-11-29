@@ -314,6 +314,7 @@ if(BUILD_GUI)
         app/gui/helpers/droppedfiles.cpp
         app/gui/helpers/mpqfiles.cpp
         app/gui/helpers/qttranslations.cpp
+        app/gui/helpers/wizardwidgets.cpp
     )
     target_link_libraries(mpqdraft_gui PUBLIC
         mpqdraft_app
