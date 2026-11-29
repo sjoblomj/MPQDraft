@@ -192,6 +192,28 @@ private slots:
 		QVERIFY(run.bFinished);
 		QVERIFY(run.bPatcherResult);
 	}
+
+	// The game counts as the target however its path was written, as long as
+	// it's the same file: here through a folder and "..", and by its short name
+	void theTargetIsFoundByItsFileNotItsPath_data()
+	{
+		QTest::addColumn<QString>("path");
+		QTest::newRow("through ..") << besideTests("kernel/full/../full/DummyGame.exe");
+		char szShort[MAX_PATH] = "";
+		const QString full = besideTests("kernel/full/DummyGame.exe");
+		if (GetShortPathNameA(full.toLocal8Bit().constData(), szShort, sizeof(szShort)) && QString::fromLocal8Bit(szShort) != full)
+			QTest::newRow("short name") << QString::fromLocal8Bit(szShort);
+	}
+
+	void theTargetIsFoundByItsFileNotItsPath()
+	{
+		QFETCH(QString, path);
+		programOverride = path;
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
 };
 
 QTEST_GUILESS_MAIN(KernelProcessesTests)

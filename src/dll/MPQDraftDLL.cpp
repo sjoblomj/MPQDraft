@@ -279,10 +279,35 @@ BOOL LoadContext()
 	return TRUE;
 }
 
-// Whether this process runs the game's program. Get the handle of the executable module and compare it to the module of the one we want. Usually if they're not the same the target module won't even be loaded, but perhaps in some rare circumstances it will be, so it's best to get both and compare the two.
+// Which file a handle is of, as its volume and its index there
+static BOOL GetFileIdentity(IN HANDLE hFile, OUT BY_HANDLE_FILE_INFORMATION &info)
+{
+	if (hFile == INVALID_HANDLE_VALUE)
+		return FALSE;
+	const BOOL bRetVal = GetFileInformationByHandle(hFile, &info);
+	CloseHandle(hFile);
+	return bRetVal;
+}
+
+// Whether this process runs the game's program. The executable module is compared to the module of the one we want, which is loaded if its path is written the way Windows wrote it, and otherwise the two files are: the target may have been given by its short name, through a junction, or from a subst drive.
 static BOOL IsTargetProgram()
 {
-	return GetModuleHandleA(NULL) == GetModuleHandleA(g_patch.lpPatchContext->szTargetPath);
+	LPCSTR lpszTarget = g_patch.lpPatchContext->szTargetPath;
+	if (GetModuleHandleA(NULL) == GetModuleHandleA(lpszTarget))
+		return TRUE;
+
+	WCHAR szSelf[MAX_PATH + 1];
+	const DWORD nSelf = GetModuleFileNameW(NULL, szSelf, MAX_PATH + 1);
+	if (!nSelf || nSelf > MAX_PATH)
+		return FALSE;
+
+	const DWORD dwShare = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+	BY_HANDLE_FILE_INFORMATION self, target;
+	if (!GetFileIdentity(CreateFileW(szSelf, 0, dwShare, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL), self)
+		|| !GetFileIdentity(CreateFileA(lpszTarget, 0, dwShare, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL), target))
+		return FALSE;
+	return self.dwVolumeSerialNumber == target.dwVolumeSerialNumber
+		&& self.nFileIndexHigh == target.nFileIndexHigh && self.nFileIndexLow == target.nFileIndexLow;
 }
 
 // Determines whether this is the process we want to patch, based on several different settings
