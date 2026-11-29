@@ -238,6 +238,21 @@ private slots:
 		}
 	}
 
+	// A SEMPQ is made where the game may not be, so it goes by the launcher's
+	// file name alone, and the stub looks for the game on the player's computer
+	void aSEMPQsLauncherIsKnownByItsNameAlone()
+	{
+		QCOMPARE(launcherGameFileName("Diablo II.exe"), std::string("Game.exe"));
+		QCOMPARE(launcherGameFileName("C:\\Nowhere\\WARCRAFT III.EXE"), std::string("War3.exe"));
+		QCOMPARE(launcherGameFileName("C:\\Nowhere\\Game.exe"), std::string());
+		QCOMPARE(launcherGameFileName("Other.exe"), std::string());
+
+		const PatchTarget target = sempqTargetForPath("C:\\Nowhere\\Diablo II.exe");
+		QVERIFY(!target.useRegistry);
+		QCOMPARE(target.programPath, std::string("C:\\Nowhere\\Diablo II.exe"));
+		QCOMPARE(target.targetFileName, std::string("Game.exe"));
+	}
+
 	void aProgramByItsPathIsItsOwnTarget()
 	{
 		const QString game = createFile("sc/StarCraft.exe");

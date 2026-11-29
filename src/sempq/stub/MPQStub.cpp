@@ -119,6 +119,10 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 		if (!joinPath(folder.c_str(), patchTarget.lpszSpawnFileName, szSpawnPath, sizeof(szSpawnPath)) ||
 			!joinPath(folder.c_str(), lpszTargetFile, szTargetPath, sizeof(szTargetPath)))
 			return FALSE;
+
+		// A launcher, such as Diablo II's, without its game beside it is patched itself, as MPQDraft patches it. The SEMPQ names the game whether or not its maker had it.
+		if (!PathFileExistsA(szTargetPath) && PathFileExistsA(szSpawnPath))
+			strcpy(szTargetPath, szSpawnPath);
 	}
 
 	// Verify the paths are correct

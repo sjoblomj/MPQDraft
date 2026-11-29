@@ -58,6 +58,12 @@ std::string patchTargetForProgram(const std::string& programPath);
 // patched itself.
 std::string launchedGameFileName(const std::string& programPath);
 
+// The file name of the game that a launcher by this file name starts, whether or
+// not it's there, or an empty string for any other program. A SEMPQ goes by
+// this, as it may be made where the game isn't, and its stub looks for the game
+// on the player's computer.
+std::string launcherGameFileName(const std::string& programPath);
+
 // The program of a supported game's component as installed on this computer, in
 // UTF-8, found through its game's registry entry, or an empty string if it isn't
 std::string locateInstalledProgram(const GameComponent& component);

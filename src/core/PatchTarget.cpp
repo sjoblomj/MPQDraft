@@ -35,6 +35,14 @@ PatchTarget patchTargetForPath(const std::string& programPath)
 	return target;
 }
 
+PatchTarget sempqTargetForPath(const std::string& programPath)
+{
+	PatchTarget target;
+	target.programPath = programPath;
+	target.targetFileName = launcherGameFileName(programPath);
+	return target;
+}
+
 std::string targetProgramPath(const PatchTarget& target)
 {
 	if (target.targetFileName.empty())

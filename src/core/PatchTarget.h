@@ -57,6 +57,12 @@ PatchTarget patchTargetForComponent(const SupportedGame& game, const GameCompone
 // the game beside it (see launchedGameFileName).
 PatchTarget patchTargetForPath(const std::string& programPath);
 
+// As patchTargetForPath, for a SEMPQ: a launcher's game is known by the
+// launcher's file name alone (see launcherGameFileName), as the SEMPQ may be
+// made where the game isn't. Its stub patches the launcher itself where the
+// player has no game beside it.
+PatchTarget sempqTargetForPath(const std::string& programPath);
+
 // For a target found by its path: the path of the program the MPQs and plugins
 // are for, which is the target file beside the program, or the program itself
 std::string targetProgramPath(const PatchTarget& target);

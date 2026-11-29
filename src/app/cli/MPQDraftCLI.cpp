@@ -435,8 +435,8 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 			break;
 
 		case SEMPQTargetMode::CustomTarget:
-			// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-			params.target = patchTargetForPath(cmd.targetPath);
+			// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched, where the player has it
+			params.target = sempqTargetForPath(cmd.targetPath);
 			break;
 	}
 

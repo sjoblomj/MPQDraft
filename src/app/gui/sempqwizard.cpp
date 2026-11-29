@@ -2129,9 +2129,9 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
         }
     }
 
-    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched, where the player has it
     if (!params.target.useRegistry) {
-        params.target.targetFileName = launchedGameFileName(params.target.programPath);
+        params.target.targetFileName = launcherGameFileName(params.target.programPath);
     }
 
     return true;

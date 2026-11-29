@@ -83,6 +83,25 @@ private slots:
 		QVERIFY(run.bFinished);
 	}
 
+	// A SEMPQ for a launcher, such as Diablo II's, keeps the game's file name,
+	// as it can be made where the game isn't. Where the player has no game
+	// beside the launcher, the launcher is patched itself, as MPQDraft does.
+	void aSEMPQPatchesALauncherWithoutItsGameItself()
+	{
+		copyGameTo("game");
+		QVERIFY(QFile::rename(inTemp("game/DummyGame.exe"), inTemp("game/Diablo II.exe")));
+		const QString mod = writeSEMPQMod();
+		adjustSEMPQ = [&](SEMPQCreationParams& params) {
+			params.mpqPath = mod.toStdString();
+			params.target.programPath = inTemp("game/Diablo II.exe").toStdString();
+			params.target.targetFileName = "Game.exe";
+		};
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
 	// The SEMPQ would be saved over the program it starts, if the path were
 	// taken from the folder MPQDraft was started in
 	void aSEMPQIsntSavedOverTheProgramItStartsByARelativePath()

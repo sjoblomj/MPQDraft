@@ -193,9 +193,26 @@ static std::string lowerCase(std::string text) {
     return text;
 }
 
-std::string patchTargetForProgram(const std::string& programPath) {
+// Where the program's file name starts
+static size_t fileNameStart(const std::string& programPath) {
     const size_t separator = programPath.find_last_of("\\/");
-    const size_t nameStart = separator == std::string::npos ? 0 : separator + 1;
+    return separator == std::string::npos ? 0 : separator + 1;
+}
+
+std::string launcherGameFileName(const std::string& programPath) {
+    const std::string fileName = lowerCase(programPath.substr(fileNameStart(programPath)));
+    for (const SupportedGame& game : getSupportedGames()) {
+        for (const GameComponent& component : game.components) {
+            if (lowerCase(component.fileName) == fileName && lowerCase(component.targetFileName) != fileName) {
+                return component.targetFileName;
+            }
+        }
+    }
+    return std::string();
+}
+
+std::string patchTargetForProgram(const std::string& programPath) {
+    const size_t nameStart = fileNameStart(programPath);
     const std::string fileName = lowerCase(programPath.substr(nameStart));
 
     for (const SupportedGame& game : getSupportedGames()) {

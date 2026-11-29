@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- A SEMPQ for Diablo II or Warcraft III with the launcher as its program now patches the game, also when it was made on a computer without the game, or from another folder on the command line. Where the player has no game beside the launcher, the launcher is patched, rather than the SEMPQ failing.
 - A game given by its short name, through a junction or from a substituted drive is now patched, rather than started without the mod.
 - On Japanese, Chinese and Korean Windows, a SEMPQ whose name ends in certain letters is no longer refused for not ending in .exe, a SEMPQ in a folder whose name ends in such a letter is made in that folder, and a plugin's file whose name has such a letter is unpacked under its own name.
 - A game is no longer started with how MPQDraft or the SEMPQ itself was started, such as minimized from a shortcut, or with the command line's output redirected to a file.
