@@ -12,6 +12,10 @@
 // the answer is the system's own, such as which paths are full ones, it's
 // asked of a path that's the same kind on every system.
 
+#ifdef _WIN32
+// Before Qt, whose qresource.h has the same include guard
+#include "common/QResource.h"
+#endif
 #include <QtTest>
 #include <QDir>
 #include <QFile>
@@ -47,6 +51,20 @@ private:
 	}
 
 private slots:
+#ifdef _WIN32
+	// On Windows, temporary files are made in the run's folder, as MPQDraft makes them
+	void initTestCase()
+	{
+		QResourceInitialize();
+	}
+
+	void cleanupTestCase()
+	{
+		DeleteTemporaryFiles();
+		QResourceDestroy();
+	}
+#endif
+
 	void init()
 	{
 		tempDir.reset(new QTemporaryDir());

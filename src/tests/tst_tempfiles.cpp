@@ -13,6 +13,8 @@
 #include <windows.h>
 // Before Qt's headers, as Qt's qresource.h uses the same include guard
 #include "common/QResource.h"
+#include "core/GameReports.h"
+#include "core/System.h"
 #include <QtTest>
 #include <QFile>
 #include <QTemporaryDir>
@@ -154,6 +156,18 @@ private slots:
 		QFile file(path);
 		QVERIFY(file.open(QIODevice::ReadOnly));
 		QCOMPARE(file.readAll(), QByteArray("module"));
+	}
+
+	// So that one left by a run that was ended is deleted with the rest of it
+	void temporaryFilesGoInTheRunsFolder()
+	{
+		const QString file = QString::fromLocal8Bit(createTemporaryFile("tst").c_str());
+		QVERIFY(!file.isEmpty());
+		QVERIFY(QFileInfo(file).isFile());
+		QCOMPARE(QDir::toNativeSeparators(QFileInfo(file).absolutePath()), thisRunsFolder());
+
+		const QString reportFile = QString::fromLocal8Bit(createGameReportFile().c_str());
+		QCOMPARE(QDir::toNativeSeparators(QFileInfo(reportFile).absolutePath()), thisRunsFolder());
 	}
 
 	void theRunsFolderIsDeletedWithItsFiles()

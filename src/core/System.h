@@ -55,8 +55,11 @@ bool makeFullPathUtf8(const std::string &path, std::string &fullPath);
 // The same, or the path as it is if it can't be made full
 std::string fullPathUtf8(const std::string &path);
 
-// A new, empty file in the temporary folder, whose name starts with the prefix
-// (at most three letters), or an empty string if it can't be made
+// A new, empty file for temporary use, whose name starts with the prefix (at
+// most three letters), or an empty string if it can't be made. On Windows, it's
+// in the run's own folder (see GetTemporaryFolder), so it's deleted with it,
+// also when the run was ended before it could delete it itself. There,
+// QResourceInitialize has to have been called.
 std::string createTemporaryFile(const char *lpszPrefix);
 
 // --- The registry -----------------------------------------------------------

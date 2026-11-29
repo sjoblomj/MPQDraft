@@ -9,6 +9,7 @@
 // System_win.cpp : System.h with Windows
 
 #include "core/System.h"
+#include "common/QResource.h"
 #include "core/TextEncoding.h"
 #include "common/FunctionCast.h"
 #include "common/QDebug.h"
@@ -95,9 +96,9 @@ std::string fullPathUtf8(const std::string &path)
 
 std::string createTemporaryFile(const char *lpszPrefix)
 {
-	char szFolder[MAX_PATH] = "", szPath[MAX_PATH] = "";
-	const DWORD nLength = GetTempPathA(sizeof(szFolder), szFolder);
-	if (!nLength || nLength >= sizeof(szFolder) || !GetTempFileNameA(szFolder, lpszPrefix, 0, szPath))
+	// In the run's own folder, which is deleted as the run ends, or by the next run if this one was ended
+	char szFolder[MAX_PATH + 1] = "", szPath[MAX_PATH] = "";
+	if (!GetTemporaryFolder(szFolder) || !GetTempFileNameA(szFolder, lpszPrefix, 0, szPath))
 		return std::string();
 	return szPath;
 }

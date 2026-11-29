@@ -103,6 +103,10 @@
         <translation>临时文件夹的路径过长。</translation>
     </message>
     <message>
+        <source>No folder for temporary files could be made.</source>
+        <translation>无法创建临时文件夹。</translation>
+    </message>
+    <message>
         <source>The plugin&apos;s settings couldn&apos;t be written to %1.</source>
         <translation>无法将插件设置写入 %1。</translation>
     </message>

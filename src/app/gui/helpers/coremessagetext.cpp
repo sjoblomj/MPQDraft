@@ -46,6 +46,7 @@ QString coreMessageTemplate(CoreMessageCode code)
     case CoreMessageCode::PluginsInACircle: return CoreMessages::tr("The plugins %1 can't be used together: each has to be loaded after another of them.");
     case CoreMessageCode::SettingFilePathTooLong: return CoreMessages::tr("'%1': the file's path is too long.");
     case CoreMessageCode::TempFolderPathTooLong: return CoreMessages::tr("The folder for temporary files has too long a path.");
+    case CoreMessageCode::NoTempFolder: return CoreMessages::tr("No folder for temporary files could be made.");
     case CoreMessageCode::SettingsNotWritten: return CoreMessages::tr("The plugin's settings couldn't be written to %1.");
     case CoreMessageCode::OptionWithoutEquals: return CoreMessages::tr("The plugin option '%1' has no '=', as in name=value.");
     case CoreMessageCode::OptionUnknownPlugin: return CoreMessages::tr("No selected plugin has the ID '%1', given in the plugin option '%2'.");

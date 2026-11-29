@@ -50,6 +50,7 @@
 	/* Plugin settings */ \
 	X(SettingFilePathTooLong, "'%1': the file's path is too long.") \
 	X(TempFolderPathTooLong, "The folder for temporary files has too long a path.") \
+	X(NoTempFolder, "No folder for temporary files could be made.") \
 	X(SettingsNotWritten, "The plugin's settings couldn't be written to %1.") \
 	X(OptionWithoutEquals, "The plugin option '%1' has no '=', as in name=value.") \
 	X(OptionUnknownPlugin, "No selected plugin has the ID '%1', given in the plugin option '%2'.") \

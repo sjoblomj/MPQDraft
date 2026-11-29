@@ -103,6 +103,10 @@
         <translation>Mappen för tillfälliga filer har för lång sökväg.</translation>
     </message>
     <message>
+        <source>No folder for temporary files could be made.</source>
+        <translation>Ingen mapp för tillfälliga filer kunde skapas.</translation>
+    </message>
+    <message>
         <source>The plugin&apos;s settings couldn&apos;t be written to %1.</source>
         <translation>Insticksmodulens inställningar kunde inte skrivas till %1.</translation>
     </message>

@@ -10,6 +10,7 @@
 // resources. See SEMPQCreator.cpp for what's the same on every system.
 
 #include "sempq/SEMPQCreator.h"
+#include "core/System.h"
 #include "core/CodePageText.h"
 #include "core/MPQDraftPlugin.h"
 #include "sempq/SEMPQData.h"
@@ -460,13 +461,14 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	// First, extract the MPQDraft patcher DLL to a temporary file.
 	// This DLL is REQUIRED for the SEMPQ to function - the stub executable
 	// loads it to perform the actual patching.
-	char szTempFolder[MAX_PATH + 1], szPatcherDLLPath[MAX_PATH + 1];
-	const DWORD nTempFolder = GetTempPathA(sizeof(szTempFolder), szTempFolder);
-	if (!nTempFolder || nTempFolder >= sizeof(szTempFolder) || !GetTempFileNameA(szTempFolder, "MPQ", 0, szPatcherDLLPath))
+	char szPatcherDLLPath[MAX_PATH + 1];
+	const std::string patcherDLLPath = createTemporaryFile("MPQ");
+	if (patcherDLLPath.empty() || patcherDLLPath.size() >= sizeof(szPatcherDLLPath))
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantExtractPatcher);
 		return false;
 	}
+	strcpy(szPatcherDLLPath, patcherDLLPath.c_str());
 	if (!binaries.writePatcherDLL || !binaries.writePatcherDLL(szPatcherDLLPath))
 	{
 		DeleteFileA(szPatcherDLLPath);
@@ -545,9 +547,10 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 		}
 		const std::string text = FormatModuleNames(named);
 
-		char szTempDir[MAX_PATH], szNamesPath[MAX_PATH];
-		if (GetTempPathA(sizeof(szTempDir), szTempDir) && GetTempFileNameA(szTempDir, "MQD", 0, szNamesPath))
+		const std::string namesPath = createTemporaryFile("MQD");
+		if (!namesPath.empty())
 		{
+			const char *szNamesPath = namesPath.c_str();
 			HANDLE hNames = CreateFileA(szNamesPath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
 			DWORD nWritten = 0;
 			if (hNames != INVALID_HANDLE_VALUE)

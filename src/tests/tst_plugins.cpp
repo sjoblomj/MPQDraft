@@ -1198,6 +1198,18 @@ private slots:
 		QCOMPARE((int)modules.size(), 1);
 	}
 
+	// It would be written to whatever folder MPQDraft is in, and stay there
+	void settingsNeedAFolderForTheirFile()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(!manager.getSettingModules(newStylePluginPath(), {}, "", modules, errorMessage));
+		QCOMPARE(errorMessage.code, CoreMessageCode::NoTempFolder);
+		QVERIFY(modules.empty());
+	}
+
 	void invalidSettingsGiveNoModules()
 	{
 		QTemporaryDir temp;

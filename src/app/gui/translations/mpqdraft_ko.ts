@@ -103,6 +103,10 @@
         <translation>임시 파일 폴더의 경로가 너무 깁니다.</translation>
     </message>
     <message>
+        <source>No folder for temporary files could be made.</source>
+        <translation>임시 파일 폴더를 만들 수 없습니다.</translation>
+    </message>
+    <message>
         <source>The plugin&apos;s settings couldn&apos;t be written to %1.</source>
         <translation>플러그인 설정을 %1에 쓸 수 없습니다.</translation>
     </message>

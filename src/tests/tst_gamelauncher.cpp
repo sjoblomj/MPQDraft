@@ -10,6 +10,8 @@
 // start games with, with the kernel tests' dummy game
 
 #include <windows.h>
+// Before Qt, whose qresource.h has the same include guard
+#include "common/QResource.h"
 #include <QtTest>
 #include <QDir>
 #include <QFile>
@@ -71,6 +73,18 @@ private:
 	}
 
 private slots:
+	// The report file is made in the run's folder for temporary files, as MPQDraft makes it
+	void initTestCase()
+	{
+		QResourceInitialize();
+	}
+
+	void cleanupTestCase()
+	{
+		DeleteTemporaryFiles();
+		QResourceDestroy();
+	}
+
 	void init()
 	{
 		tempDir.reset(new QTemporaryDir());

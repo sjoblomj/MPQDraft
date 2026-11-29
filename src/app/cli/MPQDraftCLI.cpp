@@ -20,6 +20,7 @@
 #include "app/cli/MPQDraftCLI.h"
 #include "app/cli/Console.h"
 #include "app/cli/CommandParser.h"
+#include "core/System.h"
 #include "core/PluginManager.h"
 #include "core/TextEncoding.h"
 #include "core/GameData.h"
@@ -37,7 +38,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // Helper functions
 
-// Helper for case-insensitive string comparison
 // A new, empty folder for temporary files, which is deleted with everything in it
 // when this goes out of scope. path is empty if it couldn't be made.
 class TemporaryFolder
@@ -47,13 +47,14 @@ public:
 
 	TemporaryFolder()
 	{
-		char szTempDir[MAX_PATH], szName[MAX_PATH];
-		if (!GetTempPathA(sizeof(szTempDir), szTempDir) || !GetTempFileNameA(szTempDir, "MQD", 0, szName))
+		// In the run's own folder, so that one left by a run that was ended is deleted by the next
+		const std::string name = createTemporaryFile("MQD");
+		if (name.empty())
 			return;
-		// GetTempFileName makes a file with a unique name, which becomes the folder
-		DeleteFileA(szName);
-		if (CreateDirectoryA(szName, NULL))
-			path = szName;
+		// createTemporaryFile makes a file with a unique name, which becomes the folder
+		DeleteFileA(name.c_str());
+		if (CreateDirectoryA(name.c_str(), NULL))
+			path = name;
 	}
 
 	~TemporaryFolder()

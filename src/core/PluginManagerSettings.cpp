@@ -89,6 +89,11 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
     if (settings.empty()) {
         return true;
     }
+    // The file of values would otherwise be written to whichever folder MPQDraft is in, and stay there
+    if (tempDir.empty()) {
+        error = CoreMessage(CoreMessageCode::NoTempFolder);
+        return false;
+    }
 
     std::vector<MPQDRAFTPLUGINMODULE> settingModules;
     std::vector<std::pair<std::string, std::string>> otherValues;
