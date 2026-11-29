@@ -41,15 +41,19 @@ BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
 
 	memcpy(lpStubData, lpStubDataPtr, *lpdwDataSize);
 
-	// Adjust PATCHTARGETEX pointers
-	lpStubData->patchTarget.lpszRegistryKey += (UINT_PTR)&lpStubData->patchTarget;
-	lpStubData->patchTarget.lpszRegistryValue += (UINT_PTR)&lpStubData->patchTarget;
-
-	lpStubData->patchTarget.lpszTargetPath += (UINT_PTR)&lpStubData->patchTarget;
-	lpStubData->patchTarget.lpszTargetFileName += (UINT_PTR)&lpStubData->patchTarget;
-	lpStubData->patchTarget.lpszSpawnFileName += (UINT_PTR)&lpStubData->patchTarget;
-
-	lpStubData->patchTarget.lpszArguments += (UINT_PTR)&lpStubData->patchTarget;
+	// Each string is at an offset from PATCHTARGETEX, which has to be after it, inside the data, and end there, so damaged data is found corrupted rather than read outside it
+	PATCHTARGETEX &target = lpStubData->patchTarget;
+	const char *lpBase = (const char *)&target;
+	const UINT_PTR nRoom = (UINT_PTR)((const char *)lpStubData + STUBDATASIZE - lpBase);
+	LPCSTR *lplpszStrings[] = {&target.lpszRegistryKey, &target.lpszRegistryValue, &target.lpszTargetPath,
+		&target.lpszTargetFileName, &target.lpszSpawnFileName, &target.lpszArguments};
+	for (size_t i = 0; i < sizeof(lplpszStrings) / sizeof(lplpszStrings[0]); i++)
+	{
+		const UINT_PTR nOffset = (UINT_PTR)*lplpszStrings[i];
+		if (nOffset < sizeof(PATCHTARGETEX) || nOffset >= nRoom || !memchr(lpBase + nOffset, '\0', nRoom - nOffset))
+			return FALSE;
+		*lplpszStrings[i] = lpBase + nOffset;
+	}
 
 	return TRUE;
 }
@@ -97,7 +101,7 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 		// If the key isn't the full path, we need to append the filenames
 		LPCSTR lpszSpawnFile = patchTarget.bValueIsFileName ? NULL : patchTarget.lpszSpawnFileName;
 		LPCSTR lpszTargetFile = patchTarget.bValueIsFileName ? NULL : patchTarget.lpszTargetFileName;
-		if (!patchTarget.bValueIsFileName && !lpszTargetFile)	// If it's NULL, it's same as spawn
+		if (!patchTarget.bValueIsFileName && !*lpszTargetFile)	// If it's empty, it's the same as spawn
 			lpszTargetFile = patchTarget.lpszSpawnFileName;
 
 		if (!joinPath(szValue, lpszSpawnFile, szSpawnPath, sizeof(szSpawnPath)) ||
@@ -107,7 +111,7 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	else
 	{
 		// It doesn't use the registry, so the program is in the folder given. One given as a relative path is taken from the SEMPQ's own folder, rather than whichever folder it was started in, so a mod can be put in the game's folder and name the game alone.
-		LPCSTR lpszTargetFile = patchTarget.lpszTargetFileName ? patchTarget.lpszTargetFileName : patchTarget.lpszSpawnFileName;	// If it's NULL, it's same as spawn
+		LPCSTR lpszTargetFile = *patchTarget.lpszTargetFileName ? patchTarget.lpszTargetFileName : patchTarget.lpszSpawnFileName;	// If it's empty, it's the same as spawn
 
 		char szOwnFolder[MAX_PATH + 1] = "";
 		const DWORD nOwnPath = GetModuleFileNameA(NULL, szOwnFolder, MAX_PATH);
@@ -341,8 +345,19 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 		szTargetPath[MAX_PATH + 1], szSpawnPath[MAX_PATH + 1],
 		szMessage[MAX_PATH + 1];
 
-	// Get the name of the SEMPQ
-	GetModuleFileNameA(NULL, szMPQPath, MAX_PATH);
+	// Get the name of the SEMPQ, which the patcher can only open by a path in the system code page that fits
+	const DWORD nMPQPath = GetModuleFileNameA(NULL, szMPQPath, MAX_PATH + 1);
+	WCHAR szWidePath[MAX_PATH + 2];
+	const DWORD nWidePath = GetModuleFileNameW(NULL, szWidePath, MAX_PATH + 2);
+	BOOL bUsedDefault = FALSE;
+	char szCheck[MAX_PATH + 1];
+	if (!nMPQPath || nMPQPath > MAX_PATH || !nWidePath || nWidePath > MAX_PATH
+		|| !WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, szWidePath, -1, szCheck, sizeof(szCheck), NULL, &bUsedDefault) || bUsedDefault)
+	{
+		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ's path is too long, or has letters that this version of Windows can't use in it. Move or rename it, and try again.",
+			lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
+		return 1;
+	}
 
 
 	// Find the patch target and its paths
@@ -354,7 +369,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 		return 1;
 	}
 
-	BOOL bCorrupted = TRUE;
+	BOOL bCorrupted = TRUE, bPatched = FALSE;
 
 	// Find the EFS file
 	LPVOID lpvSEMPQMapping = NULL;
@@ -390,6 +405,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 					if (launcher.start())
 						launcher.wait();
 					ShowPatchProblem(launcher, lpStubData->szCustomName);
+					bPatched = launcher.succeeded();
 				}
 
 				bCorrupted = FALSE;
@@ -414,5 +430,6 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 		return 1;
 	}
 
-	return 0;
+	// So that whatever started the SEMPQ, such as a script, can tell
+	return bPatched ? 0 : 1;
 }

@@ -23,6 +23,18 @@ private slots:
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
 		QCOMPARE(run.value("read.only-base.txt"), QString("base-only"));
+		QCOMPARE(run.dwExitCode, (DWORD)0);
+	}
+
+	// A script that starts the SEMPQ can tell that it didn't patch the game
+	void aSEMPQThatDidNotPatchTheGameEndsWithAnError()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "silentfail");
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bFinished);
+		QVERIFY2(run.sempqMessage.contains("Stopped the game"), qPrintable(run.sempqMessage));
+		QCOMPARE(run.dwExitCode, (DWORD)1);
 	}
 
 	void aSEMPQAppliesItsMPQWithLongParameters_data()

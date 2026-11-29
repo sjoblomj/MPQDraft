@@ -54,6 +54,10 @@ struct GameRun
 	BOOL bStarted = FALSE;
 	DWORD dwStartThread = 0;
 	bool bFinishedWhenStarted = false;
+	// With runSEMPQ: the SEMPQ's exit code
+	DWORD dwExitCode = (DWORD)-1;
+	// With runSEMPQ: the text of the message box the SEMPQ showed, which was closed, if it showed one
+	QString sempqMessage;
 	// With runGameCollecting: what was reported, by the plugins and the patcher itself
 	std::vector<GameReport> reports;
 	QMultiMap<QString, QString> report;
@@ -669,19 +673,58 @@ protected:
 		std::string commandLine = "\"" + params.outputPath + "\"";
 		if (!CreateProcessA(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, nativePath(tempDir->path()).toLocal8Bit().constData(), &si, &pi))
 			return run;
-		if (WaitForSingleObject(pi.hProcess, DEFAULT_TIMEOUT_MS) != WAIT_OBJECT_0)
+		// A message box the SEMPQ shows itself is read and closed, so that it ends
+		bool bEnded = false;
+		for (const DWORD dwStart = GetTickCount(); GetTickCount() - dwStart < (DWORD)DEFAULT_TIMEOUT_MS;)
+		{
+			if (WaitForSingleObject(pi.hProcess, 200) == WAIT_OBJECT_0)
+			{
+				bEnded = true;
+				break;
+			}
+			const QString message = closeMessageBoxOf(pi.dwProcessId);
+			if (!message.isEmpty())
+				run.sempqMessage = message;
+		}
+		if (!bEnded)
 		{
 			run.bHung = true;
 			killDummyGames();
 			TerminateProcess(pi.hProcess, 1);
 			WaitForSingleObject(pi.hProcess, 5000);
 		}
+		else
+			GetExitCodeProcess(pi.hProcess, &run.dwExitCode);
 		CloseHandle(pi.hThread);
 		CloseHandle(pi.hProcess);
 
 		run.report = readReport();
 		run.bFinished = run.report.contains("finished");
 		return run;
+	}
+
+	// Closes a message box that a process shows, and returns its texts, or an empty string if it shows none
+	static QString closeMessageBoxOf(DWORD dwProcessID)
+	{
+		for (HWND hWindow = FindWindowExA(NULL, NULL, "#32770", NULL); hWindow; hWindow = FindWindowExA(NULL, hWindow, "#32770", NULL))
+		{
+			DWORD dwOwner = 0;
+			GetWindowThreadProcessId(hWindow, &dwOwner);
+			if (dwOwner != dwProcessID || !IsWindowVisible(hWindow))
+				continue;
+
+			QStringList texts;
+			for (HWND hChild = GetWindow(hWindow, GW_CHILD); hChild; hChild = GetWindow(hChild, GW_HWNDNEXT))
+			{
+				char szText[1024] = "";
+				GetWindowTextA(hChild, szText, sizeof(szText));
+				if (szText[0])
+					texts.append(QString::fromLocal8Bit(szText));
+			}
+			PostMessageA(hWindow, WM_CLOSE, 0, 0);
+			return texts.isEmpty() ? QString("(no text)") : texts.join('|');
+		}
+		return QString();
 	}
 
 	static MPQDRAFTPLUGINMODULE module(DWORD dwComponentID, DWORD dwModuleID, const QString& path, BOOL bExecute)

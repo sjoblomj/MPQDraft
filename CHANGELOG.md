@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- A SEMPQ now ends with an error code when it didn't patch the game, so a script that starts it can tell. A SEMPQ whose path is too long, or has letters Windows can't use there, now says so, rather than that it's corrupted, and a damaged SEMPQ says it's corrupted rather than crashing.
 - On the command line, making a SEMPQ in a folder that can't be written to now fails at once, rather than after a long wait.
 - An MPQ of 4 GB or more is now refused for a SEMPQ, rather than a SEMPQ being made with only part of it, and an icon file larger than 8 MB is refused, rather than MPQDraft closing when one is chosen.
 - The files MPQDraft and SEMPQs make for a game's reports, and the files used while making a SEMPQ or running the command line, are now kept in the run's own temporary folder, so they're deleted later when MPQDraft was ended while a game ran. A plugin's settings are no longer written to the current folder when no temporary folder can be made.
