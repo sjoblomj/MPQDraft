@@ -294,6 +294,14 @@ struct PLUGINHOOKTABLE
 extern PLUGINHOOKTABLE g_hooks;
 
 // Other shared state
+// A crash being reported, for the whole process, whether in a plugin's call or anywhere else: the thread writing the report, and whether it's written. See BeginCrashReport.
+struct CRASHREPORT
+{
+	volatile LONG dwReportingThread = 0;
+	volatile LONG bReported = FALSE;
+};
+extern CRASHREPORT g_crashReport;
+
 extern CRITICAL_SECTION g_csDataLock;
 extern CRITICAL_SECTION g_csHookLock;
 extern LPTOP_LEVEL_EXCEPTION_FILTER pfnPreviousCrashFilter;
@@ -313,6 +321,9 @@ void WriteGameNote(IN const char *lpszNote);
 void ReportStormNeverLoaded();
 std::string SystemMessage(IN DWORD dwError);
 LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers);
+// Whether this thread is to report the crash it's in, which only the first to crash is. One that crashes while another writes its report waits for it, a few seconds at most, so the game isn't ended before it's written. Once written, EndCrashReport.
+BOOL BeginCrashReport();
+void EndCrashReport();
 BOOL LocateStorm();
 BOOL GetFunctionPointers();
 BOOL PatchModuleFunctions(IN HMODULE hModule);

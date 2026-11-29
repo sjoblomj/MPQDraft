@@ -158,11 +158,33 @@ static DWORD PluginAt(IN const void *lpAddress)
 	return MAX_MPQDRAFT_PLUGINS;
 }
 
+CRASHREPORT g_crashReport;
+
+BOOL BeginCrashReport()
+{
+	const LONG dwThread = (LONG)GetCurrentThreadId();
+	const LONG dwReporter = InterlockedCompareExchange(&g_crashReport.dwReportingThread, dwThread, 0);
+	if (dwReporter == 0)
+		return TRUE;
+
+	// The same thread, crashing as it reports, mustn't wait for itself
+	if (dwReporter != dwThread)
+	{
+		for (int iWait = 0; iWait < 100 && !InterlockedCompareExchange(&g_crashReport.bReported, 0, 0); iWait++)
+			Sleep(50);
+	}
+	return FALSE;
+}
+
+void EndCrashReport()
+{
+	InterlockedExchange(&g_crashReport.bReported, TRUE);
+}
+
 LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers)
 {
-	// Only the first crash is reported: if reporting it crashes too, or another thread crashes meanwhile, it just goes on
-	static LONG nReporting = 0;
-	if (g_patch.szReportFile[0] && !InterlockedExchange(&nReporting, 1))
+	// Only the first crash is reported, of this and of plugins' calls: if reporting it crashes too, it just goes on, and another thread that crashes meanwhile waits for the report first
+	if (g_patch.szReportFile[0] && BeginCrashReport())
 	{
 		EXCEPTION_RECORD *lpRecord = lpPointers->ExceptionRecord;
 		const DWORD iPlugin = PluginAt(lpRecord->ExceptionAddress);
@@ -173,6 +195,7 @@ LONG WINAPI GameCrashFilter(IN EXCEPTION_POINTERS *lpPointers)
 			report.plugin = PluginReportName(iPlugin);
 		report.message = ansiToUtf8(ReportCrashDetails(iPlugin < MAX_MPQDRAFT_PLUGINS ? "Crashed" : "The game crashed", lpRecord, lpPointers->ContextRecord));
 		WriteGameReport(report);
+		EndCrashReport();
 	}
 
 	const LONG nPrevious = pfnPreviousCrashFilter ? pfnPreviousCrashFilter(lpPointers) : EXCEPTION_CONTINUE_SEARCH;

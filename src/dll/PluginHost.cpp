@@ -52,12 +52,12 @@ EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, I
 	if (lpRecord->ExceptionFlags & (EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND))
 		return ExceptionContinueSearch;
 
-	// Only the first crash is reported: if reporting it crashes too, we get here again, and the game just ends
-	static LONG nReporting = 0;
-	if (!InterlockedExchange(&nReporting, 1))
+	// Only the first crash is reported, of this and of the game's crash filter: if reporting it crashes too, we get here again, and the game just ends, and another thread that crashes meanwhile waits for the report first
+	if (BeginCrashReport())
 	{
 		const PLUGINCALLFRAME *lpCall = (const PLUGINCALLFRAME *)lpFrame;
 		ReportPluginCrash(lpCall->iPlugin, lpCall->lpszCall, lpRecord, lpContext);
+		EndCrashReport();
 	}
 
 	// With the exception as the exit code, as Windows does for a crash

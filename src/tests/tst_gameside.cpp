@@ -155,6 +155,8 @@ private slots:
 		g_patch = PROCESSPATCH();
 		g_storm = STORMSTATE();
 		g_mpqs = OPENMPQS();
+		g_crashReport.dwReportingThread = 0;
+		g_crashReport.bReported = FALSE;
 		g_plugins.nNumPlugins = 0;
 		g_plugins.pluginTexts.clear();
 		memset((void*)&g_hooks, 0, sizeof(g_hooks));
@@ -285,6 +287,40 @@ private slots:
 		g_plugins.pPlugins[0] = NULL;
 		QCOMPARE(plugin.notices, QStringList({"closed C:\\Plugin\\inner.mpq", "closed C:\\Game\\StarDat.mpq"}));
 		QVERIFY(!plugin.bToldUnderLock);
+	}
+
+	// --- Crashes -------------------------------------------------------------
+
+	// The first thread to crash writes the report; a crash while it does, on
+	// the same thread, doesn't try again
+	void aCrashIsReportedOnce()
+	{
+		QVERIFY(BeginCrashReport());
+		QVERIFY(!BeginCrashReport());
+		EndCrashReport();
+		QVERIFY(!BeginCrashReport());
+	}
+
+	// A thread that crashes while another is writing its report waits for it,
+	// rather than ending the game before the report is written
+	void aSecondCrashWaitsForTheFirstToBeReported()
+	{
+		QVERIFY(BeginCrashReport());
+		HANDLE hDone = CreateEventA(NULL, TRUE, FALSE, NULL);
+		BOOL bSecondReports = TRUE;
+		std::thread second([&]() {
+			bSecondReports = BeginCrashReport();
+			SetEvent(hDone);
+		});
+		const bool bWaited = WaitForSingleObject(hDone, 500) == WAIT_TIMEOUT;
+		EndCrashReport();
+		const bool bReturned = WaitForSingleObject(hDone, 2000) == WAIT_OBJECT_0;
+		second.join();
+		CloseHandle(hDone);
+
+		QVERIFY(bWaited);
+		QVERIFY(bReturned);
+		QVERIFY(!bSecondReports);
 	}
 
 	// --- Storm loaded late -----------------------------------------------------
