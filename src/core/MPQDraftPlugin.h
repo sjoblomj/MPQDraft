@@ -1056,6 +1056,14 @@ struct MPQDRAFTSERVER2
 	// A hook can't be removed, and can be called from any thread, and
 	// while or after OnGameExit, so it must keep working until the process
 	// ends. It can be made from any thread, from InitializePlugin on.
+	// A hook on a function that Storm calls, such as CreateFileA or
+	// ReadFile, may be called while MPQDraft holds the lock it keeps the
+	// MPQs with. Such a hook mustn't wait for another thread that uses
+	// the server, such as one of the plugin's own in ReadMPQFile, or the
+	// game hangs. The hook may use the server itself.
+	// GetProcAddress can't be hooked, as MPQDraft answers it by the module
+	// that calls it, which a hook on it would hide. Hooking a function
+	// covers it being looked up with GetProcAddress.
 	// A crash in a hook is reported under the plugin whose DLL it was in,
 	// not the plugin whose hook called it.
 	// Returns FALSE on failure, with GetLastError giving:
@@ -1065,6 +1073,7 @@ struct MPQDRAFTSERVER2
 	//   ERROR_PROC_NOT_FOUND - The DLL has no such function
 	//   ERROR_ALREADY_EXISTS - The plugin has hooked the function already
 	//   ERROR_NOT_ENOUGH_MEMORY - Too many functions are hooked
+	//   ERROR_NOT_SUPPORTED - The function is GetProcAddress
 	BOOL (WINAPI *HookFunction)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, void *lpHook, void **lplpOriginal);
 
 	/*
@@ -1457,6 +1466,9 @@ struct MPQDRAFTPLUGIN2
 	//     again, the patch MPQs open first, and are told of before it.
 	//   - If the plugin opens or closes an MPQ through Storm here, it's
 	//     called again, for that MPQ, before the first call returns.
+	//   - If a hook opens or closes an MPQ while MPQDraft holds its lock,
+	//     as in a hook on a function Storm calls, it's called once MPQDraft
+	//     has released it, after the hook has returned.
 	// The plugins are called in the order they're loaded.
 	void (WINAPI *OnMPQChange)(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ);
 

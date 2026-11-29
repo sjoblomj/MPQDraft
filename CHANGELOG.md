@@ -52,6 +52,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a game fails to open one of its files just as the mod's MPQs are loaded again, it now gets the real reason, rather than one that the plugins left behind.
 - With "do not inject into child processes", a program the game starts is no longer given the mod when the game finds the function that starts it in an unusual way.
 - A plugin that fails as it starts in the game is no longer unloaded while functions it replaced still lead to it, which could crash the game as it closed.
+- For plugin authors, a plugin is no longer told of an MPQ opening or closing while MPQDraft still holds its lock, when one of the plugin's functions that replaces one of the game's opened or closed it. The guide now says what such functions mustn't wait for, and that `GetProcAddress` can't be replaced, as replacing it would have hidden the plugin's other replacements from the game.
 - For plugin authors, a plugin is no longer told of MPQs opening or closing once it's been told the game is exiting, and what plugins are told about the game stays readable while the game's DLLs are unloaded.
 - A SEMPQ can now be saved in a folder with a very long path, as long as the SEMPQ's own path isn't too long.
 - For plugin authors, a very long message from a plugin that's checked before the game starts is now cut short, rather than sometimes replaced by one saying it isn't valid text.

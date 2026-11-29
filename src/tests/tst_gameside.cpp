@@ -11,6 +11,7 @@
 // fake Storm in g_storm. KernelTests runs the same code in a dummy game.
 
 #include "dll/GameState.h"
+#include "core/PluginLoader.h"
 #include <QtTest>
 #include <QDir>
 #include <QTemporaryDir>
@@ -41,6 +42,55 @@ static BOOL WINAPI FakeCloseArchive(IN HANDLE hMPQ)
 	}
 	return TRUE;
 }
+
+// A plugin's hook on a function Storm calls as it opens an MPQ, which itself
+// opens another, while MPQDraft is in its own hook on the first open
+static bool bOpenAnotherInside = false;
+
+static BOOL WINAPI FakeOpenArchiveOpeningAnother(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ)
+{
+	if (bOpenAnotherInside)
+	{
+		bOpenAnotherInside = false;
+		HANDLE hInner;
+		PatchOpenArchive("C:\\Plugin\\inner.mpq", 500, 0, &hInner);
+	}
+	return FakeOpenArchive(lpFileName, dwPriority, dwFlags, lphMPQ);
+}
+
+// Whether this thread holds g_csDataLock
+static bool holdsDataLock()
+{
+	return g_csDataLock.OwningThread == (HANDLE)(ULONG_PTR)GetCurrentThreadId();
+}
+
+// A new-style plugin that notes what it's told of MPQs, and whether MPQDraft held its lock then
+class NoticePlugin : public CPlugin
+{
+public:
+	QStringList notices;
+	bool bToldUnderLock = false;
+
+	bool IsNewStyle() const override { return true; }
+	bool CanPatchExecutable(const std::string &) override { return true; }
+	bool Configure(HWND) override { return false; }
+	void CheckReady(const MPQDRAFTREADINESS2 *) override {}
+	DWORD CountModules() override { return 0; }
+	bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &) override { return true; }
+	std::string GetErrorMessage() override { return std::string(); }
+	bool Initialize() override { return true; }
+	void OnGameExit() override {}
+	void OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ) override
+	{
+		notices << QString("%1 %2").arg(dwChange == MPQDRAFT_MPQ_OPENED ? "opened" : "closed", QString::fromUtf8(lpMPQ->szFileName));
+		if (holdsDataLock())
+			bToldUnderLock = true;
+	}
+	bool WantsGameWindow() const override { return false; }
+	void OnGameWindow(HWND) override {}
+	bool HasPrepareGame() const override { return false; }
+	bool PrepareGame(const MPQDRAFTLAUNCH2 *) override { return true; }
+};
 
 // Hooks a plugin could make on TestHelper.dll's TestHelperValue
 static int hookA() { return 1; }
@@ -188,6 +238,54 @@ private slots:
 		QVERIFY(g_mpqs.bMPQsLoaded);
 	}
 
+	// A plugin's hook on a function that Storm calls, such as CreateFileA, runs
+	// while MPQDraft holds its lock. An MPQ it opens there is still only told of
+	// once the lock has been released, as MPQDraftPlugin.h says.
+	void anMPQOpenedInsideAHookIsToldOfOnceTheLockIsReleased()
+	{
+		NoticePlugin plugin;
+		g_plugins.pPlugins[0] = &plugin;
+		g_plugins.nNumPlugins = 1;
+		g_mpqs.bTellMPQChanges = TRUE;
+		g_storm.SFileOpenArchive = FakeOpenArchiveOpeningAnother;
+		bOpenAnotherInside = true;
+
+		HANDLE hMPQ;
+		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hMPQ));
+		g_plugins.nNumPlugins = 0;
+		g_plugins.pPlugins[0] = NULL;
+
+		QCOMPARE(plugin.notices, QStringList({"opened C:\\Plugin\\inner.mpq", "opened C:\\Game\\StarDat.mpq"}));
+		QVERIFY(!plugin.bToldUnderLock);
+		QVERIFY(!holdsDataLock());
+	}
+
+	void aCloseInsideAHookIsToldOfOnceTheLockIsReleased()
+	{
+		NoticePlugin plugin;
+		g_plugins.pPlugins[0] = &plugin;
+		g_plugins.nNumPlugins = 1;
+		g_mpqs.bTellMPQChanges = TRUE;
+
+		HANDLE hMPQ, hInner;
+		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hMPQ));
+		QVERIFY(PatchOpenArchive("C:\\Plugin\\inner.mpq", 500, 0, &hInner));
+		plugin.notices.clear();
+
+		// As if from a hook while the game's open holds the lock
+		EnterCriticalSection(&g_csDataLock);
+		QVERIFY(PatchCloseArchive(hInner));
+		QVERIFY(plugin.notices.isEmpty());
+		LeaveCriticalSection(&g_csDataLock);
+
+		// The next of MPQDraft's hooks on this thread to release the lock tells it
+		QVERIFY(PatchCloseArchive(hMPQ));
+		g_plugins.nNumPlugins = 0;
+		g_plugins.pPlugins[0] = NULL;
+		QCOMPARE(plugin.notices, QStringList({"closed C:\\Plugin\\inner.mpq", "closed C:\\Game\\StarDat.mpq"}));
+		QVERIFY(!plugin.bToldUnderLock);
+	}
+
 	// --- The hooks plugins make ---------------------------------------------
 
 	void eachHookCallsTheOneBeforeIt()
@@ -215,6 +313,22 @@ private slots:
 		QCOMPARE(GetLastError(), (DWORD)ERROR_ALREADY_EXISTS);
 		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[2].server, "kernel32.dll", "GetTickCount", (void*)hookA, &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+	}
+
+	// MPQDraft answers GetProcAddress for the hooks by who calls it, which a
+	// plugin's hook on it would hide, so plugins hook the functions themselves
+	void aHookOnGetProcAddressIsRefused()
+	{
+		void* lpOriginal = NULL;
+		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "kernel32.dll", "GetProcAddress", (void*)hookA, &lpOriginal));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_NOT_SUPPORTED);
+		QVERIFY(!lpOriginal);
+		if (GetModuleHandleA("KernelBase.dll") && GetProcAddress(GetModuleHandleA("KernelBase.dll"), "GetProcAddress"))
+		{
+			QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "KernelBase.dll", "GetProcAddress", (void*)hookA, &lpOriginal));
+			QCOMPARE(GetLastError(), (DWORD)ERROR_NOT_SUPPORTED);
+		}
+		QCOMPARE((LONG)g_hooks.nHookedFunctions, (LONG)0);
 	}
 
 	void aHookOnAFunctionThatIsNotThereIsRefused()

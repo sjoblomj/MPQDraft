@@ -199,6 +199,19 @@ void ApplyPluginHooks()
 	}
 }
 
+// Whether the function is GetProcAddress, from kernel32 or, where it has one, KernelBase
+static BOOL IsGetProcAddress(IN FARPROC pfn)
+{
+	static const char *const lpszExporters[] = {"kernel32.dll", "KernelBase.dll"};
+	for (size_t i = 0; i < sizeof(lpszExporters) / sizeof(lpszExporters[0]); i++)
+	{
+		HMODULE hModule = GetModuleHandleA(lpszExporters[i]);
+		if (hModule && pfn == GetProcAddress(hModule, "GetProcAddress"))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN void *lpHook, OUT void **lplpOriginal)
 {
 	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
@@ -219,6 +232,13 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 	if (!pfnReal)
 	{
 		SetLastError(ERROR_PROC_NOT_FOUND);
+		return FALSE;
+	}
+
+	// We answer GetProcAddress for the hooks by the module that calls it, which a plugin's hook on it would hide: the lookups it passes on would be answered as the plugin's own. A plugin hooks the functions it wants instead, which covers them being looked up.
+	if (IsGetProcAddress(pfnReal))
+	{
+		SetLastError(ERROR_NOT_SUPPORTED);
 		return FALSE;
 	}
 

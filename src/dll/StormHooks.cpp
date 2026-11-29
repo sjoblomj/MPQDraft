@@ -84,9 +84,18 @@ static OPENMPQ DescribePatchMPQ(IN DWORD dwIndex)
 	return mpq;
 }
 
-// Tells the plugins of the MPQs this thread has opened or closed. Call without g_csDataLock held.
+// Whether this thread holds g_csDataLock. It does when one of our hooks runs inside another: Storm, called with the lock held, calls a function that a plugin has hooked, and the plugin's hook opens or closes an MPQ.
+static BOOL ThisThreadHoldsDataLock()
+{
+	return g_csDataLock.OwningThread == (HANDLE)(ULONG_PTR)GetCurrentThreadId();
+}
+
+// Tells the plugins of the MPQs this thread has opened or closed. Call after releasing g_csDataLock. If this thread still holds it, the outer call that does tells them, so plugins are never told under it.
 void TellMPQChanges()
 {
+	if (ThisThreadHoldsDataLock())
+		return;
+
 	std::vector<MPQNOTICE> notices;
 	const DWORD dwThreadID = GetCurrentThreadId();
 
@@ -504,6 +513,8 @@ BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwMP
 		dwError = ReadFileFromMPQ(hMPQ, ansiName.c_str(), lpBuffer, nBufferSize, lpnFileSize);
 
 	LeaveCriticalSection(&g_csDataLock);
+	// Of an MPQ that a plugin's hook opened or closed while Storm read the file
+	TellMPQChanges();
 
 	QDebugWriteEntry("Server2ReadMPQFile : MPQ ID %lu, \"%s\", error %lu", dwMPQID, ansiName.c_str(), dwError);
 	SetLastError(dwError);
