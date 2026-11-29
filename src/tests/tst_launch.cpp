@@ -124,31 +124,6 @@ private slots:
 		tempDir.reset();
 	}
 
-	// --- Command line or GUI -------------------------------------------------
-
-	void commandsAndOptionsAreForTheCommandLine()
-	{
-		QVERIFY(isCommandLine({"patch", "--target", "C:\\Game.exe"}));
-		QVERIFY(isCommandLine({"sempq"}));
-		QVERIFY(isCommandLine({"list-games"}));
-		QVERIFY(isCommandLine({"--help"}));
-		QVERIFY(isCommandLine({"-h"}));
-		QVERIFY(isCommandLine({"--version"}));
-		QVERIFY(isCommandLine({"-v"}));
-	}
-
-	// As in 2009: anything else, such as a file dropped on the exe or a
-	// shortcut's argument, opens the GUI
-	void otherArgumentsAreForTheGui()
-	{
-		QVERIFY(!isCommandLine({}));
-		QVERIFY(!isCommandLine({"C:\\Mods\\mod.mpq"}));
-		QVERIFY(!isCommandLine({"C:\\Mods\\a.mpq", "C:\\Mods\\b.qdp"}));
-		QVERIFY(!isCommandLine({"/window"}));
-		QVERIFY(!isCommandLine({"Patch"}));
-		QVERIFY(!isCommandLine({""}));
-	}
-
 	// --- Command lines ------------------------------------------------------
 
 	void commandLineQuotesTheTarget()

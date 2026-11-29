@@ -11,10 +11,11 @@
 // on any system (see docs/design.md).
 //
 // System_win.cpp does it with Windows. System_other.cpp is for building and
-// testing elsewhere: files and folders work, and what only Windows has (the
-// registry, DLLs, their resources and version information) is never found, so
-// plugins aren't loaded and games aren't started, each saying so the way it
-// would on Windows when something's missing.
+// testing elsewhere: files and folders work, and DLLs' resources and version
+// information are read from their files (PEResources.h). What only Windows has
+// (the registry, and running a DLL's code) is never found, so plugins' code
+// isn't loaded and games aren't started, each saying so the way it would on
+// Windows when something's missing.
 //
 // Paths are in the system code page, as Windows' A functions take them, unless
 // a function says UTF-8.
@@ -44,8 +45,14 @@ bool isRelativePathUtf8(const std::string &path);
 // Only for paths shorter than MAX_PATH.
 bool canonicalPath(const std::string &path, std::string &canonical);
 
-// The full path of a path in UTF-8, from the current folder, or the path as it
-// is if it can't be made full
+// Whether there's a folder at the path, in UTF-8
+bool folderExistsUtf8(const std::string &path);
+
+// The full path of a path in UTF-8, from the current folder. On Windows, its
+// forward slashes become backslashes. Returns false if it can't be made full.
+bool makeFullPathUtf8(const std::string &path, std::string &fullPath);
+
+// The same, or the path as it is if it can't be made full
 std::string fullPathUtf8(const std::string &path);
 
 // A new, empty file in the temporary folder, whose name starts with the prefix

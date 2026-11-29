@@ -7,14 +7,20 @@
 */
 
 // SEMPQCreator_other.cpp - Making SEMPQs on systems other than Windows,
-// which can't, as it needs Windows' functions for resources
+// which can't, as writing an icon into the stub needs Windows' functions for
+// resources. A SEMPQ can be told from its file, though.
 
 #include "sempq/SEMPQCreator.h"
 #include "core/MPQDraftPlugin.h"
+#include "core/PEResources.h"
+#include "sempq/SEMPQData.h"
 
-bool isSEMPQFile(const std::string&)
+bool isSEMPQFile(const std::string& path)
 {
-	return false;
+	// As SEMPQCreator_win.cpp has it, with the resource read from the file
+	bool found = false;
+	PEResourceLocation stubData;
+	return findPEResource(path, "BIN", "STUBDATA", found, stubData) && found && stubData.size >= STUBDATASIZE;
 }
 
 bool SEMPQCreator::createSEMPQ(

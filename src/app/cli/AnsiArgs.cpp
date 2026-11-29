@@ -10,8 +10,8 @@
 
 #include "app/cli/AnsiArgs.h"
 #include "core/LaunchPaths.h"
+#include "core/System.h"
 #include "core/TextEncoding.h"
-#include <windows.h>
 #include <algorithm>
 
 static std::string unsupportedMessage(const std::string& value)
@@ -44,18 +44,13 @@ static std::string convertWidePath(std::string& value, const std::wstring& wide)
 	return std::string();
 }
 
-static bool makeFullPath(const std::wstring& path, std::wstring& fullPath)
+static bool makeFullPath(const std::string& path, std::wstring& fullPath)
 {
-	DWORD size = GetFullPathNameW(path.c_str(), 0, NULL, NULL);
-	if (size == 0)
+	std::string full;
+	if (!makeFullPathUtf8(path, full))
 		return false;
 
-	fullPath.resize(size);
-	size = GetFullPathNameW(path.c_str(), size, &fullPath[0], NULL);
-	if (size == 0 || size >= fullPath.size())
-		return false;
-
-	fullPath.resize(size);
+	fullPath = utf8ToWide(full);
 	return true;
 }
 
@@ -73,9 +68,9 @@ std::string ansiRelativePath(std::string& value)
 
 std::string ansiFullPath(std::string& value)
 {
-	// GetFullPathName also changes forward slashes to backslashes
+	// On Windows, making it full also changes forward slashes to backslashes
 	std::wstring fullPath;
-	if (!makeFullPath(utf8ToWide(value), fullPath))
+	if (!makeFullPath(value, fullPath))
 		return "Invalid path: " + value;
 
 	return convertWidePath(value, fullPath);
@@ -83,20 +78,20 @@ std::string ansiFullPath(std::string& value)
 
 std::string ansiExistingFile(std::string& value)
 {
-	std::wstring fullPath;
-	if (!makeFullPath(utf8ToWide(value), fullPath))
+	std::string fullUtf8;
+	if (!makeFullPathUtf8(value, fullUtf8))
 		return "Invalid path: " + value;
+	const std::wstring fullPath = utf8ToWide(fullUtf8);
 
 	const std::string original = value;
 	std::string error = convertWidePath(value, fullPath);
 	if (!error.empty())
 		return error;
 
-	DWORD dwAttributes = GetFileAttributesW(fullPath.c_str());
-	if (dwAttributes == INVALID_FILE_ATTRIBUTES)
-		return "File does not exist: " + original;
-	if (dwAttributes & FILE_ATTRIBUTE_DIRECTORY)
+	if (folderExistsUtf8(fullUtf8))
 		return "File is actually a directory: " + original;
+	if (!fileExistsUtf8(fullUtf8))
+		return "File does not exist: " + original;
 
 	return std::string();
 }

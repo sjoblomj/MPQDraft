@@ -261,7 +261,7 @@ Note: This may have compatibility issues if the Qt installation uses a different
 
 ### Building natively on Linux
 
-Everything that doesn't need Windows can also be built for Linux itself: the core, the GUI and their tests. The GUI then runs, for working on its pages, but can't patch a game or make a SEMPQ, and plugins can't be added to it. With Qt 5 installed (on Debian and Ubuntu, `qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools`):
+Everything that doesn't need Windows can also be built for Linux itself: the core, the GUI and their tests. The GUI then runs, for working on its pages, but can't patch a game or make a SEMPQ, and only lists new-style plugins, from their descriptions, without being able to use them. With Qt 5 installed (on Debian and Ubuntu, `qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools`):
 
 ```bash
 cmake -S src -B build-native

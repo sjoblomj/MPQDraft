@@ -66,18 +66,31 @@ static std::string wideToUtf8(const std::wstring &wide)
 	return utf8;
 }
 
-std::string fullPathUtf8(const std::string &path)
+bool folderExistsUtf8(const std::string &path)
+{
+	const DWORD dwAttributes = GetFileAttributesW(utf8ToWide(path).c_str());
+	return dwAttributes != INVALID_FILE_ATTRIBUTES && (dwAttributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+bool makeFullPathUtf8(const std::string &path, std::string &fullPath)
 {
 	const std::wstring wide = utf8ToWide(path);
 	const DWORD nLength = GetFullPathNameW(wide.c_str(), 0, NULL, NULL);
 	if (nLength == 0)
-		return path;
+		return false;
 	std::wstring full(nLength, L'\0');
 	const DWORD nWritten = GetFullPathNameW(wide.c_str(), nLength, &full[0], NULL);
 	if (nWritten == 0 || nWritten >= nLength)
-		return path;
+		return false;
 	full.resize(nWritten);
-	return wideToUtf8(full);
+	fullPath = wideToUtf8(full);
+	return true;
+}
+
+std::string fullPathUtf8(const std::string &path)
+{
+	std::string fullPath;
+	return makeFullPathUtf8(path, fullPath) ? fullPath : path;
 }
 
 std::string createTemporaryFile(const char *lpszPrefix)

@@ -49,6 +49,10 @@ endfunction()
 # What core asks of the system, and text in the system code page
 add_mpqdraft_test(SystemTests tst_system.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
+# Parsing the command line
+add_mpqdraft_test(CommandTests tst_commands.cpp LIBRARIES mpqdraft_commands)
+# Reading resources from Windows programs' and DLLs' files
+add_mpqdraft_test(PEResourceTests tst_peresources.cpp testpe.h LIBRARIES mpqdraft_sempq)
 
 if(BUILD_GUI)
     if(Qt6_FOUND)
@@ -69,8 +73,7 @@ if(BUILD_GUI)
     # The patch wizard's MPQ page
     add_mpqdraft_test(MPQPageTests tst_mpqpage.cpp LIBRARIES mpqdraft_gui)
 
-    # The wizards' pages, driven through their widgets. On Windows, with the
-    # test plugin, which MPQDraftTestFiles copies beside the tests.
+    # The wizards' pages, driven through their widgets
     add_mpqdraft_test(GuiTests tst_gui.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
     set_target_properties(GuiTests PROPERTIES AUTORCC ON)
 endif()
@@ -145,8 +148,6 @@ add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
 # Tests of the GUI, on Windows
 #############################################################################
 if(BUILD_GUI)
-    add_dependencies(GuiTests TestPlugin)
-
     # The plugin page both wizards share
     add_mpqdraft_test(PluginPageTests tst_pluginpage.cpp LIBRARIES mpqdraft_gui)
 

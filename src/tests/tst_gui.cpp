@@ -38,6 +38,7 @@
 #include "core/GameData.h"
 #include "core/GameDetection.h"
 #include "app/gui/helpers/gamedata_qt.h"
+#include "tests/testpe.h"
 
 // The display name of the first supported game component with this shunt count
 static QString gameWithShuntCount(int shuntCount)
@@ -94,19 +95,15 @@ private:
 		return path;
 	}
 
-	// The test plugin, which is a Windows DLL, so only built for Windows
-	static QString testPluginPath()
-	{
-		return QCoreApplication::applicationDirPath() + "/TestPlugin.dll";
-	}
-
-	// A copy of the test plugin, under a name of its own
+	// A new-style plugin that has only its description, which MPQDraft lists
+	// without running it, so on any system (testpe.h)
 	QString createPlugin(const QString& name)
 	{
 		const QString path = QDir::toNativeSeparators(tempDir.filePath(name));
-		QFile::remove(path);
-		if (!QFile::copy(testPluginPath(), path))
-			qFatal("Could not copy the test plugin");
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create the test plugin");
+		file.write(makeTestPE({{10, "MPQDRAFT_PLUGIN", "id=org.mpqdraft.gui\nname=GUI test plugin\n"}}));
 		return path;
 	}
 
@@ -572,8 +569,6 @@ private slots:
 
 	void droppedPluginsAreAddedTicked()
 	{
-		if (!QFile::exists(testPluginPath()))
-			QSKIP("The test plugin is a Windows DLL, which is only built for Windows");
 		const QString plugin = createPlugin("dropped.qdp");
 
 		QWizard wizard;
@@ -592,8 +587,6 @@ private slots:
 
 	void patchWizardPassesDroppedFilesToItsPages()
 	{
-		if (!QFile::exists(testPluginPath()))
-			QSKIP("The test plugin is a Windows DLL, which is only built for Windows");
 		DroppedFiles files;
 		files.mpqs << createFile("wizard.mpq");
 		files.plugins << createPlugin("wizard.qdp");
@@ -677,8 +670,6 @@ private slots:
 	void pluginAddedAgainIsTicked()
 	{
 		QFETCH(bool, forwardSlashes);
-		if (!QFile::exists(testPluginPath()))
-			QSKIP("The test plugin is a Windows DLL, which is only built for Windows");
 		const QString plugin = createPlugin("again.qdp");
 
 		seedPlugins(AppSettings::Wizard::Patch, {{plugin, false}});

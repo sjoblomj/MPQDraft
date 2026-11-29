@@ -116,6 +116,7 @@ set(MPQDRAFT_CORE_SOURCES
     core/ModuleNames.cpp
     core/PatchLimits.cpp
     core/PatchTarget.cpp
+    core/PEResources.cpp
     core/PluginDescription.cpp
     core/PluginLoader.cpp
     core/PluginManager.cpp
@@ -160,20 +161,26 @@ target_link_libraries(mpqdraft_sempq PUBLIC mpqdraft_core)
 mpqdraft_library(mpqdraft_app app/EmbeddedBinaries_${MPQDRAFT_SYSTEM}.cpp)
 target_link_libraries(mpqdraft_app PUBLIC mpqdraft_sempq)
 
+# The command line's parsing, which is the same on every system
+mpqdraft_library(mpqdraft_commands
+    app/cli/AnsiArgs.cpp
+    app/cli/CommandParser.cpp
+)
+target_link_libraries(mpqdraft_commands PUBLIC mpqdraft_core)
+
 if(WIN32 OR MINGW)
     # The parts of the patcher DLL that can be tested on their own: the patch
     # context and injection, the plugin server, and crash logs
     mpqdraft_library(mpqdraft_patcher dll/Patcher.cpp dll/PluginServer.cpp dll/CrashLog.cpp)
     target_link_libraries(mpqdraft_patcher PUBLIC mpqdraft_core)
 
-    # The command line, without its main
+    # The command line, without its main: running the commands, in the
+    # terminal it was started from
     mpqdraft_library(mpqdraft_cli
-        app/cli/AnsiArgs.cpp
-        app/cli/CommandParser.cpp
         app/cli/Console.cpp
         app/cli/MPQDraftCLI.cpp
     )
-    target_link_libraries(mpqdraft_cli PUBLIC mpqdraft_app mpqdraft_sempq mpqdraft_core)
+    target_link_libraries(mpqdraft_cli PUBLIC mpqdraft_commands mpqdraft_app mpqdraft_sempq mpqdraft_core)
 endif()
 
 #############################################################################

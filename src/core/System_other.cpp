@@ -7,11 +7,13 @@
 */
 
 // System_other.cpp : System.h for systems other than Windows, for building and
-// testing MPQDraft's code there. Files work, with the standard library. There
-// is no registry, and no Windows DLL can be loaded or read, so plugins and the
-// patcher fail as a missing file would on Windows.
+// testing MPQDraft's code there. Files work, with the standard library, and
+// DLLs' resources and programs' versions are read from their files
+// (PEResources.h). There is no registry, and no Windows DLL can be loaded, so
+// plugins' code and the patcher fail as a missing file would on Windows.
 
 #include "core/System.h"
+#include "core/PEResources.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,11 +64,28 @@ bool canonicalPath(const std::string &path, std::string &canonical)
 	return true;
 }
 
-std::string fullPathUtf8(const std::string &path)
+bool folderExistsUtf8(const std::string &path)
 {
 	std::error_code error;
+	return fs::is_directory(fs::path(path), error);
+}
+
+bool makeFullPathUtf8(const std::string &path, std::string &fullPath)
+{
+	if (path.empty())
+		return false;
+	std::error_code error;
 	const fs::path full = fs::absolute(fs::path(path), error);
-	return error ? path : full.string();
+	if (error)
+		return false;
+	fullPath = full.lexically_normal().string();
+	return true;
+}
+
+std::string fullPathUtf8(const std::string &path)
+{
+	std::string fullPath;
+	return makeFullPathUtf8(path, fullPath) ? fullPath : path;
 }
 
 std::string createTemporaryFile(const char *lpszPrefix)
@@ -98,9 +117,9 @@ static thread_local unsigned long lastError = 0;
 // ERROR_FILE_NOT_FOUND and ERROR_CANCELLED, as Windows numbers them
 static const unsigned long NOT_FOUND = 2, CANCELLED = 1223;
 
-std::string getProgramVersion(const std::string &)
+std::string getProgramVersion(const std::string &path)
 {
-	return std::string();
+	return readPEVersion(path);
 }
 
 LibraryHandle loadLibrary(const std::string &, bool)
@@ -118,11 +137,10 @@ void freeLibrary(LibraryHandle)
 {
 }
 
-bool readLibraryResource(const std::string &, const char *, unsigned int, size_t, bool &found, std::string &data)
+bool readLibraryResource(const std::string &path, const char *lpszName, unsigned int type,
+	size_t maxSize, bool &found, std::string &data)
 {
-	found = false;
-	data.clear();
-	return false;
+	return readPEResource(path, type, lpszName, maxSize, found, data);
 }
 
 // --- Errors ---------------------------------------------------------------
