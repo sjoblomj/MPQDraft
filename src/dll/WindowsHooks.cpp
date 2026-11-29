@@ -333,8 +333,8 @@ void ReportStormNeverLoaded()
 		FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod couldn't be loaded in it.");
 }
 
-// Patches a DLL the game or a plugin has just loaded, so that it goes through our hooked MPQ functions too, as do the DLLs it imports
-static void PatchLoadedModule(IN HMODULE hModule)
+// Patches a DLL the game or a plugin has just loaded, or a plugin itself, so that it goes through our hooked MPQ functions too, as do the DLLs it imports
+void PatchLoadedModule(IN HMODULE hModule)
 {
 	if (!hModule)
 		return;

@@ -256,6 +256,13 @@ set_target_properties(SamplePlugin PROPERTIES PREFIX "")
 target_include_directories(SamplePlugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core ${SDK_SAMPLE_DIR})
 set_source_files_properties(${SDK_SAMPLE_DIR}/sampleplugin.rc PROPERTIES OBJECT_DEPENDS ${SDK_SAMPLE_DIR}/sampleplugin.ini)
 
+# A plugin that imports Storm, built beside the fake Storm, so that loading it
+# brings Storm into the game without it
+add_library(TestPluginStorm SHARED testpluginstorm.c)
+set_target_properties(TestPluginStorm PROPERTIES PREFIX "")
+target_link_libraries(TestPluginStorm PRIVATE mpqdraft_headers FakeStormFull)
+add_plugin_description(TestPluginStorm testpluginstorm.ini)
+
 # A plugin importing a DLL of its own, both in a folder of their own, so the
 # helper is only found by looking beside the plugin
 add_library(TestHelper SHARED testhelper.c)
@@ -352,14 +359,14 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/nostorm
     # The game without Storm, which loads it with LateReader.dll
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/latestorm
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE:TestPluginStorm> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/latestorm
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/stormae
     # Under a name without the version, so the tests can run its command line
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraft> $<TARGET_FILE_DIR:KernelPluginsTests>/MPQDraft.exe
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelPluginsTests>
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/helped
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelPluginsTests>/helped
-    DEPENDS TestHelper TestPluginHelped MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE ${KERNEL_TESTS}
+    DEPENDS TestHelper TestPluginHelped TestPluginStorm MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE ${KERNEL_TESTS}
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)
 

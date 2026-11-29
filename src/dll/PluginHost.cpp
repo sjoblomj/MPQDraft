@@ -317,9 +317,8 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 				return FALSE;
 			}
 
-			// Next, patch the modules to make sure that calls to Storm functions by plugins behave as expected based on the patch MPQs. Remember that we only patched modules imported by the host executable earlier, so we need to patch the modules manually.
-			BOOL bRetVal = PatchModuleFunctions(hDLLModule);
-			QDebugWriteEntry("LoadPlugins : PatchModuleFunctions returned %d", bRetVal);
+			// Next, patch the modules to make sure that calls to Storm functions by plugins behave as expected based on the patch MPQs. Remember that we only patched modules imported by the host executable earlier, so we need to patch the modules manually. The plugin may have brought Storm into a game that didn't have it, so it's looked for first, and the patch MPQs are loaded before the plugin starts.
+			PatchLoadedModule(hDLLModule);
 
 			// Get the plugin, of either style. It's never freed, as plugins are never unloaded.
 			PLUGINSERVER2ENTRY *lpServer2 = &g_plugins.PluginServers2[g_plugins.nNumPlugins];
@@ -365,6 +364,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			}
 
 			// Finally, initialize the plugin to allow it to do any patching of the host it needs to, then add it to our list of plugins
+			BOOL bRetVal;
 			{
 				CPluginCall call(g_plugins.nNumPlugins, "InitializePlugin");
 				bRetVal = pPlugin->Initialize();

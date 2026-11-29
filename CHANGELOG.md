@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- In a game without Storm, a plugin that brings Storm in now has the mod's MPQs open as it starts, and its own use of Storm sees them.
 - A game that loads Storm late, or never, could hang when two of its threads loaded DLLs at the same moment.
 - Files that MPQDraft and SEMPQs unpack while a game runs are now kept in a folder of their own in the temporary folder. If a program the game started is still running when MPQDraft or the SEMPQ closes, what it still uses is deleted the next time MPQDraft or a SEMPQ starts, rather than being left behind.
 - A SEMPQ with a very large MPQ no longer says it's corrupted when it's started, as it no longer has to load all of itself to find its plugins.

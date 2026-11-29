@@ -470,6 +470,19 @@ private slots:
 		QCOMPARE(run.value("readlate.patch.txt"), QString("from-mod"));
 	}
 
+	// A plugin that imports Storm brings it in, so the patch MPQs are open as it
+	// starts, and its own calls to Storm go through MPQDraft
+	void patchMPQsAreLoadedWhenAPluginBringsStormIn()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("latestorm", {}, {mod}, {besideTests("kernel/latestorm/TestPluginStorm.dll")});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("plugin.storm.open"), QString("1"));
+		QCOMPARE(run.value("plugin.storm.read"), QString("from-mod"));
+		QVERIFY2(ownErrors(run).isEmpty(), qPrintable(ownErrors(run)));
+	}
+
 	void aPluginCanAskHowManyMPQsAreOpen()
 	{
 		const GameRun run = runListingMPQs({"open:" + writeBaseArchive()}, writeThreeMods());

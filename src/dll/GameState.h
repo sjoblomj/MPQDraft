@@ -362,6 +362,8 @@ BOOL FindWindowFunctions();
 void WatchForGameWindow();
 void WINAPI PatchExitProcess(IN DWORD nExitCode);
 void LocateLateStorm();
+// Patches a DLL just loaded, after looking for Storm, which it may have brought in
+void PatchLoadedModule(HMODULE hModule);
 HMODULE WINAPI PatchLoadLibraryA(IN LPCSTR lpFileName);
 HMODULE WINAPI PatchLoadLibraryW(IN LPCWSTR lpFileName);
 HMODULE WINAPI PatchLoadLibraryExA(IN LPCSTR lpFileName, HANDLE hFile, IN DWORD dwFlags);
