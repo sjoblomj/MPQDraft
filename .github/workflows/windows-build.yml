@@ -19,7 +19,7 @@ jobs:
       name: ${{ steps.image.outputs.name }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Name the image
         id: image
@@ -41,7 +41,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # A tag (e.g. "2026-09-13") is a release, built as that version. Other
       # builds are versioned by the day they're built. Warnings fail the build.
@@ -73,7 +73,7 @@ jobs:
 
       # The exe, the license notices, and the plugin SDK for plugin authors, which are what's released
       - name: Upload the exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: exe
           path: |
@@ -84,7 +84,7 @@ jobs:
 
       # The test programs, and the files they need beside them
       - name: Upload the tests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: tests
           path: |
@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the tests built without the GUI
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: tests-cli
           path: |
@@ -115,7 +115,7 @@ jobs:
     runs-on: windows-2025
     steps:
       - name: Download the tests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: tests
           path: tests
@@ -128,7 +128,7 @@ jobs:
         run: ./run-tests.ps1
 
       - name: Download the tests built without the GUI
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: tests-cli
           path: tests-cli
@@ -141,14 +141,18 @@ jobs:
       # Each test's results, also of the ones that passed, for a test that only fails now and then
       - name: Upload the results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: test-results
           path: |
             tests/*.results.txt
             tests-cli/*.results.txt
 
+  # Only tags and main are published. A branch's or pull request's build is
+  # the build job's exe artifact, and this job, which can write to the
+  # repository, doesn't run for it.
   publish:
+    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
     needs: [build, test]
     runs-on: ubuntu-24.04
     permissions:
@@ -156,10 +160,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Download the exe
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: exe
           path: artifacts
@@ -167,28 +171,15 @@ jobs:
       - name: Set artifact name
         run: |
           # Only tags (e.g. "2026-09-13") are releases. A build of main is
-          # named after main and its commit, so it can't be taken for one, and
-          # everything else (branches, PRs) is a beta build.
+          # named after main and its commit, so it can't be taken for one.
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "ARTIFACT_NAME=MPQDraft-release-${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
           else
-            # For pull_request events the branch is in GITHUB_HEAD_REF
-            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-              branch="$GITHUB_HEAD_REF"
-            else
-              branch="${GITHUB_REF#refs/heads/}"
-            fi
-            branch="${branch//\//-}"
-
-            if [ "$branch" = main ]; then
-              echo "ARTIFACT_NAME=MPQDraft-main-$(date -u +%Y-%m-%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-            else
-              echo "ARTIFACT_NAME=MPQDraft-beta-$branch-$(date -u +%Y-%m-%d-%H-%M-%S)" >> "$GITHUB_ENV"
-            fi
+            echo "ARTIFACT_NAME=MPQDraft-main-$(date -u +%Y-%m-%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: artifacts/*
@@ -206,7 +197,7 @@ jobs:
 
       - name: Create/update GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           name: ${{ github.ref_name }}
           body_path: release_notes.md
