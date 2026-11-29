@@ -77,6 +77,14 @@ struct MPQNOTICE
 	DWORD dwPatchIndex;
 };
 
+// A thread telling the plugins of MPQ changes: the plugin it's telling now, and the changes a plugin made inside its OnMPQChange, which the others are told of once every plugin has been told of the change being told now. The plugin that made one is told of it at once.
+struct MPQTELLING
+{
+	DWORD iCurrentPlugin = 0;
+	// The change, and the plugin already told of it
+	std::vector<std::pair<MPQNOTICE, DWORD> > nested;
+};
+
 // Required functions - will always be patched if MPQs are to be loaded
 // As Storm has function names stripped, we have to identify the functions we want to use by ordinal. These are the ones that are present in every version of Storm and, so far, have been observed to have invariant ordinals.
 const DWORD nOpenArchiveOrd = 0x10A;
@@ -242,6 +250,8 @@ struct OPENMPQS
 	DWORD dwNextMPQID = 1;
 	// The MPQs opened and closed that the plugins are still to be told of, on the threads that did it
 	std::vector<MPQNOTICE> pendingNotices;
+	// The threads telling plugins of changes now, with what each is telling (see TellMPQChanges)
+	std::map<DWORD, struct MPQTELLING *> tellingThreads;
 	// Set once the plugins have loaded, and cleared as the game exits, so plugins are only told of changes in between
 	BOOL bTellMPQChanges = FALSE;
 	// The MPQs the host process has opened through our hooks. Our MPQs are loaded in MPQDraftInitialize, before any of the host's code runs, and unloaded when the host closes its last MPQ. If the host then opens an MPQ again, ours are loaded again. Handles are kept rather than counted, so that closing an MPQ we didn't see opened, such as through a function we don't hook, or a close that fails, can't unload ours early.

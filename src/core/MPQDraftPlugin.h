@@ -1465,7 +1465,9 @@ struct MPQDRAFTPLUGIN2
 	//     close too, and are told of after it. When the game opens one
 	//     again, the patch MPQs open first, and are told of before it.
 	//   - If the plugin opens or closes an MPQ through Storm here, it's
-	//     called again, for that MPQ, before the first call returns.
+	//     called again, for that MPQ, before the first call returns. The
+	//     other plugins are told of it once each has been told of the
+	//     first, so each is told of the changes in the order they happened.
 	//   - If a hook opens or closes an MPQ while MPQDraft holds its lock,
 	//     as in a hook on a function Storm calls, it's called once MPQDraft
 	//     has released it, after the hook has returned.

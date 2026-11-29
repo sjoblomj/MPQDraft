@@ -90,16 +90,21 @@ static BOOL ThisThreadHoldsDataLock()
 	return g_csDataLock.OwningThread == (HANDLE)(ULONG_PTR)GetCurrentThreadId();
 }
 
-// Tells the plugins of the MPQs this thread has opened or closed. Call after releasing g_csDataLock. If this thread still holds it, the outer call that does tells them, so plugins are never told under it.
-void TellMPQChanges()
+// Tells one plugin of one change
+static void TellPlugin(IN DWORD iPlugin, IN const MPQNOTICE &notice)
 {
-	if (ThisThreadHoldsDataLock())
-		return;
+	const OPENMPQ &mpq = notice.mpq;
+	MPQDRAFTMPQINFO2 info;
+	WriteMPQInfo((BYTE *)&info, sizeof(info), mpq.dwMPQID, mpq.dwKind, mpq.dwPriority, notice.dwPatchIndex, mpq.fileName);
+	CPluginCall call(iPlugin, "OnMPQChange");
+	g_plugins.pPlugins[iPlugin]->OnMPQChange(notice.dwChange, &info);
+}
 
+// This thread's notices still to be told, taken from the list. Call with g_csDataLock held.
+static std::vector<MPQNOTICE> TakeThisThreadsNotices()
+{
 	std::vector<MPQNOTICE> notices;
 	const DWORD dwThreadID = GetCurrentThreadId();
-
-	EnterCriticalSection(&g_csDataLock);
 	for (std::vector<MPQNOTICE>::iterator it = g_mpqs.pendingNotices.begin(); it != g_mpqs.pendingNotices.end();)
 	{
 		if (it->dwThreadID == dwThreadID)
@@ -110,19 +115,65 @@ void TellMPQChanges()
 		else
 			++it;
 	}
+	return notices;
+}
+
+// Tells the plugins of the MPQs this thread has opened or closed. Call after releasing g_csDataLock. If this thread still holds it, the outer call that does tells them, so plugins are never told under it.
+//
+// Every plugin is told of the changes in the order they happened. A plugin that opens or closes an MPQ in its OnMPQChange is told of that at once, before its call returns, as MPQDraftPlugin.h says; the other plugins are told of it once each has been told of the change being told.
+void TellMPQChanges()
+{
+	if (ThisThreadHoldsDataLock())
+		return;
+
+	const DWORD dwThreadID = GetCurrentThreadId();
+	EnterCriticalSection(&g_csDataLock);
+	std::vector<MPQNOTICE> notices = TakeThisThreadsNotices();
+	std::map<DWORD, MPQTELLING *>::iterator itTelling = g_mpqs.tellingThreads.find(dwThreadID);
+	MPQTELLING *lpOuter = itTelling != g_mpqs.tellingThreads.end() ? itTelling->second : NULL;
+	MPQTELLING telling;
+	if (!lpOuter && !notices.empty())
+		g_mpqs.tellingThreads[dwThreadID] = &telling;
 	LeaveCriticalSection(&g_csDataLock);
 
-	for (size_t i = 0; i < notices.size(); i++)
+	// Inside a plugin's OnMPQChange: that plugin is told now, and the others later, by the outer call
+	if (lpOuter)
 	{
-		const OPENMPQ &mpq = notices[i].mpq;
-		MPQDRAFTMPQINFO2 info;
-		WriteMPQInfo((BYTE *)&info, sizeof(info), mpq.dwMPQID, mpq.dwKind, mpq.dwPriority, notices[i].dwPatchIndex, mpq.fileName);
+		const DWORD iPlugin = lpOuter->iCurrentPlugin;
+		for (size_t i = 0; i < notices.size(); i++)
+		{
+			lpOuter->nested.push_back(std::make_pair(notices[i], iPlugin));
+			TellPlugin(iPlugin, notices[i]);
+		}
+		return;
+	}
+	if (notices.empty())
+		return;
+
+	// Each change and the plugin already told of it, if any
+	std::vector<std::pair<MPQNOTICE, DWORD> > queue;
+	for (size_t i = 0; i < notices.size(); i++)
+		queue.push_back(std::make_pair(notices[i], MAX_MPQDRAFT_PLUGINS));
+	while (!queue.empty())
+	{
+		const std::pair<MPQNOTICE, DWORD> current = queue.front();
+		queue.erase(queue.begin());
 		for (DWORD iCurPlugin = 0; iCurPlugin < g_plugins.nNumPlugins; iCurPlugin++)
 		{
-			CPluginCall call(iCurPlugin, "OnMPQChange");
-			g_plugins.pPlugins[iCurPlugin]->OnMPQChange(notices[i].dwChange, &info);
+			if (iCurPlugin == current.second)
+				continue;
+			telling.iCurrentPlugin = iCurPlugin;
+			TellPlugin(iCurPlugin, current.first);
 		}
+
+		// What the plugins changed meanwhile comes next, before what's still to be told
+		queue.insert(queue.begin(), telling.nested.begin(), telling.nested.end());
+		telling.nested.clear();
 	}
+
+	EnterCriticalSection(&g_csDataLock);
+	g_mpqs.tellingThreads.erase(dwThreadID);
+	LeaveCriticalSection(&g_csDataLock);
 }
 // Function pointers and other Storm stuff - constant
 // Storm goes by a few different names. Normally Storm.dll, but it has also been observed to be StormAE.dll (asserts enabled) and StormBE.dll in some beta builds.

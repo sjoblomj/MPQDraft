@@ -93,6 +93,29 @@ public:
 	bool PrepareGame(const MPQDRAFTLAUNCH2 *) override { return true; }
 };
 
+// One that opens another MPQ, once, as it's told of the first, and notes
+// whether what it's told of next came before it had returned
+class OpeningPlugin : public NoticePlugin
+{
+public:
+	bool bOpenOnce = true;
+	bool bInside = false;
+	void OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ) override
+	{
+		NoticePlugin::OnMPQChange(dwChange, lpMPQ);
+		if (bInside)
+			notices.last() += " (inside)";
+		if (bOpenOnce)
+		{
+			bOpenOnce = false;
+			bInside = true;
+			HANDLE hOther;
+			PatchOpenArchive("C:\\Plugin\\other.mpq", 500, 0, &hOther);
+			bInside = false;
+		}
+	}
+};
+
 // Hooks a plugin could make on TestHelper.dll's TestHelperValue
 static int hookA() { return 1; }
 static int hookB() { return 2; }
@@ -287,6 +310,30 @@ private slots:
 		g_plugins.pPlugins[0] = NULL;
 		QCOMPARE(plugin.notices, QStringList({"closed C:\\Plugin\\inner.mpq", "closed C:\\Game\\StarDat.mpq"}));
 		QVERIFY(!plugin.bToldUnderLock);
+	}
+
+	// A plugin that opens an MPQ as it's told of another is told of it before
+	// its call returns. The plugins after it are told of both in the order
+	// they opened in, as are those before it.
+	void anMPQOpenedInOnMPQChangeIsToldOfInOrder()
+	{
+		NoticePlugin before, after;
+		OpeningPlugin opening;
+		g_plugins.pPlugins[0] = &before;
+		g_plugins.pPlugins[1] = &opening;
+		g_plugins.pPlugins[2] = &after;
+		g_plugins.nNumPlugins = 3;
+		g_mpqs.bTellMPQChanges = TRUE;
+
+		HANDLE hMPQ;
+		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hMPQ));
+		g_plugins.nNumPlugins = 0;
+		memset(g_plugins.pPlugins, 0, sizeof(g_plugins.pPlugins));
+
+		QCOMPARE(opening.notices, QStringList({"opened C:\\Game\\StarDat.mpq", "opened C:\\Plugin\\other.mpq (inside)"}));
+		QCOMPARE(before.notices, QStringList({"opened C:\\Game\\StarDat.mpq", "opened C:\\Plugin\\other.mpq"}));
+		QCOMPARE(after.notices, QStringList({"opened C:\\Game\\StarDat.mpq", "opened C:\\Plugin\\other.mpq"}));
+		QVERIFY(g_mpqs.pendingNotices.empty());
 	}
 
 	// --- Crashes -------------------------------------------------------------
