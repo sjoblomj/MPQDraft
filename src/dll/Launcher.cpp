@@ -314,8 +314,10 @@ extern "C" MPQDRAFTPATCHSESSION *WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATC
 	// Now we have a context. Everything else that's part of the patching process will be done by CreateAndPatchProcess.
 	PROCESS_INFORMATION processInfo;
 	memset(&processInfo, 0, sizeof(processInfo));
+	// Nothing of how the starter itself was started: its standard handles, which the game doesn't inherit, the C runtime's list of inherited handles, or a shortcut's window state and title
 	STARTUPINFOA si;
-	GetStartupInfoA(&si);
+	memset(&si, 0, sizeof(si));
+	si.cb = sizeof(si);
 	std::string commandLine = buildCommandLine(request.lpszProgramPath, request.lpszParameters ? request.lpszParameters : "");
 	const std::string startFolder = request.lpszStartFolder ? request.lpszStartFolder : parentDirectory(request.lpszProgramPath);
 

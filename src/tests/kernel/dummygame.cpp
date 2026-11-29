@@ -65,6 +65,8 @@
 //   readatexit:<name>  Has ExitCloser.dll read a file from whichever archive
 //                    Storm chooses while it's unloaded, after MPQDraft's DLL,
 //                    when the game exits, and report "exitread.<name>"
+//   startupinfo      Reports "startupinfo=<flags>", the STARTUPINFO flags the
+//                    game was started with
 //   exit             Reports "exiting=1", then ends the game with ExitProcess,
 //                    without running any later commands
 //   window:<title>   Creates a hidden top-level window with that title, keeping
@@ -402,6 +404,12 @@ int main(int argc, char** argv)
 		{
 			SetWindowPos(hLastWindow, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
+		}
+		else if (name == "startupinfo")
+		{
+			STARTUPINFOA si;
+			GetStartupInfoA(&si);
+			report(name, std::to_string(si.dwFlags));
 		}
 		else if (name == "spawn" || name == "spawnvia" || name == "spawnexe" || name == "startexe")
 		{

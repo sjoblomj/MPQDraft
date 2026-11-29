@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- A game is no longer started with how MPQDraft or the SEMPQ itself was started, such as minimized from a shortcut, or with the command line's output redirected to a file.
 - For plugin authors, when a plugin opens or closes an MPQ as it's told of another, the other plugins are now told of the two in the order they happened.
 - When two of a game's threads crash at nearly the same time, the first crash is now still reported, rather than the game being ended before its report was written.
 - In a game without Storm, a plugin that brings Storm in now has the mod's MPQs open as it starts, and its own use of Storm sees them.

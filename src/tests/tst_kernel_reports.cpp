@@ -537,6 +537,18 @@ private slots:
 		QCOMPARE(exitCode, 0);
 		QVERIFY2(!output.contains("failed"), qPrintable(output));
 	}
+
+	// The game doesn't inherit the command line's handles, so it mustn't be
+	// told to use them, nor anything else of how MPQDraft itself was started
+	void theGameIsNotGivenTheStartersStartupInfo()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		qputenv("MPQDRAFT_TEST_REPORT", inTemp("report.txt").toLocal8Bit());
+		QString output;
+		runCommandLine("patch --target \"" + besideTests("kernel/full/DummyGame.exe") + "\" --mpq \"" + mod
+			+ "\" --params \"open:" + writeBaseArchive() + " startupinfo\"", output);
+		QCOMPARE(readReport().value("startupinfo"), QString("0"));
+	}
 };
 
 QTEST_GUILESS_MAIN(KernelReportsTests)
