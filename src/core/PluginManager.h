@@ -12,13 +12,8 @@
 #ifndef PLUGINMANAGER_H
 #define PLUGINMANAGER_H
 
-#ifdef _WIN32
 #include "core/CoreMessage.h"
-#include <windows.h>
-#else
-// Stub types for non-Windows builds
-typedef void* HMODULE;
-#endif
+#include "core/System.h"
 
 #include <string>
 #include <vector>
@@ -53,10 +48,11 @@ struct PluginInfo
 
     // The plugin's DLL handle (caller is responsible for freeing). A new-style
     // plugin's DLL is only loaded once it's needed, so this is null until then.
-    HMODULE hDLLModule;
+    LibraryHandle hDLLModule;
 
     // The plugin, of either style (caller is responsible for cleanup). Null
-    // until the plugin is loaded, and always on other platforms than Windows.
+    // until the plugin is loaded, and always on other systems than Windows,
+    // which can't load it.
     CPlugin *pPlugin;
 
     // Whether loading the plugin's code failed, once it was needed, and why

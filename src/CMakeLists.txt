@@ -41,7 +41,9 @@ configure_file(version_rc.h.in ${MPQDRAFT_GENERATED_DIR}/version_rc.h @ONLY)
 # definitions.
 add_library(mpqdraft_headers INTERFACE)
 target_include_directories(mpqdraft_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR} ${MPQDRAFT_GENERATED_DIR})
-target_compile_definitions(mpqdraft_headers INTERFACE WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS)
+if(WIN32 OR MINGW)
+    target_compile_definitions(mpqdraft_headers INTERFACE WIN32 _WINDOWS _CRT_SECURE_NO_WARNINGS)
+endif()
 
 # The code names the A or W version of every Windows function and structure it
 # uses, as text in the system code page is meant in most places and UTF-16 in a
@@ -120,11 +122,16 @@ set(MPQDRAFT_CORE_SOURCES
     core/PluginManagerSettings.cpp
     core/PluginSelection.cpp
     core/PluginSettings.cpp
-    core/ProgramVersion.cpp
-    core/TextEncoding.cpp
 )
 
+# What only Windows has is in files of their own, a <name>_win.cpp, with a
+# <name>_other.cpp beside it for building and testing elsewhere: what core asks
+# of the system (core/System.h), text in the system code page, writing SEMPQs,
+# and the binaries MPQDraft's program carries. Nothing else in core, sempq or
+# the GUI depends on the system. See docs/design.md.
 if(WIN32 OR MINGW)
+    set(MPQDRAFT_SYSTEM win)
+
     # Windows helpers: the debug log, hooking, injection and resources
     mpqdraft_library(mpqdraft_common
         common/QDebug.cpp
@@ -133,22 +140,31 @@ if(WIN32 OR MINGW)
         common/QResource.cpp
     )
     target_link_libraries(mpqdraft_common PUBLIC shlwapi psapi)
+else()
+    set(MPQDRAFT_SYSTEM other)
+endif()
 
-    mpqdraft_library(mpqdraft_core ${MPQDRAFT_CORE_SOURCES})
+mpqdraft_library(mpqdraft_core ${MPQDRAFT_CORE_SOURCES}
+    core/System_${MPQDRAFT_SYSTEM}.cpp
+    core/TextEncoding_${MPQDRAFT_SYSTEM}.cpp
+)
+if(WIN32 OR MINGW)
     target_link_libraries(mpqdraft_core PUBLIC mpqdraft_common version)
+endif()
 
-    # Making SEMPQs
-    mpqdraft_library(mpqdraft_sempq sempq/SEMPQCreator.cpp sempq/IconFile.cpp)
-    target_link_libraries(mpqdraft_sempq PUBLIC mpqdraft_core)
+# Making SEMPQs
+mpqdraft_library(mpqdraft_sempq sempq/SEMPQCreator.cpp sempq/SEMPQCreator_${MPQDRAFT_SYSTEM}.cpp sempq/IconFile.cpp)
+target_link_libraries(mpqdraft_sempq PUBLIC mpqdraft_core)
 
+# What only MPQDraft's own program has: the patcher DLL and the stub as its resources
+mpqdraft_library(mpqdraft_app app/EmbeddedBinaries_${MPQDRAFT_SYSTEM}.cpp)
+target_link_libraries(mpqdraft_app PUBLIC mpqdraft_sempq)
+
+if(WIN32 OR MINGW)
     # The parts of the patcher DLL that can be tested on their own: the patch
     # context and injection, the plugin server, and crash logs
     mpqdraft_library(mpqdraft_patcher dll/Patcher.cpp dll/PluginServer.cpp dll/CrashLog.cpp)
     target_link_libraries(mpqdraft_patcher PUBLIC mpqdraft_core)
-
-    # What only MPQDraft's own program has: the patcher DLL and the stub as its resources
-    mpqdraft_library(mpqdraft_app app/EmbeddedBinaries.cpp)
-    target_link_libraries(mpqdraft_app PUBLIC mpqdraft_sempq)
 
     # The command line, without its main
     mpqdraft_library(mpqdraft_cli
@@ -158,10 +174,6 @@ if(WIN32 OR MINGW)
         app/cli/MPQDraftCLI.cpp
     )
     target_link_libraries(mpqdraft_cli PUBLIC mpqdraft_app mpqdraft_sempq mpqdraft_core)
-else()
-    # Only the GUI is built elsewhere, which shares the core and SEMPQ code
-    mpqdraft_library(mpqdraft_core ${MPQDRAFT_CORE_SOURCES} sempq/SEMPQCreator.cpp)
-    add_library(mpqdraft_sempq ALIAS mpqdraft_core)
 endif()
 
 #############################################################################
@@ -297,7 +309,7 @@ if(BUILD_GUI)
         app/gui/helpers/qttranslations.cpp
     )
     target_link_libraries(mpqdraft_gui PUBLIC
-        $<$<OR:$<BOOL:${WIN32}>,$<BOOL:${MINGW}>>:mpqdraft_app>
+        mpqdraft_app
         mpqdraft_sempq
         mpqdraft_core
         Qt${QT_VERSION_MAJOR}::Core
@@ -442,8 +454,9 @@ add_custom_target(PluginSDK ALL DEPENDS ${PLUGIN_SDK_ZIP})
 #############################################################################
 # Unit tests
 #############################################################################
-# They need Qt Test, and only those of the GUI need more of Qt than its core
-if((WIN32 OR MINGW) AND QT_VERSION_MAJOR)
+# They need Qt Test, and only those of the GUI need more of Qt than its core.
+# Elsewhere than Windows, only those of what's built there.
+if(QT_VERSION_MAJOR)
     enable_testing()
     add_subdirectory(tests)
 endif()

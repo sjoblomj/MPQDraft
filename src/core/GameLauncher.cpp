@@ -7,19 +7,9 @@
 */
 
 #include "core/GameLauncher.h"
-
-#ifdef _WIN32
-
 #include "common/FunctionCast.h"
 #include "core/PatchLimits.h"
-
-// Windows' text for an error, as the patcher has it in the reports
-static std::string systemMessage(DWORD dwError)
-{
-	char szMessage[512] = "";
-	FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, dwError, 0, szMessage, sizeof(szMessage), NULL);
-	return szMessage;
-}
+#include <string.h>
 
 std::string describeLaunchProblem(LaunchOutcome outcome, const std::vector<GameReport>& reports, const LaunchProblemTexts& texts)
 {
@@ -73,12 +63,12 @@ void GameLauncher::release()
 	// Windows won't delete the DLL while it's loaded
 	if (m_hPatcherDLL)
 	{
-		FreeLibrary(m_hPatcherDLL);
+		freeLibrary(m_hPatcherDLL);
 		m_hPatcherDLL = NULL;
 	}
 	if (m_launch.deletePatcherDLL && !m_launch.patcherDLLPath.empty())
 	{
-		DeleteFileA(m_launch.patcherDLLPath.c_str());
+		deleteFile(m_launch.patcherDLLPath.str());
 		m_launch.deletePatcherDLL = false;
 	}
 }
@@ -115,18 +105,18 @@ bool GameLauncher::start()
 		return false;
 	}
 
-	m_hPatcherDLL = LoadLibraryA(m_launch.patcherDLLPath.c_str());
+	m_hPatcherDLL = loadLibrary(m_launch.patcherDLLPath.str(), false);
 	if (!m_hPatcherDLL)
 	{
 		// It was written or unpacked a moment ago, so something has removed or blocked it since
-		const DWORD dwError = GetLastError();
+		const unsigned long error = lastSystemError();
 		fail(LaunchOutcome::Failed, "MPQDraft's patcher could not be loaded. Antivirus software may have removed or blocked it.\n\n"
-			+ m_launch.patcherDLLPath.toUtf8() + "\n\n" + ansiToUtf8(describeSystemError(dwError, systemMessage(dwError))));
+			+ m_launch.patcherDLLPath.toUtf8() + "\n\n" + ansiToUtf8(describeSystemError(error, systemErrorText(error))));
 		return false;
 	}
 
-	MPQDraftPatchStartPtr pfnStart = FunctionCast<MPQDraftPatchStartPtr>(GetProcAddress(m_hPatcherDLL, "MPQDraftPatchStart"));
-	m_pfnWait = FunctionCast<MPQDraftPatchWaitPtr>(GetProcAddress(m_hPatcherDLL, "MPQDraftPatchWait"));
+	MPQDraftPatchStartPtr pfnStart = FunctionCast<MPQDraftPatchStartPtr>(findLibraryFunction(m_hPatcherDLL, "MPQDraftPatchStart"));
+	m_pfnWait = FunctionCast<MPQDraftPatchWaitPtr>(findLibraryFunction(m_hPatcherDLL, "MPQDraftPatchWait"));
 	if (!pfnStart || !m_pfnWait)
 	{
 		fail(LaunchOutcome::Failed, "MPQDraft's patcher is from another version of MPQDraft.\n\n" + m_launch.patcherDLLPath.toUtf8());
@@ -160,7 +150,7 @@ bool GameLauncher::start()
 	if (!m_lpSession)
 	{
 		// A plugin refused the game's program, or stopped the game, while preparing for it. Read before anything else is called.
-		const bool bStoppedByPlugin = GetLastError() == ERROR_CANCELLED;
+		const bool bStoppedByPlugin = lastErrorWasCancelled();
 		// Why is among what was reported: by the patcher, or by the plugin
 		fail(bStoppedByPlugin ? LaunchOutcome::StoppedByPlugin : LaunchOutcome::Failed, std::string());
 		return false;
@@ -178,11 +168,9 @@ void GameLauncher::wait()
 	const BOOL bPatched = m_pfnWait(m_lpSession);
 	m_lpSession = NULL;
 	// The error code is this thread's own, and read before anything else is called
-	const bool bStoppedByPlugin = !bPatched && GetLastError() == ERROR_CANCELLED;
+	const bool bStoppedByPlugin = !bPatched && lastErrorWasCancelled();
 
 	collectReports();
 	m_outcome = bPatched ? LaunchOutcome::Patched : bStoppedByPlugin ? LaunchOutcome::StoppedByPlugin : LaunchOutcome::Failed;
 	release();
 }
-
-#endif // _WIN32

@@ -28,7 +28,6 @@
 	X(Text, "%1") \
 	X(InternalError, "Internal error: %1") \
 	X(Cancelled, "Operation cancelled by user") \
-	X(PluginsOnlyOnWindows, "Plugins can only be used on Windows.") \
 	X(SEMPQOnlyOnWindows, "SEMPQ creation is only supported on Windows") \
 	/* Plugins */ \
 	X(PluginNotAdded, "The plugin hasn't been added.") \

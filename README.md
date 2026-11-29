@@ -151,12 +151,16 @@ The **sdk** folder is the plugin SDK: a guide, and a sample plugin in C with its
 
 ## Development
 
+How the code is put together, and why, is in **docs/design.md**: the GUI is kept apart from the rest so it can be replaced, and everything that doesn't need Windows is built and tested on Linux too.
+
 ### Building in Visual Studio
 - Open src\CMakeLists.txt in Visual Studio
 - Build->Build Solution
 
 ### Building with GitHub Actions
 The .github/workflows/windows-build.yml file contains a build pipeline that will produce an executable. Clone the repo and push on any branch to have the build automatically run. It builds with MXE (see below) on Linux, and runs the tests on Windows.
+
+A second pipeline, .github/workflows/linux-build.yml, builds everything that doesn't need Windows natively on Linux, with Ubuntu's Qt 5, and runs its tests.
 
 The build runs in a container image with MXE and Qt already built, described by **tools/mxe/Dockerfile**. Building Qt takes hours, so the image is built separately by .github/workflows/mxe-image.yml, which runs whenever the Dockerfile changes. The image is published to the GitHub container registry, tagged with a hash of the Dockerfile. After changing the Dockerfile, wait for that workflow to finish before the build pipeline can run. The same image can be used to build locally; see the comment at the top of the Dockerfile.
 
@@ -255,9 +259,21 @@ QT_MINGW32_PREFIX=/path/to/Qt/5.15.2/mingw81_32 ./tools/build-mingw32.sh
 
 Note: This may have compatibility issues if the Qt installation uses a different MinGW version than your system's.
 
+### Building natively on Linux
+
+Everything that doesn't need Windows can also be built for Linux itself: the core, the GUI and their tests. The GUI then runs, for working on its pages, but can't patch a game or make a SEMPQ, and plugins can't be added to it. With Qt 5 installed (on Debian and Ubuntu, `qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools`):
+
+```bash
+cmake -S src -B build-native
+cmake --build build-native --target all MPQDraftAllTests
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-native --output-on-failure
+```
+
+Where only Qt 6 is installed, add `-DMPQDRAFT_QT_VERSION=6`.
+
 ### Running the tests
 
-The unit tests are in **src/tests**. They need Qt Test; those of the GUI are built along with it, and the rest also without it (`-DBUILD_GUI=OFF`). New code should be written test-first.
+The unit tests are in **src/tests**. They need Qt Test; those of the GUI are built along with it, and the rest also without it (`-DBUILD_GUI=OFF`). Those of code that's the same on every system are built in a native Linux build too; the others need Windows. New code should be written test-first.
 
 ```bash
 ctest --test-dir <build directory> -C Release --output-on-failure
@@ -278,13 +294,14 @@ Some of the tests depend on the system code page, so it's worth running them und
 
 ## Structure
 
+- **docs**: Design decisions.
 - **tools**: Build tools and scripts.
 - **src**: Source code
   - **app**: The user-facing parts of MPQDraft.
     - **cli**: Command-line interface
     - **gui**: Graphical user interface
-  - **common**: Common utility functions
-  - **core**: Core functionality, including plugin management and game detection
+  - **common**: Windows helpers: hooking, injection, resources and the debug log
+  - **core**: Core functionality, including plugin management and game detection. What it asks of the system is in **core/System.h**.
   - **dll**: The MPQDraft patcher DLL. The DLL is the heart of MPQDraft, and does all the work inside the process being patched, including the patching itself. **dll/GameState.h** lists its files by job.
   - **sempq**: Self-Executing MPQ (SEMPQ) creation logic.
     - **stub**: This is the SEMPQ stub code which launches the target process and initiates patching (though the patching itself is performed by the patcher DLL).

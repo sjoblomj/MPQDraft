@@ -17,23 +17,8 @@
 #if !defined(PATCHERAPI_H)
 #define PATCHERAPI_H
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-// Stub types for non-Windows builds, the same size as Windows' own
-#include <stdint.h>
-typedef const char* LPCSTR;
-typedef uint32_t DWORD;
-typedef int32_t BOOL;
-
-#define WINAPI
-#define IN
-#define OUT
-#define OPTIONAL
-#endif
-
+#include "core/MPQDraftPlugin.h"  // For Windows' types, also without Windows
 #include "core/PatcherFlags.h"
-#include "core/MPQDraftPlugin.h"
 
 // Everything a patch is started with. All text is in the system code page.
 // A pointer that's optional may be NULL.

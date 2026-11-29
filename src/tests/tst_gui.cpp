@@ -94,12 +94,18 @@ private:
 		return path;
 	}
 
+	// The test plugin, which is a Windows DLL, so only built for Windows
+	static QString testPluginPath()
+	{
+		return QCoreApplication::applicationDirPath() + "/TestPlugin.dll";
+	}
+
 	// A copy of the test plugin, under a name of its own
 	QString createPlugin(const QString& name)
 	{
 		const QString path = QDir::toNativeSeparators(tempDir.filePath(name));
 		QFile::remove(path);
-		if (!QFile::copy(QCoreApplication::applicationDirPath() + "/TestPlugin.dll", path))
+		if (!QFile::copy(testPluginPath(), path))
 			qFatal("Could not copy the test plugin");
 		return path;
 	}
@@ -434,6 +440,8 @@ private slots:
 		QFETCH(QString, inserted);
 		QFETCH(QString, expected);
 		QFETCH(int, expectedCursor);
+		if (lengthInCodePage("\xea\xb0\x80", 949) != 2)  // A Korean letter
+			QSKIP("Only Windows has the tables for code page 949");
 
 		AnsiLengthValidator validator(31, 949);
 		QString text = before;
@@ -564,6 +572,8 @@ private slots:
 
 	void droppedPluginsAreAddedTicked()
 	{
+		if (!QFile::exists(testPluginPath()))
+			QSKIP("The test plugin is a Windows DLL, which is only built for Windows");
 		const QString plugin = createPlugin("dropped.qdp");
 
 		QWizard wizard;
@@ -582,6 +592,8 @@ private slots:
 
 	void patchWizardPassesDroppedFilesToItsPages()
 	{
+		if (!QFile::exists(testPluginPath()))
+			QSKIP("The test plugin is a Windows DLL, which is only built for Windows");
 		DroppedFiles files;
 		files.mpqs << createFile("wizard.mpq");
 		files.plugins << createPlugin("wizard.qdp");
@@ -665,6 +677,8 @@ private slots:
 	void pluginAddedAgainIsTicked()
 	{
 		QFETCH(bool, forwardSlashes);
+		if (!QFile::exists(testPluginPath()))
+			QSKIP("The test plugin is a Windows DLL, which is only built for Windows");
 		const QString plugin = createPlugin("again.qdp");
 
 		seedPlugins(AppSettings::Wizard::Patch, {{plugin, false}});

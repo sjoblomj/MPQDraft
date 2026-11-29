@@ -10,9 +10,10 @@
 
 #include "sempq/IconFile.h"
 #include "core/TextEncoding.h"
+#include <stdio.h>
 #include <vector>
 
-bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessage)
+bool validateIconData(const uint8_t* lpData, uint32_t dwSize, std::string& errorMessage)
 {
 	if (dwSize < sizeof(ICONDIR))
 	{
@@ -27,8 +28,8 @@ bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessag
 		return false;
 	}
 
-	// These can't overflow: a count of at most 65535 entries of 16 bytes fits in a DWORD
-	const DWORD dwEntriesSize = pIconDir->idCount * (DWORD)sizeof(ICONDIRENTRY);
+	// These can't overflow: a count of at most 65535 entries of 16 bytes fits in 32 bits
+	const uint32_t dwEntriesSize = pIconDir->idCount * (uint32_t)sizeof(ICONDIRENTRY);
 	if (dwEntriesSize > dwSize - sizeof(ICONDIR))
 	{
 		errorMessage = "The file is too small for the images it lists";
@@ -36,7 +37,7 @@ bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessag
 	}
 
 	const ICONDIRENTRY* pEntries = (const ICONDIRENTRY*)(lpData + sizeof(ICONDIR));
-	for (WORD i = 0; i < pIconDir->idCount; i++)
+	for (uint32_t i = 0; i < pIconDir->idCount; i++)
 	{
 		// Subtracting from the size can't wrap around, as adding to the offset could
 		if (pEntries[i].dwBytesInRes == 0 ||
@@ -55,23 +56,22 @@ bool validateIconFile(const std::string& path, std::string& errorMessage)
 {
 	// The path is in the system code page, and the message in UTF-8
 	const std::string shownPath = ansiToUtf8(path);
-	HANDLE hFile = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-	if (hFile == INVALID_HANDLE_VALUE)
+	FILE* pFile = fopen(path.c_str(), "rb");
+	if (!pFile)
 	{
 		errorMessage = "Unable to open icon file: " + shownPath;
 		return false;
 	}
 
-	const DWORD dwSize = GetFileSize(hFile, NULL);
-	bool bRead = dwSize != INVALID_FILE_SIZE;
-	std::vector<BYTE> data;
-	if (bRead)
-	{
-		data.resize(dwSize);
-		DWORD dwBytesRead = 0;
-		bRead = ReadFile(hFile, data.data(), dwSize, &dwBytesRead, NULL) && dwBytesRead == dwSize;
-	}
-	CloseHandle(hFile);
+	// Read to the end, as an icon is small. One larger than 32 bits can count isn't one.
+	std::vector<uint8_t> data;
+	uint8_t buffer[4096];
+	size_t nRead;
+	while ((nRead = fread(buffer, 1, sizeof(buffer), pFile)) > 0 && data.size() <= 0xFFFFFFFFu)
+		data.insert(data.end(), buffer, buffer + nRead);
+	const bool bRead = !ferror(pFile) && data.size() <= 0xFFFFFFFFu;
+	fclose(pFile);
+	const uint32_t dwSize = (uint32_t)data.size();
 
 	if (!bRead)
 	{

@@ -13,9 +13,7 @@
 #include <set>
 #include <stdio.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
+#include "core/System.h"
 
 bool IsValidUtf8(const std::string &text)
 {
@@ -652,37 +650,10 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	return true;
 }
 
-#ifdef _WIN32
 bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text)
 {
-	found = false;
-	text.clear();
-
-	// As data, so none of the plugin's code runs, not even DllMain
-	HMODULE hModule = LoadLibraryExA(path.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-	if (!hModule)
-		return false;
-
-	bool bResult = true;
-	HRSRC hResource = FindResourceA(hModule, PLUGIN_DESCRIPTION_RESOURCE, MAKEINTRESOURCEA(10));  // RT_RCDATA
-	if (hResource)
-	{
-		const DWORD nSize = SizeofResource(hModule, hResource);
-		HGLOBAL hData = LoadResource(hModule, hResource);
-		const void *lpData = hData ? LockResource(hData) : NULL;
-		if (!lpData || nSize > PLUGIN_DESCRIPTION_MAX_SIZE)
-			bResult = false;
-		else
-		{
-			text.assign((const char *)lpData, nSize);
-			found = true;
-		}
-	}
-
-	FreeLibrary(hModule);
-	return bResult;
+	return readLibraryResource(path, PLUGIN_DESCRIPTION_RESOURCE, 10, PLUGIN_DESCRIPTION_MAX_SIZE, found, text);  // RT_RCDATA
 }
-#endif
 
 // The plugin's name for an error, in quotes
 static std::string quoted(const std::string &name)

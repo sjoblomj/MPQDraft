@@ -10,28 +10,14 @@
 // another, a character at a time. In a double-byte code page, such as 932 for
 // Japanese or 950 for Chinese, the second byte of a letter can be '\\' or
 // another ASCII character, so a byte that looks like one may be half a letter.
-// A code page of 0 is the system's. Without Windows, each byte is a character.
+// A code page of 0 is the system's.
 
 #ifndef CODEPAGETEXT_H
 #define CODEPAGETEXT_H
 
 #include <string>
 #include <string.h>
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
-// Whether the byte is the first of a two-byte character in that code page
-inline bool isLeadByteIn(unsigned int codePage, char c)
-{
-#ifdef _WIN32
-	return IsDBCSLeadByteEx(codePage ? codePage : CP_ACP, (BYTE)c) != FALSE;
-#else
-	(void)codePage;
-	(void)c;
-	return false;
-#endif
-}
+#include "core/TextEncoding.h"  // isLeadByteIn
 
 // The length of the character that starts at position, which is 2 for a lead
 // byte with a byte after it
@@ -57,6 +43,23 @@ inline bool endsWithCharacterOf(const std::string& text, const char* lpszCharact
 {
 	const size_t found = findLastCharacterOf(text, lpszCharacters, codePage);
 	return found != std::string::npos && found + 1 == text.size();
+}
+
+// Whether the two are the same, whatever the case of their English letters, as
+// Windows takes file names to be. Other bytes have to be the same.
+inline bool equalsIgnoringCase(const char* lpszFirst, const char* lpszSecond)
+{
+	for (; *lpszFirst && *lpszSecond; lpszFirst++, lpszSecond++)
+	{
+		char first = *lpszFirst, second = *lpszSecond;
+		if (first >= 'A' && first <= 'Z')
+			first = (char)(first - 'A' + 'a');
+		if (second >= 'A' && second <= 'Z')
+			second = (char)(second - 'A' + 'a');
+		if (first != second)
+			return false;
+	}
+	return *lpszFirst == *lpszSecond;
 }
 
 #endif // CODEPAGETEXT_H

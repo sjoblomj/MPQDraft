@@ -1,0 +1,36 @@
+name: Build and test MPQDraft on Linux
+
+# MPQDraft is a Windows program, but most of its code is plain C++ and Qt, which
+# is built and tested here too, so it stays that way (see docs/design.md). The
+# GUI is built as a program of its own, which can't patch anything, for working
+# on its pages. Ubuntu's own Qt 5 is used, as on Windows MPQDraft is built with
+# Qt 5. Warnings fail the build, as on Windows.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Qt 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools
+
+      - name: Build with CMake
+        run: |
+          cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DMPQDRAFT_WARNINGS_AS_ERRORS=ON
+          cmake --build build --parallel "$(nproc)"
+          cmake --build build --target MPQDraftAllTests --parallel "$(nproc)"
+
+      # The GUI's tests make windows, which Qt can do without a screen
+      - name: Run the tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure

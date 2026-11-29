@@ -17,4 +17,10 @@
 #define MAX_MPQDRAFT_PLUGINS 32
 #define MAX_AUXILIARY_MODULES 256
 
+// Windows' MAX_PATH, the size of the patcher's path buffers and of what
+// Windows' A functions take, for the code that's also built without Windows
+#ifndef MAX_PATH
+#define MAX_PATH 260
+#endif
+
 #endif

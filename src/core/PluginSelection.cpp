@@ -13,7 +13,7 @@
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
 #include "core/PluginSettings.h"
-#include "core/ProgramVersion.h"
+#include "core/System.h"
 #include "core/GameData.h"
 #include "core/PatcherLimits.h"
 #include <algorithm>
@@ -21,16 +21,11 @@
 #include <fstream>
 #include <map>
 #include <set>
-#ifdef _WIN32
-#include <windows.h>
-#include <shlwapi.h>
 #include "core/PluginLoader.h"
 #include "core/TextEncoding.h"
-#endif
 
 using namespace PluginManagerDetail;
 
-#ifdef _WIN32
 // What a plugin's CheckReady is given, with where its reports go. The context is
 // the first member, so Report can find the rest.
 struct ReadinessCall {
@@ -151,13 +146,6 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
     }
     return true;
 }
-#else
-bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const {
-    (void)input;
-    messages.clear();
-    return false;
-}
-#endif
 
 void PluginManager::ReadinessInput::setProgram(const std::string &program) {
     targetPath = program;
@@ -226,16 +214,11 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
             return result;
         }
     }
-#ifdef _WIN32
     if (!program.empty() && (info->pPlugin || loadIfNeeded) && ensureLoaded(info)
         && !info->pPlugin->CanPatchExecutable(program)) {
         result.compatible = false;
         result.refusesProgram = true;
     }
-#else
-    (void)program;
-    (void)loadIfNeeded;
-#endif
     return result;
 }
 

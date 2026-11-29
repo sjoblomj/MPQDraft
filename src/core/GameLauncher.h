@@ -17,16 +17,13 @@
 #ifndef GAMELAUNCHER_H
 #define GAMELAUNCHER_H
 
-#ifdef _WIN32
-
-#include <windows.h>
 #include <string>
 #include <vector>
 #include "core/GameReports.h"
 #include "core/PatcherApi.h"
 #include "core/PatchTarget.h"
 #include "core/AnsiPath.h"
-#include "common/QDebug.h"
+#include "core/System.h"
 
 // Everything a game is started with. The paths, and the parameters, are in the
 // system code page, which the patcher takes.
@@ -60,7 +57,7 @@ struct GameLaunch
 	bool collectReports = true;
 	// The folder the debug log is written to, in the game too, or empty for
 	// none: MPQDRAFT_DEBUG_LOG's, unless it's changed (see common/QDebug.h)
-	AnsiPath debugLogFolder = AnsiPath(QDebugLogFolder());
+	AnsiPath debugLogFolder = AnsiPath(::debugLogFolder());
 
 	// The program, the one to patch, the flags, the shunt count and the
 	// parameters, from a target found by its path rather than the registry
@@ -129,14 +126,12 @@ private:
 	void release();
 
 	GameLaunch m_launch;
-	HMODULE m_hPatcherDLL = NULL;
+	LibraryHandle m_hPatcherDLL = NULL;
 	MPQDraftPatchWaitPtr m_pfnWait = NULL;
 	MPQDRAFTPATCHSESSION *m_lpSession = NULL;
 	std::string m_reportFile;
 	LaunchOutcome m_outcome = LaunchOutcome::NotStarted;
 	std::vector<GameReport> m_reports;
 };
-
-#endif // _WIN32
 
 #endif // GAMELAUNCHER_H

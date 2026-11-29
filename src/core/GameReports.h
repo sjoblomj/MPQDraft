@@ -94,7 +94,6 @@ std::string formatGameReportLine(const GameReport& report);
 // written.
 bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& reports);
 
-#ifdef _WIN32
 // A new, empty temporary file for a game's reports, for the patch request.
 // Returns its path in the system code page, for takeGameReports, or an empty
 // string if it can't be made.
@@ -103,6 +102,5 @@ std::string createGameReportFile();
 // Once the game has ended, returns the reports it made, and deletes the file.
 // An empty path gives no reports.
 std::vector<GameReport> takeGameReports(const std::string& reportFile);
-#endif
 
 #endif // GAMEREPORTS_H

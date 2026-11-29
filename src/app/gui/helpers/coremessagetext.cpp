@@ -26,7 +26,6 @@ QString coreMessageTemplate(CoreMessageCode code)
     case CoreMessageCode::Text: return QStringLiteral("%1");
     case CoreMessageCode::InternalError: return CoreMessages::tr("Internal error: %1");
     case CoreMessageCode::Cancelled: return CoreMessages::tr("Operation cancelled by user");
-    case CoreMessageCode::PluginsOnlyOnWindows: return CoreMessages::tr("Plugins can only be used on Windows.");
     case CoreMessageCode::SEMPQOnlyOnWindows: return CoreMessages::tr("SEMPQ creation is only supported on Windows");
     case CoreMessageCode::PluginNotAdded: return CoreMessages::tr("The plugin hasn't been added.");
     case CoreMessageCode::PluginMessageNotUtf8: return CoreMessages::tr("(The plugin gave a message that isn't valid UTF-8 text.)");

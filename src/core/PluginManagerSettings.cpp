@@ -13,7 +13,7 @@
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
 #include "core/PluginSettings.h"
-#include "core/ProgramVersion.h"
+#include "core/System.h"
 #include "core/GameData.h"
 #include "core/PatcherLimits.h"
 #include <algorithm>
@@ -21,12 +21,8 @@
 #include <fstream>
 #include <map>
 #include <set>
-#ifdef _WIN32
-#include <windows.h>
-#include <shlwapi.h>
 #include "core/PluginLoader.h"
 #include "core/TextEncoding.h"
-#endif
 
 using namespace PluginManagerDetail;
 
@@ -34,13 +30,10 @@ using namespace PluginManagerDetail;
 // it's fine, or else what's wrong.
 static CoreMessage checkSettingFile(const PluginSetting &setting, const std::string &value) {
     const std::string &where = setting.label;
-#ifdef _WIN32
-    const std::wstring wide = utf8ToWide(value);
-    if (PathIsRelativeW(wide.c_str())) {
+    if (isRelativePathUtf8(value)) {
         return CoreMessage(CoreMessageCode::SettingFileNotFullPath, {where, value});
     }
-    const DWORD dwAttributes = GetFileAttributesW(wide.c_str());
-    if (dwAttributes == INVALID_FILE_ATTRIBUTES || (dwAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+    if (!fileExistsUtf8(value)) {
         return CoreMessage(CoreMessageCode::SettingFileMissing, {where, value});
     }
     // The games can only open files named in the system code page
@@ -48,7 +41,6 @@ static CoreMessage checkSettingFile(const PluginSetting &setting, const std::str
     if (!utf8ToAnsi(value, ansi)) {
         return CoreMessage(CoreMessageCode::SettingFileNameUnusable, {where, value});
     }
-#endif
     if (setting.extensions.empty()) {
         return CoreMessage();
     }
@@ -108,9 +100,7 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
             continue;
         }
         std::string ansiPath = values[i].second;
-#ifdef _WIN32
         utf8ToAnsi(values[i].second, ansiPath);  // resolveSettings has checked that it can be
-#endif
         MPQDRAFTPLUGINMODULE module;
         if (!makeModule(info->dwPluginID, settingFileModuleID((uint32_t)i), ansiPath, module)) {
             error = CoreMessage(CoreMessageCode::SettingFilePathTooLong, {settings[i].label});
@@ -139,29 +129,6 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
     modules.push_back(valuesModule);
     modules.insert(modules.end(), settingModules.begin(), settingModules.end());
     return true;
-}
-
-// A path made full, relative to the current folder, in UTF-8
-static std::string fullPathUtf8(const std::string &path) {
-#ifdef _WIN32
-    const std::wstring wide = utf8ToWide(path);
-    const DWORD nLength = GetFullPathNameW(wide.c_str(), 0, nullptr, nullptr);
-    if (nLength == 0) {
-        return path;
-    }
-    std::wstring full(nLength, L'\0');
-    const DWORD nWritten = GetFullPathNameW(wide.c_str(), nLength, &full[0], nullptr);
-    if (nWritten == 0 || nWritten >= nLength) {
-        return path;
-    }
-    full.resize(nWritten);
-    const int nBytes = WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), nullptr, 0, nullptr, nullptr);
-    std::string utf8(nBytes, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), &utf8[0], nBytes, nullptr, nullptr);
-    return utf8;
-#else
-    return path;
-#endif
 }
 
 bool PluginManager::assignSettingOptions(const std::vector<std::string> &plugins, const std::vector<std::string> &options,
@@ -235,11 +202,7 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
     values.clear();
     auto it = loadedPlugins.find(path);
     if (it == loadedPlugins.end()) {
-#ifdef _WIN32
         messages.push_back({ansiToUtf8(path), true, CoreMessage(CoreMessageCode::PluginNotAdded)});
-#else
-        messages.push_back({path, true, CoreMessage(CoreMessageCode::PluginNotAdded)});
-#endif
         return false;
     }
     const PluginInfo *info = it->second;

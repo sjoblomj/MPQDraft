@@ -6,12 +6,11 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// SEMPQCreator.cpp - SEMPQ creation implementation
+// SEMPQCreator_win.cpp - Making SEMPQs, with Windows' functions for
+// resources. See SEMPQCreator.cpp for what's the same on every system.
 
 #include "sempq/SEMPQCreator.h"
 #include "core/MPQDraftPlugin.h"
-
-#ifdef _WIN32
 #include "sempq/SEMPQData.h"
 #include "core/PatcherFlags.h"
 #include "core/PatchLimits.h"
@@ -32,30 +31,6 @@
 static std::string utf8Path(const std::string& path)
 {
 	return ansiToUtf8(path);
-}
-
-std::string cutSEMPQName(const std::string& name, unsigned int codePage)
-{
-	const size_t maxBytes = sizeof(((STUBDATA*)0)->szCustomName) - 1;
-	const UINT cp = codePage ? codePage : GetACP();
-
-	// Step a whole character at a time, and stop before one that doesn't fit
-	size_t end = 0;
-	while (end < name.size())
-	{
-		const unsigned char c = (unsigned char)name[end];
-		size_t charSize = 1;
-		if (cp == CP_UTF8)
-			charSize = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
-		else if (IsDBCSLeadByteEx(cp, c))
-			charSize = 2;
-
-		if (end + charSize > maxBytes)
-			break;
-		end += charSize;
-	}
-
-	return name.substr(0, end);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1117,93 +1092,3 @@ bool SEMPQCreator::writeIconToSEMPQ(
 
 	return bSuccess;
 }
-
-#else
-
-// non-Windows stub implementation
-// SEMPQ creation is Windows-only functionality
-
-std::string cutSEMPQName(const std::string& name, unsigned int codePage)
-{
-	(void)codePage;
-	return name.substr(0, 31);
-}
-
-bool isSEMPQFile(const std::string&)
-{
-	return false;
-}
-
-bool SEMPQCreator::createSEMPQ(
-	const SEMPQCreationParams& params,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writeStubToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writePluginsToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writeMPQToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writeIconToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-SEMPQBinaries sempqBinariesFromFiles(const std::string&, const std::string&)
-{
-	return SEMPQBinaries();
-}
-
-#endif // _WIN32

@@ -638,21 +638,6 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     }
     tooltip << QDir::toNativeSeparators(path);
 
-#ifndef _WIN32
-    // On non-Windows, show an informational message on the first manual add
-    if (showMessages) {
-        QMessageBox::information(this, tr("Plugin Loading Not Available"),
-                                tr("Plugin loading is only available on Windows.\n\n"
-                                       "The plugin will be added to the list, but cannot be "
-                                       "configured or validated.\n\n"
-                                       "File: %1")
-                                .arg(QFileInfo(path).fileName()));
-    }
-    // Mark dummy entries as not loaded
-    if (!info->pPlugin) {
-        displayName += tr(" (not loaded)");
-    }
-#endif
 
     QListWidgetItem *item = new QListWidgetItem(displayName, pluginListWidget);
     item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
@@ -801,7 +786,6 @@ void PluginPage::onConfigureClicked()
         return;
     }
 
-#ifdef _WIN32
     // Get the native window handle for the plugin to use
     // This is how we bridge Qt and the Windows plugin API
     void *hwnd = (void*)winId();
@@ -811,10 +795,6 @@ void PluginPage::onConfigureClicked()
         QMessageBox::warning(this, tr("Configuration Failed"),
                            tr("Failed to configure the plugin."));
     }
-#else
-    QMessageBox::information(this, tr("Not Available"),
-                            tr("Plugin configuration is only available on Windows."));
-#endif
 }
 
 void PluginPage::onItemSelectionChanged()

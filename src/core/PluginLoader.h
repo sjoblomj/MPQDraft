@@ -17,12 +17,10 @@
 #ifndef PLUGINLOADER_H
 #define PLUGINLOADER_H
 
-#ifdef _WIN32
-
-#include <windows.h>
 #include <string>
 #include <vector>
 #include "core/MPQDraftPlugin.h"
+#include "core/System.h"
 
 class CPlugin
 {
@@ -104,9 +102,6 @@ DWORD GetMPQDraftVersion();
 // English letters, digits and '-', not starting with '-'
 bool IsLanguageTag(LPCSTR lpszLanguage);
 
-// The Windows display language, as a language tag such as "en-US"
-void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize);
-
 // Sets the language new-style plugins are told, in MPQDRAFTHOST2::szLanguage,
 // including those already loaded. NULL or an empty string sets the Windows
 // display language, which plugins are told until this is called. Returns
@@ -151,11 +146,9 @@ void SetSetupHost(IN OPTIONAL const MPQDRAFTHOST2 *lpHost);
 		lpServer2 [in, optional] - What new-style plugins get in
 		InitializePlugin. Only needed inside the game.
 */
-CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2);
+CPlugin *LoadPlugin(IN LibraryHandle hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2);
 
 // Whether LoadPlugin would load the DLL as a new-style plugin, by calling its GetMPQDraftPlugin2. Runs nothing in the plugin.
-bool HasNewStyleEntryPoint(IN HMODULE hDLLModule);
-
-#endif // _WIN32
+bool HasNewStyleEntryPoint(IN LibraryHandle hDLLModule);
 
 #endif // PLUGINLOADER_H

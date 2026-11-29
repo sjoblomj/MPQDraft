@@ -20,9 +20,7 @@
 #include "core/LaunchPaths.h"
 #include "app/gui/helpers/gamedata_qt.h"
 #include "sempq/SEMPQCreator.h"
-#ifdef _WIN32
 #include "sempq/IconFile.h"
-#endif
 #include "app/gui/helpers/sempqparamsbuilder.h"
 #include "app/gui/helpers/coremessagetext.h"
 #include <QVBoxLayout>
@@ -487,19 +485,12 @@ bool SEMPQSettingsPage::isIconPathValid(QString *errorMessage) const
         return false;
     }
 
-#ifdef _WIN32
     // The SEMPQ creator's own check, which only takes .ico files. Qt would load a .png too.
     std::string ansiPath, reason;
     if (!toAnsiPath(QDir::toNativeSeparators(iconPath), ansiPath) || !validateIconFile(ansiPath, reason)) {
         if (errorMessage) *errorMessage = tr("File is not a valid icon");
         return false;
     }
-#else
-    if (QPixmap(iconPath).isNull()) {
-        if (errorMessage) *errorMessage = tr("File is not a valid icon");
-        return false;
-    }
-#endif
     return true;
 }
 
@@ -2298,44 +2289,7 @@ void SEMPQCreationWorker::run()
     };
 
     CoreMessage errorMessage;
-    bool success = false;
-#ifdef _WIN32
-    success = creator.createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
-#else
-    errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-
-    // Actual SEMPQ creation is not supported on non-Windows platforms.
-    // One could here use the mock implementation for testing purposes,
-    // in git commit 80169374858613ee275026206d1d22d071f051a9
-    // The mock implementation has the same interface as the real:
-    //success = creator->createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
-
-    // Print all parameters to console
-    qDebug() << "=== SEMPQ Creation Parameters ===";
-    qDebug() << "SEMPQ Name:"   << QString::fromStdString(params.sempqName);
-    qDebug() << "Output Path:"  << QString::fromStdString(params.outputPath);
-    qDebug() << "MPQ Path:"     << QString::fromStdString(params.mpqPath);
-    qDebug() << "Icon Path:"    << QString::fromStdString(params.iconPath);
-    qDebug() << "Parameters:"   << QString::fromStdString(params.target.parameters);
-    qDebug() << "Plugins:"      << static_cast<int>(params.pluginModules.size()) << "plugin(s)";
-    for (size_t i = 0; i < params.pluginModules.size(); i++) {
-        qDebug() << "  Plugin"  << (i + 1) << ":" << params.pluginModules[i].szModuleFileName;
-    }
-    qDebug() << "Use Registry:" << (params.target.useRegistry ? "Yes" : "No");
-    if (params.target.useRegistry) {
-        qDebug() << "Registry Key:"       << QString::fromStdString(params.target.registryKey);
-        qDebug() << "Registry Value:"     << QString::fromStdString(params.target.registryValue);
-        qDebug() << "Value Is Full Path:" << (params.target.valueIsFullPath ? "Yes" : "No");
-        qDebug() << "Spawn File Name:"    << QString::fromStdString(params.target.spawnFileName);
-        qDebug() << "Target File Name:"   << QString::fromStdString(params.target.targetFileName);
-    } else {
-        qDebug() << "Target Path:" << QString::fromStdString(params.target.programPath);
-    }
-    qDebug() << "Shunt Count:"     << params.target.shuntCount;
-    qDebug() << "Extended Redir:"  << (params.target.flags & MPQD_EXTENDED_REDIR ? "Yes" : "No");
-    qDebug() << "No Spawning:"     << (params.target.flags & MPQD_NO_SPAWNING    ? "Yes" : "No");
-    qDebug() << "=================================";
-#endif
+    const bool success = creator.createSEMPQ(params, progressCallback, cancellationCheck, errorMessage);
 
     if (success) {
         emit creationComplete(true, tr("SEMPQ file '%1' created successfully!").arg(fromAnsi(params.outputPath)));

@@ -10,111 +10,29 @@
 #include "core/PatcherFlags.h"
 #include <map>
 #include <set>
-
-#ifdef _WIN32
-#include <windows.h>
-#include <codecvt>
-#include <locale>
-
-// Helper function to convert std::string to std::wstring on Windows
-static std::wstring stringToWString(const std::string& str) {
-    if (str.empty()) return std::wstring();
-    int size_needed = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.length(), NULL, 0);
-    std::wstring wstrTo(size_needed, 0);
-    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.length(), &wstrTo[0], size_needed);
-    return wstrTo;
-}
-
-static std::string wstringToString(const std::wstring& wstr) {
-    if (wstr.empty()) return std::string();
-    int size_needed = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), (int)wstr.length(), NULL, 0, NULL, NULL);
-    std::string strTo(size_needed, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), (int)wstr.length(), &strTo[0], size_needed, NULL, NULL);
-    return strTo;
-}
+#include "core/System.h"
 
 // Paths in this file are UTF-8, as they come from wide registry values and end up in the GUI
-static bool fileExists(const std::string& path) {
-    DWORD attributes = GetFileAttributesW(stringToWString(path).c_str());
-    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
-}
 
-// Reads a text value from the registry, looking in HKEY_CURRENT_USER and then
-// HKEY_LOCAL_MACHINE, and calls found with each one there is, in that order,
-// until it returns true. A value that isn't text is passed over, and one
-// that doesn't end in a null is read as if it did.
-template <typename Found>
-static bool forEachRegistryString(const std::string& registryKey, const std::string& registryValue, Found found) {
-    const std::wstring wideKey = stringToWString(registryKey);
-    const std::wstring wideValue = stringToWString(registryValue);
-
-    for (HKEY hRoot : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
-        HKEY hKey;
-        if (RegOpenKeyExW(hRoot, wideKey.c_str(), 0, KEY_READ, &hKey) != ERROR_SUCCESS)
-            continue;
-
-        wchar_t szValue[MAX_PATH + 1];
-        DWORD dwValueType = 0;
-        DWORD dwValueSize = sizeof(szValue) - sizeof(wchar_t);
-        const LONG nResult = RegQueryValueExW(hKey, wideValue.c_str(), NULL, &dwValueType,
-                                              (LPBYTE)szValue, &dwValueSize);
-        RegCloseKey(hKey);
-
-        if (nResult != ERROR_SUCCESS || (dwValueType != REG_SZ && dwValueType != REG_EXPAND_SZ))
-            continue;
-
-        szValue[dwValueSize / sizeof(wchar_t)] = L'\0';
-        if (found(wstringToString(szValue)))
-            return true;
-    }
-
-    return false;
-}
-
-// Determines whether a game is installed by checking for its registry entries
-// On Windows: checks both HKEY_LOCAL_MACHINE and HKEY_CURRENT_USER
-// On other platforms: always returns false
+// Determines whether a game is installed by checking for its registry entries,
+// in HKEY_CURRENT_USER and HKEY_LOCAL_MACHINE
 static bool isGameInstalled(const std::string& registryKey, const std::string& registryValue) {
-    return forEachRegistryString(registryKey, registryValue, [](const std::string&) { return true; });
+    return !registryStrings(registryKey, registryValue).empty();
 }
 
 // Locates an installed game component file path through the game's registry entry
 // Returns the full path to the component if found, empty string otherwise
 std::string locateComponent(const std::string& registryKey, const std::string& registryValue, const std::string& fileName) {
-    std::string fullPath;
-    const bool found = forEachRegistryString(registryKey, registryValue, [&](const std::string& installPath) {
-        fullPath = installPath;
+    for (const std::string& installPath : registryStrings(registryKey, registryValue)) {
+        std::string fullPath = installPath;
         if (!fullPath.empty() && fullPath.back() != '\\' && fullPath.back() != '/')
             fullPath += '\\';
         fullPath += fileName;
-        return fileExists(fullPath);
-    });
-    return found ? fullPath : std::string();
-}
-
-#else
-
-// Determines whether a game is installed by checking for its registry entries
-// On Windows: checks both HKEY_LOCAL_MACHINE and HKEY_CURRENT_USER
-// On other platforms: always returns false
-static bool isGameInstalled(const std::string& registryKey, const std::string& registryValue) {
-    // On non-Windows platforms, registry checking is not applicable
-    (void) registryKey;
-    (void) registryValue;
-    return false;
-}
-
-// Locates an installed game component file path through the game's registry entry.
-// On non-Windows platforms, registry checking is not applicable, so this function
-// just returns an empty string.
-std::string locateComponent(const std::string& registryKey, const std::string& registryValue, const std::string& fileName) {
-    // On non-Windows platforms, registry checking is not applicable
-    (void)registryKey;
-    (void)registryValue;
-
+        if (fileExistsUtf8(fullPath))
+            return fullPath;
+    }
     return std::string();
 }
-#endif
 
 // Get list of installed games (only games that are actually detected on the system)
 std::vector<const SupportedGame*> getInstalledGames() {
@@ -288,12 +206,9 @@ std::string patchTargetForProgram(const std::string& programPath) {
 
             // Only with the game beside it. A launcher on its own is patched itself, as any other program.
             const std::string targetPath = programPath.substr(0, nameStart) + component.targetFileName;
-#ifdef _WIN32
-            const DWORD attributes = GetFileAttributesA(targetPath.c_str());
-            if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            if (fileExists(targetPath)) {
                 return targetPath;
             }
-#endif
         }
     }
     return programPath;

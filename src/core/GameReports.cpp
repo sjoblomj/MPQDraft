@@ -8,6 +8,7 @@
 
 #include "core/GameReports.h"
 #include "core/MPQDraftPlugin.h"
+#include "core/System.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -239,14 +240,9 @@ bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& 
 	return fclose(pFile) == 0 && bWritten;
 }
 
-#ifdef _WIN32
 std::string createGameReportFile()
 {
-	char szFolder[MAX_PATH] = "", szPath[MAX_PATH] = "";
-	const DWORD nLength = GetTempPathA(sizeof(szFolder), szFolder);
-	if (!nLength || nLength >= sizeof(szFolder) || !GetTempFileNameA(szFolder, "mqr", 0, szPath))
-		return std::string();
-	return szPath;
+	return createTemporaryFile("mqr");
 }
 
 std::vector<GameReport> takeGameReports(const std::string& reportFile)
@@ -255,7 +251,6 @@ std::vector<GameReport> takeGameReports(const std::string& reportFile)
 		return std::vector<GameReport>();
 
 	const std::vector<GameReport> reports = readGameReports(reportFile);
-	DeleteFileA(reportFile.c_str());
+	deleteFile(reportFile);
 	return reports;
 }
-#endif

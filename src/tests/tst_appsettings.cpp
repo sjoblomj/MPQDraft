@@ -9,6 +9,7 @@
 // Tests of what the GUI remembers between runs
 
 #include <QtTest>
+#include <QDir>
 #include <QSettings>
 #include "app/gui/helpers/appsettings.h"
 
@@ -41,13 +42,14 @@ private slots:
 		target.customTargetPath = "C:\\Game\\Game.exe";
 		AppSettings::setPatchTargetPage(target);
 		AppSettings::setLanguage("sv");
-		AppSettings::setLastFolderOf(AppSettings::Folder::SEMPQMPQ, "C:/Mods/mod.mpq");
+		// A full path on any system, such as C:/Mods/mod.mpq on Windows
+		AppSettings::setLastFolderOf(AppSettings::Folder::SEMPQMPQ, QDir::rootPath() + "Mods/mod.mpq");
 		AppSettings::setLoadingPlugin("C:\\plugin.qdp");
 
 		QSettings settings;
 		QCOMPARE(settings.value("PatchWizard/Target/customTargetPath").toString(), QString("C:\\Game\\Game.exe"));
 		QCOMPARE(settings.value("language").toString(), QString("sv"));
-		QCOMPARE(settings.value("SEMPQWizard/Directories/mpq").toString(), QString("C:/Mods"));
+		QCOMPARE(settings.value("SEMPQWizard/Directories/mpq").toString(), QDir::rootPath() + "Mods");
 		QCOMPARE(settings.value("PluginCrashes/loading").toString(), QString("C:\\plugin.qdp"));
 
 		settings.setValue("SEMPQWizard/Settings/sempqName", "Old mod");

@@ -14,32 +14,28 @@
 #include "app/gui/mainwindow.h"
 #include "app/gui/helpers/highdpi.h"
 #include "version.h"
-#ifdef _WIN32
-#include "common/QDebug.h"
+#include "core/System.h"
 
 // What the GUI writes with qDebug and the like goes to the debug log too, when it's on
 static void writeToDebugLog(QtMsgType, const QMessageLogContext &, const QString &message)
 {
-    QDebugWriteEntry("%s", message.toLocal8Bit().constData());
+    writeDebugLog(message.toLocal8Bit().toStdString());
 }
-#endif
 
 // Core Qt GUI initialization - used by both standalone and integrated builds
 // argvInUtf8 is whether argv is in UTF-8, as MPQDraft.cpp's WinMain makes it,
 // rather than as the C runtime gives it to main
 static int runQtGuiCore(int argc, char *argv[], bool argvInUtf8)
 {
-#ifdef _WIN32
     // The debug log, turned on with MPQDRAFT_DEBUG_LOG, which the games started get too
-    if (QDebugOpenLogFile("MPQDraft", NULL, 0)) {
+    if (openDebugLog("MPQDraft")) {
         qInstallMessageHandler(writeToDebugLog);
-        QDebugWriteEntry("MPQDraft, version %s", MPQDRAFT_VERSION);
+        writeDebugLog(std::string("MPQDraft, version ") + MPQDRAFT_VERSION);
     }
     struct LogCloser
     {
-        ~LogCloser() { QDebugCloseLogFile(); }
+        ~LogCloser() { closeDebugLog(); }
     } closeLog;
-#endif
     enableHighDpiScaling();
     QApplication app(argc, argv);
 

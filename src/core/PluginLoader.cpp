@@ -6,14 +6,13 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#ifdef _WIN32
-
 #include "core/PluginLoader.h"
 #include "common/FunctionCast.h"
 #include "core/PatcherApi.h"
 #include "core/PatcherLimits.h"
 #include "version_rc.h"
 #include "core/TextEncoding.h"
+#include <stdio.h>
 #include <string.h>
 
 typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(IN const MPQDRAFTHOST2 *lpHost, OUT const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
@@ -314,20 +313,6 @@ bool IsLanguageTag(LPCSTR lpszLanguage)
 	return true;
 }
 
-void GetWindowsLanguage(LPSTR lpszLanguage, DWORD nBufferSize)
-{
-	char szLanguage[16] = "", szCountry[16] = "";
-	const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
-	if (!GetLocaleInfoA(lcid, LOCALE_SISO639LANGNAME, szLanguage, sizeof(szLanguage)) || !IsLanguageTag(szLanguage))
-		strcpy(szLanguage, "en");
-
-	if (GetLocaleInfoA(lcid, LOCALE_SISO3166CTRYNAME, szCountry, sizeof(szCountry)) && IsLanguageTag(szCountry))
-		snprintf(lpszLanguage, nBufferSize, "%s-%s", szLanguage, szCountry);
-	else
-		snprintf(lpszLanguage, nBufferSize, "%s", szLanguage);
-}
-
-
 // The language SetPluginLanguage was last given, or empty
 static std::string chosenLanguage;
 
@@ -348,7 +333,8 @@ bool SetPluginLanguage(LPCSTR lpszLanguage)
 	}
 	else
 	{
-		GetWindowsLanguage(szLanguage, sizeof(szLanguage));
+		// Cut off where the host has no more room, which a language tag never reaches
+		snprintf(szLanguage, sizeof(szLanguage), "%s", systemLanguageTag().c_str());
 		chosenLanguage.clear();
 	}
 
@@ -383,24 +369,24 @@ static bool IsUsablePlugin2(const MPQDRAFTPLUGIN2 *lpPlugin)
 
 // Finds GetMPQDraftPlugin2 under its plain name, or as MinGW or Visual C++ name
 // a WINAPI function exported with __declspec(dllexport)
-static GetMPQDraftPlugin2Ptr FindGetMPQDraftPlugin2(IN HMODULE hDLLModule)
+static GetMPQDraftPlugin2Ptr FindGetMPQDraftPlugin2(IN LibraryHandle hDLLModule)
 {
 	static const char *const names[] = { "GetMPQDraftPlugin2", "GetMPQDraftPlugin2@8", "_GetMPQDraftPlugin2@8" };
 	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
 	{
-		FARPROC pfn = GetProcAddress(hDLLModule, names[i]);
+		LibraryFunction pfn = findLibraryFunction(hDLLModule, names[i]);
 		if (pfn)
 			return FunctionCast<GetMPQDraftPlugin2Ptr>(pfn);
 	}
 	return NULL;
 }
 
-bool HasNewStyleEntryPoint(IN HMODULE hDLLModule)
+bool HasNewStyleEntryPoint(IN LibraryHandle hDLLModule)
 {
 	return FindGetMPQDraftPlugin2(hDLLModule) != NULL;
 }
 
-CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2)
+CPlugin *LoadPlugin(IN LibraryHandle hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2)
 {
 	// New-style plugins come first, as a plugin may export both
 	GetMPQDraftPlugin2Ptr pGetMPQDraftPlugin2 = FindGetMPQDraftPlugin2(hDLLModule);
@@ -422,7 +408,7 @@ CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDra
 		return new CNewStylePlugin(plugin, lpServer2);
 	}
 
-	GetMPQDraftPluginPtr pGetMPQDraftPlugin = FunctionCast<GetMPQDraftPluginPtr>(GetProcAddress(hDLLModule, "GetMPQDraftPlugin"));
+	GetMPQDraftPluginPtr pGetMPQDraftPlugin = FunctionCast<GetMPQDraftPluginPtr>(findLibraryFunction(hDLLModule, "GetMPQDraftPlugin"));
 	IMPQDraftPlugin *pPlugin = NULL;
 	if (!pGetMPQDraftPlugin || !pGetMPQDraftPlugin(&pPlugin) || !pPlugin)
 		return NULL;
@@ -430,4 +416,3 @@ CPlugin *LoadPlugin(IN HMODULE hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDra
 	return new COldStylePlugin(pPlugin, dwWhere, lpServer);
 }
 
-#endif // _WIN32

@@ -10,7 +10,6 @@
 
 #include "app/gui/patchwizard.h"
 #include "app/gui/helpers/appsettings.h"
-#include "common/FunctionCast.h"
 #include "app/gui/pluginpage.h"
 #include "core/PatcherLimits.h"
 #include "core/GameData.h"
@@ -50,14 +49,9 @@
 #include <atomic>
 #include <memory>
 
-#ifdef _WIN32
 #include "core/GameLauncher.h"
 #include "app/EmbeddedBinaries.h"
 #include "core/PluginManager.h"
-#include "common/QResource.h"
-#include "common/QDebug.h"
-#include <shlwapi.h>
-#endif
 
 // Stylesheet for invalid input fields
 static const char* INVALID_FIELD_STYLE = "QLineEdit { border: 2px solid #ff6b6b; background-color: #ffe0e0; }";
@@ -1189,7 +1183,6 @@ PatchWizard::PatchWizard(QWidget *parent)
 // A game the wizard has started, and what has to be kept until it has ended
 struct PatchWizard::RunningGame
 {
-#ifdef _WIN32
     explicit RunningGame(const GameLaunch &launch) : launcher(launch) {}
 
     GameLauncher launcher;          // Owns the patcher DLL's copy and the report file
@@ -1202,10 +1195,8 @@ struct PatchWizard::RunningGame
             delete waiter;
         }
     }
-#endif
 };
 
-#ifdef _WIN32
 // What the user is told when the game couldn't be started or patched, from what was reported: the
 // patcher's own reasons as they are, which are in English, and then the plugins'. If nothing was
 // reported, only that it failed, unless a plugin stopped the game, which has then said why itself.
@@ -1216,7 +1207,6 @@ static QString describePatchProblem(const GameLauncher &launcher)
     texts.failed = PatchWizard::tr("MPQDraftPatcher failed").toUtf8().toStdString();
     return QString::fromUtf8(describeLaunchProblem(launcher.outcome(), launcher.reports(), texts).c_str());
 }
-#endif
 
 PatchWizard::~PatchWizard()
 {
@@ -1240,7 +1230,6 @@ void PatchWizard::accept()
 QString PatchWizard::waitForGame()
 {
     QString problem;
-#ifdef _WIN32
     if (!runningGame) {
         return problem;
     }
@@ -1260,7 +1249,6 @@ QString PatchWizard::waitForGame()
     if (!problem.isEmpty()) {
         qDebug("Problems in the game: %s", qPrintable(problem));
     }
-#endif
     return problem;
 }
 
@@ -1286,7 +1274,6 @@ bool PatchWizard::startPatch()
     for (const std::string& plugin : plugins) { qDebug() << "Plugin:" << fromAnsi(plugin); }
     qDebug() << "===========================";
 
-#ifdef _WIN32
     // The plugins' modules, from the plugin page, which keeps the plugins loaded, as they're
     // promised, and the files carrying their settings, until the game has ended
     std::vector<MPQDRAFTPLUGINMODULE> modules;
@@ -1370,6 +1357,5 @@ bool PatchWizard::startPatch()
     game->waiter = QThread::create([launcher]() { launcher->wait(); });
     game->waiter->start();
     runningGame = game.release();
-#endif
     return true;
 }

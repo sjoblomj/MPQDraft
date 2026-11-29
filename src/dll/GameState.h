@@ -42,7 +42,7 @@
 #include "core/GameData.h"
 #include "core/PluginDescription.h"
 #include "core/PluginSettings.h"
-#include "core/ProgramVersion.h"
+#include "core/System.h"
 #include "core/GameReports.h"
 #include "core/LaunchPaths.h"
 

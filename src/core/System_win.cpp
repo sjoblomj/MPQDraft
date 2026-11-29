@@ -6,38 +6,252 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#include "core/ProgramVersion.h"
+// System_win.cpp : System.h with Windows
 
-#ifdef _WIN32
+#include "core/System.h"
+#include "core/TextEncoding.h"
+#include "common/FunctionCast.h"
+#include "common/QDebug.h"
 #include <windows.h>
-#include <vector>
+#include <shlwapi.h>
+#include <stdio.h>
+#include <string.h>
 
-std::string getProgramVersion(const std::string &path) {
-    if (path.empty()) {
-        return std::string();
-    }
-    DWORD dwHandle = 0;
-    const DWORD nSize = GetFileVersionInfoSizeA(path.c_str(), &dwHandle);
-    if (nSize == 0) {
-        return std::string();
-    }
-    std::vector<char> data(nSize);
-    VS_FIXEDFILEINFO *lpInfo = nullptr;
-    UINT nInfoSize = 0;
-    if (!GetFileVersionInfoA(path.c_str(), 0, nSize, data.data())
-        || !VerQueryValueA(data.data(), "\\", (LPVOID *)&lpInfo, &nInfoSize)
-        || !lpInfo || nInfoSize < sizeof(VS_FIXEDFILEINFO)) {
-        return std::string();
-    }
-    return std::to_string(HIWORD(lpInfo->dwFileVersionMS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionMS)) + "."
-        + std::to_string(HIWORD(lpInfo->dwFileVersionLS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionLS));
+// --- Files ----------------------------------------------------------------
+
+bool fileExists(const std::string &path)
+{
+	const DWORD dwAttributes = GetFileAttributesA(path.c_str());
+	return dwAttributes != INVALID_FILE_ATTRIBUTES && !(dwAttributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-#else
-
-std::string getProgramVersion(const std::string &path) {
-    (void)path;
-    return std::string();
+bool fileExistsUtf8(const std::string &path)
+{
+	const DWORD dwAttributes = GetFileAttributesW(utf8ToWide(path).c_str());
+	return dwAttributes != INVALID_FILE_ATTRIBUTES && !(dwAttributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-#endif
+bool deleteFile(const std::string &path)
+{
+	return DeleteFileA(path.c_str()) != FALSE;
+}
+
+bool isRelativePath(const std::string &path)
+{
+	return PathIsRelativeA(path.c_str()) != FALSE;
+}
+
+bool isRelativePathUtf8(const std::string &path)
+{
+	return PathIsRelativeW(utf8ToWide(path).c_str()) != FALSE;
+}
+
+bool canonicalPath(const std::string &path, std::string &canonical)
+{
+	char szCanonical[MAX_PATH];
+	if (path.size() >= MAX_PATH || !PathCanonicalizeA(szCanonical, path.c_str()))
+		return false;
+	canonical = szCanonical;
+	return true;
+}
+
+// UTF-16 to UTF-8, which every letter has
+static std::string wideToUtf8(const std::wstring &wide)
+{
+	if (wide.empty())
+		return std::string();
+	const int nBytes = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), (int)wide.size(), NULL, 0, NULL, NULL);
+	std::string utf8(nBytes, '\0');
+	WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), (int)wide.size(), &utf8[0], nBytes, NULL, NULL);
+	return utf8;
+}
+
+std::string fullPathUtf8(const std::string &path)
+{
+	const std::wstring wide = utf8ToWide(path);
+	const DWORD nLength = GetFullPathNameW(wide.c_str(), 0, NULL, NULL);
+	if (nLength == 0)
+		return path;
+	std::wstring full(nLength, L'\0');
+	const DWORD nWritten = GetFullPathNameW(wide.c_str(), nLength, &full[0], NULL);
+	if (nWritten == 0 || nWritten >= nLength)
+		return path;
+	full.resize(nWritten);
+	return wideToUtf8(full);
+}
+
+std::string createTemporaryFile(const char *lpszPrefix)
+{
+	char szFolder[MAX_PATH] = "", szPath[MAX_PATH] = "";
+	const DWORD nLength = GetTempPathA(sizeof(szFolder), szFolder);
+	if (!nLength || nLength >= sizeof(szFolder) || !GetTempFileNameA(szFolder, lpszPrefix, 0, szPath))
+		return std::string();
+	return szPath;
+}
+
+// --- The registry -----------------------------------------------------------
+
+std::vector<std::string> registryStrings(const std::string &key, const std::string &valueName)
+{
+	const std::wstring wideKey = utf8ToWide(key);
+	const std::wstring wideValue = utf8ToWide(valueName);
+
+	std::vector<std::string> values;
+	for (HKEY hRoot : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE})
+	{
+		HKEY hKey;
+		if (RegOpenKeyExW(hRoot, wideKey.c_str(), 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+			continue;
+
+		wchar_t szValue[MAX_PATH + 1];
+		DWORD dwValueType = 0;
+		DWORD dwValueSize = sizeof(szValue) - sizeof(wchar_t);
+		const LONG nResult = RegQueryValueExW(hKey, wideValue.c_str(), NULL, &dwValueType, (LPBYTE)szValue, &dwValueSize);
+		RegCloseKey(hKey);
+
+		if (nResult != ERROR_SUCCESS || (dwValueType != REG_SZ && dwValueType != REG_EXPAND_SZ))
+			continue;
+
+		// One that doesn't end in a null is read as if it did
+		szValue[dwValueSize / sizeof(wchar_t)] = L'\0';
+		values.push_back(wideToUtf8(szValue));
+	}
+	return values;
+}
+
+// --- Programs and DLLs ----------------------------------------------------
+
+std::string getProgramVersion(const std::string &path)
+{
+	if (path.empty())
+		return std::string();
+	DWORD dwHandle = 0;
+	const DWORD nSize = GetFileVersionInfoSizeA(path.c_str(), &dwHandle);
+	if (nSize == 0)
+		return std::string();
+	std::vector<char> data(nSize);
+	VS_FIXEDFILEINFO *lpInfo = NULL;
+	UINT nInfoSize = 0;
+	if (!GetFileVersionInfoA(path.c_str(), 0, nSize, data.data())
+		|| !VerQueryValueA(data.data(), "\\", (LPVOID *)&lpInfo, &nInfoSize)
+		|| !lpInfo || nInfoSize < sizeof(VS_FIXEDFILEINFO))
+		return std::string();
+	return std::to_string(HIWORD(lpInfo->dwFileVersionMS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionMS)) + "."
+		+ std::to_string(HIWORD(lpInfo->dwFileVersionLS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionLS));
+}
+
+LibraryHandle loadLibrary(const std::string &path, bool besideItFirst)
+{
+	return LoadLibraryExA(path.c_str(), NULL, besideItFirst ? LOAD_WITH_ALTERED_SEARCH_PATH : 0);
+}
+
+LibraryFunction findLibraryFunction(LibraryHandle library, const char *lpszName)
+{
+	return FunctionCast<LibraryFunction>(GetProcAddress((HMODULE)library, lpszName));
+}
+
+void freeLibrary(LibraryHandle library)
+{
+	if (library)
+		FreeLibrary((HMODULE)library);
+}
+
+bool readLibraryResource(const std::string &path, const char *lpszName, unsigned int type,
+	size_t maxSize, bool &found, std::string &data)
+{
+	found = false;
+	data.clear();
+
+	// As data, so none of its code runs, not even DllMain
+	HMODULE hModule = LoadLibraryExA(path.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+	if (!hModule)
+		return false;
+
+	bool bResult = true;
+	HRSRC hResource = FindResourceA(hModule, lpszName, MAKEINTRESOURCEA(type));
+	if (hResource)
+	{
+		const DWORD nSize = SizeofResource(hModule, hResource);
+		HGLOBAL hData = LoadResource(hModule, hResource);
+		const void *lpData = hData ? LockResource(hData) : NULL;
+		if (!lpData || nSize > maxSize)
+			bResult = false;
+		else
+		{
+			data.assign((const char *)lpData, nSize);
+			found = true;
+		}
+	}
+
+	FreeLibrary(hModule);
+	return bResult;
+}
+
+// --- Errors ---------------------------------------------------------------
+
+unsigned long lastSystemError()
+{
+	return GetLastError();
+}
+
+bool lastErrorWasCancelled()
+{
+	return GetLastError() == ERROR_CANCELLED;
+}
+
+std::string systemErrorText(unsigned long error)
+{
+	char szMessage[512] = "";
+	FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error, 0, szMessage, sizeof(szMessage), NULL);
+	return szMessage;
+}
+
+// --- The user ---------------------------------------------------------------
+
+// Whether the text can be part of a language tag: English letters, digits and '-'
+static bool isTagPart(const char *lpszText)
+{
+	if (!*lpszText)
+		return false;
+	for (; *lpszText; lpszText++)
+	{
+		const char c = *lpszText;
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'))
+			return false;
+	}
+	return true;
+}
+
+std::string systemLanguageTag()
+{
+	char szLanguage[16] = "", szCountry[16] = "";
+	const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+	if (!GetLocaleInfoA(lcid, LOCALE_SISO639LANGNAME, szLanguage, sizeof(szLanguage)) || !isTagPart(szLanguage) || szLanguage[0] == '-')
+		strcpy(szLanguage, "en");
+
+	if (GetLocaleInfoA(lcid, LOCALE_SISO3166CTRYNAME, szCountry, sizeof(szCountry)) && isTagPart(szCountry))
+		return std::string(szLanguage) + "-" + szCountry;
+	return szLanguage;
+}
+
+// --- The debug log ----------------------------------------------------------
+
+std::string debugLogFolder()
+{
+	return QDebugLogFolder();
+}
+
+bool openDebugLog(const char *lpszProgramName)
+{
+	return QDebugOpenLogFile(lpszProgramName, NULL, 0) != FALSE;
+}
+
+void writeDebugLog(const std::string &line)
+{
+	QDebugWriteEntry("%s", line.c_str());
+}
+
+void closeDebugLog()
+{
+	QDebugCloseLogFile();
+}

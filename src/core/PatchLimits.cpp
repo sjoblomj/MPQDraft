@@ -8,7 +8,6 @@
 
 // PatchLimits.cpp : Checks a patch against the limits of the patching kernel
 
-#include <windows.h>
 #include <string.h>
 #include <stdio.h>
 #include "core/PatchLimits.h"
@@ -150,7 +149,7 @@ std::string describeNotPatched(const std::string& programPath, const std::string
 	bool exitCodeKnown, unsigned long exitCode)
 {
 	char szNumber[32];
-	const bool bSameProgram = _stricmp(programPath.c_str(), targetPath.c_str()) == 0;
+	const bool bSameProgram = equalsIgnoringCase(programPath.c_str(), targetPath.c_str());
 
 	if (shuntCount)
 	{

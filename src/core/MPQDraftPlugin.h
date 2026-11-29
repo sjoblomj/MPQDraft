@@ -151,6 +151,9 @@ typedef uint32_t DWORD;
 typedef char* LPSTR;
 typedef const char* LPCSTR;
 typedef DWORD* LPDWORD;
+typedef void* LPVOID;
+#define TRUE 1
+#define FALSE 0
 #define WINAPI
 #define IN
 #define OUT

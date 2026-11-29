@@ -10,12 +10,15 @@
 //
 // The patcher, Storm and the games all use ANSI APIs. Text from the command
 // line and from new-style plugins is UTF-8.
+//
+// TextEncoding_win.cpp converts with Windows. TextEncoding_other.cpp is for
+// building and testing elsewhere, where the system code page is taken to be
+// UTF-8, so the conversions only check that the text is valid.
 
 #ifndef TEXTENCODING_H
 #define TEXTENCODING_H
 
-#ifdef _WIN32
-
+#include <stddef.h>
 #include <string>
 
 // Invalid UTF-8 becomes replacement characters
@@ -37,6 +40,20 @@ std::string ansiToUtf8(const std::string& ansi);
 // for file names, which have to be exact.
 std::string utf8ToAnsiLossy(const std::string& utf8);
 
-#endif // _WIN32
+// UTF-8's number as a code page, as Windows' CP_UTF8
+static const unsigned int CODE_PAGE_UTF8 = 65001;
+
+// The system code page's number, as Windows' GetACP gives it. Always UTF-8's
+// on other systems.
+unsigned int systemCodePage();
+
+// How many bytes the text, in UTF-8, takes in the code page, or the system's
+// for 0, where a Chinese, Japanese or Korean letter can take two
+size_t lengthInCodePage(const std::string& utf8, unsigned int codePage);
+
+// Whether the byte is the first of a two-byte character in the code page, or
+// the system's for 0. Never in UTF-8, whose bytes after the first of a letter
+// can't be mistaken for ASCII. See CodePageText.h.
+bool isLeadByteIn(unsigned int codePage, char c);
 
 #endif // TEXTENCODING_H

@@ -118,7 +118,6 @@ bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::ve
 // Whether text is valid UTF-8, without overlong forms or surrogates
 bool IsValidUtf8(const std::string &text);
 
-#ifdef _WIN32
 /*
 	ReadPluginDescriptionText
 	Reads the description resource from a plugin's DLL, without running any of
@@ -128,6 +127,5 @@ bool IsValidUtf8(const std::string &text);
 	text receives it.
 */
 bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text);
-#endif
 
 #endif // PLUGINDESCRIPTION_H

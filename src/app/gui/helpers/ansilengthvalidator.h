@@ -16,9 +16,7 @@
 #define ANSILENGTHVALIDATOR_H
 
 #include <QValidator>
-#ifdef _WIN32
-#include <windows.h>
-#endif
+#include "core/TextEncoding.h"
 
 class AnsiLengthValidator : public QValidator
 {
@@ -44,12 +42,7 @@ public:
 private:
     int ansiLength(const QString &text) const
     {
-#ifdef _WIN32
-        return WideCharToMultiByte(codePage, 0, reinterpret_cast<const wchar_t *>(text.utf16()), text.size(),
-                                   NULL, 0, NULL, NULL);
-#else
-        return text.toLocal8Bit().size();
-#endif
+        return static_cast<int>(lengthInCodePage(text.toUtf8().toStdString(), codePage));
     }
 
     int maxBytes;

@@ -11,33 +11,33 @@
 #ifndef ICONFILE_H
 #define ICONFILE_H
 
-#include <windows.h>
+#include <stdint.h>
 #include <string>
 
 #pragma pack(push, 1)
 struct ICONDIR
 {
-	WORD idReserved;
-	WORD idType;
-	WORD idCount;
+	uint16_t idReserved;
+	uint16_t idType;
+	uint16_t idCount;
 };
 
 struct ICONDIRENTRY
 {
-	BYTE bWidth;
-	BYTE bHeight;
-	BYTE bColorCount;
-	BYTE bReserved;
-	WORD wPlanes;
-	WORD wBitCount;
-	DWORD dwBytesInRes;
-	DWORD dwImageOffset;
+	uint8_t bWidth;
+	uint8_t bHeight;
+	uint8_t bColorCount;
+	uint8_t bReserved;
+	uint16_t wPlanes;
+	uint16_t wBitCount;
+	uint32_t dwBytesInRes;
+	uint32_t dwImageOffset;
 };
 #pragma pack(pop)
 
 // Whether everything the header promises is inside the data. On failure, gives
 // the reason in errorMessage.
-bool validateIconData(const BYTE* lpData, DWORD dwSize, std::string& errorMessage);
+bool validateIconData(const uint8_t* lpData, uint32_t dwSize, std::string& errorMessage);
 
 // Reads the file, whose path is in the system code page, and validates it. On
 // failure, gives the reason in errorMessage, in UTF-8.

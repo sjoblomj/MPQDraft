@@ -8,11 +8,11 @@
 
 // LaunchPaths.cpp : Builds the strings needed to start a patched game
 
-#include <windows.h>
-#include <shlwapi.h>
 #include <string.h>
 #include "core/LaunchPaths.h"
 #include "core/CodePageText.h"
+#include "core/PatcherLimits.h"
+#include "core/System.h"
 
 std::string buildCommandLine(const std::string& targetPath, const std::string& parameters)
 {
@@ -21,20 +21,11 @@ std::string buildCommandLine(const std::string& targetPath, const std::string& p
 
 std::string parentDirectory(const std::string& path)
 {
-	// Walk the string by character, as the second byte of a multi-byte character can be a
-	// backslash. PathRemoveFileSpec does this too, but only accepts MAX_PATH characters.
-	const char* lpszStart = path.c_str();
-	const char* lpszLastSeparator = NULL;
-	for (const char* lpszCurrent = lpszStart; *lpszCurrent; lpszCurrent = CharNextA(lpszCurrent))
-	{
-		if (*lpszCurrent == '\\')
-			lpszLastSeparator = lpszCurrent;
-	}
-
-	if (!lpszLastSeparator)
+	// By character, as the second byte of a multi-byte character can be a backslash.
+	// PathRemoveFileSpec does this too, but only accepts MAX_PATH characters.
+	size_t length = findLastCharacterOf(path, "\\", 0);
+	if (length == std::string::npos)
 		return std::string();
-
-	size_t length = lpszLastSeparator - lpszStart;
 
 	// Without its backslash, the root of a drive would mean the current folder on that drive
 	if (length == 2 && path[1] == ':')
@@ -58,8 +49,9 @@ bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut
 
 	if (lpszFileName && *lpszFileName)
 	{
-		if (!PathAddBackslashA(szJoined))
-			return false;
+		// By character, as a folder can end in a letter whose second byte is a backslash
+		if (szJoined[0] && !endsWithCharacterOf(szJoined, "\\", 0))
+			strcat(szJoined, "\\");
 
 		if (strlen(szJoined) + strlen(lpszFileName) >= MAX_PATH)
 			return false;
@@ -84,12 +76,12 @@ bool hasExeExtension(const std::string& path)
 	if (fileName.length() <= extensionLength)
 		return false;
 
-	return _stricmp(fileName.c_str() + fileName.length() - extensionLength, lpszExtension) == 0;
+	return equalsIgnoringCase(fileName.c_str() + fileName.length() - extensionLength, lpszExtension);
 }
 
 std::string pathFromFolder(const std::string& path, const std::string& folder, unsigned int codePage)
 {
-	if (!path.empty() && !PathIsRelativeA(path.c_str()))
+	if (!path.empty() && !isRelativePath(path))
 		return path;
 
 	// By character, as a folder can end in a letter whose second byte is a backslash
@@ -101,10 +93,11 @@ std::string pathFromFolder(const std::string& path, const std::string& folder, u
 		joined += path;
 	}
 
-	// PathCanonicalize needs MAX_PATH; a longer one is left as it is, and fails later as too long
-	char szCanonical[MAX_PATH];
-	if (joined.size() < MAX_PATH && PathCanonicalizeA(szCanonical, joined.c_str()))
-		joined = szCanonical;
+	// Only one shorter than MAX_PATH is made canonical; a longer one is left as it is, and fails
+	// later as too long
+	std::string canonical;
+	if (canonicalPath(joined, canonical))
+		joined = canonical;
 	if (joined.size() > 3 && endsWithCharacterOf(joined, "\\", codePage))
 		joined.pop_back();
 	return joined;

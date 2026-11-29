@@ -12,24 +12,19 @@
 #include "core/PluginManagerDetail.h"
 
 using namespace PluginManagerDetail;
-#include "core/ProgramVersion.h"
+#include "core/System.h"
 #include "core/PluginSettings.h"
 #include "core/GameData.h"
 #include <fstream>
 #include "core/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
 #include <cctype>
-#ifdef _WIN32
+#include "core/PluginLoader.h"
 #include "core/TextEncoding.h"
-#endif
 
 // A path in the system code page, in UTF-8, for a message
 std::string PluginManagerDetail::utf8Path(const std::string &path) {
-#ifdef _WIN32
     return ansiToUtf8(path);
-#else
-    return path;
-#endif
 }
 
 // Whether two file names are the same, whatever the case of their letters
@@ -66,12 +61,6 @@ static CoreMessage removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modu
     return CoreMessage();
 }
 
-#ifdef _WIN32
-#include <windows.h>
-#include <shlwapi.h>
-#include "core/PluginLoader.h"
-#include "core/TextEncoding.h"
-
 static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error);
 
 // Helper function to load a plugin and retrieve its information
@@ -106,7 +95,7 @@ static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
 	const bool hasDescription = !pluginInfo.description.id.empty();
 
 	// The DLLs the plugin imports are looked for beside it first, as it may ship some of its own
-	pluginInfo.hDLLModule = LoadLibraryExA(pluginInfo.strFileName.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+	pluginInfo.hDLLModule = loadLibrary(pluginInfo.strFileName, true);
 	if (!pluginInfo.hDLLModule)
 		return false;
 
@@ -120,7 +109,7 @@ static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
 		pluginInfo.pPlugin = nullptr;
 	}
 	if (!pluginInfo.pPlugin) {
-		FreeLibrary(pluginInfo.hDLLModule);
+		freeLibrary(pluginInfo.hDLLModule);
 		pluginInfo.hDLLModule = nullptr;
 		return false;
 	}
@@ -173,7 +162,7 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 		return false;
 	}
 
-	return info->pPlugin->Configure((HWND)hwnd);
+	return info->pPlugin->Configure(static_cast<HWND>(hwnd));
 }
 
 // Helper function to get the number of auxiliary modules for a plugin
@@ -196,58 +185,10 @@ static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODU
 
 void freePluginInfo(PluginInfo *info) {
     delete info->pPlugin;
-    if (info->hDLLModule) {
-		FreeLibrary(info->hDLLModule);
-    }
+    freeLibrary(info->hDLLModule);
     delete info;
 }
 
-#else // Non-Windows stubs for plugin loading functions
-
-// Helper function to load a plugin and retrieve its information
-bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error) {
-
-    // Plugin loading is not supported on non-Windows platforms,
-    // since plugins are Windows DLLs.
-    (void)fileName;
-    (void)pluginInfo;
-    (void)error;
-    return false;
-}
-
-// Plugins can't be loaded on other platforms than Windows
-bool PluginManagerDetail::ensureLoaded(PluginInfo *info) {
-    (void)info;
-    return false;
-}
-
-bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
-    // Plugin configuration is not available on non-Windows platforms
-    (void)path;
-    (void)hwnd;
-    return false;
-}
-
-// Helper function to get the number of auxiliary modules for a plugin
-// Returns 0 on non-Windows
-int PluginManagerDetail::getAuxiliaryModuleCount(PluginInfo *info) {
-    (void)info;  // Suppress unused parameter warning
-    return 0;
-}
-
-// Helper function to get auxiliary modules for a plugin
-// Returns true on non-Windows (no modules to get)
-static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
-    (void)info;
-    (void)modules;
-    return true;  // No modules on non-Windows
-}
-
-// The DLL can only be unloaded on Windows.
-void freePluginInfo(PluginInfo *info) {
-    delete info;
-}
-#endif
 
 
 // Lower-case, for comparing extensions
@@ -267,7 +208,6 @@ bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRA
         error = CoreMessage(CoreMessageCode::PluginNotAdded);
         return false;
     }
-#ifdef _WIN32
     PluginInfo *info = it->second;
     if (!ensureLoaded(info)) {
         error = info->loadError;
@@ -297,11 +237,6 @@ bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRA
     }
     modules.insert(modules.end(), found.begin(), found.end());
     return true;
-#else
-    (void)modules;
-    error = CoreMessage(CoreMessageCode::PluginsOnlyOnWindows);
-    return false;
-#endif
 }
 
 bool PluginManager::addPlugin(const std::string &path, CoreMessage &errorMessage) {

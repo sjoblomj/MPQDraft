@@ -1,6 +1,7 @@
-# Unit tests. They need Windows APIs, so cross-compiled builds run them with Wine.
-# Most need only Qt Core, and are built without the GUI as well; those of the
-# GUI are built with it.
+# Unit tests. Most need only Qt Core, and are built without the GUI as well;
+# those of the GUI are built with it. Those of what's the same on every system
+# are built and run on every system; the rest need Windows, so cross-compiled
+# builds run them with Wine.
 #
 # Run them with: ctest --test-dir <build directory> -C Release --output-on-failure
 
@@ -41,6 +42,43 @@ function(add_mpqdraft_test name)
     set_property(GLOBAL APPEND PROPERTY MPQDRAFT_TEST_NAMES ${name})
 endfunction()
 
+#############################################################################
+# Tests on every system
+#############################################################################
+
+# What core asks of the system, and text in the system code page
+add_mpqdraft_test(SystemTests tst_system.cpp LIBRARIES mpqdraft_core)
+add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
+
+if(BUILD_GUI)
+    if(Qt6_FOUND)
+        qt6_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+    else()
+        qt5_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
+    endif()
+    add_mpqdraft_test(TranslationTests tst_translations.cpp ${TEST_QT_TRANSLATIONS_RCC} LIBRARIES mpqdraft_gui)
+
+    add_mpqdraft_test(CoreMessageTests tst_coremessages.cpp LIBRARIES mpqdraft_gui)
+
+    # What the GUI remembers between runs
+    add_mpqdraft_test(AppSettingsTests tst_appsettings.cpp LIBRARIES mpqdraft_gui)
+
+    # The dialog for new-style plugins' settings
+    add_mpqdraft_test(SettingsDialogTests tst_settingsdialog.cpp LIBRARIES mpqdraft_gui)
+
+    # The patch wizard's MPQ page
+    add_mpqdraft_test(MPQPageTests tst_mpqpage.cpp LIBRARIES mpqdraft_gui)
+
+    # The wizards' pages, driven through their widgets. On Windows, with the
+    # test plugin, which MPQDraftTestFiles copies beside the tests.
+    add_mpqdraft_test(GuiTests tst_gui.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
+    set_target_properties(GuiTests PROPERTIES AUTORCC ON)
+endif()
+
+if(NOT (WIN32 OR MINGW))
+    return()
+endif()
+
 # The wizards make SEMPQs and start games with the patcher DLL and the stub from
 # the program's own resources, as MPQDraft does, so their tests have them too.
 # The other tests that need them take them from beside the tests.
@@ -51,7 +89,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc PROP
 set(EMBEDDED_RESOURCES ${CMAKE_CURRENT_BINARY_DIR}/kernel_resources.rc)
 
 #############################################################################
-# Tests without the GUI
+# Tests without the GUI, on Windows
 #############################################################################
 
 add_mpqdraft_test(PathTests tst_paths.cpp LIBRARIES mpqdraft_cli)
@@ -71,7 +109,6 @@ add_mpqdraft_test(CrashLogTests tst_crashlog.cpp LIBRARIES mpqdraft_patcher)
 add_mpqdraft_test(GameSideTests tst_gameside.cpp LIBRARIES mpqdraft_game)
 add_dependencies(GameSideTests TestHelper)  # Copied next to the tests by MPQDraftTestFiles
 add_mpqdraft_test(QDebugTests tst_qdebug.cpp LIBRARIES mpqdraft_common)
-add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
 add_mpqdraft_test(PluginTests tst_plugins.cpp LIBRARIES mpqdraft_core)
 
 # Starting a game, as the wizard, the command line and SEMPQs do, with the dummy game
@@ -105,31 +142,10 @@ add_mpqdraft_test(SEMPQTests tst_sempq.cpp LIBRARIES mpqdraft_sempq)
 add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
 
 #############################################################################
-# Tests of the GUI
+# Tests of the GUI, on Windows
 #############################################################################
 if(BUILD_GUI)
-    if(Qt6_FOUND)
-        qt6_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
-    else()
-        qt5_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
-    endif()
-    add_mpqdraft_test(TranslationTests tst_translations.cpp ${TEST_QT_TRANSLATIONS_RCC} LIBRARIES mpqdraft_gui)
-
-    add_mpqdraft_test(CoreMessageTests tst_coremessages.cpp LIBRARIES mpqdraft_gui)
-
-    # What the GUI remembers between runs
-    add_mpqdraft_test(AppSettingsTests tst_appsettings.cpp LIBRARIES mpqdraft_gui)
-
-    # The wizards' pages, driven through their widgets
-    add_mpqdraft_test(GuiTests tst_gui.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
-    set_target_properties(GuiTests PROPERTIES AUTORCC ON)
-    add_dependencies(GuiTests TestPlugin)  # Copied next to the tests by MPQDraftTestFiles
-
-    # The dialog for new-style plugins' settings
-    add_mpqdraft_test(SettingsDialogTests tst_settingsdialog.cpp LIBRARIES mpqdraft_gui)
-
-    # The patch wizard's MPQ page
-    add_mpqdraft_test(MPQPageTests tst_mpqpage.cpp LIBRARIES mpqdraft_gui)
+    add_dependencies(GuiTests TestPlugin)
 
     # The plugin page both wizards share
     add_mpqdraft_test(PluginPageTests tst_pluginpage.cpp LIBRARIES mpqdraft_gui)

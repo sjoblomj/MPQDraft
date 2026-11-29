@@ -6,7 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#ifdef _WIN32
+// TextEncoding_win.cpp : TextEncoding.h with Windows' conversions
 
 #include "core/TextEncoding.h"
 #include <windows.h>
@@ -99,4 +99,21 @@ std::string utf8ToAnsiLossy(const std::string& utf8)
 	return ansi;
 }
 
-#endif // _WIN32
+size_t lengthInCodePage(const std::string& utf8, unsigned int codePage)
+{
+	const std::wstring wide = utf8ToWide(utf8);
+	if (wide.empty())
+		return 0;
+	const int size = WideCharToMultiByte(codePage ? codePage : CP_ACP, 0, wide.c_str(), (int)wide.length(), NULL, 0, NULL, NULL);
+	return size > 0 ? (size_t)size : 0;
+}
+
+bool isLeadByteIn(unsigned int codePage, char c)
+{
+	return IsDBCSLeadByteEx(codePage ? codePage : CP_ACP, (BYTE)c) != FALSE;
+}
+
+unsigned int systemCodePage()
+{
+	return GetACP();
+}
