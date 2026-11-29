@@ -156,14 +156,18 @@ function(add_plugin_description target ini)
 endfunction()
 
 # Plugins for the tests, which can misbehave on request. They have to be next to
-# them. All but TestPluginC are built from the same source: TestPlugin is an
-# old-style plugin, and the others new-style ones. TestPlugin2MSVC is exported
-# under the name Visual C++ gives it, TestPlugin2NoDescription has no
-# description, TestPluginFuture's says it needs a newer MPQDraft, and
-# TestPluginRequired has a setting the user must give, and TestPluginDiablo is
-# for Diablo II only.
-function(add_test_plugin name def)
-    add_library(${name} SHARED testplugin.cpp ${def})
+# them. All but TestPluginC are built from the parts testplugin.h lists, each
+# with only the parts it needs: TestPlugin is the old-style plugin, the others
+# new-style ones, and of those, only the ones that the tests run in a game have
+# the game side (GAME). TestPlugin2MSVC is exported under the name Visual C++
+# gives it, TestPlugin2NoDescription has no description, TestPluginFuture's says
+# it needs a newer MPQDraft, TestPluginRequired has a setting the user must
+# give, and TestPluginDiablo is for Diablo II only.
+set(TEST_PLUGIN_OLD_SOURCES testplugin_common.cpp testplugin_old.cpp)
+set(TEST_PLUGIN_SETUP_SOURCES testplugin_common.cpp testplugin2.cpp testplugin2_nogame.cpp)
+set(TEST_PLUGIN_GAME_SOURCES testplugin_common.cpp testplugin2.cpp testplugin2_game.cpp testplugin2_hooks.cpp testplugin2_interfaces.cpp)
+function(add_test_plugin name def kind)
+    add_library(${name} SHARED ${TEST_PLUGIN_${kind}_SOURCES} testplugin.h ${def})
     set_target_properties(${name} PROPERTIES PREFIX "")
     target_link_libraries(${name} PRIVATE mpqdraft_headers)
     if(MINGW)
@@ -171,19 +175,19 @@ function(add_test_plugin name def)
     endif()
 endfunction()
 
-add_test_plugin(TestPlugin testplugin.def)
-add_test_plugin(TestPlugin2 testplugin2.def)
+add_test_plugin(TestPlugin testplugin.def OLD)
+add_test_plugin(TestPlugin2 testplugin2.def GAME)
 add_plugin_description(TestPlugin2 testplugin2.ini)
-add_test_plugin(TestPlugin2MSVC testplugin2msvc.def)
+add_test_plugin(TestPlugin2MSVC testplugin2msvc.def SETUP)
 add_plugin_description(TestPlugin2MSVC testplugin2.ini)
-add_test_plugin(TestPlugin2NoDescription testplugin2.def)
-add_test_plugin(TestPluginDiablo testplugin2.def)
+add_test_plugin(TestPlugin2NoDescription testplugin2.def SETUP)
+add_test_plugin(TestPluginDiablo testplugin2.def GAME)
 add_plugin_description(TestPluginDiablo testplugindiablo.ini)
-add_test_plugin(TestPluginRequired testplugin2.def)
+add_test_plugin(TestPluginRequired testplugin2.def SETUP)
 add_plugin_description(TestPluginRequired testpluginrequired.ini)
-add_test_plugin(TestPluginRelated testplugin2.def)
+add_test_plugin(TestPluginRelated testplugin2.def GAME)
 add_plugin_description(TestPluginRelated testpluginrelated.ini)
-add_test_plugin(TestPluginFuture testplugin2.def)
+add_test_plugin(TestPluginFuture testplugin2.def SETUP)
 add_plugin_description(TestPluginFuture testpluginfuture.ini)
 
 # A new-style plugin written in C, exported without a .def file

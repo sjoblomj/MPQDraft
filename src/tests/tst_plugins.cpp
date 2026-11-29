@@ -243,6 +243,51 @@ private slots:
 		QVERIFY(QFile::exists(dir.filePath("report.txt")));
 	}
 
+	// The test plugins that only these tests use are built without the
+	// plugin's game side, so they have no game callbacks even when asked for
+	// them; TestPlugin2 has them
+	void onlyTheTestPluginsForGamesHaveGameCallbacks_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::addColumn<bool>("inGames");
+		QTest::newRow("TestPlugin2") << "TestPlugin2.dll" << true;
+		QTest::newRow("TestPluginRelated") << "TestPluginRelated.dll" << true;
+		QTest::newRow("TestPluginRequired") << "TestPluginRequired.dll" << false;
+		QTest::newRow("TestPlugin2MSVC") << "TestPlugin2MSVC.dll" << false;
+	}
+
+	void onlyTheTestPluginsForGamesHaveGameCallbacks()
+	{
+		QFETCH(QString, plugin);
+		QFETCH(bool, inGames);
+
+		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
+		qputenv("MPQDRAFT_TEST_MPQ_CHANGES", "patch.txt");
+		qputenv("MPQDRAFT_TEST_WINDOW", "1");
+		HMODULE hPlugin = LoadLibraryA(pluginPath(plugin).c_str());
+		QVERIFY(hPlugin);
+		typedef BOOL (WINAPI *EntryPtr)(const MPQDRAFTHOST2*, const MPQDRAFTPLUGIN2**);
+		EntryPtr pfnEntry = (EntryPtr)GetProcAddress(hPlugin, "GetMPQDraftPlugin2");
+		if (!pfnEntry)
+			pfnEntry = (EntryPtr)GetProcAddress(hPlugin, "_GetMPQDraftPlugin2@8");
+		const MPQDRAFTPLUGIN2* lpPlugin = NULL;
+		const bool bEntered = pfnEntry && pfnEntry(NULL, &lpPlugin) && lpPlugin;
+		const bool bHasExit = bEntered && lpPlugin->OnGameExit;
+		const bool bHasMPQChange = bEntered && lpPlugin->OnMPQChange;
+		const bool bHasWindow = bEntered && lpPlugin->OnGameWindow;
+		const bool bHasInit = bEntered && lpPlugin->InitializePlugin;
+		FreeLibrary(hPlugin);
+		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
+		qunsetenv("MPQDRAFT_TEST_MPQ_CHANGES");
+		qunsetenv("MPQDRAFT_TEST_WINDOW");
+
+		QVERIFY(bEntered);
+		QVERIFY(bHasInit);
+		QCOMPARE(bHasExit, inGames);
+		QCOMPARE(bHasMPQChange, inGames);
+		QCOMPARE(bHasWindow, inGames);
+	}
+
 	// --- Loading only when needed --------------------------------------------
 
 	void addingANewStylePluginRunsNone()
