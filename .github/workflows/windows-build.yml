@@ -148,12 +148,35 @@ jobs:
             tests/*.results.txt
             tests-cli/*.results.txt
 
+  # Plugin authors mostly use Visual C++, so the SDK's sample plugin is built
+  # with it, through the SDK's own build-msvc.bat, as a 32-bit DLL like the games.
+  # MPQDraft itself is only built with MinGW.
+  sdk-msvc:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Find Visual C++
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "Visual C++ not found" }
+          "VSDIR=$vs" >> $env:GITHUB_ENV
+
+      - name: Build the sample plugin with Visual C++
+        shell: cmd
+        run: |
+          call "%VSDIR%\VC\Auxiliary\Build\vcvarsall.bat" x86 || exit /b 1
+          call "%GITHUB_WORKSPACE%\sdk\sample\build-msvc.bat" || exit /b 1
+          dumpbin /nologo /headers "%GITHUB_WORKSPACE%\sdk\sample\SamplePlugin.qdp" | findstr /c:"machine (x86)" || exit /b 1
+
   # Only tags and main are published. A branch's or pull request's build is
   # the build job's exe artifact, and this job, which can write to the
   # repository, doesn't run for it.
   publish:
     if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
-    needs: [build, test]
+    needs: [build, test, sdk-msvc]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
