@@ -265,20 +265,33 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 	ExitProcess(nExitCode);
 }
 
-// A game that didn't have Storm when it started may load it with LoadLibrary, itself or as a DLL another one imports. Once it's there, it's watched as if it had been there from the start, and our MPQs are loaded, at the latest before the DLL that loaded it gets to run any of its code.
+// A game that didn't have Storm when it started may load it with LoadLibrary, itself or as a DLL another one imports. Once it's there, it's watched as if it had been there from the start, and our MPQs are loaded, once the LoadLibrary that loaded it has returned. By then the DllMain of Storm, and of the DLL that brought it in, have run, so the archives they opened aren't tracked and didn't see the patch MPQs.
+//
+// Every LoadLibrary hook comes here, and its caller may hold the loader lock, in a DllMain. So Storm is looked for without g_csDataLock: a thread holding that may be waiting for the loader lock itself. bStormPending only goes from TRUE to FALSE, so once Storm is found, no lock is taken at all.
+static volatile LONG lLookingForStorm = 0;
+
 void LocateLateStorm()
 {
-	EnterCriticalSection(&g_csDataLock);
+	if (!InterlockedCompareExchange((volatile LONG*)&g_storm.bStormPending, 0, 0))
+		return;
+
+	// One thread looks at a time. Another that loads a DLL meanwhile doesn't wait for it, as it may hold the loader lock the first is waiting for; Storm is then found by the next LoadLibrary.
+	if (InterlockedCompareExchange(&lLookingForStorm, 1, 0) != 0)
+		return;
+
+	// Only this thread writes g_storm's module and functions until bStormPending is FALSE, and nothing reads them before bWatchStorm is TRUE
 	if (!g_storm.bStormPending || !LocateStorm())
 	{
-		LeaveCriticalSection(&g_csDataLock);
+		InterlockedExchange(&lLookingForStorm, 0);
 		return;
 	}
-	g_storm.bStormPending = FALSE;
+	const BOOL bFoundFunctions = GetFunctionPointers();
+	QDebugWriteEntry("LocateLateStorm : GetFunctionPointers returned %d", bFoundFunctions);
 
-	BOOL bRetVal = GetFunctionPointers();
-	QDebugWriteEntry("LocateLateStorm : GetFunctionPointers returned %d", bRetVal);
-	if (!bRetVal)
+	EnterCriticalSection(&g_csDataLock);
+	InterlockedExchange((volatile LONG*)&g_storm.bStormPending, FALSE);
+	InterlockedExchange(&lLookingForStorm, 0);
+	if (!bFoundFunctions)
 	{
 		LeaveCriticalSection(&g_csDataLock);
 		if (g_patch.bLoadMPQs)
@@ -294,7 +307,7 @@ void LocateLateStorm()
 
 	if (g_patch.bLoadMPQs)
 	{
-		bRetVal = LoadPatchMPQs();
+		const BOOL bRetVal = LoadPatchMPQs();
 		QDebugWriteEntry("LocateLateStorm : LoadPatchMPQs returned %d", bRetVal);
 		if (!bRetVal)
 		{

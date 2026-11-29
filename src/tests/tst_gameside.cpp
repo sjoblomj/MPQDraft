@@ -16,6 +16,7 @@
 #include <QDir>
 #include <QTemporaryDir>
 #include <map>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -284,6 +285,50 @@ private slots:
 		g_plugins.pPlugins[0] = NULL;
 		QCOMPARE(plugin.notices, QStringList({"closed C:\\Plugin\\inner.mpq", "closed C:\\Game\\StarDat.mpq"}));
 		QVERIFY(!plugin.bToldUnderLock);
+	}
+
+	// --- Storm loaded late -----------------------------------------------------
+
+	// Each LoadLibrary hook looks for Storm while it's still to be found. It
+	// mustn't wait for g_csDataLock to do so: the thread holding it may be
+	// waiting for the loader lock, which the hook's caller may hold, in a DllMain.
+	void lookingForStormLoadedLateDoesNotWaitForTheDataLock_data()
+	{
+		QTest::addColumn<bool>("pending");
+		QTest::newRow("Storm still to be found") << true;
+		QTest::newRow("Storm found") << false;
+	}
+
+	void lookingForStormLoadedLateDoesNotWaitForTheDataLock()
+	{
+		QFETCH(bool, pending);
+		g_storm.bStormPending = pending;
+
+		HANDLE hHeld = CreateEventA(NULL, TRUE, FALSE, NULL);
+		HANDLE hRelease = CreateEventA(NULL, TRUE, FALSE, NULL);
+		HANDLE hDone = CreateEventA(NULL, TRUE, FALSE, NULL);
+		std::thread holder([&]() {
+			EnterCriticalSection(&g_csDataLock);
+			SetEvent(hHeld);
+			WaitForSingleObject(hRelease, INFINITE);
+			LeaveCriticalSection(&g_csDataLock);
+		});
+		WaitForSingleObject(hHeld, INFINITE);
+		std::thread looker([&]() {
+			LocateLateStorm();
+			SetEvent(hDone);
+		});
+		const bool bReturned = WaitForSingleObject(hDone, 2000) == WAIT_OBJECT_0;
+		SetEvent(hRelease);
+		holder.join();
+		looker.join();
+		CloseHandle(hHeld);
+		CloseHandle(hRelease);
+		CloseHandle(hDone);
+
+		QVERIFY(bReturned);
+		// This process has no Storm, so it's still to be found
+		QCOMPARE((bool)g_storm.bStormPending, pending);
 	}
 
 	// --- The hooks plugins make ---------------------------------------------

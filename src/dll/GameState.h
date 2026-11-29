@@ -208,7 +208,7 @@ struct STORMSTATE
 {
 	// Whether Storm's archive functions are hooked: always when loading MPQs, and when loading plugins if the host has Storm, so that new-style plugins can be told which MPQs are open. Set once, when Storm is found.
 	BOOL bWatchStorm = FALSE;
-	// Whether Storm still has to be found, as it wasn't loaded when the game started, and the game may still load it with LoadLibrary. Protected by g_csDataLock.
+	// Whether Storm still has to be found, as it wasn't loaded when the game started, and the game may still load it with LoadLibrary. Only goes from TRUE to FALSE, which is done under g_csDataLock, with an interlocked write, so it can be read without the lock (see LocateLateStorm).
 	BOOL bStormPending = FALSE;
 
 	// The name and handle of Storm in this process
