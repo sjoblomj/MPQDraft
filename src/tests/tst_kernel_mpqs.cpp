@@ -216,6 +216,46 @@ private slots:
 	}
 
 
+	// --- Archives inside archives -------------------------------------------
+
+	void withoutExtendedRedirectionAnArchiveInsideTheGamesOwnIsOpenedFromIt_data() { waysToOpenAnArchiveInside(); }
+	void withoutExtendedRedirectionAnArchiveInsideTheGamesOwnIsOpenedFromIt()
+	{
+		QFETCH(QString, command);
+
+		const QStringList mod = writeArchivesWithAnArchiveInside();
+		const GameRun run = runGame("full", {"open:" + inTemp("base.mpq"), command + ":inner.mpq", "read:which.txt"}, mod);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value(command), QString("1"));
+		QCOMPARE(run.value("read.which.txt"), QString("in-base"));
+	}
+
+	void extendedRedirectionOpensTheModsArchiveInsideAnArchive_data() { waysToOpenAnArchiveInside(); }
+	void extendedRedirectionOpensTheModsArchiveInsideAnArchive()
+	{
+		QFETCH(QString, command);
+
+		const QStringList mod = writeArchivesWithAnArchiveInside();
+		const GameRun run = runGame("full", {"open:" + inTemp("base.mpq"), command + ":inner.mpq", "read:which.txt"}, mod, {}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value(command), QString("1"));
+		QCOMPARE(run.value("read.which.txt"), QString("in-mod"));
+	}
+
+	// Without a mod, there's nothing to redirect to
+	void withoutPatchMPQsAnArchiveInsideTheGamesOwnIsOpenedFromIt_data() { waysToOpenAnArchiveInside(); }
+	void withoutPatchMPQsAnArchiveInsideTheGamesOwnIsOpenedFromIt()
+	{
+		QFETCH(QString, command);
+
+		const QString other = writeArchivesWithAnArchiveInside().first();
+		const GameRun run = runGame("full", {"openat:2000:" + other, "open:" + inTemp("base.mpq"), command + ":inner.mpq", "read:which.txt"}, {},
+			{besideTests("TestPlugin2.dll")}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value(command), QString("1"));
+		QCOMPARE(run.value("read.which.txt"), QString("in-base"));
+	}
+
 	// Plugins are told of it, and it counts as one of the game's open archives, with or without extended redirection
 	void anArchiveInsideAnArchiveIsSeenHoweverItIsOpened_data()
 	{

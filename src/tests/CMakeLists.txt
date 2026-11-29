@@ -150,6 +150,12 @@ add_dependencies(GameLauncherTests MPQDraftDLL)
 # the games it started itself, but several check how long a game took, and
 # wait two seconds or more for one that ends early, so they don't run at the
 # same time, where they'd slow each other down.
+# Tests in the shared fixture aren't slots, so Qt Test never runs them, as
+# happened to three when it was split. A data function there is the sign of one.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/kernel/kernelfixture.h FIXTURE_TESTS REGEX "void [A-Za-z0-9]+_data\\(\\)")
+if(FIXTURE_TESTS)
+    message(FATAL_ERROR "kernel/kernelfixture.h has tests, which never run, as they aren't slots: ${FIXTURE_TESTS}")
+endif()
 set(KERNEL_TEST_PARTS plugins mpqs hooks processes reports sempqs)
 foreach(part ${KERNEL_TEST_PARTS})
     string(SUBSTRING ${part} 0 1 first)
