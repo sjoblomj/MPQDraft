@@ -13,6 +13,7 @@
 #include <QTranslator>
 #include "core/CoreMessage.h"
 #include "app/gui/helpers/coremessagetext.h"
+#include "translationlanguages.h"
 
 class CoreMessageTests : public QObject
 {
@@ -68,21 +69,22 @@ private slots:
 		QCOMPARE(coreMessageText(CoreMessage::plain("50% done")), QString("50% done"));
 	}
 
-	// In each language MPQDraft has, from the files the build makes, beside
-	// the tests' folder
+	// In each language MPQDraft has, from the translations built into the
+	// test as they are into MPQDraft, so the test needs no files beside it
 	void everyMessageIsTranslated_data()
 	{
 		QTest::addColumn<QString>("language");
-		QTest::newRow("Swedish") << "sv";
-		QTest::newRow("Korean") << "ko";
-		QTest::newRow("Chinese") << "zh";
+		const QStringList languages = embeddedLanguages();
+		QVERIFY(!languages.isEmpty());
+		for (const QString &language : languages)
+			QTest::newRow(qPrintable(language)) << language;
 	}
 
 	void everyMessageIsTranslated()
 	{
 		QFETCH(QString, language);
 		QTranslator translator;
-		QVERIFY(translator.load(QCoreApplication::applicationDirPath() + "/../mpqdraft_" + language + ".qm"));
+		QVERIFY(translator.load(":/translations/mpqdraft_" + language + ".qm"));
 		QCoreApplication::installTranslator(&translator);
 		QStringList untranslated;
 		for (int i = (int)CoreMessageCode::Text + 1; i < (int)CoreMessageCode::Count; i++)

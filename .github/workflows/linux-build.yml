@@ -5,23 +5,31 @@ name: Build and test MPQDraft on Linux
 # GUI is built as a program of its own, which can't patch anything, for working
 # on its pages. Ubuntu's own Qt 5 is used, as on Windows MPQDraft is built with
 # Qt 5. Warnings fail the build, as on Windows.
+#
+# It's run by windows-build.yml, for every push and pull request, so that a
+# release waits for it.
 
 on:
-  push:
-  pull_request:
+  workflow_call:
   workflow_dispatch: {}
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # Qt's own translations are only recommended by its packages, and the
+      # build embeds them
       - name: Install Qt 5
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools
+          sudo apt-get install -y --no-install-recommends qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools qttranslations5-l10n
 
       - name: Build with CMake
         run: |

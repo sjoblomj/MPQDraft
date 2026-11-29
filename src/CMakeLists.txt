@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.18)
 # MPQDraft's version is a date, as its releases are tagged, such as "2026-09-13"
 project(MPQDraft LANGUAGES C CXX)
 
@@ -343,20 +343,17 @@ if(BUILD_GUI)
         qt5_add_translation(QM_FILES ${TS_FILES})
     endif()
 
-    # Generate a qrc file at build time that embeds all .qm files
-    # This is required because qt5_add_translation / qt6_add_translation
-    # do not embed the .qm files into the executable's resources on their own.
+    # A qrc file that embeds all .qm files, as qt5_add_translation and
+    # qt6_add_translation don't embed them on their own. It's only written when
+    # it changes, so configuring again doesn't run rcc and link again.
     set(TRANSLATIONS_QRC "${CMAKE_CURRENT_BINARY_DIR}/translations_embedded.qrc")
-    file(WRITE ${TRANSLATIONS_QRC}
-        "<!DOCTYPE RCC>\n"
-        "<RCC version=\"1.0\">\n"
-        "    <qresource prefix=\"/translations\">\n"
-    )
+    set(TRANSLATIONS_QRC_CONTENT "<!DOCTYPE RCC>\n<RCC version=\"1.0\">\n    <qresource prefix=\"/translations\">\n")
     foreach(QM_FILE ${QM_FILES})
         get_filename_component(QM_NAME ${QM_FILE} NAME)
-        file(APPEND ${TRANSLATIONS_QRC} "        <file>${QM_NAME}</file>\n")
+        string(APPEND TRANSLATIONS_QRC_CONTENT "        <file>${QM_NAME}</file>\n")
     endforeach()
-    file(APPEND ${TRANSLATIONS_QRC} "    </qresource>\n</RCC>\n")
+    string(APPEND TRANSLATIONS_QRC_CONTENT "    </qresource>\n</RCC>\n")
+    file(CONFIGURE OUTPUT ${TRANSLATIONS_QRC} CONTENT "${TRANSLATIONS_QRC_CONTENT}" @ONLY)
 
     if(Qt6_FOUND)
         qt6_add_resources(MPQDraft_TRANSLATIONS_QRC ${TRANSLATIONS_QRC})
@@ -384,7 +381,12 @@ if(BUILD_GUI)
         if(NOT QT_QM_FILES)
             file(GLOB QT_QM_FILES "${QT_TRANSLATIONS_DIR}/qt_${TS_LANGUAGE}*.qm")
         endif()
+        # A release mustn't be made without them, so CI's builds, which turn
+        # warnings into errors, stop here
         if(NOT QT_QM_FILES)
+            if(MPQDRAFT_WARNINGS_AS_ERRORS)
+                message(FATAL_ERROR "No Qt translations found for ${TS_LANGUAGE} in ${QT_TRANSLATIONS_DIR}")
+            endif()
             message(WARNING "No Qt translations found for ${TS_LANGUAGE} in ${QT_TRANSLATIONS_DIR}")
         endif()
         foreach(QT_QM_FILE ${QT_QM_FILES})
@@ -393,7 +395,7 @@ if(BUILD_GUI)
         endforeach()
     endforeach()
     string(APPEND QT_TRANSLATIONS_QRC_CONTENT "    </qresource>\n</RCC>\n")
-    file(WRITE ${QT_TRANSLATIONS_QRC} "${QT_TRANSLATIONS_QRC_CONTENT}")
+    file(CONFIGURE OUTPUT ${QT_TRANSLATIONS_QRC} CONTENT "${QT_TRANSLATIONS_QRC_CONTENT}" @ONLY)
 
     if(Qt6_FOUND)
         qt6_add_resources(MPQDraft_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})

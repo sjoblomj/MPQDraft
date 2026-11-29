@@ -160,7 +160,7 @@ How the code is put together, and why, is in **docs/design.md**: the GUI is kept
 ### Building with GitHub Actions
 The .github/workflows/windows-build.yml file contains a build pipeline that will produce an executable. Clone the repo and push on any branch to have the build automatically run. It builds with MXE (see below) on Linux, and runs the tests on Windows.
 
-A second pipeline, .github/workflows/linux-build.yml, builds everything that doesn't need Windows natively on Linux, with Ubuntu's Qt 5, and runs its tests.
+A second pipeline, .github/workflows/linux-build.yml, builds everything that doesn't need Windows natively on Linux, with Ubuntu's Qt 5, and runs its tests. The Windows pipeline runs it, and a release waits for it.
 
 The build runs in a container image with MXE and Qt already built, described by **tools/mxe/Dockerfile**. Building Qt takes hours, so the image is built separately by .github/workflows/mxe-image.yml, which runs whenever the Dockerfile changes. The image is published to the GitHub container registry, tagged with a hash of the Dockerfile. After changing the Dockerfile, wait for that workflow to finish before the build pipeline can run. The same image can be used to build locally; see the comment at the top of the Dockerfile.
 
@@ -261,7 +261,7 @@ Note: This may have compatibility issues if the Qt installation uses a different
 
 ### Building natively on Linux
 
-Everything that doesn't need Windows can also be built for Linux itself: the core, the GUI and their tests. The GUI then runs, for working on its pages, but can't patch a game or make a SEMPQ, and only lists new-style plugins, from their descriptions, without being able to use them. With Qt 5 installed (on Debian and Ubuntu, `qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools`):
+Everything that doesn't need Windows can also be built for Linux itself: the core, the GUI and their tests. The GUI then runs, for working on its pages, but can't patch a game or make a SEMPQ, and only lists new-style plugins, from their descriptions, without being able to use them. With Qt 5 installed (on Debian and Ubuntu, `qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools qttranslations5-l10n`):
 
 ```bash
 cmake -S src -B build-native
@@ -285,9 +285,9 @@ Cross-compiled builds run the tests with Wine. Under Wine, the test programs' me
 wine <build directory>/tests/PathTests.exe -o result.txt,txt
 ```
 
-CI runs them on Windows with **run-tests.ps1**, which CMake writes beside them from the same list ctest has.
+CI runs them on Windows with **run-tests.ps1**, which CMake writes beside them from the same list ctest has, with the same timeouts.
 
-The kernel tests, **Kernel*Tests**, one for each part of the patcher, run the code that goes into a game's process, by starting a dummy game with a fake `Storm.dll` through the real patcher (see **src/tests/kernel**). If a game gets stuck, most likely on an error dialog, the test kills it after a timeout, which is why ctest doesn't run two of them at once. A test that expects this shows the dialog for a few seconds if you run the tests on your desktop.
+The kernel tests, **Kernel*Tests**, one for each part of the patcher, run the code that goes into a game's process, by starting a dummy game with a fake `Storm.dll` through the real patcher (see **src/tests/kernel**). If a game gets stuck, most likely on an error dialog, the test kills it after a timeout. Several check how long a game took, so ctest doesn't run two of them at once. A test that expects this shows the dialog for a few seconds if you run the tests on your desktop.
 
 Some of the tests depend on the system code page, so it's worth running them under several. Wine takes the code page from the locale, for example `LC_ALL=ja_JP.UTF-8` for code page 932. The locale has to be installed for this to work, or Wine misreads non-ASCII file names.
 

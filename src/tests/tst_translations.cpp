@@ -13,6 +13,7 @@
 #include <QtTest>
 #include <QTranslator>
 #include "app/gui/helpers/qttranslations.h"
+#include "translationlanguages.h"
 
 class TranslationTests : public QObject
 {
@@ -23,9 +24,10 @@ private slots:
 	{
 		QTest::addColumn<QString>("code");
 
-		QTest::newRow("Swedish") << "sv";
-		QTest::newRow("Korean") << "ko";
-		QTest::newRow("Chinese") << "zh";
+		const QStringList languages = embeddedLanguages();
+		QVERIFY(!languages.isEmpty());
+		for (const QString &language : languages)
+			QTest::newRow(qPrintable(language)) << language;
 	}
 
 	void qtTranslationsAreEmbedded()

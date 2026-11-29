@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- For developers, the automated tests on GitHub no longer depend on files from the build that aren't sent to Windows, give up on a test that hangs rather than waiting for hours, and a release now also waits for the Linux build. The Linux build installs Qt's own translations, and CI refuses to build without them.
 - For plugin authors, the plugin SDK's sample plugin is now built with Visual C++ with every build on GitHub, so it's known to build with it.
 - For developers, an automated test that stops partway is now counted as failed, even when it ends without an error, and the tests' results are shown when run on Linux too.
 - The automated build on GitHub uses fixed versions of the tools it runs, and only publishes builds of `main` and of releases. Builds of other branches keep only their plain exe.
