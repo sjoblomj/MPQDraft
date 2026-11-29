@@ -10,6 +10,7 @@
 // resources. See SEMPQCreator.cpp for what's the same on every system.
 
 #include "sempq/SEMPQCreator.h"
+#include "core/CodePageText.h"
 #include "core/MPQDraftPlugin.h"
 #include "sempq/SEMPQData.h"
 #include "core/PatcherFlags.h"
@@ -116,7 +117,7 @@ public:
 	{
 		const std::string fullPath = FullPath(outputPath);
 		const std::string folder = parentDirectory(fullPath);
-		const std::string prefix = folder.empty() || folder.back() == '\\' ? folder : folder + "\\";
+		const std::string prefix = folder.empty() || endsWithCharacterOf(folder, "\\", 0) ? folder : folder + "\\";
 		if (folder.empty() || fullPath.length() <= prefix.length())
 			return false;
 		const size_t nameLength = fullPath.length() - prefix.length();

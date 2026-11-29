@@ -39,7 +39,8 @@ bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut
 std::string pathFromFolder(const std::string& path, const std::string& folder, unsigned int codePage = 0);
 
 // Whether the path's file name ends in ".exe", in any letter case, with a name
-// before it, as Windows needs to run the file as a program
-bool hasExeExtension(const std::string& path);
+// before it, as Windows needs to run the file as a program. The path is in the
+// code page given, or the system's for 0.
+bool hasExeExtension(const std::string& path, unsigned int codePage = 0);
 
 #endif // LAUNCHPATHS_H

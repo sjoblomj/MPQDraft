@@ -66,9 +66,9 @@ bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut
 	return true;
 }
 
-bool hasExeExtension(const std::string& path)
+bool hasExeExtension(const std::string& path, unsigned int codePage)
 {
-	const size_t separator = path.find_last_of("\\/");
+	const size_t separator = findLastCharacterOf(path, "\\/", codePage);
 	const std::string fileName = separator == std::string::npos ? path : path.substr(separator + 1);
 
 	const char* lpszExtension = ".exe";

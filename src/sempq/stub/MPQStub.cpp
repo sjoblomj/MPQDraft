@@ -170,8 +170,9 @@ static BOOL UnpackNamed(IN EFSHANDLEFORREAD hEFSFile, IN ModuleKey key, IN const
 	if (path.size() >= MAX_PATH)
 		return FALSE;
 
-	// The plugin's folder, and the module's own if its name was used already
-	for (size_t slash = path.find('\\', folder.path.size() + 1); slash != std::string::npos; slash = path.find('\\', slash + 1))
+	// The plugin's folder, and the module's own if its name was used already. Only before the name, whose letters may have a second byte that looks like a backslash.
+	const size_t nameStart = path.size() - name.size();
+	for (size_t slash = path.find('\\', folder.path.size() + 1); slash != std::string::npos && slash < nameStart; slash = path.find('\\', slash + 1))
 	{
 		if (!MakeFolder(path.substr(0, slash), folder))
 			return FALSE;

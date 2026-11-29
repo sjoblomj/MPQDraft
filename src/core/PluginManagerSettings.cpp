@@ -10,6 +10,7 @@
 // settings: given as text, resolved against what the plugin declares, and
 // written as the modules that carry them into the game
 
+#include "core/CodePageText.h"
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
 #include "core/PluginSettings.h"
@@ -111,7 +112,7 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
 
     char szName[32];
     snprintf(szName, sizeof(szName), "settings-%08X.txt", (unsigned)info->dwPluginID);
-    const std::string valuesPath = tempDir + (tempDir.empty() || tempDir.back() == '\\' ? "" : "\\") + szName;
+    const std::string valuesPath = tempDir + (tempDir.empty() || endsWithCharacterOf(tempDir, "\\", 0) ? "" : "\\") + szName;
     MPQDRAFTPLUGINMODULE valuesModule;
     if (!makeModule(info->dwPluginID, SETTINGS_VALUES_MODULE_ID, valuesPath, valuesModule)) {
         error = CoreMessage(CoreMessageCode::TempFolderPathTooLong);

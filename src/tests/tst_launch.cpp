@@ -349,6 +349,15 @@ private slots:
 		QCOMPARE(hasExeExtension(path.toStdString()), isProgramName);
 	}
 
+	// On code page 932, the second byte of 能 (0x94 0x5C) is a backslash, which
+	// isn't where the file name starts
+	void aProgramNameEndingInALetterLikeABackslashEndsInExe()
+	{
+		QVERIFY(hasExeExtension("C:\\Mods\\\x90\xab\x94\x5c.exe", 932));
+		QVERIFY(hasExeExtension("\x90\xab\x94\x5c.exe", 932));
+		QVERIFY(!hasExeExtension("C:\\\x90\xab\x94\x5c\\.exe", 932));
+	}
+
 	void sempqRejectsAnOutputThatWindowsWouldNotRun()
 	{
 		CommandParser parser;

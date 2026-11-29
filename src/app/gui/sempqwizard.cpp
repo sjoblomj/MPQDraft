@@ -19,6 +19,7 @@
 #include "core/GameDetection.h"
 #include "core/GameData.h"
 #include "core/LaunchPaths.h"
+#include "core/TextEncoding.h"
 #include "app/gui/helpers/gamedata_qt.h"
 #include "sempq/SEMPQCreator.h"
 #include "sempq/IconFile.h"
@@ -561,7 +562,7 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
     }
 
     // A SEMPQ is a program, and Windows only runs it as one if its name says so
-    if (!hasExeExtension(outputPath.toStdString())) {
+    if (!hasExeExtension(outputPath.toStdString(), CODE_PAGE_UTF8)) {
         if (errorMessage) *errorMessage = tr("The file name has to end in .exe");
         return false;
     }
