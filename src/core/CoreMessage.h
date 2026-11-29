@@ -89,6 +89,7 @@
 	X(CantWritePluginList, "Unable to write the list of plugins to file: %1") \
 	X(CantOpenMPQ, "Unable to open MPQ: %1") \
 	X(MPQTooSmall, "Invalid MPQ file (too small): %1") \
+	X(MPQTooLarge, "The MPQ is too large for a SEMPQ, which can't be 4 GB or more: %1") \
 	X(OutOfMemory, "Unable to allocate memory (%1 bytes)") \
 	X(NoTarget, "Either registry parameters or target path must be specified") \
 	X(BothTargets, "Cannot specify both registry parameters and target path") \

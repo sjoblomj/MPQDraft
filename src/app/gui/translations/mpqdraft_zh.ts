@@ -255,6 +255,10 @@
         <translation>无效的 MPQ 文件（过小）：%1</translation>
     </message>
     <message>
+        <source>The MPQ is too large for a SEMPQ, which can&apos;t be 4 GB or more: %1</source>
+        <translation>MPQ 文件对于 SEMPQ 来说太大，SEMPQ 不能达到或超过 4 GB：%1</translation>
+    </message>
+    <message>
         <source>Unable to allocate memory (%1 bytes)</source>
         <translation>无法分配内存（%1 字节）</translation>
     </message>

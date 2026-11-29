@@ -255,6 +255,10 @@
         <translation>잘못된 MPQ 파일 (너무 작음): %1</translation>
     </message>
     <message>
+        <source>The MPQ is too large for a SEMPQ, which can&apos;t be 4 GB or more: %1</source>
+        <translation>MPQ 파일이 SEMPQ에 비해 너무 큽니다. SEMPQ는 4GB 이상일 수 없습니다: %1</translation>
+    </message>
+    <message>
         <source>Unable to allocate memory (%1 bytes)</source>
         <translation>메모리를 할당할 수 없습니다 (%1바이트)</translation>
     </message>

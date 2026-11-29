@@ -255,6 +255,10 @@
         <translation>Ogiltig MPQ-fil (för liten): %1</translation>
     </message>
     <message>
+        <source>The MPQ is too large for a SEMPQ, which can&apos;t be 4 GB or more: %1</source>
+        <translation>MPQ-filen är för stor för en SEMPQ, som inte kan vara 4 GB eller större: %1</translation>
+    </message>
+    <message>
         <source>Unable to allocate memory (%1 bytes)</source>
         <translation>Kunde inte reservera minne (%1 byte)</translation>
     </message>

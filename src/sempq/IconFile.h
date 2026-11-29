@@ -35,6 +35,10 @@ struct ICONDIRENTRY
 };
 #pragma pack(pop)
 
+// The largest icon file MPQDraft takes. Icons with every size Windows uses are
+// well under it.
+static const uint32_t MAX_ICON_FILE_SIZE = 8 * 1024 * 1024;
+
 // Whether everything the header promises is inside the data. On failure, gives
 // the reason in errorMessage.
 bool validateIconData(const uint8_t* lpData, uint32_t dwSize, std::string& errorMessage);

@@ -11,6 +11,8 @@
 
 #define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
 #include <windows.h>
+// Before Qt, whose qresource.h has the same include guard
+#include "common/QResource.h"
 #include <QtTest>
 #include <QDir>
 #include <QFile>
@@ -89,6 +91,18 @@ private:
 	}
 
 private slots:
+	// The SEMPQ creator makes its temporary files in the run's folder, as MPQDraft does
+	void initTestCase()
+	{
+		QResourceInitialize();
+	}
+
+	void cleanupTestCase()
+	{
+		DeleteTemporaryFiles();
+		QResourceDestroy();
+	}
+
 	void init()
 	{
 		tempDir.reset(new QTemporaryDir());
@@ -196,6 +210,22 @@ private slots:
 		std::string errorMessage;
 		QVERIFY(!validateIconFile(QDir::toNativeSeparators(tempDir->path() + "/missing.ico").toStdString(), errorMessage));
 		QVERIFY(QString::fromStdString(errorMessage).contains("missing.ico"));
+	}
+
+	// The wizard checks the icon as its path is typed, so a file of gigabytes
+	// mustn't be read whole
+	void fileCheckRejectsAFileTooLargeForAnIcon()
+	{
+		const QString path = QDir::toNativeSeparators(tempDir->path() + "/large.ico");
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(makeIcon(1));
+		file.close();
+		QVERIFY(file.resize(MAX_ICON_FILE_SIZE + 1));
+
+		std::string errorMessage;
+		QVERIFY(!validateIconFile(path.toLocal8Bit().toStdString(), errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage).contains("too large"), errorMessage.c_str());
 	}
 
 	// The path is in the system code page, and the message in UTF-8, as the GUI and

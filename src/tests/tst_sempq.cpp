@@ -659,6 +659,19 @@ private slots:
 		QCOMPARE(filesInTemp(), QStringList({"mod.mpq"}));
 	}
 
+	// Its size would be cut to 32 bits, and the SEMPQ made with part of it.
+	// The file is sparse, so it takes no room.
+	void anMPQOf4GBOrMoreIsRefused()
+	{
+		const QString mpq = writeFile("big.mpq", "MPQ");
+		QFile file(mpq);
+		QVERIFY(file.resize(Q_INT64_C(0x100000000) + 1024));
+		CoreMessage errorMessage;
+		QVERIFY(!create(paramsFor(inTemp("mod.exe"), mpq), errorMessage));
+		QCOMPARE(errorMessage.code, CoreMessageCode::MPQTooLarge);
+		QCOMPARE(filesInTemp(), QStringList({"big.mpq"}));
+	}
+
 	void aSEMPQThatFailsLeavesTheFileThatWasThere()
 	{
 		const QString mpq = writeFile("mod.mpq", "too small");

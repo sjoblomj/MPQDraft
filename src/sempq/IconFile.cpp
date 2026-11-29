@@ -63,21 +63,26 @@ bool validateIconFile(const std::string& path, std::string& errorMessage)
 		return false;
 	}
 
-	// Read to the end, as an icon is small. One larger than 32 bits can count isn't one.
+	// Read to the end, as an icon is small, but no further than one can be, as the wizard checks the file as its path is typed
 	std::vector<uint8_t> data;
 	uint8_t buffer[4096];
 	size_t nRead;
-	while ((nRead = fread(buffer, 1, sizeof(buffer), pFile)) > 0 && data.size() <= 0xFFFFFFFFu)
+	while (data.size() <= MAX_ICON_FILE_SIZE && (nRead = fread(buffer, 1, sizeof(buffer), pFile)) > 0)
 		data.insert(data.end(), buffer, buffer + nRead);
-	const bool bRead = !ferror(pFile) && data.size() <= 0xFFFFFFFFu;
+	const bool bRead = !ferror(pFile);
 	fclose(pFile);
-	const uint32_t dwSize = (uint32_t)data.size();
 
 	if (!bRead)
 	{
 		errorMessage = "Unable to read icon file: " + shownPath;
 		return false;
 	}
+	if (data.size() > MAX_ICON_FILE_SIZE)
+	{
+		errorMessage = "Invalid icon file: " + shownPath + ". The file is too large for an icon.";
+		return false;
+	}
+	const uint32_t dwSize = (uint32_t)data.size();
 
 	std::string reason;
 	if (!validateIconData(data.data(), dwSize, reason))

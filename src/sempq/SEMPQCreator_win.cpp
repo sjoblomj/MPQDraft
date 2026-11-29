@@ -611,9 +611,20 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 	}
 	const HANDLE hMPQ = mpqFile.get();
 
-	// Get file sizes
-	DWORD dwMPQOffset = GetFileSize(hSEMPQ, NULL),
-		dwMPQSize = GetFileSize(hMPQ, NULL),
+	// Get file sizes. The SEMPQ, MPQ and all, has to stay under 4 GB, as Storm and the stub count in 32 bits.
+	LARGE_INTEGER sempqSize, mpqSize;
+	if (!GetFileSizeEx(hSEMPQ, &sempqSize) || !GetFileSizeEx(hMPQ, &mpqSize))
+	{
+		errorMessage = CoreMessage(CoreMessageCode::CantOpenMPQ, {utf8Path(params.mpqPath)});
+		return false;
+	}
+	if ((ULONGLONG)sempqSize.QuadPart + (ULONGLONG)mpqSize.QuadPart > 0xFFFFFFFFull)
+	{
+		errorMessage = CoreMessage(CoreMessageCode::MPQTooLarge, {utf8Path(params.mpqPath)});
+		return false;
+	}
+	DWORD dwMPQOffset = (DWORD)sempqSize.QuadPart,
+		dwMPQSize = (DWORD)mpqSize.QuadPart,
 		dwRemaining = dwMPQSize, dwTransferred = 0;
 
 	// Storm searches for MPQs in a file one sector (512 bytes) at a time, so
@@ -957,7 +968,12 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		return false;
 	}
 
-	DWORD dwIconFileSize = GetFileSize(hIconFile, NULL);
+	const DWORD dwIconFileSize = GetFileSize(hIconFile, NULL);
+	if (dwIconFileSize == INVALID_FILE_SIZE || dwIconFileSize > MAX_ICON_FILE_SIZE)
+	{
+		errorMessage = CoreMessage(CoreMessageCode::InvalidIcon, {utf8Path(params.iconPath), "The file is too large for an icon"});
+		return false;
+	}
 
 	// Read the entire icon file into memory
 	std::vector<BYTE> iconData(dwIconFileSize);

@@ -84,6 +84,7 @@ QString coreMessageTemplate(CoreMessageCode code)
     case CoreMessageCode::CantWritePluginList: return CoreMessages::tr("Unable to write the list of plugins to file: %1");
     case CoreMessageCode::CantOpenMPQ: return CoreMessages::tr("Unable to open MPQ: %1");
     case CoreMessageCode::MPQTooSmall: return CoreMessages::tr("Invalid MPQ file (too small): %1");
+    case CoreMessageCode::MPQTooLarge: return CoreMessages::tr("The MPQ is too large for a SEMPQ, which can't be 4 GB or more: %1");
     case CoreMessageCode::OutOfMemory: return CoreMessages::tr("Unable to allocate memory (%1 bytes)");
     case CoreMessageCode::NoTarget: return CoreMessages::tr("Either registry parameters or target path must be specified");
     case CoreMessageCode::BothTargets: return CoreMessages::tr("Cannot specify both registry parameters and target path");
