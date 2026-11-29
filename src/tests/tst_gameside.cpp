@@ -206,7 +206,7 @@ private slots:
 
 		// Anything but the plugins gets the last hook, and a plugin the one below its own
 		QCOMPARE((void*)FindPluginHook(hHelper, pfnReal, (void*)&eachHookCallsTheOneBeforeIt_caller), (void*)hookB);
-		QCOMPARE(g_hooks.nHookedFunctions, (LONG)1);
+		QCOMPARE((LONG)g_hooks.nHookedFunctions, (LONG)1);
 		QVERIFY(g_hooks.nHookVersion >= 2);
 
 		// A plugin hooks a function once, and a hook can only be on one function
@@ -228,7 +228,7 @@ private slots:
 		MPQDRAFTSERVER2 other = {};
 		QVERIFY(!Server2HookFunction(&other, "kernel32.dll", "GetTickCount", (void*)hookA, &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
-		QCOMPARE(g_hooks.nHookedFunctions, (LONG)0);
+		QCOMPARE((LONG)g_hooks.nHookedFunctions, (LONG)0);
 	}
 
 	// --- What's reported to whoever started the game ------------------------

@@ -19,6 +19,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- MPQDraft is always built with Qt 5, even on a computer that also has Qt 6, as Qt 6 can't make 32-bit programs for Windows.
 - MPQDraft's exe is smaller, as it no longer includes support for image formats it doesn't use. The licenses of the libraries that remain in it now come with it too.
 - Test builds of the latest code are no longer named as if they were releases, and a release can no longer be published without its notes.
 - For plugin authors, a mod's MPQs now close in the reverse of the order they opened in, when the game closes all of its own.

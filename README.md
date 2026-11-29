@@ -201,6 +201,8 @@ The same happens with `-DBUILD_GUI=OFF` in any build. The tests need Qt, so they
 
 To build the full application including the Qt GUI, you need Qt5 compiled for MinGW. The recommended approach is to use [MXE (M Cross Environment)](https://mxe.cc/).
 
+MPQDraft has to be a 32-bit program, as it loads the patcher DLL and the plugins into itself, and Qt 6 doesn't support 32-bit Windows, so it's built with Qt 5 even where Qt 6 is installed too. The code also compiles with Qt 6, for a 64-bit program built from it; `-DMPQDRAFT_QT_VERSION=6` picks it, though nothing tests that build.
+
 1. **Install MXE dependencies**
 (Ubuntu/Debian):
 

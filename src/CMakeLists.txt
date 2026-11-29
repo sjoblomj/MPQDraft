@@ -219,22 +219,27 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-# Find Qt - prefer Qt6, fall back to Qt5
-find_package(Qt6 QUIET COMPONENTS Core Widgets Svg LinguistTools)
-if(Qt6_FOUND)
-    set(QT_VERSION_MAJOR 6)
-    message(STATUS "Using Qt6")
-else()
-    find_package(Qt5 QUIET COMPONENTS Core Widgets Svg LinguistTools)
-    if(Qt5_FOUND)
-        set(QT_VERSION_MAJOR 5)
-        message(STATUS "Using Qt5")
-    else()
-        if(BUILD_GUI)
-            message(WARNING "Qt not found. GUI will not be built. Set -DBUILD_GUI=OFF to suppress this warning.")
-            set(BUILD_GUI OFF)
-        endif()
-    endif()
+# MPQDraft is built with Qt 5. It has to be a 32-bit program, as it loads the
+# patcher DLL and the plugins into itself, and Qt 6 doesn't support 32-bit
+# Windows. The code is kept so that it also compiles with Qt 6, for a 64-bit
+# program built from it; MPQDRAFT_QT_VERSION=6 picks it, though nothing tests
+# that build.
+set(MPQDRAFT_QT_VERSION 5 CACHE STRING "The major version of Qt to build with: 5, or the untested 6")
+set_property(CACHE MPQDRAFT_QT_VERSION PROPERTY STRINGS 5 6)
+if(NOT MPQDRAFT_QT_VERSION MATCHES "^[56]$")
+    message(FATAL_ERROR "MPQDRAFT_QT_VERSION is ${MPQDRAFT_QT_VERSION}, and can only be 5 or 6")
+endif()
+if(MPQDRAFT_QT_VERSION EQUAL 6 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(WARNING "Qt 6 doesn't support 32-bit Windows")
+endif()
+
+find_package(Qt${MPQDRAFT_QT_VERSION} QUIET COMPONENTS Core Widgets Svg LinguistTools)
+if(Qt${MPQDRAFT_QT_VERSION}_FOUND)
+    set(QT_VERSION_MAJOR ${MPQDRAFT_QT_VERSION})
+    message(STATUS "Using Qt${QT_VERSION_MAJOR}")
+elseif(BUILD_GUI)
+    message(WARNING "Qt${MPQDRAFT_QT_VERSION} not found. GUI will not be built. Set -DBUILD_GUI=OFF to suppress this warning.")
+    set(BUILD_GUI OFF)
 endif()
 
 # The program's own sources: what decides between the GUI and the command line
