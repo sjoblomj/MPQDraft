@@ -172,6 +172,25 @@ private slots:
 		QVERIFY(log.contains("EAX=11111111"));
 	}
 
+	// Each module loaded is listed with its whole path, which the W version of
+	// the module list, built with UNICODE, cut to its first letter
+	void theLogListsTheModulesByTheirPaths()
+	{
+		const EXCEPTION_RECORD record = recordAt(EXCEPTION_ACCESS_VIOLATION, NULL);
+		const CONTEXT context = contextAt(0, 0, 0);
+		const QString log = QString::fromStdString(crashFormatLog(record, context, "The game crashed"));
+
+		const int nModules = log.indexOf("Modules:");
+		QVERIFY2(nModules >= 0, qPrintable(log));
+		const QString modules = log.mid(nModules);
+		for (HMODULE hModule : {GetModuleHandleA(NULL), GetModuleHandleA("kernel32.dll")})
+		{
+			char szPath[MAX_PATH] = "";
+			GetModuleFileNameA(hModule, szPath, sizeof(szPath));
+			QVERIFY2(modules.contains(QString::fromLocal8Bit(szPath), Qt::CaseInsensitive), qPrintable(modules));
+		}
+	}
+
 	// An unknown code is given as a number only
 	void anUnknownExceptionIsGivenByItsCode()
 	{

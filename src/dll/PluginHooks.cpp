@@ -185,9 +185,9 @@ void ApplyPluginHooks()
 			continue;
 		}
 
-		MODULEENTRY32 module;
+		MODULEENTRY32W module;
 		module.dwSize = sizeof(module);
-		for (BOOL bMore = Module32First(hSnapshot, &module); bMore; bMore = Module32Next(hSnapshot, &module))
+		for (BOOL bMore = Module32FirstW(hSnapshot, &module); bMore; bMore = Module32NextW(hSnapshot, &module))
 		{
 			if (module.hModule != hThisDLL)
 				ApplyPluginHooksToModule(module.hModule);

@@ -11,6 +11,7 @@
 // wasn't known.
 
 #include "dll/CrashLog.h"
+#include "common/QDebug.h"
 #include <tlhelp32.h>
 #include <stdio.h>
 
@@ -47,6 +48,8 @@ bool crashIsReadable(const void* lpAddress, size_t nSize)
 	return true;
 }
 
+// Checked against its arguments as printf is, so text of the wrong width is caught
+static std::string format(const char* lpszFormat, ...) QDEBUG_PRINTF_FORMAT(1, 2);
 static std::string format(const char* lpszFormat, ...)
 {
 	char szText[512];
@@ -74,11 +77,11 @@ std::string crashDescribeAddress(const void* lpAddress)
 	char szPath[MAX_PATH] = "";
 	const HMODULE hModule = moduleAt(lpAddress, szPath, sizeof(szPath));
 	if (!hModule)
-		return format("0x%08X", (DWORD)(UINT_PTR)lpAddress);
+		return format("0x%08lX", (DWORD)(UINT_PTR)lpAddress);
 
 	const char* lpszName = strrchr(szPath, '\\');
 	lpszName = lpszName ? lpszName + 1 : szPath;
-	return format("%s+0x%X", lpszName, (DWORD)((const BYTE*)lpAddress - (const BYTE*)hModule));
+	return format("%s+0x%lX", lpszName, (DWORD)((const BYTE*)lpAddress - (const BYTE*)hModule));
 }
 
 std::string crashHexDump(const void* lpAddress, size_t nSize)
@@ -89,7 +92,7 @@ std::string crashHexDump(const void* lpAddress, size_t nSize)
 	{
 		const BYTE* lpLine = lpBytes + offset;
 		const size_t nLine = nSize - offset < 16 ? nSize - offset : 16;
-		dump += format("%08X:", (DWORD)(UINT_PTR)lpLine);
+		dump += format("%08lX:", (DWORD)(UINT_PTR)lpLine);
 		if (!crashIsReadable(lpLine, nLine))
 		{
 			dump += " (can't be read)\r\n";
@@ -173,10 +176,18 @@ static std::string moduleList()
 	if (hSnapshot == INVALID_HANDLE_VALUE)
 		return "  (can't be listed)\r\n";
 
-	MODULEENTRY32 entry;
+	// The tool help functions have no A suffix, so with UNICODE their plain
+	// names are the W ones; the paths are written in the system code page, as
+	// the program's is
+	MODULEENTRY32W entry;
 	entry.dwSize = sizeof(entry);
-	for (BOOL bMore = Module32First(hSnapshot, &entry); bMore; bMore = Module32Next(hSnapshot, &entry))
-		list += format("  %08X-%08X %s\r\n", (DWORD)(UINT_PTR)entry.modBaseAddr, (DWORD)(UINT_PTR)entry.modBaseAddr + entry.modBaseSize, entry.szExePath);
+	for (BOOL bMore = Module32FirstW(hSnapshot, &entry); bMore; bMore = Module32NextW(hSnapshot, &entry))
+	{
+		char szPath[MAX_PATH] = "";
+		if (!WideCharToMultiByte(CP_ACP, 0, entry.szExePath, -1, szPath, sizeof(szPath), NULL, NULL))
+			szPath[0] = '\0';
+		list += format("  %08lX-%08lX %s\r\n", (DWORD)(UINT_PTR)entry.modBaseAddr, (DWORD)(UINT_PTR)entry.modBaseAddr + entry.modBaseSize, szPath);
+	}
 	CloseHandle(hSnapshot);
 	return list;
 }
@@ -193,18 +204,18 @@ std::string crashFormatLog(const EXCEPTION_RECORD& record, const CONTEXT& contex
 	log += format("Program: %s\r\n", szProgram);
 
 	const char* lpszName = exceptionName(record.ExceptionCode);
-	log += format("Exception: %08X%s%s at ", record.ExceptionCode, lpszName ? " " : "", lpszName ? lpszName : "");
+	log += format("Exception: %08lX%s%s at ", record.ExceptionCode, lpszName ? " " : "", lpszName ? lpszName : "");
 	log += crashDescribeAddress(record.ExceptionAddress) + "\r\n";
 	if ((record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION || record.ExceptionCode == EXCEPTION_IN_PAGE_ERROR) && record.NumberParameters >= 2)
 	{
 		const ULONG_PTR access = record.ExceptionInformation[0];
-		log += format("Tried to %s 0x%08X\r\n", access == 0 ? "read" : access == 8 ? "run code at" : "write", (DWORD)record.ExceptionInformation[1]);
+		log += format("Tried to %s 0x%08lX\r\n", access == 0 ? "read" : access == 8 ? "run code at" : "write", (DWORD)record.ExceptionInformation[1]);
 	}
 
 	log += "\r\nRegisters:\r\n";
-	log += format("EAX=%08X EBX=%08X ECX=%08X EDX=%08X\r\n", context.Eax, context.Ebx, context.Ecx, context.Edx);
-	log += format("ESI=%08X EDI=%08X EBP=%08X ESP=%08X\r\n", context.Esi, context.Edi, context.Ebp, context.Esp);
-	log += format("EIP=%08X EFLAGS=%08X\r\n", context.Eip, context.EFlags);
+	log += format("EAX=%08lX EBX=%08lX ECX=%08lX EDX=%08lX\r\n", context.Eax, context.Ebx, context.Ecx, context.Edx);
+	log += format("ESI=%08lX EDI=%08lX EBP=%08lX ESP=%08lX\r\n", context.Esi, context.Edi, context.Ebp, context.Esp);
+	log += format("EIP=%08lX EFLAGS=%08lX\r\n", context.Eip, context.EFlags);
 
 	log += "\r\nCall stack, as far as it can be followed:\r\n" + callStack(context);
 	log += "\r\nStack:\r\n" + crashHexDump((const void*)(UINT_PTR)context.Esp, STACK_BYTES);
