@@ -301,13 +301,30 @@ private slots:
 		QCOMPARE(run.report.count("plugin.unloaded"), run.report.count("plugin.loaded") - 1);
 	}
 
+	// The error window is waited for, rather than taken from the game not ending in
+	// time, which a game slow to start, as when many tests run at once, also does
 	void anOldStylePluginFailingStillGetsMPQDraftsError()
 	{
 		qputenv("MPQDRAFT_TEST_ABORT", "1");
+		QString shown;
+		whileGameRuns = [&shown]() {
+			QElapsedTimer timer;
+			timer.start();
+			while (shown.isEmpty() && timer.elapsed() < DEFAULT_TIMEOUT_MS)
+			{
+				Sleep(100);
+				shown = textsOfGameWindow("MPQDraft Error");
+			}
+		};
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin.dll")}, 0, 8000);
+		whileGameRuns = nullptr;
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 		QVERIFY(!run.report.contains("open"));
 		QVERIFY(run.bHung);
+		if (shown.isEmpty())
+			QSKIP("The game's error window can't be seen here, as without a desktop");
+		QVERIFY2(shown.contains("TestPlugin.dll"), qPrintable(shown));
+		QVERIFY2(shown.contains("could not be started"), qPrintable(shown));
 	}
 
 
