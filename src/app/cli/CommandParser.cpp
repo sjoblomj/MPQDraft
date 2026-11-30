@@ -479,6 +479,18 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			m_message = "Error: --plugin-option is for a plugin (--plugin), and none is given.\n\n" + sempq->help();
 			return false;
 		}
+		// The file names and --full-path are for a program found in the registry
+		const bool givesRegistry = !m_sempqCommand.registryKey.empty() || !m_sempqCommand.registryValue.empty();
+		if (!givesRegistry && (!m_sempqCommand.exeFileName.empty() || !m_sempqCommand.targetFileName.empty() || m_sempqCommand.fullPath)) {
+			m_message = "Error: --exe-file, --target-file and --full-path are for a program found in the registry, with --reg-key and --reg-value.\n\n" + sempq->help();
+			return false;
+		}
+		// With the program's full path in the registry, the file names aren't used
+		if (m_sempqCommand.fullPath) {
+			m_sempqCommand.exeFileName.clear();
+			m_sempqCommand.targetFileName.clear();
+		}
+
 		// The stub has room for so much of the parameters, the target and the registry entry, each with its
 		// terminator. The target is kept as its folder and its file name, and the program to patch beside it.
 		size_t textSize = m_sempqCommand.parameters.size() + 1;

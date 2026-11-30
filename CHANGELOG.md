@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- When a SEMPQ's program is found in the registry by its full path, the file names, which aren't used then, no longer decide which plugins can be used. On the command line, `--exe-file`, `--target-file` and `--full-path` given without `--reg-key` and `--reg-value` are now refused, rather than ignored.
 - In the patch wizard, "Remember Application" can now save the program the wizard remembered from last time, without editing its path first.
 - In the patch wizard, removing or resetting a remembered program in the list of games no longer leaves Next enabled with nothing selected.
 - In the patch wizard, a program typed by a path relative to MPQDraft's own folder is now started and patched, and remembered by its full path.

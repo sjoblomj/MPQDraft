@@ -395,6 +395,21 @@ private slots:
 		QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 3);
 	}
 
+	// With the program's full path in the registry, the file names are disabled,
+	// and aren't used, so they mustn't decide anything either
+	void fileNamesArentGivenWhenTheRegistryHasTheFullPath()
+	{
+		SEMPQTargetPage page;
+		page.findChild<QTabWidget*>()->setCurrentIndex(1);
+		child<QLineEdit>(page, "customRegExeEdit")->setText("StarCraft.exe");
+		child<QLineEdit>(page, "customRegTargetFileEdit")->setText("StarCraft.exe");
+		child<QCheckBox>(page, "customRegIsFullPathCheckbox")->setChecked(true);
+		const SEMPQTargetSettings settings = page.getTargetSettings();
+		QVERIFY(settings.customRegistryIsFullPath);
+		QCOMPARE(settings.customRegistryExe, std::string());
+		QCOMPARE(settings.customRegistryTargetFile, std::string());
+	}
+
 	// Loading the page used to store the selected game's defaults in place of these three
 	void loadingTheTargetPageKeepsWhatWasSaved()
 	{

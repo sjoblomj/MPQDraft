@@ -183,6 +183,36 @@ private slots:
 		QCOMPARE(parser.GetSEMPQCommand().mode, SEMPQTargetMode::SupportedGame);
 	}
 
+	// They're for a program found in the registry, and were silently ignored otherwise
+	void sempqRegistryFileNamesAreOnlyForTheRegistry_data()
+	{
+		QTest::addColumn<QStringList>("target");
+		QTest::addColumn<QStringList>("option");
+		QTest::newRow("--exe-file with --target") << QStringList({"--target", "Game.exe"}) << QStringList({"--exe-file", "Game.exe"});
+		QTest::newRow("--target-file with --game") << QStringList({"--game", "starcraft"}) << QStringList({"--target-file", "Game.exe"});
+		QTest::newRow("--full-path with --target") << QStringList({"--target", "Game.exe"}) << QStringList({"--full-path"});
+	}
+
+	void sempqRegistryFileNamesAreOnlyForTheRegistry()
+	{
+		QFETCH(QStringList, target);
+		QFETCH(QStringList, option);
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, QStringList({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq")}) + target + option));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--reg-key"), parser.GetMessage().c_str());
+	}
+
+	// The registry has the program itself, so the file names aren't used, and don't take room
+	void sempqWithTheFullPathInTheRegistryHasNoFileNames()
+	{
+		CommandParser parser;
+		QVERIFY2(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
+			"--reg-key", "Software\\Game", "--reg-value", "Program", "--full-path", "--exe-file", "Game.exe", "--target-file", "Game.exe"}),
+			parser.GetMessage().c_str());
+		QCOMPARE(parser.GetSEMPQCommand().exeFileName, std::string());
+		QCOMPARE(parser.GetSEMPQCommand().targetFileName, std::string());
+	}
+
 	// Windows only runs a program whose name ends in .exe
 	void sempqOutputHasToEndInExe()
 	{

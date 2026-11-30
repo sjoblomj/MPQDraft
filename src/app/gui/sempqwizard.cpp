@@ -963,6 +963,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     QHBoxLayout *exeFileInputLayout = new QHBoxLayout();
     customRegExeEdit = new QLineEdit(customRegContentWidget);
+    customRegExeEdit->setObjectName("customRegExeEdit");
     connect(customRegExeEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::onCustomRegistryChanged);
     exeFileInputLayout->addWidget(customRegExeEdit);
 
@@ -996,6 +997,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     QHBoxLayout *targetFileInputLayout = new QHBoxLayout();
     customRegTargetFileEdit = new QLineEdit(customRegContentWidget);
+    customRegTargetFileEdit->setObjectName("customRegTargetFileEdit");
     connect(customRegTargetFileEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::onCustomRegistryChanged);
     targetFileInputLayout->addWidget(customRegTargetFileEdit);
 
@@ -1015,6 +1017,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     customRegIsFullPathCheckbox = new QCheckBox(
         tr("Registry value contains full path to executable"),
         customRegContentWidget);
+    customRegIsFullPathCheckbox->setObjectName("customRegIsFullPathCheckbox");
     connect(customRegIsFullPathCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onIsFullPathChanged);
     isFullPathLayout->addWidget(customRegIsFullPathCheckbox);
 
@@ -1238,10 +1241,13 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
         settings.extendedRedir = customRegExtendedRedirCheckbox->isChecked();
         settings.customRegistryKey        = customRegKeyEdit       ->text().trimmed().toStdString();
         settings.customRegistryValue      = customRegValueEdit     ->text().trimmed().toStdString();
-        settings.customRegistryExe        = customRegExeEdit       ->text().trimmed().toStdString();
-        settings.customRegistryTargetFile = customRegTargetFileEdit->text().trimmed().toStdString();
         settings.customRegistryShuntCount = customRegShuntCountSpinBox ->value();
         settings.customRegistryIsFullPath = customRegIsFullPathCheckbox->isChecked();
+        // With the program's full path in the registry, the file names are disabled, and the stub doesn't use them
+        if (!settings.customRegistryIsFullPath) {
+            settings.customRegistryExe        = customRegExeEdit       ->text().trimmed().toStdString();
+            settings.customRegistryTargetFile = customRegTargetFileEdit->text().trimmed().toStdString();
+        }
 
         // Build flags for custom registry mode
         settings.customRegistryFlags = 0;
