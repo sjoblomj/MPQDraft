@@ -39,7 +39,6 @@ static std::string utf8Path(const std::string& path)
 // Forward declarations
 /////////////////////////////////////////////////////////////////////////////
 
-static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage);
 
 /////////////////////////////////////////////////////////////////////////////
 // The file the SEMPQ is saved as
@@ -353,11 +352,14 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	if (progressCallback)
 		progressCallback(WRITE_STUB_INITIAL_PROGRESS, "Writing Executable Code...\n");
 
-	// Create the STUBDATA from parameters
-	const std::unique_ptr<BYTE[]> stubData = CreateStubDataFromParams(params, errorMessage);
-	if (!stubData)
+	// The SEMPQ's settings, which checkSEMPQParams has found fit, by sempqTextSize, which has to agree
+	std::vector<unsigned char> stubData;
+	const StubSettings settings = stubSettingsFor(params, GetTickCount());
+	if (!packStubData(settings, stubData) || stubData.size() != STUB_HEADER_SIZE + sempqTextSize(params.target))
+	{
+		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"the stub's settings take another size than was checked"});
 		return false;
-	const STUBDATA* pStubData = (const STUBDATA*)stubData.get();
+	}
 
 	// We've got a couple tasks to do here. First, we need to create the SEMPQ
 	// file and write the unmodified version of the stub.
@@ -388,8 +390,8 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	bool bRetVal = false;
 	DWORD dwBytesWritten;
 	if (SetFilePointer(hSEMPQ.get(), dwStubDataOffset, NULL, FILE_BEGIN) == dwStubDataOffset
-		&& WriteFile(hSEMPQ.get(), pStubData, pStubData->cbSize, &dwBytesWritten, NULL)
-		&& (dwBytesWritten == pStubData->cbSize))
+		&& WriteFile(hSEMPQ.get(), stubData.data(), (DWORD)stubData.size(), &dwBytesWritten, NULL)
+		&& (dwBytesWritten == stubData.size()))
 		bRetVal = true;	// Success
 	else
 	{
@@ -662,116 +664,6 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		progressCallback(WRITE_FINISHED, "Writing MPQ Data...\n");
 
 	return bRetVal;
-}
-
-// Helper: Create STUBDATA structure from parameters
-static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
-{
-	// checkSEMPQParams has been through the parameters, so the target is one or the other, and has its file names
-	bool bUseRegistry = params.target.useRegistry;
-
-    // Compute the size for the stub data. We need this for both verifying
-    // that it will all fit, and so we can get all the offsets correct.
-	DWORD cbRegKeyName = 0, cbRegValueName = 0,
-			cbTargetPathName = 0, cbTargetFileName = 0,
-			cbSpawnFileName = 0, cbArgs = params.target.parameters.length() + 1;
-	std::string targetDirectory;
-	std::string targetFileNameToUse;
-	std::string patchFileNameToUse;
-
-	// Are we using a supported app, or a custom one?
-	if (bUseRegistry)
-	{
-		// A built-in one
-		cbRegKeyName     = params.target.registryKey   .length() + 1;
-		cbRegValueName   = params.target.registryValue .length() + 1;
-
-		cbTargetFileName = params.target.targetFileName.length() + 1;
-		cbSpawnFileName  = params.target.spawnFileName .length() + 1;
-	}
-	else
-	{
-		// Custom one
-		// Create the target path
-		targetDirectory = parentDirectory(params.target.programPath);
-		const size_t separator = findLastCharacterOf(params.target.programPath, "\\/", 0);
-		targetFileNameToUse = separator == std::string::npos ? params.target.programPath : params.target.programPath.substr(separator + 1);
-		// The program to patch is the one started, unless that's a launcher, which starts the game beside it
-		patchFileNameToUse = params.target.targetFileName.empty() ? targetFileNameToUse : params.target.targetFileName;
-		cbTargetPathName = targetDirectory.length() + 1;
-		cbSpawnFileName = targetFileNameToUse.length() + 1;
-		cbTargetFileName = patchFileNameToUse.length() + 1;
-	}
-
-	// Compute the offsets of the strings
-	DWORD nRegKeyOffset = sizeof(PATCHTARGETEX),
-			nRegValueOffset   = nRegKeyOffset     + cbRegKeyName,
-			nTargetPathOffset = nRegValueOffset   + cbRegValueName,
-			nTargetFileOffset = nTargetPathOffset + cbTargetPathName,
-			nSpawnFileOffset  = nTargetFileOffset + cbTargetFileName,
-			nArgsOffset       = nSpawnFileOffset  + cbSpawnFileName,
-			nStubSize = sizeof(STUBDATA) + nArgsOffset + cbArgs - nRegKeyOffset;
-
-	// checkSEMPQParams has found that it fits, by sempqTextSize, which has to agree
-	if (nStubSize > STUBDATASIZE || nStubSize - sizeof(STUBDATA) != sempqTextSize(params.target))
-	{
-		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"the stub's settings take another size than was checked"});
-		return nullptr;
-	}
-
-	// Allocate space for all the data, cleared, as all of it is written to the SEMPQ, including the fields that aren't used
-	std::unique_ptr<BYTE[]> stubData(new BYTE[nStubSize]());
-	STUBDATA* pDataSEMPQ = (STUBDATA*)stubData.get();
-
-	// Set up the basic stub data fields
-	pDataSEMPQ->dwDummy = GetTickCount();
-	pDataSEMPQ->cbSize = nStubSize;
-	pDataSEMPQ->bHasMPQ = params.mpqPath.empty() ? FALSE : TRUE;
-	pDataSEMPQ->patchTarget.grfFlags = params.target.flags;
-	const std::string customName = cutSEMPQName(params.sempqName);
-	strcpy(pDataSEMPQ->szCustomName, customName.c_str());
-
-	// Set up the string pointers for the patch target
-	PATCHTARGETEX& patchTarget = pDataSEMPQ->patchTarget;
-
-	patchTarget.lpszRegistryKey    = (LPCSTR)nRegKeyOffset;
-	patchTarget.lpszRegistryValue  = (LPCSTR)nRegValueOffset;
-
-	patchTarget.lpszTargetPath     = (LPCSTR)nTargetPathOffset;
-	patchTarget.lpszTargetFileName = (LPCSTR)nTargetFileOffset;
-	patchTarget.lpszSpawnFileName  = (LPCSTR)nSpawnFileOffset;
-
-	patchTarget.lpszArguments = (LPCSTR)nArgsOffset;
-
-	// Actually create the patch target strings and other data
-	if (bUseRegistry)
-	{
-		pDataSEMPQ->patchTarget.bUseRegistry = TRUE;
-
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nRegKeyOffset,     params.target.registryKey.c_str());
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nRegValueOffset,   params.target.registryValue.c_str());
-		pDataSEMPQ->patchTarget.bValueIsFileName = params.target.valueIsFullPath ? TRUE : FALSE;
-
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  params.target.spawnFileName.c_str());
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, params.target.targetFileName.c_str());
-
-		pDataSEMPQ->patchTarget.nShuntCount = params.target.shuntCount;
-	}
-	else
-	{
-		pDataSEMPQ->patchTarget.bUseRegistry = FALSE;
-
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetPathOffset, targetDirectory.c_str());
-
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nTargetFileOffset, patchFileNameToUse.c_str());
-		strcpy((LPSTR)&pDataSEMPQ->patchTarget + nSpawnFileOffset,  targetFileNameToUse.c_str());
-
-		pDataSEMPQ->patchTarget.nShuntCount = params.target.shuntCount;
-	}
-
-	strcpy((LPSTR)&pDataSEMPQ->patchTarget + nArgsOffset, params.target.parameters.c_str());
-
-	return stubData;
 }
 
 /////////////////////////////////////////////////////////////////////////////

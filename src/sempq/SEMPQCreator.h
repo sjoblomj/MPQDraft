@@ -23,6 +23,7 @@
 
 // Forward declaration (to avoid including Windows headers)
 struct MPQDRAFTPLUGINMODULE;
+struct StubSettings;
 
 // Progress callback function type
 // Parameters: progress (0-100), status text
@@ -51,13 +52,18 @@ struct SEMPQCreationParams
 };
 
 // How many bytes of text a SEMPQ's stub has room for: SEMPQ_STRINGS_ROOM in
-// SEMPQData.h, which needs Windows' types
+// SEMPQData.h
 size_t sempqTextRoom();
 
-// How many bytes of the stub's room for text (sempqTextRoom) the target takes, as the stub keeps it: each string with its
-// terminator. A program by its path is kept as its folder, its file name and
-// the file name of the program to patch.
+// How many bytes of the stub's room for text (sempqTextRoom) the target takes,
+// as the stub keeps it (stubTextSize): each string with its terminator, and an
+// empty one in none. A program by its path is kept as its folder, its file
+// name and the file name of the program to patch.
 size_t sempqTextSize(const PatchTarget& target);
+
+// The settings the stub of a SEMPQ made from these parameters has, with that
+// stamp. A program by its path is kept as its folder and file name.
+StubSettings stubSettingsFor(const SEMPQCreationParams& params, uint32_t stamp);
 
 // Whether a SEMPQ can be made from these parameters, which are in the system
 // code page, as far as can be told before anything is written: the settings,

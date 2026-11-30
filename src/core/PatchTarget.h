@@ -9,8 +9,8 @@
 // PatchTarget.h : The one description of a program to patch, and how: the game
 // table gives one for each of its games' programs, the wizards and the command
 // line fill one in, the patch wizard remembers them, and the launcher
-// (GameLauncher.h) and the SEMPQ creator take them. A SEMPQ keeps it as its
-// PATCHTARGETEX.
+// (GameLauncher.h) and the SEMPQ creator take them. A SEMPQ keeps it in its
+// stub's settings (sempq/SEMPQData.h).
 
 #ifndef PATCHTARGET_H
 #define PATCHTARGET_H

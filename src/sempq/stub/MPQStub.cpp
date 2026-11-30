@@ -24,85 +24,59 @@
 #include <string>
 #include <vector>
 
-// Get the stub data in fully usable in-memory form
-BOOL FindStubData(OUT STUBDATA *lpStubData, OUT LPDWORD lpdwDataSize)
+// The SEMPQ's settings, from its own resource. False if it's missing or damaged.
+static BOOL FindStubData(OUT StubSettings &settings)
 {
-	assert(lpStubData);
-	assert(lpdwDataSize);
-
-	STUBDATA *lpStubDataPtr;
-	if (!LookupResource(NULL, "STUBDATA", "BIN", (LPCVOID *)&lpStubDataPtr, lpdwDataSize))
-		return FALSE;
-	
-	// Quick sanity check
-	if (*lpdwDataSize != STUBDATASIZE ||
-		lpStubDataPtr->cbSize < sizeof(STUBDATA))
-		return FALSE;
-
-	memcpy(lpStubData, lpStubDataPtr, *lpdwDataSize);
-
-	// Each string is at an offset from PATCHTARGETEX, which has to be after it, inside the data, and end there, so damaged data is found corrupted rather than read outside it
-	PATCHTARGETEX &target = lpStubData->patchTarget;
-	const char *lpBase = (const char *)&target;
-	const UINT_PTR nRoom = (UINT_PTR)((const char *)lpStubData + STUBDATASIZE - lpBase);
-	LPCSTR *lplpszStrings[] = {&target.lpszRegistryKey, &target.lpszRegistryValue, &target.lpszTargetPath,
-		&target.lpszTargetFileName, &target.lpszSpawnFileName, &target.lpszArguments};
-	for (size_t i = 0; i < sizeof(lplpszStrings) / sizeof(lplpszStrings[0]); i++)
-	{
-		const UINT_PTR nOffset = (UINT_PTR)*lplpszStrings[i];
-		if (nOffset < sizeof(PATCHTARGETEX) || nOffset >= nRoom || !memchr(lpBase + nOffset, '\0', nRoom - nOffset))
-			return FALSE;
-		*lplpszStrings[i] = lpBase + nOffset;
-	}
-
-	return TRUE;
+	LPCVOID lpvStubData;
+	DWORD dwDataSize;
+	return LookupResource(NULL, "STUBDATA", "BIN", &lpvStubData, &dwDataSize) && unpackStubData(lpvStubData, dwDataSize, settings);
 }
 
 // Reads the patch target's registry value under one root, and checks that it's what it's meant to be: the program itself, or the folder it's in
-static BOOL ReadTargetFromRegistry(IN HKEY hRoot, IN const PATCHTARGETEX &patchTarget, OUT LPSTR lpszValue, IN DWORD nValueSize)
+static BOOL ReadTargetFromRegistry(IN HKEY hRoot, IN const StubSettings &settings, OUT LPSTR lpszValue, IN DWORD nValueSize)
 {
 	HKEY hKey;
-	if (RegOpenKeyExA(hRoot, patchTarget.lpszRegistryKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+	if (RegOpenKeyExA(hRoot, settings.registryKey.c_str(), 0, KEY_READ, &hKey) != ERROR_SUCCESS)
 		return FALSE;
 
 	// Room is left for the end of the text, which the registry needn't have stored
 	DWORD dwValueType = REG_NONE, dwValueSize = nValueSize - 1;
-	const LONG nResult = RegQueryValueExA(hKey, patchTarget.lpszRegistryValue, NULL, &dwValueType, (LPBYTE)lpszValue, &dwValueSize);
+	const LONG nResult = RegQueryValueExA(hKey, settings.registryValue.c_str(), NULL, &dwValueType, (LPBYTE)lpszValue, &dwValueSize);
 	RegCloseKey(hKey);
 
 	if (nResult != ERROR_SUCCESS || (dwValueType != REG_SZ && dwValueType != REG_EXPAND_SZ))
 		return FALSE;
 	lpszValue[dwValueSize] = '\0';
 
-	if (patchTarget.bValueIsFileName)
+	if (settings.valueIsFileName)
 		return PathFileExistsA(lpszValue) && !PathIsDirectoryA(lpszValue);
 	return PathIsDirectoryA(lpszValue) != FALSE;
 }
 
-// Locates the actual patch target path and spawn path based on the info in the PATCHTARGETEX
-BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, OUT LPSTR lpszTargetPath)
+// Locates the actual patch target path and spawn path based on the SEMPQ's settings
+static BOOL LocatePatchTarget(IN const StubSettings &settings, OUT LPSTR lpszSpawnPath, OUT LPSTR lpszTargetPath)
 {
 	char szSpawnPath[MAX_PATH + 1];
 	char szTargetPath[MAX_PATH + 1];
 
 	// First off, see if it uses the registry or drive paths
-	if (patchTarget.bUseRegistry)
+	if (settings.useRegistry)
 	{
 		char szValue[MAX_PATH + 1];
 
 		// First try under HKEY_CURRENT_USER, then HKEY_LOCAL_MACHINE
-		BOOL bFoundRegKey = ReadTargetFromRegistry(HKEY_CURRENT_USER, patchTarget, szValue, sizeof(szValue))
-			|| ReadTargetFromRegistry(HKEY_LOCAL_MACHINE, patchTarget, szValue, sizeof(szValue));
+		BOOL bFoundRegKey = ReadTargetFromRegistry(HKEY_CURRENT_USER, settings, szValue, sizeof(szValue))
+			|| ReadTargetFromRegistry(HKEY_LOCAL_MACHINE, settings, szValue, sizeof(szValue));
 
 		if (!bFoundRegKey)
 			return FALSE;
 
 		// Okay, we found the registry key. Now let's find the file we're looking for
 		// If the key isn't the full path, we need to append the filenames
-		LPCSTR lpszSpawnFile = patchTarget.bValueIsFileName ? NULL : patchTarget.lpszSpawnFileName;
-		LPCSTR lpszTargetFile = patchTarget.bValueIsFileName ? NULL : patchTarget.lpszTargetFileName;
-		if (!patchTarget.bValueIsFileName && !*lpszTargetFile)	// If it's empty, it's the same as spawn
-			lpszTargetFile = patchTarget.lpszSpawnFileName;
+		LPCSTR lpszSpawnFile = settings.valueIsFileName ? NULL : settings.spawnFileName.c_str();
+		LPCSTR lpszTargetFile = settings.valueIsFileName ? NULL : settings.targetFileName.c_str();
+		if (!settings.valueIsFileName && !*lpszTargetFile)	// If it's empty, it's the same as spawn
+			lpszTargetFile = settings.spawnFileName.c_str();
 
 		if (!joinPath(szValue, lpszSpawnFile, szSpawnPath, sizeof(szSpawnPath)) ||
 			!joinPath(szValue, lpszTargetFile, szTargetPath, sizeof(szTargetPath)))
@@ -111,16 +85,16 @@ BOOL LocatePatchTarget(IN PATCHTARGETEX &patchTarget, OUT LPSTR lpszSpawnPath, O
 	else
 	{
 		// It doesn't use the registry, so the program is in the folder given. One given as a relative path is taken from the SEMPQ's own folder, rather than whichever folder it was started in, so a mod can be put in the game's folder and name the game alone.
-		LPCSTR lpszTargetFile = *patchTarget.lpszTargetFileName ? patchTarget.lpszTargetFileName : patchTarget.lpszSpawnFileName;	// If it's empty, it's the same as spawn
+		LPCSTR lpszTargetFile = !settings.targetFileName.empty() ? settings.targetFileName.c_str() : settings.spawnFileName.c_str();	// If it's empty, it's the same as spawn
 
 		char szOwnFolder[MAX_PATH + 1] = "";
 		const DWORD nOwnPath = GetModuleFileNameA(NULL, szOwnFolder, MAX_PATH);
 		if (!nOwnPath || nOwnPath >= MAX_PATH)
 			return FALSE;
 		PathRemoveFileSpecA(szOwnFolder);
-		const std::string folder = pathFromFolder(patchTarget.lpszTargetPath, szOwnFolder);
+		const std::string folder = pathFromFolder(settings.targetFolder, szOwnFolder);
 
-		if (!joinPath(folder.c_str(), patchTarget.lpszSpawnFileName, szSpawnPath, sizeof(szSpawnPath)) ||
+		if (!joinPath(folder.c_str(), settings.spawnFileName.c_str(), szSpawnPath, sizeof(szSpawnPath)) ||
 			!joinPath(folder.c_str(), lpszTargetFile, szTargetPath, sizeof(szTargetPath)))
 			return FALSE;
 
@@ -328,11 +302,8 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	DeleteLeftoverTemporaryFiles();
 
 	// First of all, fish the stub data out
-	char stubDataBuffer[STUBDATASIZE];
-	STUBDATA *lpStubData = (STUBDATA *)&stubDataBuffer;
-	DWORD dwStubDataSize;
-
-	if (!FindStubData(lpStubData, &dwStubDataSize))
+	StubSettings settings;
+	if (!FindStubData(settings))
 	{
 		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
 			"Self-Executing MPQ", MB_OK | MB_ICONSTOP);
@@ -355,16 +326,16 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 		|| !WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, szWidePath, -1, szCheck, sizeof(szCheck), NULL, &bUsedDefault) || bUsedDefault)
 	{
 		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ's path is too long, or has letters that this version of Windows can't use in it. Move or rename it, and try again.",
-			lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
+			settings.name.c_str(), MB_OK | MB_ICONSTOP);
 		return 1;
 	}
 
 
 	// Find the patch target and its paths
-	if (!LocatePatchTarget(lpStubData->patchTarget, szSpawnPath, szTargetPath))
+	if (!LocatePatchTarget(settings, szSpawnPath, szTargetPath))
 	{
 		sprintf(szMessage, "Unable to locate the target to patch.");
-		MessageBoxA(NULL, szMessage, lpStubData->szCustomName, MB_OK | MB_ICONSTOP);
+		MessageBoxA(NULL, szMessage, settings.name.c_str(), MB_OK | MB_ICONSTOP);
 
 		return 1;
 	}
@@ -389,12 +360,12 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 				GameLaunch launch;
 				launch.patcherDLLPath = AnsiPath(szDLLPath);
 				launch.programPath = AnsiPath(szSpawnPath);
-				launch.parameters = lpStubData->patchTarget.lpszArguments ? lpStubData->patchTarget.lpszArguments : "";
+				launch.parameters = settings.parameters;
 				launch.targetPath = AnsiPath(szTargetPath);
-				launch.flags = lpStubData->patchTarget.grfFlags;
-				launch.shuntCount = lpStubData->patchTarget.nShuntCount;
+				launch.flags = settings.flags;
+				launch.shuntCount = settings.shuntCount;
 				// The SEMPQ itself is the MPQ, if it has one
-				if (lpStubData->bHasMPQ)
+				if (settings.hasMPQ)
 					launch.mpqs.push_back(AnsiPath(szMPQPath));
 				launch.modules.assign(pAuxModules, pAuxModules + nModules);
 
@@ -404,7 +375,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 					GameLauncher launcher(launch);
 					if (launcher.start())
 						launcher.wait();
-					ShowPatchProblem(launcher, lpStubData->szCustomName);
+					ShowPatchProblem(launcher, settings.name.c_str());
 					bPatched = launcher.succeeded();
 				}
 
@@ -426,7 +397,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	if (bCorrupted)
 	{
 		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
-			lpStubData->szCustomName, MB_OK | MB_ICONEXCLAMATION);
+			settings.name.c_str(), MB_OK | MB_ICONEXCLAMATION);
 		return 1;
 	}
 

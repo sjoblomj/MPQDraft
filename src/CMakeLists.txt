@@ -173,7 +173,7 @@ if(WIN32 OR MINGW)
 endif()
 
 # Making SEMPQs
-mpqdraft_library(mpqdraft_sempq sempq/SEMPQCreator.cpp sempq/SEMPQCreator_${MPQDRAFT_SYSTEM}.cpp sempq/IconFile.cpp)
+mpqdraft_library(mpqdraft_sempq sempq/SEMPQCreator.cpp sempq/SEMPQData.cpp sempq/SEMPQCreator_${MPQDRAFT_SYSTEM}.cpp sempq/IconFile.cpp)
 target_link_libraries(mpqdraft_sempq PUBLIC mpqdraft_core)
 
 # What only MPQDraft's own program has: the patcher DLL and the stub as its resources
@@ -241,7 +241,7 @@ if(WIN32 OR MINGW)
     endif()
 
     # MPQStub - The SEMPQ stub executable
-    add_executable(MPQStub WIN32 sempq/stub/MPQStub.cpp sempq/stub/Stub.rc)
+    add_executable(MPQStub WIN32 sempq/stub/MPQStub.cpp sempq/SEMPQData.cpp sempq/stub/Stub.rc)
     configure_windows_target(MPQStub)
     target_link_libraries(MPQStub PRIVATE mpqdraft_core)
     add_dependencies(MPQStub MPQDraftDLL)

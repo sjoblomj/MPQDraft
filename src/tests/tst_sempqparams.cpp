@@ -156,7 +156,8 @@ private slots:
 		SEMPQCreationParams params = usable();
 		params.target.parameters.clear();
 		const size_t withoutParameters = sempqTextSize(params.target);
-		params.target.parameters = std::string(SEMPQ_STRINGS_ROOM - withoutParameters, 'x');
+		// With their terminator, which empty parameters don't take
+		params.target.parameters = std::string(SEMPQ_STRINGS_ROOM - withoutParameters - 1, 'x');
 		QCOMPARE(sempqTextSize(params.target), (size_t)SEMPQ_STRINGS_ROOM);
 		CoreMessageCode code;
 		QCOMPARE(check(params, code), QString());
@@ -165,8 +166,9 @@ private slots:
 		QVERIFY(!check(params, code).isEmpty());
 	}
 
-	// As the stub keeps them: each string with its terminator. A program by its
-	// path is kept as its folder, its file name, and the file name to patch.
+	// As the stub keeps them: each string with its terminator, and an empty one
+	// in none. A program by its path is kept as its folder, its file name, and
+	// the file name to patch.
 	void theTextsSizeIsWhatTheStubKeeps()
 	{
 		PatchTarget byPath;
@@ -184,7 +186,7 @@ private slots:
 		byRegistry.registryValue = "Value";
 		byRegistry.spawnFileName = "Launcher.exe";
 		byRegistry.targetFileName = "Game.exe";
-		QCOMPARE(sempqTextSize(byRegistry), (size_t)(4 + 6 + 13 + 9 + 1));
+		QCOMPARE(sempqTextSize(byRegistry), (size_t)(4 + 6 + 13 + 9));
 	}
 };
 

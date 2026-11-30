@@ -374,10 +374,11 @@ private slots:
 		QVERIFY2(create(paramsFor(inTemp("second.exe"), mpq), errorMessage), errorMessage.text().c_str());
 
 		const QByteArray first = stubDataOf(inTemp("first.exe")), second = stubDataOf(inTemp("second.exe"));
-		QVERIFY(first.size() >= (int)sizeof(STUBDATA));
-		const STUBDATA* lpFirst = (const STUBDATA*)first.constData();
-		QCOMPARE((quint32)lpFirst->patchTarget.iIcon, (quint32)0);
-		QCOMPARE((quint32)lpFirst->patchTarget.bValueIsFileName, (quint32)FALSE);
+		StubSettings settings;
+		QVERIFY(unpackStubData(first.constData(), (size_t)first.size(), settings));
+		QVERIFY(!settings.valueIsFileName);
+		// The icon's field, which isn't used
+		QCOMPARE(first.mid(STUB_TARGET_OFFSET + 36, 4), QByteArray(4, '\0'));
 
 		// The same settings give the same bytes. The first four are the time it was made.
 		QCOMPARE(first.mid(4).toHex(), second.mid(4).toHex());

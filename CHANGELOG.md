@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- For developers, a SEMPQ's settings are written and read in one place, the same on every system, and tested on Linux too. Settings left empty no longer take any of the room a SEMPQ has for them.
 - For developers, GitHub also builds MPQDraft on Linux with checks for memory errors and undefined behaviour, and runs the tests with them.
 - The SEMPQ wizard now finds what would stop a SEMPQ from being made, such as parameters that are too long, before it starts making it, so it can still be put right. On the command line, a game's own settings now count towards how long the parameters can be.
 - For developers, the automated tests no longer depend on how long the stand-in game runs, so a busy computer can't make them fail, and they finish sooner.

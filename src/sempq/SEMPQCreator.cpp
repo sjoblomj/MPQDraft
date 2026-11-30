@@ -43,17 +43,44 @@ size_t sempqTextRoom()
 	return SEMPQ_STRINGS_ROOM;
 }
 
-size_t sempqTextSize(const PatchTarget& target)
+// The target's part of the stub's settings
+static void putTarget(const PatchTarget& target, StubSettings& settings)
 {
-	const size_t parametersSize = target.parameters.size() + 1;
+	settings.useRegistry = target.useRegistry;
+	settings.parameters = target.parameters;
+	settings.shuntCount = target.shuntCount;
+	settings.flags = target.flags;
 	if (target.useRegistry)
-		return target.registryKey.size() + 1 + target.registryValue.size() + 1
-			+ target.targetFileName.size() + 1 + target.spawnFileName.size() + 1 + parametersSize;
+	{
+		settings.registryKey = target.registryKey;
+		settings.registryValue = target.registryValue;
+		settings.valueIsFileName = target.valueIsFullPath;
+		settings.targetFileName = target.targetFileName;
+		settings.spawnFileName = target.spawnFileName;
+		return;
+	}
 
 	// The program to patch is the one started, unless that's a launcher, which starts the game beside it
-	const std::string fileName = programFileName(target.programPath);
-	const size_t patchedSize = (target.targetFileName.empty() ? fileName : target.targetFileName).size() + 1;
-	return parentDirectory(target.programPath).size() + 1 + fileName.size() + 1 + patchedSize + parametersSize;
+	settings.targetFolder = parentDirectory(target.programPath);
+	settings.spawnFileName = programFileName(target.programPath);
+	settings.targetFileName = target.targetFileName.empty() ? settings.spawnFileName : target.targetFileName;
+}
+
+size_t sempqTextSize(const PatchTarget& target)
+{
+	StubSettings settings;
+	putTarget(target, settings);
+	return stubTextSize(settings);
+}
+
+StubSettings stubSettingsFor(const SEMPQCreationParams& params, uint32_t stamp)
+{
+	StubSettings settings;
+	settings.stamp = stamp;
+	settings.name = cutSEMPQName(params.sempqName);
+	settings.hasMPQ = !params.mpqPath.empty();
+	putTarget(params.target, settings);
+	return settings;
 }
 
 bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
@@ -161,7 +188,7 @@ bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessa
 
 std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 {
-	const size_t maxBytes = sizeof(((STUBDATA*)0)->szCustomName) - 1;
+	const size_t maxBytes = STUB_NAME_SIZE - 1;
 	const unsigned int cp = codePage ? codePage : systemCodePage();
 
 	// Step a whole character at a time, and stop before one that doesn't fit
