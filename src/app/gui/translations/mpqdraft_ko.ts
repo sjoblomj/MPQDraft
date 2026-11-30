@@ -599,8 +599,8 @@
         <translation>%1 - %2</translation>
     </message>
     <message>
-        <source> (failed to load)</source>
-        <translation> (로드 실패)</translation>
+        <source>%1 (failed to load)</source>
+        <translation>%1 (로드 실패)</translation>
     </message>
     <message>
         <source>Failed to Load Plugin</source>
@@ -966,6 +966,18 @@ File: %1</source>
 </context>
 <context>
     <name>SEMPQTargetPage</name>
+    <message>
+        <source>Executable Files (*.exe);;All Files (*.*)</source>
+        <translation>실행 파일 (*.exe);;모든 파일 (*.*)</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: 예</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: 아니요</translation>
+    </message>
     <message>
         <source>Select Target Program</source>
         <translation>대상 프로그램 선택</translation>

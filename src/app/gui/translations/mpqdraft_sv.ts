@@ -599,8 +599,8 @@
         <translation>%1 - %2</translation>
     </message>
     <message>
-        <source> (failed to load)</source>
-        <translation> (kunde inte laddas)</translation>
+        <source>%1 (failed to load)</source>
+        <translation>%1 (kunde inte laddas)</translation>
     </message>
     <message>
         <source>Failed to Load Plugin</source>
@@ -968,6 +968,18 @@ Fil: %1</translation>
 </context>
 <context>
     <name>SEMPQTargetPage</name>
+    <message>
+        <source>Executable Files (*.exe);;All Files (*.*)</source>
+        <translation>Körbara filer (*.exe);;Alla filer (*.*)</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: Ja</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: Nej</translation>
+    </message>
     <message>
         <source>Select Target Program</source>
         <translation>Välj målprogram</translation>

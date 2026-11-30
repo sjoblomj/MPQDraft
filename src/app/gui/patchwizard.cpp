@@ -155,9 +155,9 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::saveSettings);
     connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
     connect(customParametersEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
-    connect(customExtendedRedirCheck, &QCheckBox::stateChanged, this, &TargetSelectionPage::saveSettings);
+    connect(customExtendedRedirCheck, &QCheckBox::toggled, this, &TargetSelectionPage::saveSettings);
     connect(customShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &TargetSelectionPage::saveSettings);
-    connect(customNoSpawningCheck, &QCheckBox::stateChanged, this, &TargetSelectionPage::saveSettings);
+    connect(customNoSpawningCheck, &QCheckBox::toggled, this, &TargetSelectionPage::saveSettings);
 }
 
 // The tab for a program picked by its path

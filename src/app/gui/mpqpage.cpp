@@ -101,7 +101,11 @@ static void fillFolder(QTreeWidgetItem *folder, const QList<QPair<QString, bool>
 void MPQTreeWidget::dropEvent(QDropEvent *event)
 {
     // The view only lets its own entries be dragged onto it
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    QTreeWidgetItem *target = itemAt(event->position().toPoint());
+#else
     QTreeWidgetItem *target = itemAt(event->pos());
+#endif
     QTreeWidgetItem *parent = nullptr;
     int row = topLevelItemCount();
     if (target) {
@@ -398,7 +402,7 @@ void MPQSelectionPage::validateMPQList()
         warningLabel->show();
     } else if (!missingFiles.isEmpty()) {
         warningLabel->setText(tr("<font color='#d32f2f'><b>Warning:</b> Some MPQ files do not exist: %1</font>")
-                            .arg(missingFiles.join(", ")));
+                            .arg(missingFiles.join(", ").toHtmlEscaped()));
         warningLabel->show();
     } else {
         warningLabel->hide();

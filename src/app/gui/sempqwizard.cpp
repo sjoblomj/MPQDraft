@@ -634,8 +634,8 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
 
     // Now that all widgets are created, connect the signals
     connect(tabWidget, &QTabWidget::currentChanged, this, &SEMPQTargetPage::onTabChanged);
-    connect(customRegExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
-    connect(customTargetExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
+    connect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
+    connect(customTargetExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
 
     // Connect field changes to save settings
     connect(gameList, &QListWidget::currentRowChanged, this, &SEMPQTargetPage::saveSettings);
@@ -645,15 +645,15 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     connect(customRegExeEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
     connect(customRegTargetFileEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
     connect(customRegShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &SEMPQTargetPage::saveSettings);
-    connect(customRegIsFullPathCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::saveSettings);
-    connect(customRegNoSpawningCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::saveSettings);
+    connect(customRegIsFullPathCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
+    connect(customRegNoSpawningCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
     connect(customRegParametersEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
-    connect(customRegExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::saveSettings);
+    connect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
     connect(customPathEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
     connect(customTargetShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &SEMPQTargetPage::saveSettings);
-    connect(customTargetNoSpawningCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::saveSettings);
+    connect(customTargetNoSpawningCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
     connect(customTargetParametersEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
-    connect(customTargetExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::saveSettings);
+    connect(customTargetExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
 
     // Initialize Custom Registry placeholders with the first game from gamedata
     updateCustomRegistryPlaceholders();
@@ -1018,7 +1018,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
         tr("Registry value contains full path to executable"),
         customRegContentWidget);
     customRegIsFullPathCheckbox->setObjectName("customRegIsFullPathCheckbox");
-    connect(customRegIsFullPathCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onIsFullPathChanged);
+    connect(customRegIsFullPathCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onIsFullPathChanged);
     isFullPathLayout->addWidget(customRegIsFullPathCheckbox);
 
     QLabel *isFullPathHelp = createHelpLabel(
@@ -1314,9 +1314,9 @@ void SEMPQTargetPage::onBrowseClicked()
 
     QString fileName = QFileDialog::getOpenFileName(
         this,
-        "Select Target Program",
+        tr("Select Target Program"),
         startDir,
-        "Executable Files (*.exe);;All Files (*)"
+        tr("Executable Files (*.exe);;All Files (*.*)")
     );
 
     if (!fileName.isEmpty()) {
@@ -1379,7 +1379,7 @@ void SEMPQTargetPage::validateCustomPath()
 void SEMPQTargetPage::updateExtendedRedirCheckbox()
 {
     // Temporarily disconnect to avoid triggering warning when we update programmatically
-    disconnect(customRegExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
+    disconnect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
 
     customRegExtendedRedirCheckbox->setChecked(defaultExtendedRedir(selectedComponent));
 
@@ -1387,12 +1387,12 @@ void SEMPQTargetPage::updateExtendedRedirCheckbox()
     warnOnExtendedRedirChange = true;
 
     // Reconnect the signal
-    connect(customRegExtendedRedirCheckbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
+    connect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
 }
 
-void SEMPQTargetPage::onExtendedRedirChanged(int state)
+void SEMPQTargetPage::onExtendedRedirChanged(bool checked)
 {
-    Q_UNUSED(state);
+    Q_UNUSED(checked);
 
     // Only warn if we haven't warned yet
     if (!warnOnExtendedRedirChange) {
@@ -1421,15 +1421,15 @@ void SEMPQTargetPage::onExtendedRedirChanged(int state)
         warnOnExtendedRedirChange = false;
     } else {
         // User cancelled - revert the change
-        disconnect(checkbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
+        disconnect(checkbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
         checkbox->setChecked(!checkbox->isChecked());
-        connect(checkbox, &QCheckBox::stateChanged, this, &SEMPQTargetPage::onExtendedRedirChanged);
+        connect(checkbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
     }
 }
 
-void SEMPQTargetPage::onIsFullPathChanged(int state)
+void SEMPQTargetPage::onIsFullPathChanged(bool checked)
 {
-    Q_UNUSED(state);
+    Q_UNUSED(checked);
 
     // Enable/disable the filename fields based on the checkbox state
     bool isFullPath = customRegIsFullPathCheckbox->isChecked();
@@ -1672,11 +1672,11 @@ void SEMPQTargetPage::updateCustomRegistryPlaceholders()
 
     // Update reference labels for checkboxes and spinbox
     // For "value is full path" - this is always false for supported games (they store directory only)
-    isFullPathRefLabel->setText(QString("%1: False").arg(displayName));
+    isFullPathRefLabel->setText(tr("%1: No").arg(displayName));
 
     // For "no spawning" - check if MPQD_NO_SPAWNING flag is set
     bool noSpawning = (refComp->flags & MPQD_NO_SPAWNING) != 0;
-    noSpawningRefLabel->setText(QString("%1: %2").arg(displayName, noSpawning ? "True" : "False"));
+    noSpawningRefLabel->setText((noSpawning ? tr("%1: Yes") : tr("%1: No")).arg(displayName));
 
     // For shunt count - show the value from the reference component
     shuntCountRefLabel->setText(QString("%1: %2").arg(displayName).arg(refComp->shuntCount));

@@ -599,8 +599,8 @@
         <translation>%1 - %2</translation>
     </message>
     <message>
-        <source> (failed to load)</source>
-        <translation>（加载失败）</translation>
+        <source>%1 (failed to load)</source>
+        <translation>%1（加载失败）</translation>
     </message>
     <message>
         <source>Failed to Load Plugin</source>
@@ -966,6 +966,18 @@ File: %1</source>
 </context>
 <context>
     <name>SEMPQTargetPage</name>
+    <message>
+        <source>Executable Files (*.exe);;All Files (*.*)</source>
+        <translation>可执行文件 (*.exe);;所有文件 (*.*)</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: 是</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: 否</translation>
+    </message>
     <message>
         <source>Select Target Program</source>
         <translation>选择目标程序</translation>

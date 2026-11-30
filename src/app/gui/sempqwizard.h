@@ -124,8 +124,8 @@ private slots:
     void onCustomPathChanged();
     void onCustomRegistryChanged();
     void onTabChanged(int index);
-    void onExtendedRedirChanged(int state);
-    void onIsFullPathChanged(int state);
+    void onExtendedRedirChanged(bool checked);
+    void onIsFullPathChanged(bool checked);
     void onPasteRegKeyClicked();
     void onPasteRegValueClicked();
     void onPasteExeFileClicked();

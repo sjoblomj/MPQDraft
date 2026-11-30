@@ -619,7 +619,7 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
 
     if (!success) {
         // Plugin failed to load - add to list in red, but make it non-checkable
-        QString displayName = QFileInfo(path).fileName() + tr(" (failed to load)");
+        QString displayName = tr("%1 (failed to load)").arg(QFileInfo(path).fileName());
         QListWidgetItem *item = new QListWidgetItem(displayName, pluginListWidget);
         // Remove the checkable flag so the checkbox cannot be enabled
         item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
