@@ -253,6 +253,17 @@ private slots:
 		QCOMPARE(target.targetFileName, std::string("Game.exe"));
 	}
 
+	// The game is started in its own folder, so a relative path would be read from there
+	void aProgramByARelativePathIsMadeFull()
+	{
+		const QString game = createFile("rel/StarCraft.exe");
+		const QString current = QDir::currentPath();
+		QVERIFY(QDir::setCurrent(inTemp("rel")));
+		const PatchTarget target = patchTargetForPath("StarCraft.exe");
+		QDir::setCurrent(current);
+		QCOMPARE(QString::fromLocal8Bit(target.programPath.c_str()), game);
+	}
+
 	void aProgramByItsPathIsItsOwnTarget()
 	{
 		const QString game = createFile("sc/StarCraft.exe");

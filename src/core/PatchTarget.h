@@ -52,7 +52,7 @@ struct PatchTarget
 // SEMPQ for it finds it, with the table's shunt count and flags
 PatchTarget patchTargetForComponent(const SupportedGame& game, const GameComponent& component);
 
-// A program by its path, with no flags. Diablo II and Warcraft III are started
+// A program by its path, made full from the current folder, with no flags. Diablo II and Warcraft III are started
 // through a launcher, which starts the game: for such a launcher, the target is
 // the game beside it (see launchedGameFileName).
 PatchTarget patchTargetForPath(const std::string& programPath);

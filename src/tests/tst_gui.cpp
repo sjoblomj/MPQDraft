@@ -255,6 +255,25 @@ private slots:
 		QVERIFY(!save->isEnabled());
 	}
 
+	// A path typed relative to MPQDraft's own folder is passed on as a full
+	// one, as the game is started in a folder of its own
+	void aRelativeCustomPathIsMadeFull()
+	{
+		const QString exe = tempDir.filePath("Relative.exe");
+		QFile file(exe);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
+		const QString current = QDir::currentPath();
+		QVERIFY(QDir::setCurrent(tempDir.path()));
+
+		TargetSelectionPage page;
+		page.findChild<QTabWidget*>()->setCurrentIndex(1);
+		child<QLineEdit>(page, "customTargetPathEdit")->setText("Relative.exe");
+		const QString target = page.getTargetPath();
+		QDir::setCurrent(current);
+		QCOMPARE(target, QDir::toNativeSeparators(exe));
+	}
+
 	// A slash or backslash in the name used to store the application under groups of its own
 	void rememberedApplicationsKeepSlashesInTheirNames()
 	{

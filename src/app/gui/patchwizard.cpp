@@ -531,7 +531,7 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
         // The values from the Custom Executable tab
         AppSettings::RememberedApplication application;
         application.name = appName;
-        application.executablePath = customTargetPathEdit->text().trimmed();
+        application.executablePath = QDir::toNativeSeparators(QFileInfo(customTargetPathEdit->text().trimmed()).absoluteFilePath());
         application.parameters = customParametersEdit->text();
         application.shuntCount = customShuntCountSpinBox->value();
         application.extendedRedir = customExtendedRedirCheck->isChecked();
@@ -786,8 +786,10 @@ QString TargetSelectionPage::getTargetPath() const
         }
         return QString();
     } else {
-        // Custom Executable tab
-        return customTargetPathEdit->text();
+        // Custom Executable tab. A relative path is taken from MPQDraft's own folder, as the tab checks it, and
+        // passed on as a full one, as the game is started in a folder of its own.
+        const QString path = customTargetPathEdit->text().trimmed();
+        return path.isEmpty() ? path : QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
     }
 }
 

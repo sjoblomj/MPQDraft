@@ -11,6 +11,8 @@
 #include "core/GameDetection.h"
 #include "core/LaunchPaths.h"
 #include "core/PatcherFlags.h"
+#include "core/System.h"
+#include "core/TextEncoding.h"
 
 PatchTarget patchTargetForComponent(const SupportedGame& game, const GameComponent& component)
 {
@@ -27,11 +29,20 @@ PatchTarget patchTargetForComponent(const SupportedGame& game, const GameCompone
 	return target;
 }
 
+// The path made full from the current folder, as the game is started in a folder of its own, or the path as it is if it can't be
+static std::string fullProgramPath(const std::string& programPath)
+{
+	std::string fullUtf8, full;
+	if (programPath.empty() || !makeFullPathUtf8(ansiToUtf8(programPath), fullUtf8) || !utf8ToAnsi(fullUtf8, full))
+		return programPath;
+	return full;
+}
+
 PatchTarget patchTargetForPath(const std::string& programPath)
 {
 	PatchTarget target;
-	target.programPath = programPath;
-	target.targetFileName = launchedGameFileName(programPath);
+	target.programPath = fullProgramPath(programPath);
+	target.targetFileName = launchedGameFileName(target.programPath);
 	return target;
 }
 
