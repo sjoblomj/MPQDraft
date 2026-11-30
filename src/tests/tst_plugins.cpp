@@ -128,6 +128,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_NO_INIT");
 		qunsetenv("MPQDRAFT_TEST_REPORT");
 		qunsetenv("MPQDRAFT_TEST_MODULE_ID_ZERO");
+		qunsetenv("MPQDRAFT_TEST_MESSAGE_NOT_UTF8");
 		qunsetenv("MPQDRAFT_TEST_SAME_MODULE_IDS");
 		qunsetenv("MPQDRAFT_TEST_SAME_MODULE_FILES");
 		qunsetenv("MPQDRAFT_TEST_FIRST_MODULE_ID");
@@ -710,6 +711,74 @@ private slots:
 		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(2, 0, newStylePluginPath());
 		QCOMPARE((int)modules.size(), 1);
+	}
+
+	// MPQDraft refused them, not the plugin, so the plugin isn't asked why
+	void modulesMPQDraftRefusesDoNotGiveThePluginsMessage()
+	{
+		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
+		setModuleCounts(2, 0);
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(!manager.getPluginModules(newStylePluginPath(), modules, errorMessage));
+		QVERIFY2(!QString::fromStdString(errorMessage.text()).contains("No file chosen"), errorMessage.text().c_str());
+	}
+
+	void aPluginThatCantGiveItsModulesSaysWhy()
+	{
+		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(!manager.getPluginModules(newStylePluginPath(), modules, errorMessage));
+		QVERIFY2(QString::fromStdString(errorMessage.text()).contains("No file chosen"), errorMessage.text().c_str());
+	}
+
+	void aPluginsMessageThatIsNotUTF8IsNotShown()
+	{
+		qputenv("MPQDRAFT_TEST_MESSAGE_NOT_UTF8", "1");
+		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY(!manager.getPluginModules(newStylePluginPath(), modules, errorMessage));
+		QVERIFY2(!QString::fromStdString(errorMessage.text()).contains("No file"), errorMessage.text().c_str());
+		bool bNotUtf8 = false;
+		for (const CoreMessage& detail : errorMessage.details)
+			bNotUtf8 = bNotUtf8 || detail.code == CoreMessageCode::PluginMessageNotUtf8;
+		QVERIFY(bNotUtf8);
+	}
+
+	// An old-style plugin is asked for its modules only once it's ready, as
+	// MPQDraftPlugin.h says, not each time the selection changes
+	void anOldStylePluginIsAskedForItsModulesOnlyOnceReady()
+	{
+		Report report;
+		setModuleCounts(2, 2);
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QVERIFY(manager.validateSelection({pluginPath()}, false).valid);
+		QVERIFY(manager.validateSelection({pluginPath()}).valid);
+		PluginManager::Preparation prepared;
+		QVERIFY(manager.prepare({pluginPath()}, readinessFor({pluginPath()}), "", prepared));
+		QCOMPARE((int)prepared.modules.size(), 3);
+		QCOMPARE(report.value("plugin.modules.beforeready"), QString("(not reported)"));
+	}
+
+	// Too many is still found, once they're asked for
+	void anOldStylePluginWithTooManyModulesIsRefusedWhenPrepared()
+	{
+		setModuleCounts(MAX_AUXILIARY_MODULES + 1, MAX_AUXILIARY_MODULES + 1);
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		PluginManager::Preparation prepared;
+		QVERIFY(!manager.prepare({pluginPath()}, readinessFor({pluginPath()}), "", prepared));
 	}
 
 	// They're for the plugin's settings
@@ -1523,7 +1592,8 @@ private slots:
 		QCOMPARE((int)huge.size(), 1);
 	}
 
-	// The limit is on the plugins' modules besides their DLLs, as MPQDraftPlugin.h says
+	// The limit is on the plugins' modules besides their DLLs, as MPQDraftPlugin.h says.
+	// The old-style plugin's are only counted as the patch is prepared, once it's ready.
 	void selectionWithTooManyModulesIsInvalid()
 	{
 		setModuleCounts(MAX_AUXILIARY_MODULES / 2 + 1, MAX_AUXILIARY_MODULES / 2 + 1);
@@ -1532,7 +1602,11 @@ private slots:
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		QVERIFY(!manager.validateSelection({pluginPath(), newStylePluginPath()}).valid);
+		PluginManager::Preparation prepared;
+		QTemporaryDir temp;
+		QVERIFY(!manager.prepare({pluginPath(), newStylePluginPath()}, readinessFor({pluginPath(), newStylePluginPath()}),
+			QDir::toNativeSeparators(temp.path()).toStdString(), prepared));
+		QVERIFY2(prepared.error.code == CoreMessageCode::TooManyPluginFiles, prepared.error.text().c_str());
 	}
 
 	void aSelectionWithAsManyModulesAsAllowedIsValid()

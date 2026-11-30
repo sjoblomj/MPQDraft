@@ -57,8 +57,15 @@ public:
 	// or contradicts itself.
 	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules) = 0;
 
-	// After another function fails, the plugin's explanation in UTF-8, or an
-	// empty string if it gives none. Old-style plugins never give one.
+	// After GetModules has failed, whether the plugin's own GetModules did,
+	// rather than MPQDraft refusing what it gave. Only then is the plugin asked
+	// why, as it would otherwise give a reason left from an earlier failure.
+	virtual bool PluginFailedGettingModules() const { return true; }
+
+	// After another function fails, the plugin's explanation, or an empty
+	// string if it gives none, cut at a whole letter if it's too long. It's
+	// meant to be UTF-8, which the caller checks. Old-style plugins never give
+	// one.
 	virtual std::string GetErrorMessage() = 0;
 
 	// Only in the game

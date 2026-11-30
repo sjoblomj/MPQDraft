@@ -10,6 +10,7 @@
 
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
+#include "core/PluginDescription.h"
 
 using namespace PluginManagerDetail;
 #include "core/System.h"
@@ -224,9 +225,12 @@ bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRA
 
     if (!getAuxiliaryModules(info, found)) {
         error = CoreMessage(CoreMessageCode::PluginFilesFailed);
-        const std::string message = info->pPlugin->GetErrorMessage();
-        if (!message.empty()) {
-            error.details.push_back(CoreMessage::plain(message));
+        // Only the plugin's own failure has its reason; one it gave earlier would be wrong here
+        if (info->pPlugin && info->pPlugin->PluginFailedGettingModules()) {
+            const std::string message = info->pPlugin->GetErrorMessage();
+            if (!message.empty()) {
+                error.details.push_back(IsValidUtf8(message) ? CoreMessage::plain(message) : CoreMessage(CoreMessageCode::PluginMessageNotUtf8));
+            }
         }
         return false;
     }

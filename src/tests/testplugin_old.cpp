@@ -19,6 +19,9 @@
 // MPQDRAFT_TEST_CANT_PATCH makes CanPatchExecutable return FALSE, and
 // MPQDRAFT_TEST_NOT_READY makes ReadyForPatch return FALSE.
 //
+// GetModules reports "plugin.modules.beforeready=1" if it's asked before
+// ReadyForPatch has been, which MPQDraftPlugin.h says doesn't happen.
+//
 // Its TerminatePlugin reports "plugin.terminated=1", which should never happen.
 
 #include <stdio.h>
@@ -27,9 +30,13 @@
 
 static const DWORD TEST_PLUGIN_ID = 0x54455354;
 
+static bool bReady = false;
+
 static BOOL getModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules)
 {
 	reportModulesThread();
+	if (!bReady)
+		report("plugin.modules.beforeready=1");
 
 	DWORD count, returned;
 	getModuleCounts(count, returned);
@@ -78,7 +85,11 @@ public:
 	}
 	BOOL WINAPI CanPatchExecutable(LPCSTR) override { return isSet("MPQDRAFT_TEST_CANT_PATCH") ? FALSE : TRUE; }
 	BOOL WINAPI Configure(HWND) override { return TRUE; }
-	BOOL WINAPI ReadyForPatch() override { return isSet("MPQDRAFT_TEST_NOT_READY") ? FALSE : TRUE; }
+	BOOL WINAPI ReadyForPatch() override
+	{
+		bReady = true;
+		return isSet("MPQDRAFT_TEST_NOT_READY") ? FALSE : TRUE;
+	}
 	BOOL WINAPI GetModules(MPQDRAFTPLUGINMODULE* lpModules, LPDWORD lpnNumModules) override { return getModules(lpModules, lpnNumModules); }
 	BOOL WINAPI InitializePlugin(IMPQDraftServer*) override { return initialize(); }
 	BOOL WINAPI TerminatePlugin() override

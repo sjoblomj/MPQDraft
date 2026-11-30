@@ -195,7 +195,12 @@ public:
 
 		std::vector<MPQDRAFTMODULE2> buffer(MAX_AUXILIARY_MODULES);
 		DWORD nModules = 0;
-		if (!m_plugin.GetModules(buffer.data(), (DWORD)buffer.size(), &nModules) || nModules > buffer.size())
+		m_bPluginFailed = true;
+		if (!m_plugin.GetModules(buffer.data(), (DWORD)buffer.size(), &nModules))
+			return false;
+		// What follows is MPQDraft refusing what the plugin gave
+		m_bPluginFailed = false;
+		if (nModules > buffer.size())
 			return false;
 
 		// ID 0 is the plugin's own file, the highest IDs are for its settings, and a name cut off would name a different file.
@@ -222,14 +227,36 @@ public:
 		return true;
 	}
 
+	virtual bool PluginFailedGettingModules() const
+	{
+		return m_bPluginFailed;
+	}
+
 	virtual std::string GetErrorMessage()
 	{
 		char szMessage[MESSAGE_BUFFER_SIZE] = "";
 		if (!m_plugin.GetErrorMessage || !m_plugin.GetErrorMessage(szMessage, sizeof(szMessage)))
 			return std::string();
 
-		szMessage[sizeof(szMessage) - 1] = '\0';
-		return szMessage;
+		// Cut before a letter that doesn't fit, rather than in the middle of it. The bytes that go on with a letter are 10xxxxxx, and a letter has at most three of them.
+		size_t length = sizeof(szMessage) - 1;
+		szMessage[length] = '\0';
+		length = strlen(szMessage);
+		if (length == sizeof(szMessage) - 1)
+		{
+			size_t start = length;
+			for (int i = 0; i < 3 && start > 0 && ((unsigned char)szMessage[start - 1] & 0xC0) == 0x80; i++)
+				start--;
+			// The letter that starts there needs more bytes than are left
+			if (start > 0 && ((unsigned char)szMessage[start - 1] & 0xC0) == 0xC0)
+			{
+				const unsigned char lead = (unsigned char)szMessage[start - 1];
+				const size_t needed = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
+				if (length - (start - 1) < needed)
+					length = start - 1;
+			}
+		}
+		return std::string(szMessage, length);
 	}
 
 	virtual bool Initialize()
@@ -274,6 +301,8 @@ private:
 	// A copy, so a plugin can't change its functions after being checked
 	const MPQDRAFTPLUGIN2 m_plugin;
 	const MPQDRAFTSERVER2 *m_lpServer2;
+	// Whether the last GetModules that failed did so in the plugin, rather than in MPQDraft
+	bool m_bPluginFailed = true;
 };
 
 // What new-style plugins are told about MPQDraft

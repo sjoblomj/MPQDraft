@@ -34,7 +34,8 @@
 // program it's asked about as "canpatch.program=<file name>", and the process
 // as "canpatch.pid=<ID>". After it has refused, GetErrorMessage gives "Wrong
 // game version" rather than "No file chosen". MPQDRAFT_TEST_NO_MESSAGE leaves
-// out GetErrorMessage.
+// out GetErrorMessage, and MPQDRAFT_TEST_MESSAGE_NOT_UTF8 has it give text that
+// isn't UTF-8.
 //
 // CheckReady reports what it's told, as "ready.<what>=<value>"; see
 // checkReady2, and its settings as "ready.settings=<name>=<value>|...".
@@ -230,7 +231,7 @@ static bool g_bRefusedProgram = false;
 
 static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
 {
-	snprintf(lpszMessage, nBufferSize, g_bRefusedProgram ? "Wrong game version" : "No file chosen");
+	snprintf(lpszMessage, nBufferSize, isSet("MPQDRAFT_TEST_MESSAGE_NOT_UTF8") ? "No file \xe9" : g_bRefusedProgram ? "Wrong game version" : "No file chosen");
 	return TRUE;
 }
 

@@ -253,7 +253,9 @@ PluginManager::ValidationResult PluginManager::validateSelection(
             result.valid = false;
             result.errorMessage = info->loadError;
         }
-        if (loadPlugins || info->pPlugin) {
+        // An old-style plugin is only asked for its modules right before a patch, once it's
+        // ready, as MPQDraftPlugin.h says, so prepare counts them then
+        if ((loadPlugins || info->pPlugin) && info->pPlugin && info->pPlugin->IsNewStyle()) {
             result.totalModules += getAuxiliaryModuleCount(info);
         }
 
@@ -392,6 +394,19 @@ bool PluginManager::prepare(const std::vector<std::string> &selection, Readiness
             return false;
         }
         modules.insert(modules.end(), pluginModules.begin(), pluginModules.end());
+    }
+
+    // The plugins' own files, besides their DLLs and the files of their settings, which
+    // validateSelection could only count for new-style plugins
+    size_t nAuxiliary = 0;
+    for (const MPQDRAFTPLUGINMODULE &module : modules) {
+        if (module.dwModuleID != 0 && module.dwModuleID < MPQDRAFT_FIRST_RESERVED_MODULE_ID) {
+            nAuxiliary++;
+        }
+    }
+    if (nAuxiliary > MAX_AUXILIARY_MODULES) {
+        prepared.error = CoreMessage(CoreMessageCode::TooManyPluginFiles, {std::to_string(MAX_AUXILIARY_MODULES)});
+        return false;
     }
     prepared.modules = modules;
     return true;

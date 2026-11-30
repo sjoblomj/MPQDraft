@@ -1406,9 +1406,13 @@ struct MPQDRAFTPLUGIN2
 	//   nCapacity [in] - How many entries lpModules has room for
 	//   lpnModules [out] - Receives how many modules the plugin has, even if
 	//   they don't fit
-	// Returns FALSE if the plugin has more modules than nCapacity, without
-	// writing more than nCapacity entries. MPQDraft refuses the modules if any
-	// has the ID 0, or a file name that doesn't end within its array.
+	// Returns TRUE when lpModules is NULL, as GetOpenMPQs does. Otherwise
+	// returns FALSE if the plugin has more modules than nCapacity, without
+	// writing more than nCapacity entries, and the plugin may then give the
+	// reason in GetErrorMessage. It may be asked how many at any time, such
+	// as each time the user changes which plugins are selected. MPQDraft
+	// refuses the modules if any has the ID 0, or a file name that doesn't end
+	// within its array.
 	BOOL (WINAPI *GetModules)(MPQDRAFTMODULE2 *lpModules, DWORD nCapacity, LPDWORD lpnModules);
 
 	// InitializePlugin: As IMPQDraftPlugin::InitializePlugin, except that it
