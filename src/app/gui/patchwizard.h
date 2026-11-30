@@ -81,6 +81,8 @@ private:
     void addRememberApplication(QWidget *customScrollWidget, QVBoxLayout *customLayout);
 
     void validateTargetPath();
+    // Enables "Remember Application"'s Save when what it would save is valid
+    std::function<void()> validateSaveButton;
     void populateInstalledGames();
     void saveSettings();
     void loadSettings();

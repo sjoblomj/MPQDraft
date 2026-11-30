@@ -243,6 +243,25 @@ private slots:
 		QVERIFY(save->isEnabled());
 	}
 
+	// The path is restored with the page, and Save used to stay disabled until it was edited
+	void aRestoredPathCanBeRemembered()
+	{
+		const QString exe = tempDir.filePath("Restored.exe");
+		QFile file(exe);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
+		AppSettings::PatchTargetPage saved;
+		saved.currentTab = 1;
+		saved.customTargetPath = exe;
+		AppSettings::setPatchTargetPage(saved);
+
+		TargetSelectionPage page;
+		page.initializePage();
+		QVERIFY(!child<QComboBox>(page, "appNameCombo")->currentText().trimmed().isEmpty());
+		QCOMPARE(child<QLineEdit>(page, "customTargetPathEdit")->text(), exe);
+		QVERIFY(child<QPushButton>(page, "saveAppButton")->isEnabled());
+	}
+
 	void rememberingACustomApplicationNeedsAnExecutable()
 	{
 		TargetSelectionPage page;

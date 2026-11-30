@@ -412,7 +412,8 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
     });
 
     // Validate both executable path and icon path
-    auto validateSaveButton = [this, iconPathEdit, rememberAppImageLabel, saveAppButton, appNameCombo]() {
+    // A member, so that loadSettings can check again once it has restored the path with signals blocked
+    validateSaveButton = [this, iconPathEdit, rememberAppImageLabel, saveAppButton, appNameCombo]() {
         QString appName = appNameCombo->currentText().trimmed();
         if (appName.isEmpty()) {
             saveAppButton->setEnabled(false);
@@ -465,7 +466,7 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
 
     // Update image and visibility when dropdown changes
     connect(appNameCombo, &QComboBox::currentTextChanged,
-            [games, getDisplayName, iconPathLabel, iconPathEdit, browseIconButton, validateSaveButton, rememberAppImageLabel](const QString &text) {
+            [this, games, getDisplayName, iconPathLabel, iconPathEdit, browseIconButton, rememberAppImageLabel](const QString &text) {
 
         // Find component by display name and load its icon
         bool isPreConfigured = false;
@@ -771,6 +772,9 @@ void TargetSelectionPage::loadSettings()
     // Manually trigger validation to update the page's complete state
     // This is necessary because we blocked signals during loading
     validateTargetPath();
+    if (validateSaveButton) {
+        validateSaveButton();
+    }
     emit completeChanged();
 }
 

@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- In the patch wizard, "Remember Application" can now save the program the wizard remembered from last time, without editing its path first.
 - In the patch wizard, removing or resetting a remembered program in the list of games no longer leaves Next enabled with nothing selected.
 - In the patch wizard, a program typed by a path relative to MPQDraft's own folder is now started and patched, and remembered by its full path.
 - A plugin that failed to load no longer gets a tick that can't be removed when the plugin page is shown again, which counted as a selected plugin, though the game was started, or the SEMPQ made, without it. A plugin that failed to load or wasn't found is tried again when the page is shown again, or when it's added again.
