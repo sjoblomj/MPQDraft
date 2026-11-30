@@ -416,6 +416,23 @@ private slots:
 		QCOMPARE(run.value("proc.kernel32.NoSuchFunction"), QString("null"));
 	}
 
+	// As Windows' own GetProcAddress, which only finds a name in its own case
+	void aKernel32NameInAnotherCaseIsNotFound()
+	{
+		const GameRun run = runGame("full", {"proc:kernel32:loadlibrarya", "proc:kernel32:EXITPROCESS"});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("proc.kernel32.loadlibrarya"), QString("null"));
+		QCOMPARE(run.value("proc.kernel32.EXITPROCESS"), QString("null"));
+	}
+
+	// A function MPQDraft hooks is ours however it's looked up, by its ordinal too
+	void aHookedKernel32FunctionIsTheSameByOrdinalAsByName()
+	{
+		const GameRun run = runGame("full", {"kernelordinal:LoadLibraryA"}, {}, {}, 0, 8000);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("kernelordinal.LoadLibraryA"), QString("same"));
+	}
+
 	void functionsMissingFromThisStormAreNotFound_data()
 	{
 		QTest::addColumn<QString>("ordinal");

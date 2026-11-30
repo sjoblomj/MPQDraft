@@ -23,61 +23,6 @@ PLUGINHOOKTABLE g_hooks;
 */
 
 
-// The hook we have on a function ourselves, or NULL, as PatchModuleFunctions puts them in import tables. The functions that show windows are the exception: they're only hooked there if a plugin wants to be told of the game's window, which isn't known until every plugin has loaded, and a plugin may make its hook before that. So their chains always go through ours, which do nothing until then.
-static FARPROC OwnHookFor(IN FARPROC pfnReal)
-{
-	if (hKernel32)
-	{
-		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryA"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryA);
-		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryW"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryW);
-		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryExA"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryExA);
-		if (pfnReal == GetProcAddress(hKernel32, "LoadLibraryExW"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryExW);
-		if (pfnReal == GetProcAddress(hKernel32, "GetProcAddress"))
-			return FunctionCast<FARPROC>(PatchGetProcAddress);
-		if (pfnReal == GetProcAddress(hKernel32, "ExitProcess"))
-			return FunctionCast<FARPROC>(PatchExitProcess);
-		if (pfnReal == GetProcAddress(hKernel32, "CreateProcessA") && !g_patch.bNoSpawning)
-			return FunctionCast<FARPROC>(PatchCreateProcessA);
-	}
-
-	if (g_storm.bWatchStorm)
-	{
-		if (pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenArchive))
-			return FunctionCast<FARPROC>(PatchOpenArchive);
-		if (pfnReal == FunctionCast<FARPROC>(g_storm.SFileCloseArchive))
-			return FunctionCast<FARPROC>(PatchCloseArchive);
-		if (g_patch.bRedirectReads)
-		{
-			if (pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenFileEx))
-				return FunctionCast<FARPROC>(PatchOpenFileEx);
-			if (g_storm.SFileLoadFileEx && pfnReal == FunctionCast<FARPROC>(g_storm.SFileLoadFileEx))
-				return FunctionCast<FARPROC>(PatchLoadFileEx);
-			if (g_storm.SFileLoadFileEx2 && pfnReal == FunctionCast<FARPROC>(g_storm.SFileLoadFileEx2))
-				return FunctionCast<FARPROC>(PatchLoadFileEx2);
-		}
-		if (g_storm.SFileOpenPathAsArchive && pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenPathAsArchive))
-			return FunctionCast<FARPROC>(PatchOpenPathAsArchive);
-		if (g_storm.SFileOpenFileAsArchive && pfnReal == FunctionCast<FARPROC>(g_storm.SFileOpenFileAsArchive))
-			return FunctionCast<FARPROC>(PatchOpenFileAsArchive);
-	}
-
-	if (FindWindowFunctions())
-	{
-		if (pfnReal == fnCreateWindowExA)
-			return FunctionCast<FARPROC>(PatchCreateWindowExA);
-		if (pfnReal == fnCreateWindowExW)
-			return FunctionCast<FARPROC>(PatchCreateWindowExW);
-		if (pfnReal == fnShowWindow)
-			return FunctionCast<FARPROC>(PatchShowWindow);
-	}
-
-	return NULL;
-}
-
 // Whether the function is the real one, our hook, or one of the plugins' hooks
 static BOOL IsInHookChain(IN const HOOKEDFUNCTION &function, IN FARPROC pfn)
 {
@@ -280,7 +225,7 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 			lpFunction = &g_hooks.hookedFunctions[g_hooks.nHookedFunctions];
 			lpFunction->hExporter = hExporter;
 			lpFunction->pfnReal = pfnReal;
-			FARPROC pfnOwn = OwnHookFor(pfnReal);
+			FARPROC pfnOwn = FindOwnHook(pfnReal, TRUE);
 			lpFunction->pfnBase = pfnOwn ? pfnOwn : pfnReal;
 			lpFunction->nHooks = 0;
 		}

@@ -215,6 +215,7 @@ if(WIN32 OR MINGW)
         dll/StormHooks.cpp
         dll/WindowsHooks.cpp
         dll/PluginHooks.cpp
+        dll/OwnHooks.cpp
         dll/PluginHost.cpp
         dll/GameReporting.cpp
         dll/Launcher.cpp

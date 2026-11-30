@@ -158,20 +158,11 @@ void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN LPCSTR
 		QDebugWriteEntry("%s : %s patched %lu times", lpszCaller, list.lpszNames[i], list.hooks[i].nPatched);
 }
 
-// Adds the functions that show windows to the hooks
-void AddWindowHooks(IN OUT IMPORTHOOKLIST &list)
-{
-	// User32, as FindWindowFunctions found it
-	AddImportHook(list, hUser32, "CreateWindowExA", fnCreateWindowExA, FunctionCast<FARPROC>(PatchCreateWindowExA));
-	AddImportHook(list, hUser32, "CreateWindowExW", fnCreateWindowExW, FunctionCast<FARPROC>(PatchCreateWindowExW));
-	AddImportHook(list, hUser32, "ShowWindow", fnShowWindow, FunctionCast<FARPROC>(PatchShowWindow));
-}
-
 // Hooks the functions that show windows, in a module and the modules it imports
 static void PatchWindowFunctions(IN HMODULE hModule)
 {
 	IMPORTHOOKLIST list = {};
-	AddWindowHooks(list);
+	AddOwnHooks(list, TRUE);
 	PatchImportHooks(hModule, list, "PatchWindowFunctions");
 }
 
@@ -407,87 +398,21 @@ HMODULE WINAPI PatchLoadLibraryExW(IN LPCWSTR lpFileName, HANDLE hFile, IN DWORD
 // Hook for GetProcAddress. This is yet another vertex of our polygon of "sandboxing" of the host process. We've already patched the import tables of all the modules we've found in the process. Now we need to make sure that calls to GetProcAddress (the other way of getting the address of a function) suffer the same fate for the functions we need to hook.
 FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 {
-	// Recall that lpProcName can be either a function name or a function ordinal. These are easy to differentiate because ordinals go from 0-65535, meaning they would be invalid pointers (specifically, falling in the NULL pointer sentinel region of the address space).
-	/*QDebugWriteEntry("PatchGetProcAddress(0x%X, \"%s\"/0x%X)", hModule,
-		((DWORD)lpProcName > 64 << 10) ? lpProcName : "NaN", lpProcName);*/
-
-	UINT_PTR dwOrdinal = (UINT_PTR)lpProcName;
-	const BOOL bIsOrdinal = dwOrdinal < 0x10000;
+	// lpProcName may be a name or an ordinal, which the real GetProcAddress tells apart, and everything below goes by the function it finds
+	FARPROC pfnReal = GetProcAddress(hModule, lpProcName);
+	if (!pfnReal)
+		return NULL;
 
 	// A function a plugin has hooked: its hook is above ours, if we have one
 	if (g_hooks.nHookedFunctions)
 	{
-		FARPROC pfnReal = GetProcAddress(hModule, lpProcName);
 		void *lpCaller = __builtin_return_address(0);
-		FARPROC pfnHook = pfnReal ? FindPluginHook(hModule, pfnReal, lpCaller) : NULL;
+		FARPROC pfnHook = FindPluginHook(hModule, pfnReal, lpCaller);
 		if (pfnHook)
 			return pfnHook;
 	}
 
-	// If we're not watching Storm, we don't really care if they use our MPQ functions or not
-	if (g_storm.bWatchStorm)
-	{
-		// Ensure it's a Storm ordinal
-		if ((hModule == g_storm.hStormDLL) && bIsOrdinal)
-		{
-			if (dwOrdinal == nOpenArchiveOrd)
-				return FunctionCast<FARPROC>(PatchOpenArchive);
-			if (dwOrdinal == nCloseArchiveOrd)
-				return FunctionCast<FARPROC>(PatchCloseArchive);
-
-			// Not every Storm has the functions below. If this one doesn't, the game must be told, as our hooks would have nothing to call.
-			if (dwOrdinal == nOpenFileAsArchiveOrd && g_storm.SFileOpenFileAsArchive)
-				return FunctionCast<FARPROC>(PatchOpenFileAsArchive);
-			if (dwOrdinal == nOpenPathAsArchiveOrd && g_storm.SFileOpenPathAsArchive)
-				return FunctionCast<FARPROC>(PatchOpenPathAsArchive);
-
-			// Catch the extended ones if necessary
-			if (g_patch.bRedirectReads)
-			{
-				if (dwOrdinal == nOpenFileExOrd)
-					return FunctionCast<FARPROC>(PatchOpenFileEx);
-
-				if (dwOrdinal == nLoadFileExOrd && g_storm.SFileLoadFileEx)
-					return FunctionCast<FARPROC>(PatchLoadFileEx);
-				if (dwOrdinal == g_storm.nLoadFileEx2Ord && g_storm.SFileLoadFileEx2)
-					return FunctionCast<FARPROC>(PatchLoadFileEx2);
-			}
-		}
-	}
-
-	// Finally, check if it's one of our Kernel32 hooks. These are looked up by name, and an ordinal isn't a string that can be compared.
-	if ((hModule == hKernel32) && !bIsOrdinal)
-	{
-		// Only where the game is patched in the processes it starts, as with the import table
-		if (!_stricmp(lpProcName, "CreateProcessA") && !g_patch.bNoSpawning)
-			return FunctionCast<FARPROC>(PatchCreateProcessA);
-		if (!_stricmp(lpProcName, "ExitProcess"))
-			return FunctionCast<FARPROC>(PatchExitProcess);
-		if (!_stricmp(lpProcName, "LoadLibraryA"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryA);
-		if (!_stricmp(lpProcName, "LoadLibraryW"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryW);
-		if (!_stricmp(lpProcName, "LoadLibraryExA"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryExA);
-		if (!_stricmp(lpProcName, "LoadLibraryExW"))
-			return FunctionCast<FARPROC>(PatchLoadLibraryExW);
-		if (!_stricmp(lpProcName, "GetProcAddress"))
-			return FunctionCast<FARPROC>(PatchGetProcAddress);
-	}
-
-	// And the functions that show windows, if we're watching for the game's first
-	if (bWatchWindows && (hModule == hUser32) && !bIsOrdinal)
-	{
-		if (!strcmp(lpProcName, "CreateWindowExA"))
-			return FunctionCast<FARPROC>(PatchCreateWindowExA);
-		if (!strcmp(lpProcName, "CreateWindowExW"))
-			return FunctionCast<FARPROC>(PatchCreateWindowExW);
-		if (!strcmp(lpProcName, "ShowWindow"))
-			return FunctionCast<FARPROC>(PatchShowWindow);
-	}
-
-	// Answer E: none of the above
-	FARPROC pfnProc = GetProcAddress(hModule, lpProcName);
-
-	return pfnProc;
+	// One of ours, found as the real one was, by name or ordinal. Only the hooks that are on: Storm's while we watch it, and so on, as with the import tables.
+	FARPROC pfnOwn = FindOwnHook(pfnReal, FALSE);
+	return pfnOwn ? pfnOwn : pfnReal;
 }

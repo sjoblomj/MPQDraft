@@ -312,6 +312,25 @@ struct PLUGINHOOKTABLE
 };
 extern PLUGINHOOKTABLE g_hooks;
 
+// MPQDraft's own hooks (see OwnHooks.cpp). Which are on depends on the patch,
+// whether Storm is watched, and whether a plugin wants the game's window.
+enum OWNHOOKKIND
+{
+	OWNHOOK_ALWAYS,		// Kernel32's, in every process of the game
+	OWNHOOK_SPAWNING,	// Starting processes, unless they're left as they are (MPQD_NO_SPAWNING)
+	OWNHOOK_STORM,		// Storm's that open and close archives, while Storm is watched
+	OWNHOOK_REDIRECT,	// Storm's that open and read files, with extended redirection too
+	OWNHOOK_WINDOWS		// User32's that show windows, once a plugin wants the game's
+};
+
+// Kernel32's functions we hook, as Kernel32 exports them, which FindKernelFunctions finds
+struct KERNELFUNCTIONS
+{
+	FARPROC LoadLibraryA = NULL, LoadLibraryW = NULL, LoadLibraryExA = NULL, LoadLibraryExW = NULL;
+	FARPROC GetProcAddress = NULL, ExitProcess = NULL, CreateProcessA = NULL;
+};
+extern KERNELFUNCTIONS g_kernel;
+
 // Other shared state
 // A crash being reported, for the whole process, whether in a plugin's call or anywhere else: the thread writing the report, and whether it's written. See BeginCrashReport.
 struct CRASHREPORT
@@ -326,6 +345,7 @@ extern CRITICAL_SECTION g_csHookLock;
 extern LPTOP_LEVEL_EXCEPTION_FILTER pfnPreviousCrashFilter;
 extern LPCSTR lpszStormNames[];
 extern HMODULE hKernel32;
+extern HMODULE hUser32;
 extern BOOL bWatchWindows;
 extern FARPROC fnCreateWindowExA;
 extern FARPROC fnCreateWindowExW;
@@ -387,7 +407,6 @@ HWND WINAPI PatchCreateWindowExW(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR l
 BOOL WINAPI PatchShowWindow(HWND hWnd, int nCmdShow);
 void AddImportHook(IN OUT IMPORTHOOKLIST &list, IN HMODULE hExportModule, IN LPCSTR lpszName, IN FARPROC pfnOldFunction, IN FARPROC pfnNewFunction);
 void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN LPCSTR lpszCaller);
-void AddWindowHooks(IN OUT IMPORTHOOKLIST &list);
 BOOL FindWindowFunctions();
 void WatchForGameWindow();
 void WINAPI PatchExitProcess(IN DWORD nExitCode);
@@ -399,6 +418,12 @@ HMODULE WINAPI PatchLoadLibraryW(IN LPCWSTR lpFileName);
 HMODULE WINAPI PatchLoadLibraryExA(IN LPCSTR lpFileName, HANDLE hFile, IN DWORD dwFlags);
 HMODULE WINAPI PatchLoadLibraryExW(IN LPCWSTR lpFileName, HANDLE hFile, IN DWORD dwFlags);
 FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName);
+// Finds Kernel32 and its functions we hook. Returns FALSE if any is missing.
+BOOL FindKernelFunctions();
+// Adds our hooks that are on, or only those on the functions that show windows, to the list, leaving out functions the process hasn't got
+void AddOwnHooks(IN OUT IMPORTHOOKLIST &list, IN BOOL bWindowsOnly);
+// Our hook on the real function, if it's on, or NULL: in import tables and from GetProcAddress, or at the bottom of a plugin's chain
+FARPROC FindOwnHook(IN FARPROC pfnReal, IN BOOL bForPluginChain);
 BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN FARPROC pfnHook, OUT FARPROC *lppfnOriginal);
 void WriteReportTo(IN LPCSTR lpszFile, IN const GameReport &report);
 void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverity, IN LPCSTR lpszMessage);

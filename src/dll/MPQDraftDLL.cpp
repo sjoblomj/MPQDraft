@@ -424,57 +424,13 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 
 	assert(hModule);
 
-	// Get the addresses of the Kernel32 functions we're going to patch. We have to use GetProcAddress because simply referencing the functions would give us the address of the functions in our own import table, not the true addresses of the functions, which is what we need.
-	hKernel32 = GetModuleHandleA("Kernel32");
-	QDebugWriteEntry("PatchModuleFunctions : GetModuleHandle returned %p", hKernel32);
-	if (hKernel32 == NULL)
+	// The real addresses of the Kernel32 functions we're going to patch. We have to use GetProcAddress because simply referencing the functions would give us the address of the functions in our own import table, not the true addresses of the functions, which is what we need.
+	if (!FindKernelFunctions())
 		return FALSE;
 
-	FARPROC fnLoadLibraryA = GetProcAddress(hKernel32, "LoadLibraryA"),
-		fnLoadLibraryW = GetProcAddress(hKernel32, "LoadLibraryW"),
-		fnLoadLibraryExA = GetProcAddress(hKernel32, "LoadLibraryExA"),
-		fnLoadLibraryExW = GetProcAddress(hKernel32, "LoadLibraryExW"),
-		fnGetProcAddress = GetProcAddress(hKernel32, "GetProcAddress"),
-		fnCreateProcessA = GetProcAddress(hKernel32, "CreateProcessA"),
-		fnExitProcess = GetProcAddress(hKernel32, "ExitProcess");
-
-	if (!fnLoadLibraryA || !fnLoadLibraryW || !fnLoadLibraryExA || !fnLoadLibraryExW || !fnGetProcAddress || !fnCreateProcessA || !fnExitProcess)
-		return FALSE;
-
-	// We'll always patch the functions in Kernel32, because we need to handle those functions regardless of whether we are loading any MPQs or plugins in this context; e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain. All of them go in in one pass over the modules, as each pass reads every import table of every module in the process.
+	// Kernel32's are always patched, whether or not this process gets MPQs and plugins, e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain. All of them go in in one pass over the modules, as each pass reads every import table of every module in the process. A DLL loaded after the plugins may be the one that shows the game's window, so those functions are patched too once a plugin wants it.
 	IMPORTHOOKLIST list = {};
-	AddImportHook(list, hKernel32, "LoadLibraryA", fnLoadLibraryA, FunctionCast<FARPROC>(PatchLoadLibraryA));
-	AddImportHook(list, hKernel32, "LoadLibraryW", fnLoadLibraryW, FunctionCast<FARPROC>(PatchLoadLibraryW));
-	AddImportHook(list, hKernel32, "LoadLibraryExA", fnLoadLibraryExA, FunctionCast<FARPROC>(PatchLoadLibraryExA));
-	AddImportHook(list, hKernel32, "LoadLibraryExW", fnLoadLibraryExW, FunctionCast<FARPROC>(PatchLoadLibraryExW));
-	AddImportHook(list, hKernel32, "GetProcAddress", fnGetProcAddress, FunctionCast<FARPROC>(PatchGetProcAddress));
-	AddImportHook(list, hKernel32, "ExitProcess", fnExitProcess, FunctionCast<FARPROC>(PatchExitProcess));
-
-	if (!g_patch.bNoSpawning)
-		AddImportHook(list, hKernel32, "CreateProcessA", fnCreateProcessA, FunctionCast<FARPROC>(PatchCreateProcessA));
-
-	if (g_storm.bWatchStorm)
-	{
-		// If we're watching Storm in this process, patch the Storm functions
-		AddImportHook(list, g_storm.hStormDLL, "SFileOpenArchive", FunctionCast<FARPROC>(g_storm.SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive));
-		AddImportHook(list, g_storm.hStormDLL, "SFileCloseArchive", FunctionCast<FARPROC>(g_storm.SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive));
-
-		// Patch extended redirect functions if that's what the caller wants to do
-		if (g_patch.bRedirectReads)
-		{
-			AddImportHook(list, g_storm.hStormDLL, "SFileOpenFileEx", FunctionCast<FARPROC>(g_storm.SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx));
-			AddImportHook(list, g_storm.hStormDLL, "SFileLoadFileEx", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx));
-			AddImportHook(list, g_storm.hStormDLL, "SFileLoadFileEx2", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2));
-		}
-
-		// These two are hooked either way, as they open archives. Their hooks only redirect with extended redirection.
-		AddImportHook(list, g_storm.hStormDLL, "SFileOpenPathAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive));
-		AddImportHook(list, g_storm.hStormDLL, "SFileOpenFileAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive));
-	}
-
-	// A DLL loaded after the plugins may be the one that shows the game's window
-	if (bWatchWindows)
-		AddWindowHooks(list);
+	AddOwnHooks(list, FALSE);
 
 	PatchImportHooks(hModule, list, "PatchModuleFunctions");
 
