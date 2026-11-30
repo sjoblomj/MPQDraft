@@ -77,12 +77,14 @@ BOOL WINAPI QDebugOpenLogFileIn(LPCSTR lpszFolder, LPCSTR lpszAppName, LPSTR lps
 
 	GetLocalTime(&time);
 
-	int nLength = snprintf(szFileName, sizeof(szFileName), "%s\\%s log - %.4d.%.2d.%.2d.%.2d.%.2d.%.2d.%.4d.txt", lpszFolder, lpszAppName, time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds);
+	// The process's ID keeps two processes started at the same moment, such as a launcher and its game, apart
+	int nLength = snprintf(szFileName, sizeof(szFileName), "%s\\%s log - %.4d.%.2d.%.2d.%.2d.%.2d.%.2d.%.4d - %lu.txt", lpszFolder, lpszAppName, time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds, (unsigned long)GetCurrentProcessId());
 	if (nLength < 0 || nLength >= MAX_PATH)
 		return FALSE;
 
 	// Create the file
-	HANDLE hLogFile = CreateFileA(szFileName, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	// Readable while it's open, as it's wanted most while the game runs or hangs
+	HANDLE hLogFile = CreateFileA(szFileName, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
 	if (hLogFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
@@ -99,9 +101,6 @@ BOOL WINAPI QDebugOpenLogFileIn(LPCSTR lpszFolder, LPCSTR lpszAppName, LPSTR lps
 		lpszFileName[dwBufferLen - 1] = '\0';
 	}
 
-	// It's possible that if two processes are started in sequence, they may generate the same filename and try to open that file for logging. We insert a short delay here to ensure that they will try to make different filenames.
-	Sleep(50);
-
 	return TRUE;
 }
 
@@ -110,9 +109,6 @@ BOOL WINAPI QDebugCloseLogFileFn()
 	// Fail quietly if a log file isn't open
 	if (g_hLogFile == INVALID_HANDLE_VALUE)
 		return FALSE;
-
-	// Delay for the same reason as in QDebugOpenLogFileFn. Yes, I actually added these delays because of observed problems with this.
-	Sleep(50);
 
 	// Close the log file and clear the global variable
 	CloseHandle(g_hLogFile);

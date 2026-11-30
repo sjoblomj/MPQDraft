@@ -131,7 +131,7 @@ Additional options can also be passed on:
 
 
 ### The debug log
-When a game won't patch, the debug log says what MPQDraft did, step by step, which is what to send whoever helps. It's off unless the environment variable `MPQDRAFT_DEBUG_LOG` is set: to a folder, where the logs are written, or to anything else, such as `1`, for the temporary folder. It works for MPQDraft, its command line and SEMPQs alike, and the game's processes write logs of their own there too, named `MPQDraft Patcher log - <date and time>.txt`. For example, in a Command Prompt:
+When a game won't patch, the debug log says what MPQDraft did, step by step, which is what to send whoever helps. It's off unless the environment variable `MPQDRAFT_DEBUG_LOG` is set: to a folder, where the logs are written, or to anything else, such as `1`, for the temporary folder. It works for MPQDraft, its command line and SEMPQs alike, and the game's processes write logs of their own there too, named `MPQDraft Patcher log - <date and time> - <process ID>.txt`. For example, in a Command Prompt:
 
 ```
 set MPQDRAFT_DEBUG_LOG=C:\Logs

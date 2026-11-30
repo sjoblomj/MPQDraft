@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- The debug log can now be read while the game runs, and each process's log has its process ID in its name, rather than MPQDraft pausing briefly so that two don't get the same name.
 - For developers, MPQDraft built with a MinGW other than MXE no longer needs MinGW's own DLLs on the computer it runs on, and the automated tests check that MPQDraft, its patcher and SEMPQs only use Windows' own DLLs, and keep the protections Windows offers against attacks.
 - For developers, the automated tests on GitHub no longer depend on files from the build that aren't sent to Windows, give up on a test that hangs rather than waiting for hours, and a release now also waits for the Linux build. The Linux build installs Qt's own translations, and CI refuses to build without them.
 - For plugin authors, the plugin SDK's sample plugin is now built with Visual C++ with every build on GitHub, so it's known to build with it.

@@ -80,6 +80,23 @@ private slots:
 		QVERIFY(QFile::exists(path));
 	}
 
+	// It's wanted most while the game runs or hangs
+	void theLogCanBeReadWhileItsOpen()
+	{
+		const QString path = openLog();
+		QVERIFY(writeEntry("Readable"));
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		QVERIFY(file.readAll().contains("Readable"));
+	}
+
+	// Two processes started together, as a launcher and its game, get logs of their own
+	void theLogIsNamedForItsProcess()
+	{
+		const QString path = openLog();
+		QVERIFY2(QFileInfo(path).fileName().contains(QString::number(GetCurrentProcessId())), qPrintable(path));
+	}
+
 	void closingAndDeletingTheLogDeletesTheFile()
 	{
 		const QString path = openLog();
