@@ -16,7 +16,7 @@
 #   MXE_ROOT         - Path to MXE installation (default: /opt/mxe)
 #   QT_MINGW32_PREFIX - Path to Qt installation for MinGW
 #
-# Without Qt, only MPQDraftDLL.dll and MPQStub.exe will be built.
+# Without Qt, MPQDraftDLL.dll, MPQStub.exe and the command line's MPQDraft.exe are built.
 # With Qt (via MXE), the full GUI application can also be built.
 #
 # === Setting up MXE for Qt5 cross-compilation ===

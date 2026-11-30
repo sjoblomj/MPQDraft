@@ -76,6 +76,56 @@ private:
 		return names;
 	}
 
+	// The file's headers, or null if it has none, with its bytes kept in data
+	static const IMAGE_NT_HEADERS* headersOf(const QString& path, QByteArray& data)
+	{
+		QFile file(path);
+		if (!file.open(QIODevice::ReadOnly))
+			return nullptr;
+		data = file.readAll();
+		if (data.size() < (int)sizeof(IMAGE_DOS_HEADER))
+			return nullptr;
+		const IMAGE_DOS_HEADER* pDos = (const IMAGE_DOS_HEADER*)data.constData();
+		if (pDos->e_lfanew <= 0 || pDos->e_lfanew + (int)sizeof(IMAGE_NT_HEADERS) > data.size())
+			return nullptr;
+		return (const IMAGE_NT_HEADERS*)(data.constData() + pDos->e_lfanew);
+	}
+
+	// Where in the file an address in the loaded image is, or -1
+	static qint64 fileOffsetOf(const IMAGE_NT_HEADERS* pHeaders, DWORD dwRVA)
+	{
+		const IMAGE_SECTION_HEADER* pSection = IMAGE_FIRST_SECTION(pHeaders);
+		for (WORD i = 0; i < pHeaders->FileHeader.NumberOfSections; i++, pSection++)
+		{
+			if (dwRVA >= pSection->VirtualAddress && dwRVA < pSection->VirtualAddress + pSection->SizeOfRawData)
+				return (qint64)pSection->PointerToRawData + (dwRVA - pSection->VirtualAddress);
+		}
+		return -1;
+	}
+
+	// The DLLs the file imports, in lower case
+	static QStringList importedDLLs(const QString& path)
+	{
+		QByteArray data;
+		const IMAGE_NT_HEADERS* pHeaders = headersOf(path, data);
+		if (!pHeaders)
+			return {"(unreadable)"};
+		const IMAGE_DATA_DIRECTORY& directory = pHeaders->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+		qint64 offset = fileOffsetOf(pHeaders, directory.VirtualAddress);
+		QStringList names;
+		for (; offset >= 0 && offset + (qint64)sizeof(IMAGE_IMPORT_DESCRIPTOR) <= data.size(); offset += sizeof(IMAGE_IMPORT_DESCRIPTOR))
+		{
+			const IMAGE_IMPORT_DESCRIPTOR* pImport = (const IMAGE_IMPORT_DESCRIPTOR*)(data.constData() + offset);
+			if (!pImport->Name)
+				break;
+			const qint64 nameOffset = fileOffsetOf(pHeaders, pImport->Name);
+			if (nameOffset < 0 || nameOffset >= data.size())
+				return {"(unreadable)"};
+			names << QString::fromLatin1(data.constData() + nameOffset).toLower();
+		}
+		return names;
+	}
+
 	// The file's application manifest, or an empty array
 	static QByteArray manifest(const QString& path)
 	{
@@ -142,6 +192,54 @@ private slots:
 		const QByteArray xml = manifest(path);
 		QVERIFY2(!xml.isEmpty(), qPrintable(fileName + " has no manifest"));
 		QVERIFY(xml.contains("<requestedExecutionLevel level=\"asInvoker\" uiAccess=\"false\""));
+	}
+
+	static void addAllBinaries()
+	{
+		QTest::addColumn<QString>("fileName");
+
+		QTest::newRow("SEMPQ stub") << "MPQStub.exe";
+		QTest::newRow("patcher DLL") << "MPQDraftDLL.dll";
+		QTest::newRow("MPQDraft") << "MPQDraft.exe";
+	}
+
+	void importOnlyWindowsOwnDLLs_data() { addAllBinaries(); }
+
+	// Anything else, such as MinGW's libwinpthread-1.dll, isn't on a player's
+	// computer, so the game couldn't load the patcher, nor a SEMPQ start
+	void importOnlyWindowsOwnDLLs()
+	{
+		QFETCH(QString, fileName);
+		static const QStringList windowsOwn = {"advapi32.dll", "comctl32.dll", "comdlg32.dll", "crypt32.dll", "dwmapi.dll",
+			"gdi32.dll", "imm32.dll", "kernel32.dll", "msvcrt.dll", "netapi32.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll",
+			"psapi.dll", "rpcrt4.dll", "shell32.dll", "shlwapi.dll", "user32.dll", "userenv.dll", "uxtheme.dll", "version.dll",
+			"winmm.dll", "winspool.drv", "ws2_32.dll", "wtsapi32.dll", "mpr.dll", "setupapi.dll", "dbghelp.dll", "bcrypt.dll"};
+		const QStringList imported = importedDLLs(besideTests(fileName));
+		QVERIFY(!imported.isEmpty());
+		// The universal C runtime, which a MinGW with UCRT links to, is Windows' own too
+		for (const QString& dll : imported)
+			QVERIFY2(windowsOwn.contains(dll) || dll.startsWith("api-ms-win-") || dll == "ucrtbase.dll", qPrintable(fileName + " imports " + dll));
+	}
+
+	void areMadeForASLRAndDEP_data() { addAllBinaries(); }
+
+	// What the toolchain gives today, which nothing else would notice it stop giving
+	void areMadeForASLRAndDEP()
+	{
+		QFETCH(QString, fileName);
+		QByteArray data;
+		const IMAGE_NT_HEADERS* pHeaders = headersOf(besideTests(fileName), data);
+		QVERIFY(pHeaders);
+		QVERIFY(pHeaders->OptionalHeader.DllCharacteristics & IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE);
+		QVERIFY(pHeaders->OptionalHeader.DllCharacteristics & IMAGE_DLLCHARACTERISTICS_NX_COMPAT);
+		QVERIFY(!(pHeaders->FileHeader.Characteristics & IMAGE_FILE_RELOCS_STRIPPED));
+
+		const IMAGE_SECTION_HEADER* pSection = IMAGE_FIRST_SECTION(pHeaders);
+		for (WORD i = 0; i < pHeaders->FileHeader.NumberOfSections; i++, pSection++)
+		{
+			const bool bWritableAndExecutable = (pSection->Characteristics & IMAGE_SCN_MEM_WRITE) && (pSection->Characteristics & IMAGE_SCN_MEM_EXECUTE);
+			QVERIFY2(!bWritableAndExecutable, qPrintable(fileName + " has a writable, executable section"));
+		}
 	}
 
 	void haveNoDebugInformationInReleaseBuilds_data() { addBinaries(); }

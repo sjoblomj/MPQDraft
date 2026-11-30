@@ -41,9 +41,11 @@ set(MINGW TRUE)
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -m32")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -m32")
 
-# Static linking of libgcc and libstdc++ to avoid runtime dependencies
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static-libgcc -static-libstdc++")
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -static-libgcc -static-libstdc++")
+# Everything linked statically, so the binaries need no MinGW DLLs on a player's
+# computer: -static-libgcc and -static-libstdc++ alone leave libwinpthread-1.dll
+# with the posix thread model. BinaryTests checks what they import.
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static -static-libgcc -static-libstdc++")
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -static -static-libgcc -static-libstdc++")
 
 # Windows-specific definitions
 add_definitions(-DWIN32 -D_WIN32 -D__WIN32__ -DWINVER=0x0601 -D_WIN32_WINNT=0x0601)
