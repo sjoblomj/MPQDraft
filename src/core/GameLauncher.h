@@ -64,6 +64,14 @@ struct GameLaunch
 	void setTarget(const PatchTarget& target);
 };
 
+// What a game MPQDraft patches itself is started with, by the patch wizard or
+// the command line: the target, the MPQs, of which later ones have the higher
+// priority, the plugins' modules, and a copy of the patcher DLL for this launch
+// only. The plugins, which MPQDraft has loaded already, are told its language,
+// and prepare the game with the host they have.
+GameLaunch patchLaunch(const PatchTarget& target, const std::vector<std::string>& mpqs,
+	const std::vector<MPQDRAFTPLUGINMODULE>& modules, const std::string& patcherDLLPath);
+
 // How a launch went
 enum class LaunchOutcome
 {

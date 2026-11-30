@@ -10,6 +10,7 @@
 #include "common/FunctionCast.h"
 #include "core/PatchLimits.h"
 #include "core/LaunchErrors.h"
+#include "core/PluginLoader.h"
 #include <string.h>
 
 std::string describeLaunchProblem(LaunchOutcome outcome, const std::vector<GameReport>& reports, const LaunchProblemTexts& texts)
@@ -34,6 +35,21 @@ void GameLaunch::setTarget(const PatchTarget& target)
 	flags = target.flags;
 	shuntCount = (unsigned int)target.shuntCount;
 	parameters = target.parameters;
+}
+
+GameLaunch patchLaunch(const PatchTarget& target, const std::vector<std::string>& mpqs,
+	const std::vector<MPQDRAFTPLUGINMODULE>& modules, const std::string& patcherDLLPath)
+{
+	GameLaunch launch;
+	launch.patcherDLLPath = AnsiPath(patcherDLLPath);
+	launch.deletePatcherDLL = true;
+	launch.setTarget(target);
+	for (const std::string& mpq : mpqs)
+		launch.mpqs.push_back(AnsiPath(mpq));
+	launch.modules = modules;
+	launch.language = GetChosenPluginLanguage();
+	launch.host = GetSetupHost();
+	return launch;
 }
 
 GameLauncher::GameLauncher(const GameLaunch& launch)

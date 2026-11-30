@@ -1228,10 +1228,9 @@ bool PatchWizard::startPatch()
         }
     }
 
-    GameLaunch launch;
-    PatchTarget target;
     // MPQs higher up in the list take priority, but the patcher gives later
     // entries the higher priority, so pass the list bottom to top.
+    std::vector<std::string> mpqPaths;
     for (int i = mpqs.size() - 1; i >= 0; --i)
     {
         std::string mpqPath;
@@ -1240,7 +1239,7 @@ bool PatchWizard::startPatch()
             QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(mpqs[i]));
             return false;
         }
-        launch.mpqs.push_back(AnsiPath(mpqPath));
+        mpqPaths.push_back(mpqPath);
     }
 
     std::string programPath;
@@ -1250,7 +1249,7 @@ bool PatchWizard::startPatch()
         return false;
     }
     // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-    target = patchTargetForPath(programPath);
+    PatchTarget target = patchTargetForPath(programPath);
     if (!toAnsiText(parameters, target.parameters))
     {
         QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(parameters));
@@ -1261,12 +1260,6 @@ bool PatchWizard::startPatch()
     if (noSpawning)
         target.flags |= MPQD_NO_SPAWNING;
     target.shuntCount = shuntCount;
-    launch.setTarget(target);
-    launch.modules = modules;
-    // Plugins in the game are told the language MPQDraft is shown in
-    launch.language = GetChosenPluginLanguage();
-    // The plugins are loaded here already, and prepare the game with the host they have
-    launch.host = GetSetupHost();
 
     // A copy of the patcher DLL that's only for this patch, which the launcher frees and deletes:
     // on the way out if the game can't be started, or else once the game has ended
@@ -1277,8 +1270,7 @@ bool PatchWizard::startPatch()
         qDebug("Failed to extract patcher DLL");
         return false;
     }
-    launch.patcherDLLPath = AnsiPath(patcherDLLPath);
-    launch.deletePatcherDLL = true;
+    const GameLaunch launch = patchLaunch(target, mpqPaths, modules, patcherDLLPath);
 
     // Start the game. The plugins that prepare it are asked on this thread.
     qDebug("Starting the game with %d MPQs and %d modules", (int)launch.mpqs.size(), (int)launch.modules.size());
