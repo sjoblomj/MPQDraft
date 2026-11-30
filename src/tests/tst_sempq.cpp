@@ -184,17 +184,52 @@ private:
 	}
 
 	// Runs MPQDraft's command line from the temporary folder, and returns its exit code, or -1 if it didn't end
-	int runCommandLine(const QString& arguments) const
+	// Runs MPQDraft's command line, with its output sent to NUL, as a script's
+	// would be sent somewhere. Without that, a command that fails shows what it
+	// printed in a message box, whose text is then given in messageBox, and which
+	// is closed.
+	int runCommandLine(const QString& arguments, bool bOutputSent = true, QString* messageBox = nullptr) const
 	{
 		std::string commandLine = "\"" + besideTests("MPQDraft.exe").toStdString() + "\" " + arguments.toStdString();
 
+		SECURITY_ATTRIBUTES inheritable = {sizeof(inheritable), NULL, TRUE};
+		HANDLE hNul = bOutputSent ? CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, NULL) : INVALID_HANDLE_VALUE;
 		STARTUPINFOA si = {};
 		si.cb = sizeof(si);
+		if (hNul != INVALID_HANDLE_VALUE)
+		{
+			si.dwFlags = STARTF_USESTDHANDLES;
+			si.hStdOutput = hNul;
+			si.hStdError = hNul;
+		}
 		PROCESS_INFORMATION pi = {};
-		if (!CreateProcessA(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), &si, &pi))
+		const BOOL bStarted = CreateProcessA(NULL, &commandLine[0], NULL, NULL, hNul != INVALID_HANDLE_VALUE, 0, NULL,
+			QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), &si, &pi);
+		if (hNul != INVALID_HANDLE_VALUE)
+			CloseHandle(hNul);
+		if (!bStarted)
 			return -1;
 
-		const bool bEnded = WaitForSingleObject(pi.hProcess, 30000) == WAIT_OBJECT_0;
+		bool bEnded = false;
+		for (const DWORD dwStart = GetTickCount(); !bEnded && GetTickCount() - dwStart < 30000;)
+		{
+			bEnded = WaitForSingleObject(pi.hProcess, 200) == WAIT_OBJECT_0;
+			for (HWND hWindow = FindWindowExA(NULL, NULL, "#32770", NULL); !bEnded && hWindow; hWindow = FindWindowExA(NULL, hWindow, "#32770", NULL))
+			{
+				DWORD dwOwner = 0;
+				GetWindowThreadProcessId(hWindow, &dwOwner);
+				if (dwOwner != pi.dwProcessId || !IsWindowVisible(hWindow))
+					continue;
+				for (HWND hChild = GetWindow(hWindow, GW_CHILD); hChild; hChild = GetWindow(hChild, GW_HWNDNEXT))
+				{
+					char szText[4096] = "";
+					GetWindowTextA(hChild, szText, sizeof(szText));
+					if (messageBox && szText[0])
+						*messageBox += QString::fromLocal8Bit(szText) + "|";
+				}
+				PostMessageA(hWindow, WM_CLOSE, 0, 0);
+			}
+		}
 		if (!bEnded)
 			TerminateProcess(pi.hProcess, 1);
 		DWORD dwExitCode = 0;
@@ -600,6 +635,14 @@ private slots:
 	// --- Replacing a file from the command line, which can't ask -------------
 
 	// As when a mod's SEMPQ is made again after a change
+	// As when it's started from a shortcut: what it would have printed isn't lost
+	void theCommandLineShowsWhyItFailedWhenItsOutputHasNowhereToGo()
+	{
+		QString messageBox;
+		QCOMPARE(runCommandLine("sempq --output mod.exe --name Mod --target C:\\Game\\Game.exe", false, &messageBox), 1);
+		QVERIFY2(messageBox.contains("--mpq") || messageBox.contains("plugin"), qPrintable(messageBox));
+	}
+
 	void theCommandLineReplacesASEMPQ()
 	{
 		writeFile("mod.mpq", mpqContents());

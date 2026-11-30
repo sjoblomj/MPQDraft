@@ -27,12 +27,21 @@
 // command line prints. Does nothing if there's no such terminal.
 void attachToParentConsole();
 
-// Puts the terminal back as it was, before the program ends
-void detachFromParentConsole();
+// Puts the terminal back as it was, before the program ends. When the command
+// failed, and what it printed had nowhere to go, as when MPQDraft was started
+// from a shortcut, it's shown in a message box instead.
+void detachFromParentConsole(int nExitCode);
 
 // Prints what the command line tells the user, as printf does, and writes the
 // same to the debug log, if it's on, so the log has everything the user saw
 void cliPrint(const char* lpszFormat, ...)
+#ifdef __GNUC__
+	__attribute__((format(printf, 1, 2)))
+#endif
+	;
+
+// As cliPrint, to standard error, for what went wrong
+void cliPrintError(const char* lpszFormat, ...)
 #ifdef __GNUC__
 	__attribute__((format(printf, 1, 2)))
 #endif

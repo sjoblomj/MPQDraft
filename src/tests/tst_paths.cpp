@@ -31,6 +31,8 @@
 #include "core/PatcherFlags.h"
 #include "core/PatchTarget.h"
 #include "core/AnsiPath.h"
+#include "common/QDebug.h"
+#include "app/cli/Console.h"
 
 // A folder name the system code page can represent, or an empty string if the
 // tests don't know this code page.
@@ -413,6 +415,22 @@ private slots:
 		CommandParser parser;
 		QVERIFY(!parseArguments(parser, {"patch", "--target", target, "--mpq", mpq, "--debug-log", inTemp("missing")}));
 		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("does not exist"), parser.GetMessage().c_str());
+	}
+
+	// The log has everything the user saw, however long a message is
+	void aLongMessageIsWrittenWholeToTheLog()
+	{
+		char szLog[MAX_PATH + 1] = "";
+		QVERIFY(QDebugOpenLogFileIn(QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), "PathTests", szLog, sizeof(szLog)));
+		const std::string message = std::string(5000, 'a') + "END";
+		cliPrint("%s\n", message.c_str());
+		QVERIFY(QDebugCloseLogFile());
+
+		QFile log(QString::fromLocal8Bit(szLog));
+		QVERIFY(log.open(QIODevice::ReadOnly));
+		const QByteArray text = log.readAll();
+		QVERIFY(text.contains("END"));
+		QVERIFY(text.count('a') >= 5000);
 	}
 
 	// For a user whose game won't patch, to send to whoever helps

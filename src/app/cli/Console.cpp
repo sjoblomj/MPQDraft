@@ -47,8 +47,16 @@ void attachToParentConsole()
 		printf("\n");
 }
 
-void detachFromParentConsole()
+// What was printed where nobody sees it: MPQDraft wasn't started from a terminal, as from a shortcut, and its output wasn't sent anywhere either
+static std::string unseenOutput;
+
+void detachFromParentConsole(int nExitCode)
 {
+	// A command that failed says why in a message box, rather than not at all
+	if (nExitCode != 0 && !unseenOutput.empty())
+		MessageBoxA(NULL, unseenOutput.c_str(), "MPQDraft", MB_OK | MB_ICONEXCLAMATION);
+	unseenOutput.clear();
+
 	if (!bAttached)
 		return;
 
@@ -61,41 +69,62 @@ void detachFromParentConsole()
 	FreeConsole();
 }
 
+// Prints the text, keeps it if nobody would see it, and writes it to the debug log, a line to an entry
+static void printText(const std::string &text, FILE *pStream, DWORD nStdHandle)
+{
+	fputs(text.c_str(), pStream);
+	if (!bAttached && !isSentSomewhere(nStdHandle))
+		unseenOutput += text;
+
+	if (!QDebugIsLogging())
+		return;
+	// The log's entries have room for so much, so a longer line goes in several
+	const size_t nMaxEntry = 2000;
+	size_t start = 0;
+	while (start < text.size())
+	{
+		size_t end = text.find('\n', start);
+		if (end == std::string::npos)
+			end = text.size();
+		for (size_t piece = start; piece < end; piece += nMaxEntry)
+			QDebugWriteEntry("%s", text.substr(piece, end - piece < nMaxEntry ? end - piece : nMaxEntry).c_str());
+		start = end + 1;
+	}
+}
+
+static std::string formatText(const char *lpszFormat, va_list params)
+{
+	va_list copy;
+	va_copy(copy, params);
+	char szText[4096];
+	const int nLength = vsnprintf(szText, sizeof(szText), lpszFormat, copy);
+	va_end(copy);
+	if (nLength < 0)
+		return std::string();
+	if ((size_t)nLength < sizeof(szText))
+		return std::string(szText, nLength);
+
+	// Longer than the buffer, it's printed whole all the same
+	std::string text(nLength + 1, '\0');
+	vsnprintf(&text[0], text.size(), lpszFormat, params);
+	text.resize(nLength);
+	return text;
+}
+
 void cliPrint(const char* lpszFormat, ...)
 {
 	va_list params;
 	va_start(params, lpszFormat);
-	char szText[4096];
-	const int nLength = vsnprintf(szText, sizeof(szText), lpszFormat, params);
+	const std::string text = formatText(lpszFormat, params);
 	va_end(params);
-	if (nLength < 0)
-		return;
+	printText(text, stdout, STD_OUTPUT_HANDLE);
+}
 
-	// Longer than the buffer, it's printed whole all the same
-	if ((size_t)nLength >= sizeof(szText))
-	{
-		std::string text(nLength + 1, '\0');
-		va_start(params, lpszFormat);
-		vsnprintf(&text[0], text.size(), lpszFormat, params);
-		va_end(params);
-		fputs(text.c_str(), stdout);
-	}
-	else
-		fputs(szText, stdout);
-
-	// One entry for each line, without the line breaks
-	if (QDebugIsLogging())
-	{
-		std::string lines = szText;
-		size_t start = 0;
-		while (start < lines.size())
-		{
-			size_t end = lines.find('\n', start);
-			if (end == std::string::npos)
-				end = lines.size();
-			if (end > start)
-				QDebugWriteEntry("%s", lines.substr(start, end - start).c_str());
-			start = end + 1;
-		}
-	}
+void cliPrintError(const char* lpszFormat, ...)
+{
+	va_list params;
+	va_start(params, lpszFormat);
+	const std::string text = formatText(lpszFormat, params);
+	va_end(params);
+	printText(text, stderr, STD_ERROR_HANDLE);
 }

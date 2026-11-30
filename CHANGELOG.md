@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- A command given to MPQDraft in a shortcut, or from anywhere else without a terminal, now shows why it failed in a message box, rather than failing without a word. Mistakes in a command are now printed as errors, and a very long message is now written whole to the debug log.
 - On the command line, `--debug-log` now takes a folder whose name has letters beyond English ones, which it used to say didn't exist, or could close MPQDraft over.
 - A few texts in the SEMPQ wizard and on the plugin page, such as the title of the dialog for choosing the program, are now translated, and a missing MPQ whose name looks like formatting is shown as it is.
 - When a SEMPQ's program is found in the registry by its full path, the file names, which aren't used then, no longer decide which plugins can be used. On the command line, `--exe-file`, `--target-file` and `--full-path` given without `--reg-key` and `--reg-value` are now refused, rather than ignored.

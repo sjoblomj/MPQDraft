@@ -110,16 +110,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 		// CLI mode - run command line interface, with its output in the terminal it was started from
 		attachToParentConsole();
 		result = runCli(argc, argv.data());
-		detachFromParentConsole();
+		detachFromParentConsole(result);
 	}
 	else
 	{
 #ifdef MPQDRAFT_NO_GUI
 		// Built without Qt, so there's only the command line
 		attachToParentConsole();
-		printf("This MPQDraft has no windows, only its command line. Run it with --help to see how.\n");
-		detachFromParentConsole();
+		cliPrint("This MPQDraft has no windows, only its command line. Run it with --help to see how.\n");
 		result = 1;
+		detachFromParentConsole(result);
 #else
 		// GUI mode - run Qt GUI
 		result = runQtGui(argc, argv.data());

@@ -9,6 +9,7 @@
 // main_cli.cpp : CLI entry point logic
 
 #include "app/cli/main_cli.h"
+#include "app/cli/Console.h"
 #include <windows.h>
 #include <stdio.h>
 #include "common/QDebug.h"
@@ -32,14 +33,14 @@ int runCli(int argc, char** argv)
 	if (cmdParser.IsHelpRequested() || cmdParser.IsVersionRequested() ||
 	    cmdParser.GetCommandType() == CommandType::ListGames)
 	{
-		printf("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
+		cliPrint("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
 		return 0;
 	}
 
-	// Handle parse errors
+	// Handle parse errors, which go to standard error, as the command's own do
 	if (!parseStatus)
 	{
-		printf("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
+		cliPrintError("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
 		return 1;
 	}
 
@@ -81,7 +82,7 @@ int runCli(int argc, char** argv)
 		case CommandType::ListGames:
 		default:
 			// Should not reach here
-			printf("No command specified. Use --help for usage information.\n");
+			cliPrintError("No command specified. Use --help for usage information.\n");
 			return 1;
 	}
 }
