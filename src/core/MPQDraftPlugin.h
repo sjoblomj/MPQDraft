@@ -150,6 +150,7 @@ typedef int32_t BOOL;
 typedef uint32_t DWORD;
 typedef char* LPSTR;
 typedef const char* LPCSTR;
+typedef intptr_t (*FARPROC)(void);
 typedef DWORD* LPDWORD;
 typedef void* LPVOID;
 #define TRUE 1
