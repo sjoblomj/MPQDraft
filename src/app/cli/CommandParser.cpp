@@ -162,37 +162,36 @@ unsigned long sempqFlags(const SEMPQCommand& cmd)
 	return flags;
 }
 
+SEMPQTargetSettings sempqTargetSettings(const SEMPQCommand& cmd)
+{
+	SEMPQTargetSettings settings;
+	settings.mode = cmd.mode;
+	const SupportedGame* game = nullptr;
+	if (cmd.mode == SEMPQTargetMode::SupportedGame)
+		findComponentByAlias(cmd.gameName, game, settings.component);
+
+	settings.registryKey = cmd.registryKey;
+	settings.registryValue = cmd.registryValue;
+	settings.valueIsFullPath = cmd.fullPath;
+	settings.spawnFileName = cmd.exeFileName;
+	settings.targetFileName = cmd.targetFileName;
+
+	settings.programPath = cmd.targetPath;
+
+	// The command line's own, which the parser has started out as the game's
+	settings.parameters = cmd.parameters;
+	settings.extendedRedir = cmd.extendedRedir;
+	settings.noSpawning = cmd.noSpawning;
+	settings.shuntCount = cmd.shuntCount;
+	return settings;
+}
+
 PatchTarget sempqTarget(const SEMPQCommand& cmd)
 {
+	// The parser has checked what the builder would refuse
 	PatchTarget target;
-	const SupportedGame* game = nullptr;
-	const GameComponent* component = nullptr;
-	switch (cmd.mode)
-	{
-		case SEMPQTargetMode::SupportedGame:
-			if (findComponentByAlias(cmd.gameName, game, component))
-				target = patchTargetForComponent(*game, *component);
-			break;
-
-		case SEMPQTargetMode::CustomRegistry:
-			target.useRegistry = true;
-			target.registryKey = cmd.registryKey;
-			target.registryValue = cmd.registryValue;
-			target.valueIsFullPath = cmd.fullPath;
-			target.spawnFileName = cmd.exeFileName;
-			target.targetFileName = cmd.targetFileName;
-			break;
-
-		case SEMPQTargetMode::CustomTarget:
-			// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched, where the player has it
-			target = sempqTargetForPath(cmd.targetPath);
-			break;
-	}
-
-	// The command line's own, which start out as the game's
-	target.parameters = cmd.parameters;
-	target.shuntCount = cmd.shuntCount;
-	target.flags = sempqFlags(cmd);
+	CoreMessage unused;
+	buildSEMPQTarget(sempqTargetSettings(cmd), target, unused);
 	return target;
 }
 

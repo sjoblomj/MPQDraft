@@ -89,6 +89,7 @@ add_mpqdraft_test(CommandTests tst_commands.cpp LIBRARIES mpqdraft_commands)
 add_mpqdraft_test(PEResourceTests tst_peresources.cpp testpe.h LIBRARIES mpqdraft_sempq)
 add_mpqdraft_test(SEMPQParamsTests tst_sempqparams.cpp LIBRARIES mpqdraft_sempq)
 add_mpqdraft_test(StubDataTests tst_stubdata.cpp LIBRARIES mpqdraft_sempq)
+add_mpqdraft_test(SEMPQTargetTests tst_sempqtarget.cpp LIBRARIES mpqdraft_sempq)
 # The table of supported games
 add_mpqdraft_test(GameDataTests tst_gamedata.cpp LIBRARIES mpqdraft_core)
 

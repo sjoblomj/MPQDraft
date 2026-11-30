@@ -173,7 +173,7 @@ if(WIN32 OR MINGW)
 endif()
 
 # Making SEMPQs
-mpqdraft_library(mpqdraft_sempq sempq/SEMPQCreator.cpp sempq/SEMPQData.cpp sempq/SEMPQCreator_${MPQDRAFT_SYSTEM}.cpp sempq/IconFile.cpp)
+mpqdraft_library(mpqdraft_sempq sempq/SEMPQCreator.cpp sempq/SEMPQData.cpp sempq/SEMPQParamsBuilder.cpp sempq/SEMPQCreator_${MPQDRAFT_SYSTEM}.cpp sempq/IconFile.cpp)
 target_link_libraries(mpqdraft_sempq PUBLIC mpqdraft_core)
 
 # What only MPQDraft's own program has: the patcher DLL and the stub as its resources
@@ -329,7 +329,6 @@ if(BUILD_GUI)
         app/gui/mpqpage.cpp
         app/gui/pluginsettingsdialog.cpp
         app/gui/helpers/appsettings.cpp
-        app/gui/helpers/sempqparamsbuilder.cpp
         app/gui/helpers/coremessagetext.cpp
         app/gui/helpers/droppedfiles.cpp
         app/gui/helpers/mpqfiles.cpp

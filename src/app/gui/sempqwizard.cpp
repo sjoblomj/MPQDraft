@@ -23,7 +23,7 @@
 #include "app/gui/helpers/gamedata_qt.h"
 #include "sempq/SEMPQCreator.h"
 #include "sempq/IconFile.h"
-#include "app/gui/helpers/sempqparamsbuilder.h"
+#include "sempq/SEMPQParamsBuilder.h"
 #include "app/gui/helpers/coremessagetext.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -1214,44 +1214,41 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
 {
     SEMPQTargetSettings settings;
 
+    settings.parameters = getParameters().toStdString();
+
     int tabIndex = tabWidget->currentIndex();
     if (tabIndex == 0) {
-        // Mode 1: Supported Games (Registry-based)
-        // For supported games, extendedRedir comes from the component's default
-        settings.mode = SEMPQTargetMode::SUPPORTED_GAME;
-        settings.selectedComponent = selectedComponent;
+        // Mode 1: Supported Games (Registry-based), with the game's own settings
+        settings.mode = SEMPQTargetMode::SupportedGame;
+        settings.component = selectedComponent;
         settings.extendedRedir = defaultExtendedRedir(selectedComponent);
+        if (selectedComponent) {
+            settings.noSpawning = (selectedComponent->flags & MPQD_NO_SPAWNING) != 0;
+            settings.shuntCount = selectedComponent->shuntCount;
+        }
 
     } else if (tabIndex == 1) {
         // Mode 2: Custom Registry
-        settings.mode = SEMPQTargetMode::CUSTOM_REGISTRY;
-        settings.extendedRedir = customRegExtendedRedirCheckbox->isChecked();
-        settings.customRegistryKey        = customRegKeyEdit       ->text().trimmed().toStdString();
-        settings.customRegistryValue      = customRegValueEdit     ->text().trimmed().toStdString();
-        settings.customRegistryShuntCount = customRegShuntCountSpinBox ->value();
-        settings.customRegistryIsFullPath = customRegIsFullPathCheckbox->isChecked();
+        settings.mode = SEMPQTargetMode::CustomRegistry;
+        settings.registryKey     = customRegKeyEdit  ->text().trimmed().toStdString();
+        settings.registryValue   = customRegValueEdit->text().trimmed().toStdString();
+        settings.valueIsFullPath = customRegIsFullPathCheckbox->isChecked();
         // With the program's full path in the registry, the file names are disabled, and the stub doesn't use them
-        if (!settings.customRegistryIsFullPath) {
-            settings.customRegistryExe        = customRegExeEdit       ->text().trimmed().toStdString();
-            settings.customRegistryTargetFile = customRegTargetFileEdit->text().trimmed().toStdString();
+        if (!settings.valueIsFullPath) {
+            settings.spawnFileName  = customRegExeEdit       ->text().trimmed().toStdString();
+            settings.targetFileName = customRegTargetFileEdit->text().trimmed().toStdString();
         }
-
-        // Build flags for custom registry mode
-        settings.customRegistryFlags = 0;
-        if (customRegExtendedRedirCheckbox->isChecked()) {
-            settings.customRegistryFlags |= MPQD_EXTENDED_REDIR;
-        }
-        if (customRegNoSpawningCheckbox->isChecked()) {
-            settings.customRegistryFlags |= MPQD_NO_SPAWNING;
-        }
+        settings.shuntCount    = customRegShuntCountSpinBox    ->value();
+        settings.extendedRedir = customRegExtendedRedirCheckbox->isChecked();
+        settings.noSpawning    = customRegNoSpawningCheckbox   ->isChecked();
 
     } else {
         // Mode 3: Custom Target (Hardcoded Path)
-        settings.mode = SEMPQTargetMode::CUSTOM_PATH;
+        settings.mode = SEMPQTargetMode::CustomTarget;
+        settings.programPath   = customPathEdit                   ->text().toStdString();
+        settings.shuntCount    = customTargetShuntCountSpinBox    ->value();
         settings.extendedRedir = customTargetExtendedRedirCheckbox->isChecked();
-        settings.customTargetPath = customPathEdit->text().toStdString();
-        settings.customTargetShuntCount = customTargetShuntCountSpinBox->value();
-        settings.customTargetNoSpawning = customTargetNoSpawningCheckbox->isChecked();
+        settings.noSpawning    = customTargetNoSpawningCheckbox   ->isChecked();
     }
 
     return settings;
@@ -2074,11 +2071,6 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
         }
     }
 
-    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched, where the player has it
-    if (!params.target.useRegistry) {
-        params.target.targetFileName = launcherGameFileName(params.target.programPath);
-    }
-
     return true;
 }
 
@@ -2090,7 +2082,6 @@ bool SEMPQWizard::buildCreationParams(SEMPQCreationParams &params, QString &erro
     basicSettings.mpqPath    = settingsPage->getMPQPath()   .toStdString();
     basicSettings.iconPath   = settingsPage->getIconPath()  .toStdString();
     basicSettings.outputPath = settingsPage->getOutputPath().toStdString();
-    basicSettings.parameters = targetPage  ->getParameters().toStdString();
 
     // Extract target settings from wizard pages
     SEMPQTargetSettings targetSettings = targetPage->getTargetSettings();
@@ -2103,7 +2094,7 @@ bool SEMPQWizard::buildCreationParams(SEMPQCreationParams &params, QString &erro
 
     // Build SEMPQ creation parameters
     CoreMessage builderError;
-    if (!SEMPQParamsBuilder::buildParams(basicSettings, targetSettings, pluginModules, params, builderError)) {
+    if (!buildSEMPQParams(basicSettings, targetSettings, pluginModules, params, builderError)) {
         errorMessage = coreMessageText(builderError);
         return false;
     }
@@ -2207,27 +2198,27 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
         }
 
         const SEMPQTargetSettings target = targetPage->getTargetSettings();
-        if (target.mode == SEMPQTargetMode::SUPPORTED_GAME && target.selectedComponent) {
-            if (!target.selectedComponent->aliases.empty()) {
-                input.game = target.selectedComponent->aliases[0];
+        if (target.mode == SEMPQTargetMode::SupportedGame && target.component) {
+            if (!target.component->aliases.empty()) {
+                input.game = target.component->aliases[0];
             }
-            toAnsiPath(QString::fromStdString(locateInstalledProgram(*target.selectedComponent)), input.targetPath);
-        } else if (target.mode == SEMPQTargetMode::CUSTOM_PATH) {
+            toAnsiPath(QString::fromStdString(locateInstalledProgram(*target.component)), input.targetPath);
+        } else if (target.mode == SEMPQTargetMode::CustomTarget) {
             // The settings hold the path in UTF-8
-            if (toAnsiPath(QString::fromStdString(target.customTargetPath), input.targetPath)) {
+            if (toAnsiPath(QString::fromStdString(target.programPath), input.targetPath)) {
                 // The game itself, when it's started through a launcher
                 input.targetPath = patchTargetForProgram(input.targetPath);
             }
             if (input.targetPath.empty()) {
                 // Only its file name is needed
-                input.setProgram(target.customTargetPath);
+                input.setProgram(target.programPath);
                 input.targetPath.clear();
             } else {
                 input.setProgram(input.targetPath);
             }
         } else {
             // Only its file name, in the folder the registry has
-            input.setProgram(target.customRegistryTargetFile);
+            input.setProgram(target.targetFileName);
             input.targetPath.clear();
         }
         return input;

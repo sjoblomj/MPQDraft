@@ -364,14 +364,19 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		return FALSE;
 	}
 
-	// Build SEMPQCreationParams
+	// The parameters, as the SEMPQ wizard builds them. The plugins' modules follow once they're loaded.
+	SEMPQBasicSettings basicSettings;
+	basicSettings.outputPath = cmd.outputPath;
+	basicSettings.sempqName  = cmd.sempqName;
+	basicSettings.mpqPath    = cmd.mpqPath;
+	basicSettings.iconPath   = cmd.iconPath;
 	SEMPQCreationParams params;
-	params.outputPath = cmd.outputPath;
-	params.sempqName  = cmd.sempqName;
-	params.mpqPath    = cmd.mpqPath;
-	params.iconPath   = cmd.iconPath;
-
-	params.target = sempqTarget(cmd);
+	CoreMessage buildError;
+	if (!buildSEMPQParams(basicSettings, sempqTargetSettings(cmd), {}, params, buildError))
+	{
+		cliPrint("ERROR: %s\n", utf8ToAnsiLossy(buildError.text()).c_str());
+		return FALSE;
+	}
 
 	// Load plugins. They stay loaded, and the files with their settings last, until the SEMPQ is made.
 	PluginManager pluginManager;

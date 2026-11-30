@@ -405,9 +405,9 @@ private slots:
 		child<QLineEdit>(page, "customRegTargetFileEdit")->setText("StarCraft.exe");
 		child<QCheckBox>(page, "customRegIsFullPathCheckbox")->setChecked(true);
 		const SEMPQTargetSettings settings = page.getTargetSettings();
-		QVERIFY(settings.customRegistryIsFullPath);
-		QCOMPARE(settings.customRegistryExe, std::string());
-		QCOMPARE(settings.customRegistryTargetFile, std::string());
+		QVERIFY(settings.valueIsFullPath);
+		QCOMPARE(settings.spawnFileName, std::string());
+		QCOMPARE(settings.targetFileName, std::string());
 	}
 
 	// Loading the page used to store the selected game's defaults in place of these three

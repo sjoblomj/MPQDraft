@@ -10,6 +10,7 @@
 #include <vector>
 #include <string>
 #include "core/PatchTarget.h"
+#include "sempq/SEMPQParamsBuilder.h"
 
 // Command types
 enum class CommandType {
@@ -17,13 +18,6 @@ enum class CommandType {
 	Patch,          // Patch and launch a game
 	SEMPQ,          // Create a Self-Executing MPQ
 	ListGames       // List supported games
-};
-
-// SEMPQ target mode
-enum class SEMPQTargetMode {
-	SupportedGame,  // Use a supported game from the list
-	CustomRegistry, // Custom registry key/value
-	CustomTarget    // Direct path to executable
 };
 
 // Parsed command line data for patch command
@@ -78,6 +72,10 @@ struct SEMPQCommand {
 
 // The patching flags a SEMPQ command asks for, as the patcher takes them; see PatcherFlags.h
 unsigned long sempqFlags(const SEMPQCommand& cmd);
+
+// What a SEMPQ command says about the program it's for, as the SEMPQ wizard
+// gives it too, for buildSEMPQTarget
+SEMPQTargetSettings sempqTargetSettings(const SEMPQCommand& cmd);
 
 // The program a SEMPQ command is for, and how it's started and patched, as the
 // SEMPQ keeps it. For a command the parser has taken, whose game is known.

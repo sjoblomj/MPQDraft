@@ -27,7 +27,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include "app/gui/helpers/sempqparamsbuilder.h"
+#include "sempq/SEMPQParamsBuilder.h"
 #include "sempq/SEMPQCreator.h"
 #include "app/EmbeddedBinaries.h"
 
