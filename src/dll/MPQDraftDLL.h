@@ -7,7 +7,7 @@
 */
 
 // The core of MPQDraft is extremely simple and effective, which is what makes it so beautiful. In addition to opening files directly out of specific MPQs, Storm maintains a sorted list of all open MPQs which we'll refer to as the search list; each archive's position in the list is determined by a priority value passed to SFileOpenArchive. When one of the SFileOpenFile functions is called with NULL for the archive handle, this list is searched in order for the file. This makes it trivially easy for us to override content: we simply need to insert our patch MPQs at the head of the list, and Storm itself will handle everything else.
-// There are, however, a few odds and ends that need to be dealt with. There are a bunch of file-loading functions that take an archive handle, meaning they don't need to use the search list; if desired (the Extended Redirect option), we need to hook those and force Storm to use the search list. Similarly, we need to hook functions that could be used to escape from our primitive sandbox. As there are a couple different versions of Storm with different function ordinals, we also need to make sure not to get confused. Finally, actually opening our patch MPQs is deferred until the first game MPQ is opened, for reasons explained in PatchOpenArchive.
+// There are, however, a few odds and ends that need to be dealt with. There are a bunch of file-loading functions that take an archive handle, meaning they don't need to use the search list; if desired (the Extended Redirect option), we need to hook those and force Storm to use the search list. Similarly, we need to hook functions that could be used to escape from our primitive sandbox. As there are a couple different versions of Storm with different function ordinals, we also need to make sure not to get confused. Finally, our patch MPQs are opened as the process starts, before any of the game's code runs, or once the game loads Storm (see LocateLateStorm), and closed and opened again with the game's own (see PatchOpenArchive).
 // Other than those things mentioned, that just leaves plugin loading and operation for us to deal with.
 
 #include <windows.h>
@@ -20,7 +20,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
   BOOL IsPatchTarget();
   BOOL PatchFunctions();
   BOOL LocateStorm();
-  BOOL GetStormVersion();
   BOOL GetFunctionPointers();
   BOOL PatchModuleFunctions(HMODULE hModule);
   BOOL LoadPatchMPQs();

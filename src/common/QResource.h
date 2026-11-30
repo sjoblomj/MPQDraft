@@ -114,7 +114,7 @@ BOOL WINAPI MapFileIntoMemoryForRead(
 
 /*
 	* OpenEFSFileForWrite *
-	Opens an Embedded File System (EFS) file for modifications, and returns an handle EFSHANDLEFORWRITE which can be used in calls to modify the EFS file, including CloseEFSFileForWrite, AddToEFSFile,	and DeleteFromEFSFile. The handle cannot be used in calls to LookupEFSFile or ExtractEFSFile. On failure, returns NULL; if the file does not have an EFS file embedded in it, OpenEFSFileForWrite will embed a new EFS file.
+	Opens an Embedded File System (EFS) file for modifications, and returns an handle EFSHANDLEFORWRITE which can be used in calls to modify the EFS file: CloseEFSFileForWrite and AddToEFSFile. The handle cannot be used in calls to LookupEFSFile or ExtractEFSFile. On failure, returns NULL; if the file does not have an EFS file embedded in it, OpenEFSFileForWrite will embed a new EFS file.
 
 */
 EFSHANDLEFORWRITE WINAPI OpenEFSFileForWrite(
@@ -134,7 +134,7 @@ BOOL WINAPI CloseEFSFileForWrite(
 
 /*
 	* AddToEFSFile *
-	Adds a file to the specified EFS file. The individual file will be identified by two numbers - a component ID and a file ID. Together, these numbers should be unique in an EFS file. Fails if a file with that ID already exists.
+	Adds a file to the specified EFS file. The individual file will be identified by two numbers - a component ID and a file ID. Together, these numbers should be unique in an EFS file, which the caller has to make sure of, as it isn't checked.
 */
 BOOL WINAPI AddToEFSFile(
 	// The handle of the EFS file the new file is to be added to

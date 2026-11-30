@@ -13,13 +13,11 @@
 
 PROCESSPATCH g_patch;
 
-// Skywing's function to gather debug information when a crash occurs
-
 // Bootstrap variables
 HMODULE hMPQDraftDLL = NULL; // The MPQDraft DLL itself, constant
 
 CRITICAL_SECTION g_csDataLock;	// Protects writable global data
-CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See the hooks plugins make, below.
+CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See PluginHooks.cpp.
 
 
 static BOOL IsTargetProgram();
@@ -110,12 +108,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	}
 #endif
 
-	// Initialize the data that couldn't be assigned in declaration
-	ZeroMemory(g_mpqs.hOpenPatchMPQs, MAX_PATCH_MPQS * sizeof(HANDLE));
-
-	ZeroMemory(g_plugins.pPlugins, sizeof(g_plugins.pPlugins));
-	ZeroMemory(g_plugins.hPluginModules, MAX_MPQDRAFT_PLUGINS * sizeof(HMODULE));
-
 	// Map the patch context so that we can begin patching
 	g_patch.lpPatchContext = OpenContextHandle(pData->hPatchContext);
 	if (!g_patch.lpPatchContext)
@@ -167,7 +159,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	if (!bRetVal)
 	{
 		FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod can't be loaded in it.");
-		g_patch.bHideFailureMessage = TRUE;
 
 		return FALSE;
 	}
@@ -183,7 +174,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		if (!bRetVal)
 		{
 			ShowPatchMPQError();
-			g_patch.bHideFailureMessage = TRUE;
 
 			return FALSE;
 		}
@@ -215,7 +205,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 				WriteGameNote(GAME_NOTE_STOPPED);
 			else
 				FatalGameError(g_plugins.pluginLoadError);
-			g_patch.bHideFailureMessage = TRUE;
 
 			return FALSE;
 		}
@@ -389,32 +378,6 @@ BOOL LocateStorm()
 	return FALSE;
 }
 
-// Determine whether we have a Warcraft III or Diablo II Storm.dll. These two can be differentiated because all observed versions of Storm other than in Diablo II load at the base address 0x15000000, while the Diablo II loads at a higher address I don't recall off the top of my head.
-BOOL GetStormVersion()
-{
-	QDebugWriteEntry("GetStormVersion()");
-
-	assert(g_storm.hStormDLL);
-
-	// Sort through the Portable Executable header to determine the preferred load address
-	PIMAGE_DOS_HEADER pDosHeader = (PIMAGE_DOS_HEADER)g_storm.hStormDLL;
-	// Pass up the DOS header to get to the Win32 (PE) header
-	PIMAGE_NT_HEADERS pNTHeader = (PIMAGE_NT_HEADERS)
-		((LPBYTE)pDosHeader + pDosHeader->e_lfanew);
-
-	assert(pNTHeader);
-
-	QDebugWriteEntry("GetStormVersion : Storm base address 0x%lX", pNTHeader->OptionalHeader.ImageBase);
-
-	if (pNTHeader->OptionalHeader.ImageBase != 0x15000000)
-	{
-		// It's a crappy D2 Storm
-		g_storm.nLoadFileEx2Ord = 0x122;
-	}
-
-	return TRUE;
-}
-
 // Get the pointers for all of the Storm functions we will or might want to patch
 BOOL GetFunctionPointers()
 {
@@ -493,20 +456,20 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	if (g_storm.bWatchStorm)
 	{
 		// If we're watching Storm in this process, patch the Storm functions
-		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenArchive", FunctionCast<FARPROC>(g_storm.SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive));
-		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileCloseArchive", FunctionCast<FARPROC>(g_storm.SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive));
+		AddImportHook(list, g_storm.hStormDLL, "SFileOpenArchive", FunctionCast<FARPROC>(g_storm.SFileOpenArchive), FunctionCast<FARPROC>(PatchOpenArchive));
+		AddImportHook(list, g_storm.hStormDLL, "SFileCloseArchive", FunctionCast<FARPROC>(g_storm.SFileCloseArchive), FunctionCast<FARPROC>(PatchCloseArchive));
 
 		// Patch extended redirect functions if that's what the caller wants to do
 		if (g_patch.bRedirectReads)
 		{
-			AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenFileEx", FunctionCast<FARPROC>(g_storm.SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx));
-			AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileLoadFileEx", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx));
-			AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileLoadFileEx2", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2));
+			AddImportHook(list, g_storm.hStormDLL, "SFileOpenFileEx", FunctionCast<FARPROC>(g_storm.SFileOpenFileEx), FunctionCast<FARPROC>(PatchOpenFileEx));
+			AddImportHook(list, g_storm.hStormDLL, "SFileLoadFileEx", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx), FunctionCast<FARPROC>(PatchLoadFileEx));
+			AddImportHook(list, g_storm.hStormDLL, "SFileLoadFileEx2", FunctionCast<FARPROC>(g_storm.SFileLoadFileEx2), FunctionCast<FARPROC>(PatchLoadFileEx2));
 		}
 
 		// These two are hooked either way, as they open archives. Their hooks only redirect with extended redirection.
-		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenPathAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive));
-		AddImportHook(list, g_storm.hStormDLL, "g_storm.SFileOpenFileAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive));
+		AddImportHook(list, g_storm.hStormDLL, "SFileOpenPathAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenPathAsArchive), FunctionCast<FARPROC>(PatchOpenPathAsArchive));
+		AddImportHook(list, g_storm.hStormDLL, "SFileOpenFileAsArchive", FunctionCast<FARPROC>(g_storm.SFileOpenFileAsArchive), FunctionCast<FARPROC>(PatchOpenFileAsArchive));
 	}
 
 	// A DLL loaded after the plugins may be the one that shows the game's window
