@@ -29,6 +29,7 @@
 
 #include <string.h>
 #include "tests/testplugin.h"
+#include "common/FunctionCast.h"
 
 bool hooks(const char* lpszWhat)
 {
@@ -78,7 +79,7 @@ static HWND WINAPI hookCreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName, LPCS
 	return g_pfnCreateWindowExA(dwExStyle, lpClassName, lpWindowName, dwStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
 }
 
-static void makeHook(const char* lpszWhat, LPCSTR lpszModule, LPCSTR lpszFunction, void* lpHook, void** lplpOriginal)
+static void makeHook(const char* lpszWhat, LPCSTR lpszModule, LPCSTR lpszFunction, FARPROC lpHook, FARPROC* lplpOriginal)
 {
 	std::string line = "plugin.hook." + std::string(lpszWhat) + "=";
 	if (g_lpServer->HookFunction(g_lpServer, lpszModule, lpszFunction, lpHook, lplpOriginal))
@@ -88,7 +89,7 @@ static void makeHook(const char* lpszWhat, LPCSTR lpszModule, LPCSTR lpszFunctio
 	report(line.c_str());
 }
 
-static void tryHook(const char* lpszCase, const MPQDRAFTSERVER2* lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, void* lpHook, void** lplpOriginal)
+static void tryHook(const char* lpszCase, const MPQDRAFTSERVER2* lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, FARPROC lpHook, FARPROC* lplpOriginal)
 {
 	SetLastError(0);
 	std::string line = "hook.error." + std::string(lpszCase) + "=";
@@ -101,7 +102,7 @@ static void tryHook(const char* lpszCase, const MPQDRAFTSERVER2* lpServer, LPCST
 
 void makeOpenFileHook()
 {
-	makeHook("openfile", "Storm.dll", MAKEINTRESOURCEA(268), (void*)hookOpenFileEx, (void**)&g_pfnOpenFileEx);
+	makeHook("openfile", "Storm.dll", MAKEINTRESOURCEA(268), FunctionCast<FARPROC>(hookOpenFileEx), (FARPROC*)&g_pfnOpenFileEx);
 }
 
 void makeHooks()
@@ -117,19 +118,19 @@ void makeHooks()
 	if (hooks("openfile") && !hooks("onmpq"))
 		makeOpenFileHook();
 	if (hooks("exit"))
-		makeHook("exit", "kernel32.dll", "ExitProcess", (void*)hookExitProcess, (void**)&g_pfnExitProcess);
+		makeHook("exit", "kernel32.dll", "ExitProcess", FunctionCast<FARPROC>(hookExitProcess), (FARPROC*)&g_pfnExitProcess);
 	if (hooks("window"))
-		makeHook("window", "user32.dll", "CreateWindowExA", (void*)hookCreateWindowExA, (void**)&g_pfnCreateWindowExA);
+		makeHook("window", "user32.dll", "CreateWindowExA", FunctionCast<FARPROC>(hookCreateWindowExA), (FARPROC*)&g_pfnCreateWindowExA);
 	if (hooks("errors"))
 	{
-		void* lpOriginal = NULL;
-		tryHook("nomodule", g_lpServer, "NoSuchModule.dll", "Sleep", (void*)otherOpenFileExHook, &lpOriginal);
-		tryHook("nofunction", g_lpServer, "kernel32.dll", "NoSuchFunction", (void*)otherOpenFileExHook, &lpOriginal);
+		FARPROC lpOriginal = NULL;
+		tryHook("nomodule", g_lpServer, "NoSuchModule.dll", "Sleep", FunctionCast<FARPROC>(otherOpenFileExHook), &lpOriginal);
+		tryHook("nofunction", g_lpServer, "kernel32.dll", "NoSuchFunction", FunctionCast<FARPROC>(otherOpenFileExHook), &lpOriginal);
 		tryHook("nohook", g_lpServer, "kernel32.dll", "Sleep", NULL, &lpOriginal);
-		tryHook("nooriginal", g_lpServer, "kernel32.dll", "Sleep", (void*)otherOpenFileExHook, NULL);
-		tryHook("noserver", NULL, "kernel32.dll", "Sleep", (void*)otherOpenFileExHook, &lpOriginal);
-		tryHook("twice", g_lpServer, "Storm.dll", MAKEINTRESOURCEA(268), (void*)otherOpenFileExHook, &lpOriginal);
-		tryHook("shared", g_lpServer, "Storm.dll", MAKEINTRESOURCEA(269), (void*)hookOpenFileEx, &lpOriginal);
+		tryHook("nooriginal", g_lpServer, "kernel32.dll", "Sleep", FunctionCast<FARPROC>(otherOpenFileExHook), NULL);
+		tryHook("noserver", NULL, "kernel32.dll", "Sleep", FunctionCast<FARPROC>(otherOpenFileExHook), &lpOriginal);
+		tryHook("twice", g_lpServer, "Storm.dll", MAKEINTRESOURCEA(268), FunctionCast<FARPROC>(otherOpenFileExHook), &lpOriginal);
+		tryHook("shared", g_lpServer, "Storm.dll", MAKEINTRESOURCEA(269), FunctionCast<FARPROC>(hookOpenFileEx), &lpOriginal);
 		report(lpOriginal ? "hook.error.original=set" : "hook.error.original=unset");
 	}
 }

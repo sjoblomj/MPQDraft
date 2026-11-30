@@ -543,13 +543,25 @@ private slots:
 		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_INFO).last(), QString("The game asked for 103 files, of which 103 matched"));
 	}
 
+	// Some builds of the games have Storm as StormAE.dll, which "Storm.dll" names too
+	void theSamplePluginWorksWithStormByAnotherName()
+	{
+		const std::string reportFile = startCollecting();
+		const GameRun run = runGame("stormae", {"open:" + writeBaseArchive(), "read:patch.txt"}, {}, {besideTests("SamplePlugin.dll")});
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
+		QVERIFY(run.bFinished);
+		const QStringList info = messagesOf(reports, MPQDRAFT_REPORT_INFO);
+		QVERIFY2(info.contains("Opened: patch.txt"), qPrintable(info.join('|')));
+		QVERIFY(messagesOf(reports, MPQDRAFT_REPORT_WARNING).isEmpty());
+	}
+
 	void theSamplePluginSaysSoInAGameWithoutStorm()
 	{
 		const std::string reportFile = startCollecting();
 		const GameRun run = runGame("nostorm", {}, {}, {besideTests("SamplePlugin.dll")});
 		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(run.bFinished);
-		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_WARNING), QStringList({"The game doesn't use Storm.dll, so there are no files to log"}));
+		QCOMPARE(messagesOf(reports, MPQDRAFT_REPORT_WARNING), QStringList({"The game doesn't use Storm, so there are no files to log"}));
 	}
 
 	// --- The log of what plugins report ----------------------------------------

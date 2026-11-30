@@ -423,12 +423,12 @@ private slots:
 		const FARPROC pfnReal = GetProcAddress(hHelper, "TestHelperValue");
 		QVERIFY(pfnReal);
 
-		void* lpFirstOriginal = NULL;
-		void* lpSecondOriginal = NULL;
-		QVERIFY(Server2HookFunction(&g_plugins.PluginServers2[0].server, "TestHelper.dll", "TestHelperValue", (void*)hookA, &lpFirstOriginal));
+		FARPROC lpFirstOriginal = NULL;
+		FARPROC lpSecondOriginal = NULL;
+		QVERIFY(Server2HookFunction(&g_plugins.PluginServers2[0].server, "TestHelper.dll", "TestHelperValue", FunctionCast<FARPROC>(hookA), &lpFirstOriginal));
 		QCOMPARE((void*)lpFirstOriginal, (void*)pfnReal);
-		QVERIFY(Server2HookFunction(&g_plugins.PluginServers2[1].server, "TestHelper.dll", "TestHelperValue", (void*)hookB, &lpSecondOriginal));
-		QCOMPARE(lpSecondOriginal, (void*)hookA);
+		QVERIFY(Server2HookFunction(&g_plugins.PluginServers2[1].server, "TestHelper.dll", "TestHelperValue", FunctionCast<FARPROC>(hookB), &lpSecondOriginal));
+		QVERIFY(lpSecondOriginal == FunctionCast<FARPROC>(hookA));
 
 		// Anything but the plugins gets the last hook, and a plugin the one below its own
 		QCOMPARE((void*)FindPluginHook(hHelper, pfnReal, (void*)&eachHookCallsTheOneBeforeIt_caller), (void*)hookB);
@@ -436,10 +436,10 @@ private slots:
 		QVERIFY(g_hooks.nHookVersion >= 2);
 
 		// A plugin hooks a function once, and a hook can only be on one function
-		void* lpOriginal = NULL;
-		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "TestHelper.dll", "TestHelperValue", (void*)hookB, &lpOriginal));
+		FARPROC lpOriginal = NULL;
+		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "TestHelper.dll", "TestHelperValue", FunctionCast<FARPROC>(hookB), &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_ALREADY_EXISTS);
-		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[2].server, "kernel32.dll", "GetTickCount", (void*)hookA, &lpOriginal));
+		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[2].server, "kernel32.dll", "GetTickCount", FunctionCast<FARPROC>(hookA), &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
 	}
 
@@ -447,13 +447,13 @@ private slots:
 	// plugin's hook on it would hide, so plugins hook the functions themselves
 	void aHookOnGetProcAddressIsRefused()
 	{
-		void* lpOriginal = NULL;
-		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "kernel32.dll", "GetProcAddress", (void*)hookA, &lpOriginal));
+		FARPROC lpOriginal = NULL;
+		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "kernel32.dll", "GetProcAddress", FunctionCast<FARPROC>(hookA), &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_NOT_SUPPORTED);
 		QVERIFY(!lpOriginal);
 		if (GetModuleHandleA("KernelBase.dll") && GetProcAddress(GetModuleHandleA("KernelBase.dll"), "GetProcAddress"))
 		{
-			QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "KernelBase.dll", "GetProcAddress", (void*)hookA, &lpOriginal));
+			QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "KernelBase.dll", "GetProcAddress", FunctionCast<FARPROC>(hookA), &lpOriginal));
 			QCOMPARE(GetLastError(), (DWORD)ERROR_NOT_SUPPORTED);
 		}
 		QCOMPARE((LONG)g_hooks.nHookedFunctions, (LONG)0);
@@ -461,14 +461,14 @@ private slots:
 
 	void aHookOnAFunctionThatIsNotThereIsRefused()
 	{
-		void* lpOriginal = NULL;
-		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "NotLoaded.dll", "Function", (void*)hookA, &lpOriginal));
+		FARPROC lpOriginal = NULL;
+		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "NotLoaded.dll", "Function", FunctionCast<FARPROC>(hookA), &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_MOD_NOT_FOUND);
-		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "kernel32.dll", "NoSuchFunction", (void*)hookA, &lpOriginal));
+		QVERIFY(!Server2HookFunction(&g_plugins.PluginServers2[0].server, "kernel32.dll", "NoSuchFunction", FunctionCast<FARPROC>(hookA), &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_PROC_NOT_FOUND);
 		// Only a plugin's own server can hook
 		MPQDRAFTSERVER2 other = {};
-		QVERIFY(!Server2HookFunction(&other, "kernel32.dll", "GetTickCount", (void*)hookA, &lpOriginal));
+		QVERIFY(!Server2HookFunction(&other, "kernel32.dll", "GetTickCount", FunctionCast<FARPROC>(hookA), &lpOriginal));
 		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
 		QCOMPARE((LONG)g_hooks.nHookedFunctions, (LONG)0);
 	}

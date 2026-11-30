@@ -160,7 +160,8 @@ typedef void* LPVOID;
 #define OPTIONAL
 #endif
 
-// Checks a condition when compiling. Works in both C and C++, of any version.
+// Checks a condition when compiling, in C and C++ alike. This header needs C99
+// or later, for its // comments, or C++ of any version.
 #define MPQDRAFT_CHECK(name, condition) typedef char name[(condition) ? 1 : -1]
 
 MPQDRAFT_CHECK(MPQDraftCheckDWORD, sizeof(DWORD) == 4);
@@ -1026,13 +1027,17 @@ struct MPQDRAFTSERVER2
 	// on the same function work together.
 	//   lpszModule [in] - The DLL that exports the function, such as
 	//   "Storm.dll" or "kernel32.dll". It must be loaded already.
+	//   "Storm.dll" names Storm by whichever name the game has it, such as
+	//   StormAE.dll in some builds of the games.
 	//   lpszFunction [in] - The function's name, or its ordinal as with
 	//   GetProcAddress: MAKEINTRESOURCEA(268) for Storm's SFileOpenFileEx
-	//   lpHook [in] - The plugin's function, with the same parameters and
-	//   calling convention as the one it hooks. It can only be the hook of
-	//   one function.
-	//   lplpOriginal [out] - Receives the function the hook calls to carry
-	//   on. It's set before the hook can be called, and never changes.
+	//   pfnHook [in] - The plugin's function, with the same parameters and
+	//   calling convention as the one it hooks, cast to FARPROC. It can only
+	//   be the hook of one function.
+	//   lppfnOriginal [out] - Receives the function the hook calls to carry
+	//   on. It's set before the hook can be called, and never changes. Give
+	//   the address of a pointer of the function's own type, cast to
+	//   FARPROC *, as in (FARPROC *)&NextOpenFileEx.
 	// What's hooked:
 	//   - Calls through import tables, from the game's program and every
 	//     DLL in the process, except MPQDraft's own
@@ -1044,14 +1049,14 @@ struct MPQDRAFTSERVER2
 	//   pointer the game already looked up, or a call Storm makes to itself.
 	// The order, when several hook the same function: the plugin that
 	// hooked it last is called first, so normally the plugin loaded last.
-	// Its *lplpOriginal is the hook made before it, and so on. The first
+	// Its *lppfnOriginal is the hook made before it, and so on. The first
 	// plugin's leads to MPQDraft's own hook, if it has one for that
 	// function, and that to the real function. So a hook on SFileOpenFileEx
 	// that passes a call on still gets the file from the patch MPQs. This
 	// is also how a plugin gives the game a file of its own.
 	// A plugin's hook isn't called for the plugin's own calls: what its DLL
-	// imports or looks up is *lplpOriginal. Inside the hook, call
-	// *lplpOriginal all the same. MPQDraft's own calls, as in ReadMPQFile,
+	// imports or looks up is *lppfnOriginal. Inside the hook, call
+	// *lppfnOriginal all the same. MPQDraft's own calls, as in ReadMPQFile,
 	// don't go through hooks either.
 	// A hook can't be removed, and can be called from any thread, and
 	// while or after OnGameExit, so it must keep working until the process
@@ -1068,13 +1073,13 @@ struct MPQDRAFTSERVER2
 	// not the plugin whose hook called it.
 	// Returns FALSE on failure, with GetLastError giving:
 	//   ERROR_INVALID_PARAMETER - A NULL parameter, a server that isn't the
-	//   plugin's, or lpHook already hooks another function
+	//   plugin's, or pfnHook already hooks another function
 	//   ERROR_MOD_NOT_FOUND - The DLL isn't loaded
 	//   ERROR_PROC_NOT_FOUND - The DLL has no such function
 	//   ERROR_ALREADY_EXISTS - The plugin has hooked the function already
 	//   ERROR_NOT_ENOUGH_MEMORY - Too many functions are hooked
 	//   ERROR_NOT_SUPPORTED - The function is GetProcAddress
-	BOOL (WINAPI *HookFunction)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, void *lpHook, void **lplpOriginal);
+	BOOL (WINAPI *HookFunction)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, FARPROC pfnHook, FARPROC *lppfnOriginal);
 
 	/*
 		Interfaces, which let plugins use each other. A plugin provides

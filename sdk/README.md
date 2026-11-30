@@ -15,7 +15,7 @@ This guide is about new-style plugins, which export `GetMPQDraftPlugin2`. They n
 
 ## Building the sample
 
-A plugin has to be a 32-bit DLL, as the games are. It can be written in any language that can make one. The sample is plain C, and uses nothing but Windows.
+A plugin has to be a 32-bit DLL, as the games are. It can be written in any language that can make one. The sample is plain C, and uses nothing but Windows. MPQDraftPlugin.h needs C99 or later, or C++ of any version.
 
 With MinGW-w64, on Windows or Linux:
 ```

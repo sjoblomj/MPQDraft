@@ -159,10 +159,10 @@ static BOOL WINAPI InitializePlugin(const MPQDRAFTSERVER2 *lpMPQDraftServer)
 		still reaches the mod's MPQs. A game without Storm isn't an error
 		for this plugin, only something to tell its user.
 	*/
-	if (Server->HookFunction(Server, "Storm.dll", STORM_SFILEOPENFILEEX, (void *)OpenFileExHook, (void **)&NextOpenFileEx))
+	if (Server->HookFunction(Server, "Storm.dll", STORM_SFILEOPENFILEEX, (FARPROC)OpenFileExHook, (FARPROC *)&NextOpenFileEx))
 		ReportNamed(MPQDRAFT_REPORT_INFO, "Logging the files the game opens, in", Server->lpszTargetPath);
 	else if (GetLastError() == ERROR_MOD_NOT_FOUND)
-		Server->Report(Server, MPQDRAFT_REPORT_WARNING, "The game doesn't use Storm.dll, so there are no files to log");
+		Server->Report(Server, MPQDRAFT_REPORT_WARNING, "The game doesn't use Storm, so there are no files to log");
 	else
 	{
 		Server->Report(Server, MPQDRAFT_REPORT_ERROR, "Storm's function for opening files could not be replaced");

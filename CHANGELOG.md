@@ -50,6 +50,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- For plugin authors, a plugin that replaces one of Storm's functions now does so also in games whose Storm has another name, such as StormAE.dll, and the sample plugin works in them. Replacing a function now takes the function as a `FARPROC`, so plain C compilers no longer warn about it, and the plugin interface says it needs C99 or later.
 - For plugin authors, the sample plugin now reports and filters file names with letters beyond English ones correctly, converting between the game's text and MPQDraft's, as the guide says a plugin has to.
 - On the command line, `patch` no longer needs an MPQ or a plugin, as the patch wizard doesn't.
 - A command given to MPQDraft in a shortcut, or from anywhere else without a terminal, now shows why it failed in a message box, rather than failing without a word. Mistakes in a command are now printed as errors, and a very long message is now written whole to the debug log.

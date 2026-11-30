@@ -212,16 +212,19 @@ static BOOL IsGetProcAddress(IN FARPROC pfn)
 	return FALSE;
 }
 
-BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN void *lpHook, OUT void **lplpOriginal)
+BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN FARPROC pfnHook, OUT FARPROC *lppfnOriginal)
 {
 	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
-	if (!lpEntry || !lpszModule || !lpszFunction || !lpHook || !lplpOriginal)
+	if (!lpEntry || !lpszModule || !lpszFunction || !pfnHook || !lppfnOriginal)
 	{
 		SetLastError(ERROR_INVALID_PARAMETER);
 		return FALSE;
 	}
 
 	HMODULE hExporter = GetModuleHandleA(lpszModule);
+	// "Storm.dll" names Storm by whichever name the game has it, as plugins can't tell which MPQDraft found
+	for (DWORD iName = 0; !hExporter && !lstrcmpiA(lpszModule, "Storm.dll") && lpszStormNames[iName]; iName++)
+		hExporter = GetModuleHandleA(lpszStormNames[iName]);
 	if (!hExporter)
 	{
 		SetLastError(ERROR_MOD_NOT_FOUND);
@@ -261,7 +264,7 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 			if (bThisOne && function.hooks[iHook].iPlugin == iPlugin)
 				dwError = ERROR_ALREADY_EXISTS;
 			// Import tables are matched by value, so a hook in two chains couldn't be told apart
-			else if (function.hooks[iHook].pfnHook == (FARPROC)lpHook && !dwError)
+			else if (function.hooks[iHook].pfnHook == pfnHook && !dwError)
 				dwError = ERROR_INVALID_PARAMETER;
 		}
 	}
@@ -284,18 +287,18 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 
 		PLUGINHOOK &hook = lpFunction->hooks[lpFunction->nHooks];
 		hook.iPlugin = iPlugin;
-		hook.pfnHook = (FARPROC)lpHook;
+		hook.pfnHook = pfnHook;
 		hook.pfnOriginal = lpFunction->nHooks ? lpFunction->hooks[lpFunction->nHooks - 1].pfnHook : lpFunction->pfnBase;
 
 		// Before the hook can be called
-		*lplpOriginal = (void *)hook.pfnOriginal;
+		*lppfnOriginal = hook.pfnOriginal;
 
 		InterlockedIncrement(&lpFunction->nHooks);
 		if (bNew)
 			InterlockedIncrement(&g_hooks.nHookedFunctions);
 		InterlockedIncrement(&g_hooks.nHookVersion);
 
-		QDebugWriteEntry("Server2HookFunction : Plugin slot %lu hooked %p in module %p with %p, above %p", iPlugin, pfnReal, hExporter, lpHook, hook.pfnOriginal);
+		QDebugWriteEntry("Server2HookFunction : Plugin slot %lu hooked %p in module %p with %p, above %p", iPlugin, pfnReal, hExporter, pfnHook, hook.pfnOriginal);
 		ApplyPluginHooks();
 	}
 
