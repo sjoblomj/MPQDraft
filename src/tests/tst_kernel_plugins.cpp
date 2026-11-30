@@ -509,6 +509,25 @@ private slots:
 		QCOMPARE(info.mid(1), QStringList({"Opened: patch.txt", "The game asked for 2 files, of which 1 matched"}));
 	}
 
+	// The game names its files in the system code page, and the plugin reports,
+	// and is given its settings, in UTF-8, so it has to convert between them
+	void theSamplePluginReportsAndFiltersNamesBeyondASCII()
+	{
+		const QString name = QString::fromUtf8("bl\xC3\xA5.txt");
+		BOOL bUsedDefault = FALSE;
+		char szName[64];
+		if (!WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, (LPCWSTR)name.utf16(), -1, szName, sizeof(szName), NULL, &bUsedDefault) || bUsedDefault)
+			QSKIP("The system code page has no \"\xC3\xA5\"");
+
+		giveSettings("filter=\xC3\x85\nlog_mpqs=0\nlimit=all\n");
+		const std::string reportFile = startCollecting();
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:" + name, "read:patch.txt"}, {}, {besideTests("SamplePlugin.dll")});
+		const std::vector<GameReport> reports = finishCollecting(reportFile);
+		QVERIFY(run.bFinished);
+		const QStringList info = messagesOf(reports, MPQDRAFT_REPORT_INFO);
+		QVERIFY2(info.mid(1) == QStringList({"Not found: " + name, "The game asked for 2 files, of which 1 matched"}), qPrintable(info.join('|')));
+	}
+
 	void theSamplePluginStopsLoggingAtItsLimit()
 	{
 		QStringList commands = {"open:" + writeBaseArchive()};

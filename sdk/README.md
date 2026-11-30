@@ -116,7 +116,7 @@ In the game:
 ## Things to get right
 
 - **Check `cbSize` before using what was added later.** Every structure starts with its size. A plugin that uses a member added after the first version checks that the structure it was given is large enough. The plugin's own structure says how much of it the plugin knows.
-- **Text is UTF-8.** File names too. The game's own functions take the system code page.
+- **Text is UTF-8.** File names too. The game's own functions, such as Storm's, take the system code page, so a name from one is converted, through UTF-16 with `MultiByteToWideChar(CP_ACP, ...)` and `WideCharToMultiByte(CP_UTF8, ...)`, before it's reported or compared with a setting. The sample shows how.
 - **`InitializePlugin` mustn't wait for the game.** The game can't start until it returns. Use `OnMPQChange` or `OnGameWindow` for later.
 - **A hook is called from any thread, until the process ends.** It can't be removed, and the plugin is never unloaded from the game. `OnGameExit` mustn't free what a hook uses.
 - **A hook mustn't wait for a thread that uses the server.** A hook on a function Storm calls, such as `CreateFileA`, may run while MPQDraft holds the lock it keeps the MPQs with, so waiting there for another thread in `ReadMPQFile` hangs the game. `GetProcAddress` can't be hooked; hook the function the game looks up instead.

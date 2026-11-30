@@ -362,7 +362,7 @@ protected:
 
 		std::string parameters;
 		for (const QString& command : allCommands)
-			parameters += (parameters.empty() ? "\"" : " \"") + command.toStdString() + "\"";
+			parameters += (parameters.empty() ? "\"" : " \"") + command.toLocal8Bit().toStdString() + "\"";  // As the game reads it
 
 		std::vector<std::string> mpqStorage;
 		for (const QString& mpq : mpqs)

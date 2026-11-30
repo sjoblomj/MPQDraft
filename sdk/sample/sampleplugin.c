@@ -34,8 +34,12 @@ typedef BOOL (WINAPI *SFileOpenFileExPtr)(HANDLE hMPQ, LPCSTR lpszFileName, DWOR
 /* What MPQDraft gave the plugin in the game, which stays valid for as long as the game runs */
 static const MPQDRAFTSERVER2 *Server = NULL;
 
-/* The settings, read once in InitializePlugin and never changed after, as the hook runs on any of the game's threads */
-static char Filter[256] = "";
+/*
+	The settings, read once in InitializePlugin and never changed after, as
+	the hook runs on any of the game's threads. The filter is kept as UTF-16,
+	Windows' own text, as it has to be compared with the game's file names.
+*/
+static WCHAR Filter[256] = L"";
 static BOOL LogMPQs = TRUE;
 static LONG Limit = 100;	/* 0 for no limit */
 
@@ -45,19 +49,19 @@ static LONG FilesAsked = 0, FilesLogged = 0;
 /* What the hook calls to carry on: the next plugin's hook, MPQDraft's own, or Storm's function */
 static SFileOpenFileExPtr NextOpenFileEx = NULL;
 
-/* Whether text contains part, whatever the case of English letters */
-static BOOL Contains(LPCSTR lpszText, LPCSTR lpszPart)
+/* Whether text contains part, whatever the case of its letters */
+static BOOL Contains(LPCWSTR lpszText, LPCWSTR lpszPart)
 {
-	const int nPart = lstrlenA(lpszPart);
+	const int nPart = lstrlenW(lpszPart);
 	for (; *lpszText; lpszText++)
 	{
-		if (CompareStringA(LOCALE_INVARIANT, NORM_IGNORECASE, lpszText, min(nPart, lstrlenA(lpszText)), lpszPart, nPart) == CSTR_EQUAL)
+		if (CompareStringW(LOCALE_INVARIANT, NORM_IGNORECASE, lpszText, min(nPart, lstrlenW(lpszText)), lpszPart, nPart) == CSTR_EQUAL)
 			return TRUE;
 	}
 	return nPart == 0;
 }
 
-/* Reports "<what>: <name>" to MPQDraft. wsprintfA never writes more than 1024 characters. */
+/* Reports "<what>: <name>" to MPQDraft, with the name in UTF-8. wsprintfA never writes more than 1024 characters. */
 static void ReportNamed(DWORD dwSeverity, LPCSTR lpszWhat, LPCSTR lpszName)
 {
 	char szMessage[1025];
@@ -76,12 +80,24 @@ static BOOL WINAPI OpenFileExHook(HANDLE hMPQ, LPCSTR lpszFileName, DWORD dwSear
 	const BOOL bOpened = NextOpenFileEx(hMPQ, lpszFileName, dwSearchScope, lphFile);
 	const DWORD dwError = GetLastError();
 
+	/*
+		Text needs care in a plugin. The game names its files in the system's
+		code page, as Windows' "A" functions do, while MPQDraft gives the
+		plugin its settings, and takes its reports, in UTF-8. On Korean or
+		Chinese Windows, the two differ for every letter beyond English ones,
+		so the name is converted, by way of UTF-16, before it's compared or
+		reported.
+	*/
+	WCHAR szName[MAX_PATH];
+	char szUtf8Name[MAX_PATH * 3];
+
 	InterlockedIncrement(&FilesAsked);
-	if (lpszFileName && Contains(lpszFileName, Filter))
+	if (lpszFileName && MultiByteToWideChar(CP_ACP, 0, lpszFileName, -1, szName, MAX_PATH) && Contains(szName, Filter)
+		&& WideCharToMultiByte(CP_UTF8, 0, szName, -1, szUtf8Name, sizeof(szUtf8Name), NULL, NULL))
 	{
 		const LONG nLogged = InterlockedIncrement(&FilesLogged);
 		if (!Limit || nLogged <= Limit)
-			ReportNamed(MPQDRAFT_REPORT_INFO, bOpened ? "Opened" : "Not found", lpszFileName);
+			ReportNamed(MPQDRAFT_REPORT_INFO, bOpened ? "Opened" : "Not found", szUtf8Name);
 		if (Limit && nLogged == Limit)
 			Server->Report(Server, MPQDRAFT_REPORT_WARNING, "That was the last file logged, as the limit set for the plugin was reached");
 	}
@@ -131,7 +147,8 @@ static BOOL WINAPI InitializePlugin(const MPQDRAFTSERVER2 *lpMPQDraftServer)
 	Server = lpMPQDraftServer;
 
 	/* Text settings are UTF-8, bool settings "1" or "0", and choice settings the name of the choice */
-	lstrcpynA(Filter, GetSetting("filter"), sizeof(Filter));
+	if (!MultiByteToWideChar(CP_UTF8, 0, GetSetting("filter"), -1, Filter, sizeof(Filter) / sizeof(Filter[0])))
+		Filter[0] = L'\0';
 	LogMPQs = lstrcmpA(GetSetting("log_mpqs"), "0") != 0;
 	lpszLimit = GetSetting("limit");
 	Limit = !lstrcmpA(lpszLimit, "all") ? 0 : !lstrcmpA(lpszLimit, "thousand") ? 1000 : 100;
