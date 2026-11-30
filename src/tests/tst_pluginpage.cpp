@@ -334,6 +334,45 @@ private slots:
 		QVERIFY(rememberedTick(0));
 	}
 
+	// It used to get a tick it couldn't lose when the page was shown again,
+	// which counted as a plugin selected, though it wasn't used
+	void aPluginThatFailsToLoadGetsNoTickWhenThePageIsShownAgain()
+	{
+		QTemporaryDir dir;
+		const QString broken = QDir::toNativeSeparators(dir.filePath("Broken.dll"));
+		QFile file(broken);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("not a DLL");
+		file.close();
+		seedPlugins(AppSettings::Wizard::Patch, {{broken, true}});
+
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->initializePage();
+		w.page->initializePage();
+		QCOMPARE(list(w)->count(), 1);
+		QVERIFY(!(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable));
+		QVERIFY(list(w)->item(0)->data(Qt::CheckStateRole).isNull());
+		QVERIFY(w.page->getSelectedPluginPaths().empty());
+		QVERIFY(!w.page->isComplete() || w.page->getSelectedPluginPaths().empty());
+	}
+
+	// It's loaded once it's there, the next time the page is shown, with its tick
+	void aMissingPluginThatComesBackIsLoaded()
+	{
+		QTemporaryDir dir;
+		const QString away = QDir::toNativeSeparators(dir.filePath("Away.dll"));
+		seedPlugins(AppSettings::Wizard::Patch, {{away, true}});
+
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		QVERIFY(!(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable));
+		QVERIFY(QFile::copy(besideTests("TestPlugin2.dll"), away));
+		w.page->initializePage();
+		QCOMPARE(list(w)->count(), 1);
+		QVERIFY(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable);
+		QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
+		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+	}
+
 	// Back and Next used to list it once more each time
 	void aMissingPluginIsListedOnceHoweverOftenThePageIsShown()
 	{

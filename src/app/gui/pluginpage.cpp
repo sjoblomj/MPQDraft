@@ -570,13 +570,37 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
             }
             return added;
         }
-        if (isSamePath(item->data(Qt::UserRole).toString(), path)) {
+        if (!isSamePath(item->data(Qt::UserRole).toString(), path)) {
+            continue;
+        }
+        // Loaded, though it may not be tickable now, for another game
+        if (!item->data(CrashedRole).toBool() && pluginManager->getPluginInfo(pluginKey(path))) {
             if (showMessages && (item->flags() & Qt::ItemIsUserCheckable)) {
                 item->setCheckState(Qt::Checked);
                 pluginListWidget->setCurrentItem(item);
             }
             return true;
         }
+
+        // One that failed to load, or wasn't found, is tried again in its place, as it may have been
+        // put right meanwhile. The manager remembers the failure, so it forgets it first.
+        if (item->data(CrashedRole).toBool()) {
+            return false;
+        }
+        const QVariant wanted = item->data(WantedRole);
+        const int row = pluginListWidget->row(item);
+        delete item;
+        pluginManager->removePlugin(pluginKey(path));
+        const bool added = addPlugin(path, showMessages);
+        QListWidgetItem *readded = pluginListWidget->takeItem(pluginListWidget->count() - 1);
+        pluginListWidget->insertItem(row, readded);
+        if (!added && wanted.isValid()) {
+            readded->setData(WantedRole, wanted);
+        }
+        if (showMessages) {
+            pluginListWidget->setCurrentRow(row);
+        }
+        return added;
     }
 
     // Delegate plugin loading to PluginManager
