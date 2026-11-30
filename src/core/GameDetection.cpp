@@ -37,11 +37,9 @@ std::string locateComponent(const std::string& registryKey, const std::string& r
 // Get list of installed games (only games that are actually detected on the system)
 std::vector<const SupportedGame*> getInstalledGames() {
 
-    // We need to store the games somewhere persistent since we're returning pointers
-    static std::vector<SupportedGame> supportedGames = getSupportedGames();
+    // Into the table, which never changes, so the pointers stay valid
     std::vector<const SupportedGame*> installedGames;
-
-    for (const SupportedGame& game : supportedGames) {
+    for (const SupportedGame& game : getSupportedGames()) {
         if (isGameInstalled(game.registryKey, game.registryValue)) {
             installedGames.push_back(&game);
         }
@@ -60,8 +58,7 @@ static std::string generateDisplayName(const SupportedGame& game, const GameComp
 
 // Helper to check if a display name exists in gamedata (all supported games, not just installed)
 static bool isDisplayNameInGameData(const std::string& displayName, std::string* outIconName = nullptr) {
-    std::vector<SupportedGame> allGames = getSupportedGames();
-    for (const SupportedGame& game : allGames) {
+    for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
             std::string name = generateDisplayName(game, component);
             if (name == displayName) {

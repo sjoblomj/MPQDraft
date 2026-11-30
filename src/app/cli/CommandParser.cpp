@@ -115,49 +115,11 @@ public:
 static const std::string noSpawningWithShuntCountError =
 	"Error: --no-spawning can't be used with a shunt count (--shunt-count). With a shunt count, the game is only patched once it has restarted itself, and the game it restarts as wouldn't be patched.\n\n";
 
-static std::string toLower(const std::string& str) {
-	std::string result = str;
-	std::transform(result.begin(), result.end(), result.begin(), ::tolower);
-	return result;
-}
-
-// Static storage for persistent game data (needed for returning pointers)
-static std::vector<SupportedGame> s_persistentGames;
-static bool s_gamesInitialized = false;
-
-// Find a game component by alias (case-insensitive)
-// Returns true if found, with outGame and outComponent pointing to the found items
-static bool findGameByAlias(const std::string& alias,
-                            const SupportedGame** outGame,
-                            const GameComponent** outComponent) {
-	// Initialize persistent storage on first call
-	if (!s_gamesInitialized) {
-		s_persistentGames = getSupportedGames();
-		s_gamesInitialized = true;
-	}
-
-	std::string lowerAlias = toLower(alias);
-
-	for (const auto& game : s_persistentGames) {
-		for (const auto& comp : game.components) {
-			for (const auto& compAlias : comp.aliases) {
-				if (toLower(compAlias) == lowerAlias) {
-					*outGame = &game;
-					*outComponent = &comp;
-					return true;
-				}
-			}
-		}
-	}
-
-	return false;
-}
-
 // Helper to build the list of supported games for help text
 static std::string buildGameList() {
 	std::ostringstream oss;
 	oss << "Supported games (use alias with --game):\n";
-	auto games = getSupportedGames();
+	const std::vector<SupportedGame>& games = getSupportedGames();
 	for (const auto& game : games) {
 		for (const auto& comp : game.components) {
 			oss << "  - " << game.gameName;
@@ -208,7 +170,7 @@ PatchTarget sempqTarget(const SEMPQCommand& cmd)
 	switch (cmd.mode)
 	{
 		case SEMPQTargetMode::SupportedGame:
-			if (findGameByAlias(cmd.gameName, &game, &component))
+			if (findComponentByAlias(cmd.gameName, game, component))
 				target = patchTargetForComponent(*game, *component);
 			break;
 
@@ -547,7 +509,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			// Validate game alias exists
 			const SupportedGame* game = nullptr;
 			const GameComponent* component = nullptr;
-			if (!findGameByAlias(m_sempqCommand.gameName, &game, &component)) {
+			if (!findComponentByAlias(m_sempqCommand.gameName, game, component)) {
 				m_message = "Error: Unknown game alias '" + m_sempqCommand.gameName + "'\n\n" + buildGameList();
 				return false;
 			}

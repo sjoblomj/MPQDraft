@@ -29,6 +29,14 @@ struct SupportedGame {
 // pointers into them stay valid
 const std::vector<SupportedGame>& getSupportedGames();
 
+// The component the command line names by one of its aliases, in any case, and
+// the game it's one of. False if there's none.
+bool findComponentByAlias(const std::string& alias, const SupportedGame*& game, const GameComponent*& component);
+
+// The game a component of getSupportedGames() is one of, or nullptr for any
+// other, such as a copy
+const SupportedGame* gameOf(const GameComponent* component);
+
 // Whether extended redirection starts out on for a target. A supported game's
 // component decides for itself; for anything else (nullptr) it starts out off.
 bool defaultExtendedRedir(const GameComponent* component);

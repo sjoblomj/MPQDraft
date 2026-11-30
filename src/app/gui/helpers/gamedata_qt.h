@@ -4,7 +4,6 @@
 #include "core/GameData.h"
 #include "core/GameDetection.h"
 #include <QString>
-#include <QVector>
 
 // Qt wrapper functions for game data and detection.
 // These provide Qt-friendly interfaces to the standard C++ game data functions
@@ -47,15 +46,6 @@ inline QString getRegistryKey(const SupportedGame& game) {
 
 inline QString getRegistryValue(const SupportedGame& game) {
     return QString::fromStdString(game.registryValue);
-}
-
-inline QVector<SupportedGame> getSupportedGamesQt() {
-    std::vector<SupportedGame> games = getSupportedGames();
-    QVector<SupportedGame> qGames;
-    for (const SupportedGame& game : games) {
-        qGames.append(game);
-    }
-    return qGames;
 }
 
 #endif // GAMEDATA_QT_H

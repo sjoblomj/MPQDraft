@@ -76,42 +76,6 @@ public:
 	}
 };
 
-static std::string toLower(const std::string& str) {
-	std::string result = str;
-	std::transform(result.begin(), result.end(), result.begin(), ::tolower);
-	return result;
-}
-
-// Static storage for persistent game data (needed for returning pointers)
-static std::vector<SupportedGame> s_persistentGames;
-static bool s_gamesInitialized = false;
-
-// Find a game component by alias (case-insensitive)
-static bool findGameByAlias(const std::string& alias,
-                            const SupportedGame** outGame,
-                            const GameComponent** outComponent) {
-	if (!s_gamesInitialized) {
-		s_persistentGames = getSupportedGames();
-		s_gamesInitialized = true;
-	}
-
-	std::string lowerAlias = toLower(alias);
-
-	for (const auto& game : s_persistentGames) {
-		for (const auto& comp : game.components) {
-			for (const auto& compAlias : comp.aliases) {
-				if (toLower(compAlias) == lowerAlias) {
-					*outGame = &game;
-					*outComponent = &comp;
-					return true;
-				}
-			}
-		}
-	}
-
-	return false;
-}
-
 /////////////////////////////////////////////////////////////////////////////
 // CMPQDraftCLI implementation
 
@@ -421,7 +385,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 			readiness.mpqs = {cmd.mpqPath};
 		const SupportedGame* game = nullptr;
 		const GameComponent* comp = nullptr;
-		if (cmd.mode == SEMPQTargetMode::SupportedGame && findGameByAlias(cmd.gameName, &game, &comp))
+		if (cmd.mode == SEMPQTargetMode::SupportedGame && findComponentByAlias(cmd.gameName, game, comp))
 		{
 			readiness.game = comp->aliases.empty() ? std::string() : comp->aliases[0];
 			utf8ToAnsi(locateComponent(game->registryKey, game->registryValue, comp->targetFileName), readiness.targetPath);

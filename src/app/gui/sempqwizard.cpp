@@ -46,12 +46,6 @@ static const char* INVALID_FIELD_STYLE = "QLineEdit { border: 2px solid #ff6b6b;
 //=============================================================================
 // Helper functions
 //=============================================================================
-static const QVector<SupportedGame>& getStaticGamesVector()
-{
-    static QVector<SupportedGame> games = getSupportedGamesQt();
-    return games;
-}
-
 
 //=============================================================================
 // Page 0: Introduction
@@ -1187,10 +1181,9 @@ QWidget *SEMPQTargetPage::createSupportedGamesTab()
     gameList->setIconSize(QSize(32, 32));
     connect(gameList, &QListWidget::currentItemChanged, this, &SEMPQTargetPage::onGameSelectionChanged);
 
-    // Populate the game list with all components from all games.
-    // Use shared static storage so pointers remain valid
-    const QVector<SupportedGame>& games = getStaticGamesVector();
-    for (const SupportedGame& game : games) {
+    // Populate the game list with all components from all games. The table
+    // never changes, so the pointers kept in the items stay valid.
+    for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
             QListWidgetItem *item = new QListWidgetItem(gameList);
 
@@ -1483,8 +1476,8 @@ const GameComponent* SEMPQTargetPage::getReferenceComponent() const
     }
 
     // Otherwise, use the first game from gamedata as default
-    const QVector<SupportedGame>& games = getStaticGamesVector();
-    if (!games.isEmpty() && !games[0].components.empty()) {
+    const std::vector<SupportedGame>& games = getSupportedGames();
+    if (!games.empty() && !games[0].components.empty()) {
         return &games[0].components[0];
     }
 
@@ -1624,20 +1617,8 @@ void SEMPQTargetPage::updateCustomRegistryPlaceholders()
         return;
     }
 
-    // Find the game that contains this component to get registry info
-    const QVector<SupportedGame>& games = getStaticGamesVector();
-    const SupportedGame* refGame = nullptr;
-
-    for (const SupportedGame& game : games) {
-        for (const GameComponent& comp : game.components) {
-            if (&comp == refComp) {
-                refGame = &game;
-                break;
-            }
-        }
-        if (refGame) break;
-    }
-
+    // The game that has this component, for its registry entry
+    const SupportedGame* refGame = gameOf(refComp);
     if (!refGame) {
         return;
     }
@@ -1684,15 +1665,8 @@ void SEMPQTargetPage::onPasteRegKeyClicked()
     const GameComponent* refComp = getReferenceComponent();
     if (!refComp) return;
 
-    // Find the game to get the registry key
-    const QVector<SupportedGame>& games = getStaticGamesVector();
-    for (const SupportedGame& game : games) {
-        for (const GameComponent& comp : game.components) {
-            if (&comp == refComp) {
-                customRegKeyEdit->setText(getRegistryKey(game));
-                return;
-            }
-        }
+    if (const SupportedGame* game = gameOf(refComp)) {
+        customRegKeyEdit->setText(getRegistryKey(*game));
     }
 }
 
@@ -1701,15 +1675,8 @@ void SEMPQTargetPage::onPasteRegValueClicked()
     const GameComponent* refComp = getReferenceComponent();
     if (!refComp) return;
 
-    // Find the game to get registry value
-    const QVector<SupportedGame>& games = getStaticGamesVector();
-    for (const SupportedGame& game : games) {
-        for (const GameComponent& comp : game.components) {
-            if (&comp == refComp) {
-                customRegValueEdit->setText(getRegistryValue(game));
-                return;
-            }
-        }
+    if (const SupportedGame* game = gameOf(refComp)) {
+        customRegValueEdit->setText(getRegistryValue(*game));
     }
 }
 

@@ -235,3 +235,43 @@ std::vector<std::string> gamesForProgram(const std::string& path) {
     }
     return found;
 }
+
+// Whether two names are the same but for the case of ASCII letters
+static bool sameIgnoringCase(const std::string& first, const std::string& second) {
+    if (first.size() != second.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < first.size(); i++) {
+        const unsigned char a = (unsigned char)first[i], b = (unsigned char)second[i];
+        if ((a >= 'A' && a <= 'Z' ? a + 32 : a) != (b >= 'A' && b <= 'Z' ? b + 32 : b)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool findComponentByAlias(const std::string& alias, const SupportedGame*& game, const GameComponent*& component) {
+    for (const SupportedGame& candidateGame : getSupportedGames()) {
+        for (const GameComponent& candidate : candidateGame.components) {
+            for (const std::string& candidateAlias : candidate.aliases) {
+                if (sameIgnoringCase(candidateAlias, alias)) {
+                    game = &candidateGame;
+                    component = &candidate;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+const SupportedGame* gameOf(const GameComponent* component) {
+    for (const SupportedGame& game : getSupportedGames()) {
+        for (const GameComponent& candidate : game.components) {
+            if (&candidate == component) {
+                return &game;
+            }
+        }
+    }
+    return nullptr;
+}

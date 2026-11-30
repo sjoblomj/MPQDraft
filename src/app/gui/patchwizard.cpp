@@ -328,8 +328,7 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
     appNameCombo->setInsertPolicy(QComboBox::NoInsert);
 
     // Populate with all supported game components
-    std::vector<SupportedGame> games = getSupportedGames();
-    for (const auto &game : games) {
+    for (const auto &game : getSupportedGames()) {
         for (const auto &component : game.components) {
             // Display format: "Game Name - Component Name" or just "Game Name" for single component
             QString displayName = QString::fromStdString(game.gameName);
@@ -466,11 +465,11 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
 
     // Update image and visibility when dropdown changes
     connect(appNameCombo, &QComboBox::currentTextChanged,
-            [this, games, getDisplayName, iconPathLabel, iconPathEdit, browseIconButton, rememberAppImageLabel](const QString &text) {
+            [this, getDisplayName, iconPathLabel, iconPathEdit, browseIconButton, rememberAppImageLabel](const QString &text) {
 
         // Find component by display name and load its icon
         bool isPreConfigured = false;
-        for (const auto &game : games) {
+        for (const auto &game : getSupportedGames()) {
             for (const auto &component : game.components) {
                 if (getDisplayName(game, component) == text) {
                     QPixmap pixmap(getIconPath(component));
@@ -507,7 +506,7 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
     // Set initial image if there's a default selection
     if (appNameCombo->count() > 0) {
         QString initialText = appNameCombo->currentText();
-        for (const auto &game : games) {
+        for (const auto &game : getSupportedGames()) {
             for (const auto &component : game.components) {
                 if (getDisplayName(game, component) == initialText) {
                     QPixmap pixmap(getIconPath(component));

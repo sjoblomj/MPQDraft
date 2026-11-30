@@ -169,7 +169,7 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
     // A plugin lists games by any of their names on the command line
     const std::vector<std::string> &games = info->description.games;
     if (!games.empty() && !gamesItMayBe.empty()) {
-        const std::vector<SupportedGame> supported = getSupportedGames();
+        const std::vector<SupportedGame> &supported = getSupportedGames();
         bool bListed = false;
         for (const std::string &game : gamesItMayBe) {
             const std::string wanted = toLowerAscii(game);

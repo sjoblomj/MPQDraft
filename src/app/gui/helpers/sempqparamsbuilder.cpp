@@ -58,30 +58,23 @@ bool SEMPQParamsBuilder::buildSupportedGameParams(
         return false;
     }
 
+    // The game the component is one of, for its registry entry
     const GameComponent* component = targetSettings.selectedComponent;
-
-    // Find the parent game to get registry information
-    // We need to search through all supported games to find which one contains this component
-    for (const SupportedGame& game : getSupportedGames()) {
-        for (const GameComponent& comp : game.components) {
-            // Compare by component name and file name to find the match
-            if (comp.componentName == component->componentName &&
-                comp.fileName == component->fileName) {
-                const std::string parameters = params.target.parameters;
-                params.target = patchTargetForComponent(game, comp);
-                params.target.parameters = parameters;
-                // The page's own choice, which starts out as the table's
-                params.target.flags &= ~(uint32_t)MPQD_EXTENDED_REDIR;
-                if (targetSettings.extendedRedir) {
-                    params.target.flags |= MPQD_EXTENDED_REDIR;
-                }
-                return true;
-            }
-        }
+    const SupportedGame* game = gameOf(component);
+    if (!game) {
+        errorMessage = CoreMessage(CoreMessageCode::InternalError, {"could not find parent game for selected component"});
+        return false;
     }
 
-    errorMessage = CoreMessage(CoreMessageCode::InternalError, {"could not find parent game for selected component"});
-    return false;
+    const std::string parameters = params.target.parameters;
+    params.target = patchTargetForComponent(*game, *component);
+    params.target.parameters = parameters;
+    // The page's own choice, which starts out as the table's
+    params.target.flags &= ~(uint32_t)MPQD_EXTENDED_REDIR;
+    if (targetSettings.extendedRedir) {
+        params.target.flags |= MPQD_EXTENDED_REDIR;
+    }
+    return true;
 }
 
 bool SEMPQParamsBuilder::buildCustomRegistryParams(
