@@ -146,6 +146,14 @@ private slots:
 		QVERIFY(!parseArguments(parser, {"patch", "--mpq", createFile("mod.mpq")}));
 	}
 
+	// As the patch wizard does, which can start a game with neither an MPQ nor a plugin
+	void patchNeedsNeitherAnMPQNorAPlugin()
+	{
+		CommandParser parser;
+		QVERIFY2(parseArguments(parser, {"patch", "--target", createFile("Game.exe")}), parser.GetMessage().c_str());
+		QCOMPARE(parser.GetCommandType(), CommandType::Patch);
+	}
+
 	void pluginOptionsAreKeptAsGiven()
 	{
 		CommandParser parser;

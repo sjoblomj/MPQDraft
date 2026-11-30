@@ -434,11 +434,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	if (app.got_subcommand(patch)) {
 		m_commandType = CommandType::Patch;
 
-		// Validate: need at least one MPQ or plugin
-		if (m_patchCommand.mpqs.empty() && m_patchCommand.plugins.empty()) {
-			m_message = "Error: At least one MPQ (--mpq) or plugin (--plugin) must be specified.\n\n" + patch->help();
-			return false;
-		}
+		// Neither an MPQ nor a plugin is needed, as in the patch wizard: the game is then started as it is
 		if (m_patchCommand.mpqs.size() > MAX_PATCH_MPQS) {
 			m_message = "Error: Too many MPQs (--mpq). The maximum is " + std::to_string(MAX_PATCH_MPQS) + ".\n\n" + patch->help();
 			return false;
