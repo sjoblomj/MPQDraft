@@ -270,8 +270,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 
 	patch->add_option("--debug-log", m_debugLogFolder,
 		"A folder to write MPQDraft's debug log to, and the game's, for whoever helps with a game that won't patch")
-		->transform(CLI::Validator(ansiFullPath, "FOLDER"))
-		->check(CLI::ExistingDirectory)
+		->transform(CLI::Validator(ansiExistingFolder, "FOLDER"))
 		->group("Patching Options");
 
 	patch->add_option("--shunt-count", m_patchCommand.shuntCount,
@@ -390,8 +389,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 
 	sempq->add_option("--debug-log", m_debugLogFolder,
 		"A folder to write MPQDraft's debug log to, and the game's, for whoever helps with a game that won't patch")
-		->transform(CLI::Validator(ansiFullPath, "FOLDER"))
-		->check(CLI::ExistingDirectory)
+		->transform(CLI::Validator(ansiExistingFolder, "FOLDER"))
 		->group("Patching Options");
 
 	auto* sempqShuntCount = sempq->add_option("--shunt-count", m_sempqCommand.shuntCount,

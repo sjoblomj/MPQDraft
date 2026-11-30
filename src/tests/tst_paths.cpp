@@ -393,6 +393,28 @@ private slots:
 		QVERIFY(patchFlags(parser.GetPatchCommand()) & MPQD_WAIT_FOR_DEBUGGER);
 	}
 
+	// The folder's name in the system code page used to be checked as UTF-8,
+	// which ended MPQDraft for one with a letter like "å"
+	void theDebugLogFolderMayHaveLettersBeyondASCII()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString mpq = createFile("mod.mpq");
+		const QString folder = inTemp(QString::fromUtf8("Bl\xC3\xA5"));
+		QVERIFY(QDir().mkpath(folder));
+		CommandParser parser;
+		QVERIFY2(parseArguments(parser, {"patch", "--target", target, "--mpq", mpq, "--debug-log", folder}), parser.GetMessage().c_str());
+		QCOMPARE(QString::fromLocal8Bit(parser.GetDebugLogFolder().c_str()), folder);
+	}
+
+	void theDebugLogFolderHasToExist()
+	{
+		const QString target = createFile("game/Game.exe");
+		const QString mpq = createFile("mod.mpq");
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, {"patch", "--target", target, "--mpq", mpq, "--debug-log", inTemp("missing")}));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("does not exist"), parser.GetMessage().c_str());
+	}
+
 	// For a user whose game won't patch, to send to whoever helps
 	void patchAndSEMPQCanTurnOnTheDebugLog()
 	{

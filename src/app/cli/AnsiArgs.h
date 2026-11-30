@@ -33,4 +33,9 @@ std::string ansiFullPath(std::string& value);
 // Same as ansiFullPath, for a file that must already exist
 std::string ansiExistingFile(std::string& value);
 
+// Same as ansiFullPath, for a folder that must already exist. It's looked for
+// before the path is converted, as CLI11's own check would take the converted
+// path for UTF-8.
+std::string ansiExistingFolder(std::string& value);
+
 #endif // ANSIARGS_H

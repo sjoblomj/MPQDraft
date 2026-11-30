@@ -95,3 +95,16 @@ std::string ansiExistingFile(std::string& value)
 
 	return std::string();
 }
+
+std::string ansiExistingFolder(std::string& value)
+{
+	std::string fullUtf8;
+	if (!makeFullPathUtf8(value, fullUtf8))
+		return "Invalid path: " + value;
+	const std::wstring fullPath = utf8ToWide(fullUtf8);
+
+	const std::string original = value;
+	if (!folderExistsUtf8(fullUtf8))
+		return "Directory does not exist: " + original;
+	return convertWidePath(value, fullPath);
+}
