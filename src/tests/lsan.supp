@@ -1,0 +1,6 @@
+# Leaks LeakSanitizer finds that aren't MPQDraft's, for the build with
+# sanitizers (MPQDRAFT_SANITIZERS), given as LSAN_OPTIONS=suppressions=<this file>.
+#
+# Qt 5's offscreen platform, which the GUI's tests use on Linux, doesn't free
+# its screen and cursor when the application ends.
+leak:libqoffscreen.so

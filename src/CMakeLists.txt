@@ -63,6 +63,18 @@ if(MINGW)
     add_link_options($<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-Wl,--gc-sections>)
 endif()
 
+# Sanitizers, for the build CI runs on Linux beside its usual one: such as
+# "address,undefined". Most of what's built there reads files from elsewhere.
+# Any report fails the test it's in, rather than going on.
+set(MPQDRAFT_SANITIZERS "" CACHE STRING "Build with these of GCC's or Clang's -fsanitize= sanitizers, such as address,undefined. Empty for none.")
+if(MPQDRAFT_SANITIZERS)
+    if(MINGW OR NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        message(FATAL_ERROR "MPQDRAFT_SANITIZERS needs GCC or Clang, and doesn't work with MinGW")
+    endif()
+    add_compile_options(-fsanitize=${MPQDRAFT_SANITIZERS} -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=${MPQDRAFT_SANITIZERS})
+endif()
+
 # The compiler's usual warnings and its extra ones, for MPQDraft's own programs.
 # They build without any, so a new one stands out. CI makes them errors, so one
 # can't be missed.

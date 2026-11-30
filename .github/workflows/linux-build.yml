@@ -6,6 +6,10 @@ name: Build and test MPQDraft on Linux
 # on its pages. Ubuntu's own Qt 5 is used, as on Windows MPQDraft is built with
 # Qt 5. Warnings fail the build, as on Windows.
 #
+# A second build has AddressSanitizer and UndefinedBehaviorSanitizer, as most
+# of what's built here reads files from elsewhere: plugins, their
+# descriptions, icons and the command line. Any report fails its test.
+#
 # It's run by windows-build.yml, for every push and pull request, so that a
 # release waits for it.
 
@@ -41,4 +45,30 @@ jobs:
       - name: Run the tests
         env:
           QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Qt 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qtbase5-dev libqt5svg5-dev qttools5-dev qttools5-dev-tools qttranslations5-l10n
+
+      - name: Build with CMake and sanitizers
+        run: |
+          cmake -S src -B build -DCMAKE_BUILD_TYPE=Debug -DMPQDRAFT_WARNINGS_AS_ERRORS=ON -DMPQDRAFT_SANITIZERS=address,undefined
+          cmake --build build --parallel "$(nproc)"
+          cmake --build build --target MPQDraftAllTests --parallel "$(nproc)"
+
+      # Leaks that are Qt's own are left out (see lsan.supp)
+      - name: Run the tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/src/tests/lsan.supp
+          UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build --output-on-failure
