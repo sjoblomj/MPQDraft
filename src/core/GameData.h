@@ -25,8 +25,9 @@ struct SupportedGame {
     std::vector<GameComponent> components;  // List of components
 };
 
-// Get the list of all supported games
-std::vector<SupportedGame> getSupportedGames();
+// The supported games, built once and never changed, so the references and
+// pointers into them stay valid
+const std::vector<SupportedGame>& getSupportedGames();
 
 // Whether extended redirection starts out on for a target. A supported game's
 // component decides for itself; for anything else (nullptr) it starts out off.

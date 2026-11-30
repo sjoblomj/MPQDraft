@@ -1,6 +1,7 @@
 #include "core/GameData.h"
 
-std::vector<SupportedGame> getSupportedGames() {
+// The table, as it's built once
+static std::vector<SupportedGame> buildSupportedGames() {
     std::vector<SupportedGame> games;
 
     // Diablo
@@ -190,6 +191,11 @@ std::vector<SupportedGame> getSupportedGames() {
         games.push_back(game);
     }
 
+    return games;
+}
+
+const std::vector<SupportedGame>& getSupportedGames() {
+    static const std::vector<SupportedGame> games = buildSupportedGames();
     return games;
 }
 

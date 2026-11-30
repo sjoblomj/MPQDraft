@@ -899,6 +899,12 @@ private slots:
 		}
 	}
 
+	// It's asked for in loops inside loops, so it's built once
+	void theGamesAreBuiltOnce()
+	{
+		QCOMPARE(&getSupportedGames(), &getSupportedGames());
+	}
+
 	void diabloIsShuntedInSEMPQs()
 	{
 		// The table value is what a SEMPQ for Diablo uses
