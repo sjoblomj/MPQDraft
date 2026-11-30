@@ -26,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include "app/gui/sempqwizard.h"
+#include "app/gui/pluginpage.h"
 #include "sempq/SEMPQCreator.h"
 #include "app/gui/helpers/writablefolder.h"
 
@@ -339,6 +340,42 @@ private slots:
 
 		QVERIFY(!bSucceeded);
 		QVERIFY2(message.contains("cancelled"), qPrintable(message));
+		QVERIFY(!QFile::exists(inTemp("mod.exe")));
+	}
+
+	// What's wrong with the parameters is found before the page that makes the
+	// SEMPQ, which can't be gone back from, so the user can still put it right
+	void parametersTheSEMPQCantBeMadeWithKeepTheWizardOnThePluginPage_data()
+	{
+		QTest::addColumn<int>("problem");
+		QTest::addColumn<QString>("messageHas");
+		QTest::newRow("parameters too long") << 0 << "too long";
+		QTest::newRow("no spawning with a shunt count") << 1 << "shunt";
+	}
+
+	void parametersTheSEMPQCantBeMadeWithKeepTheWizardOnThePluginPage()
+	{
+		QFETCH(int, problem);
+		QFETCH(QString, messageHas);
+
+		enter(writeFile("mod.mpq", mpqContents()));
+		AppSettings::SEMPQTargetPage target = AppSettings::sempqTargetPage();
+		if (problem == 0)
+			target.customTargetParameters = QString(1000, 'x');
+		else if (problem == 1)
+		{
+			target.customTargetShuntCount = 1;
+			target.customTargetNoSpawning = true;
+		}
+		AppSettings::setSEMPQTargetPage(target);
+
+		SEMPQWizard wizard;
+		PluginPage* pluginPage = wizard.findChild<PluginPage*>();
+		QVERIFY(pluginPage);
+		QVERIFY(!runToTheEnd(wizard));
+		QCOMPARE(wizard.currentPage(), (QWizardPage*)pluginPage);
+		QCOMPARE(messagesShown.size(), 1);
+		QVERIFY2(messagesShown.first().contains(messageHas), qPrintable(messagesShown.first()));
 		QVERIFY(!QFile::exists(inTemp("mod.exe")));
 	}
 

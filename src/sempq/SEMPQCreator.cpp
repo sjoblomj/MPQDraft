@@ -11,7 +11,153 @@
 
 #include "sempq/SEMPQCreator.h"
 #include "sempq/SEMPQData.h"
+#include "sempq/IconFile.h"
+#include "core/CodePageText.h"
+#include "core/LaunchPaths.h"
+#include "core/MPQDraftPlugin.h"
+#include "core/PatchLimits.h"
 #include "core/TextEncoding.h"
+#include <cctype>
+#include <cstdio>
+
+// The program's file name, after its folder
+static std::string programFileName(const std::string& path)
+{
+	const size_t separator = findLastCharacterOf(path, "\\/", 0);
+	return separator == std::string::npos ? path : path.substr(separator + 1);
+}
+
+// Whether two paths are written the same but for the case of ASCII letters, as Windows takes file names
+static bool sameIgnoringCase(const char* lpszFirst, const char* lpszSecond)
+{
+	for (; *lpszFirst && *lpszSecond; lpszFirst++, lpszSecond++)
+	{
+		if (std::tolower((unsigned char)*lpszFirst) != std::tolower((unsigned char)*lpszSecond))
+			return false;
+	}
+	return *lpszFirst == *lpszSecond;
+}
+
+size_t sempqTextRoom()
+{
+	return SEMPQ_STRINGS_ROOM;
+}
+
+size_t sempqTextSize(const PatchTarget& target)
+{
+	const size_t parametersSize = target.parameters.size() + 1;
+	if (target.useRegistry)
+		return target.registryKey.size() + 1 + target.registryValue.size() + 1
+			+ target.targetFileName.size() + 1 + target.spawnFileName.size() + 1 + parametersSize;
+
+	// The program to patch is the one started, unless that's a launcher, which starts the game beside it
+	const std::string fileName = programFileName(target.programPath);
+	const size_t patchedSize = (target.targetFileName.empty() ? fileName : target.targetFileName).size() + 1;
+	return parentDirectory(target.programPath).size() + 1 + fileName.size() + 1 + patchedSize + parametersSize;
+}
+
+bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
+{
+	if (params.outputPath.empty())
+	{
+		errorMessage = CoreMessage(CoreMessageCode::OutputPathEmpty);
+		return false;
+	}
+
+	if (params.sempqName.empty())
+	{
+		errorMessage = CoreMessage(CoreMessageCode::SEMPQNameEmpty);
+		return false;
+	}
+
+	for (const std::string* path : {&params.outputPath, &params.mpqPath, &params.iconPath, &params.target.programPath})
+	{
+		if (!isPathShortEnough(*path))
+		{
+			errorMessage = CoreMessage(CoreMessageCode::PathTooLong, {ansiToUtf8(*path)});
+			return false;
+		}
+	}
+
+	// Its text is in English only, as IconFile's
+	std::string iconError;
+	if (!params.iconPath.empty() && !validateIconFile(params.iconPath, iconError))
+	{
+		errorMessage = CoreMessage::plain(iconError);
+		return false;
+	}
+
+	const char* limitError = checkPatchLimits(params.mpqPath.empty() ? 0 : 1, (DWORD)params.pluginModules.size(), params.pluginModules.data());
+	if (!limitError)
+		limitError = checkPatchFlags(params.target.flags, params.target.shuntCount);
+	if (limitError)
+	{
+		errorMessage = CoreMessage::plain(limitError);
+		return false;
+	}
+
+	// The stub unpacks each file by its plugin's number and its own, so of two with the same numbers, the second would get the first one's contents
+	for (size_t iModule = 0; iModule < params.pluginModules.size(); iModule++)
+	{
+		const MPQDRAFTPLUGINMODULE& module = params.pluginModules[iModule];
+		for (size_t iEarlier = 0; iEarlier < iModule; iEarlier++)
+		{
+			const MPQDRAFTPLUGINMODULE& earlier = params.pluginModules[iEarlier];
+			// The same file twice is no harm
+			if (earlier.dwComponentID == module.dwComponentID && earlier.dwModuleID == module.dwModuleID
+				&& !sameIgnoringCase(earlier.szModuleFileName, module.szModuleFileName))
+			{
+				char szPlugin[16];
+				snprintf(szPlugin, sizeof(szPlugin), "0x%08lX", (unsigned long)module.dwComponentID);
+				errorMessage = CoreMessage(CoreMessageCode::PluginFilesSameNumbers, {szPlugin, std::to_string((unsigned long)module.dwModuleID),
+					ansiToUtf8(earlier.szModuleFileName), ansiToUtf8(module.szModuleFileName)});
+				return false;
+			}
+		}
+	}
+
+	// The program is found through the registry, or by its path, and not both
+	const bool usesRegistry = params.target.useRegistry, hasPath = !params.target.programPath.empty();
+	if (!usesRegistry && !hasPath)
+	{
+		errorMessage = CoreMessage(CoreMessageCode::NoTarget);
+		return false;
+	}
+	if (usesRegistry && hasPath)
+	{
+		errorMessage = CoreMessage(CoreMessageCode::BothTargets);
+		return false;
+	}
+	// The file names are added to the folder in the registry. When the registry has the program itself, there are none.
+	if (usesRegistry && !params.target.valueIsFullPath && (params.target.targetFileName.empty() || params.target.spawnFileName.empty()))
+	{
+		errorMessage = CoreMessage(CoreMessageCode::RegistryFileNamesMissing);
+		return false;
+	}
+	if (hasPath && programFileName(params.target.programPath).empty())
+	{
+		errorMessage = CoreMessage(CoreMessageCode::TargetWithoutFileName);
+		return false;
+	}
+
+	// Long parameters, or a long target or registry entry, can take more room than the stub has. In English, as MPQDraft's other limits.
+	const size_t textSize = sempqTextSize(params.target);
+	if (textSize > SEMPQ_STRINGS_ROOM)
+	{
+		errorMessage = CoreMessage::plain("The SEMPQ's parameters, target and registry entry are too long: together they take "
+			+ std::to_string(textSize) + " bytes, and a SEMPQ has room for " + std::to_string(SEMPQ_STRINGS_ROOM) + ".");
+		return false;
+	}
+
+	// A SEMPQ is a program, and Windows only runs it as one if its name says so
+	if (!hasExeExtension(params.outputPath))
+	{
+		errorMessage = CoreMessage(CoreMessageCode::OutputNotExe, {ansiToUtf8(params.outputPath)});
+		return false;
+	}
+
+	return checkSEMPQFiles(params, errorMessage);
+}
 
 std::string cutSEMPQName(const std::string& name, unsigned int codePage)
 {

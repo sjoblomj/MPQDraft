@@ -1125,6 +1125,10 @@ File: %1</source>
         <source>MPQDraft SEMPQ Wizard</source>
         <translation>MPQDraft SEMPQ 마법사</translation>
     </message>
+    <message>
+        <source>The SEMPQ Can&apos;t Be Made</source>
+        <translation>SEMPQ를 만들 수 없습니다</translation>
+    </message>
 </context>
 <context>
     <name>TargetSelectionPage</name>

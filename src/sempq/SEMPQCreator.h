@@ -50,6 +50,28 @@ struct SEMPQCreationParams
 	std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
 };
 
+// How many bytes of text a SEMPQ's stub has room for: SEMPQ_STRINGS_ROOM in
+// SEMPQData.h, which needs Windows' types
+size_t sempqTextRoom();
+
+// How many bytes of the stub's room for text (sempqTextRoom) the target takes, as the stub keeps it: each string with its
+// terminator. A program by its path is kept as its folder, its file name and
+// the file name of the program to patch.
+size_t sempqTextSize(const PatchTarget& target);
+
+// Whether a SEMPQ can be made from these parameters, which are in the system
+// code page, as far as can be told before anything is written: the settings,
+// the target, the plugins' files, whether the text fits in the stub, and, on
+// Windows, the files: that the MPQ is there, that the SEMPQ wouldn't be saved
+// over one of the files it's made from, and that the file it replaces can be.
+// If not, says why. createSEMPQ checks first; the wizard checks before the
+// page that makes the SEMPQ, so that what's wrong can still be put right.
+bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessage);
+
+// The part of checkSEMPQParams that looks at the files, which only Windows'
+// half does, as only Windows can make SEMPQs
+bool checkSEMPQFiles(const SEMPQCreationParams& params, CoreMessage& errorMessage);
+
 // The SEMPQ's name, in ANSI, cut to what the stub can hold (31 bytes) without
 // splitting a character in two. codePage 0 is the system's ANSI code page.
 std::string cutSEMPQName(const std::string& name, unsigned int codePage = 0);

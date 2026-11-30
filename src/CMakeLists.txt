@@ -173,7 +173,7 @@ mpqdraft_library(mpqdraft_commands
     app/cli/AnsiArgs.cpp
     app/cli/CommandParser.cpp
 )
-target_link_libraries(mpqdraft_commands PUBLIC mpqdraft_core)
+target_link_libraries(mpqdraft_commands PUBLIC mpqdraft_sempq)
 
 if(WIN32 OR MINGW)
     # The parts of the patcher DLL that can be tested on their own: the patch

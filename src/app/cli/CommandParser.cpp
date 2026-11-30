@@ -14,7 +14,8 @@
 #include "core/GameData.h"
 #include "core/LaunchPaths.h"
 #include "core/PatcherLimits.h"
-#include "sempq/SEMPQData.h"
+#include "core/PatchTarget.h"
+#include "sempq/SEMPQCreator.h"
 #include <sstream>
 
 // The commands. Anything else that doesn't start with a dash opens the GUI.
@@ -197,6 +198,40 @@ unsigned long sempqFlags(const SEMPQCommand& cmd)
 	if (cmd.noSpawning)
 		flags |= MPQD_NO_SPAWNING;
 	return flags;
+}
+
+PatchTarget sempqTarget(const SEMPQCommand& cmd)
+{
+	PatchTarget target;
+	const SupportedGame* game = nullptr;
+	const GameComponent* component = nullptr;
+	switch (cmd.mode)
+	{
+		case SEMPQTargetMode::SupportedGame:
+			if (findGameByAlias(cmd.gameName, &game, &component))
+				target = patchTargetForComponent(*game, *component);
+			break;
+
+		case SEMPQTargetMode::CustomRegistry:
+			target.useRegistry = true;
+			target.registryKey = cmd.registryKey;
+			target.registryValue = cmd.registryValue;
+			target.valueIsFullPath = cmd.fullPath;
+			target.spawnFileName = cmd.exeFileName;
+			target.targetFileName = cmd.targetFileName;
+			break;
+
+		case SEMPQTargetMode::CustomTarget:
+			// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched, where the player has it
+			target = sempqTargetForPath(cmd.targetPath);
+			break;
+	}
+
+	// The command line's own, which start out as the game's
+	target.parameters = cmd.parameters;
+	target.shuntCount = cmd.shuntCount;
+	target.flags = sempqFlags(cmd);
+	return target;
 }
 
 bool CommandParser::ParseCommandLine(int argc, char** argv)
@@ -484,19 +519,6 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			m_sempqCommand.targetFileName.clear();
 		}
 
-		// The stub has room for so much of the parameters, the target and the registry entry, each with its
-		// terminator. The target is kept as its folder and its file name, and the program to patch beside it.
-		size_t textSize = m_sempqCommand.parameters.size() + 1;
-		for (const std::string* text : {&m_sempqCommand.registryKey, &m_sempqCommand.registryValue,
-		                                &m_sempqCommand.exeFileName, &m_sempqCommand.targetFileName, &m_sempqCommand.targetPath}) {
-			if (!text->empty())
-				textSize += text->size() + 1;
-		}
-		if (textSize > SEMPQ_STRINGS_ROOM) {
-			m_message = "Error: The parameters (--params) are too long for a SEMPQ. With the target and the registry entry, they take "
-				+ std::to_string(textSize) + " bytes, and a SEMPQ has room for " + std::to_string(SEMPQ_STRINGS_ROOM) + ".\n\n" + sempq->help();
-			return false;
-		}
 		if (!hasExeExtension(m_sempqCommand.outputPath)) {
 			m_message = "Error: The SEMPQ's file name (--output) has to end in .exe, or Windows won't run it.\n\n" + sempq->help();
 			return false;
@@ -570,6 +592,14 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 
 		if (!hasGame && m_sempqCommand.noSpawning && m_sempqCommand.shuntCount > 0) {
 			m_message = noSpawningWithShuntCountError + sempq->help();
+			return false;
+		}
+
+		// The stub has room for so much of the parameters, the target and the registry entry, a game's too, as the SEMPQ creator counts them
+		const size_t textSize = sempqTextSize(sempqTarget(m_sempqCommand));
+		if (textSize > sempqTextRoom()) {
+			m_message = "Error: The parameters (--params) are too long for a SEMPQ. With the target and the registry entry, they take "
+				+ std::to_string(textSize) + " bytes, and a SEMPQ has room for " + std::to_string(sempqTextRoom()) + ".\n\n" + sempq->help();
 			return false;
 		}
 

@@ -2151,6 +2151,25 @@ bool SEMPQWizard::buildCreationParams(SEMPQCreationParams &params, QString &erro
     return true;
 }
 
+bool SEMPQWizard::validateCurrentPage()
+{
+    if (!QWizard::validateCurrentPage()) {
+        return false;
+    }
+    if (currentPage() != pluginPage) {
+        return true;
+    }
+
+    SEMPQCreationParams params;
+    QString errorMessage;
+    CoreMessage problem;
+    if (buildCreationParams(params, errorMessage) && checkSEMPQParams(params, problem)) {
+        return true;
+    }
+    QMessageBox::critical(this, tr("The SEMPQ Can't Be Made"), errorMessage.isEmpty() ? coreMessageText(problem) : errorMessage);
+    return false;
+}
+
 void SEMPQCreationWorker::run()
 {
     // Create the progress callback (converts std::string to QString)

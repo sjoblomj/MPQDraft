@@ -87,6 +87,7 @@ add_mpqdraft_test(DescriptionTests tst_description.cpp ${SDK_SAMPLE_RCC} LIBRARI
 add_mpqdraft_test(CommandTests tst_commands.cpp LIBRARIES mpqdraft_commands)
 # Reading resources from Windows programs' and DLLs' files
 add_mpqdraft_test(PEResourceTests tst_peresources.cpp testpe.h LIBRARIES mpqdraft_sempq)
+add_mpqdraft_test(SEMPQParamsTests tst_sempqparams.cpp LIBRARIES mpqdraft_sempq)
 
 if(BUILD_GUI)
     # MPQDraft's translations and Qt's, built in as in MPQDraft, so the tests

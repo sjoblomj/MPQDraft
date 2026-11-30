@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <string>
 #include "tests/testhelpers.h"
+#include "sempq/SEMPQCreator.h"
 
 class CommandTests : public QObject
 {
@@ -219,6 +220,15 @@ private slots:
 			parser.GetMessage().c_str());
 		QCOMPARE(parser.GetSEMPQCommand().exeFileName, std::string());
 		QCOMPARE(parser.GetSEMPQCommand().targetFileName, std::string());
+	}
+
+	// A game's registry entry and file names take room in the SEMPQ too, beside the parameters
+	void sempqCountsTheGamesRegistryEntryWithTheParameters()
+	{
+		CommandParser parser;
+		QVERIFY(!parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
+			"--game", "starcraft", "--params", QString((int)sempqTextRoom() - 1, 'x')}));
+		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--params"), parser.GetMessage().c_str());
 	}
 
 	// Windows only runs a program whose name ends in .exe

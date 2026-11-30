@@ -407,44 +407,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 	params.mpqPath    = cmd.mpqPath;
 	params.iconPath   = cmd.iconPath;
 
-	// Set up target based on mode
-	switch (cmd.mode)
-	{
-		case SEMPQTargetMode::SupportedGame:
-		{
-			// Find the game by alias
-			const SupportedGame* game = nullptr;
-			const GameComponent* comp = nullptr;
-
-			if (!findGameByAlias(cmd.gameName, &game, &comp))
-			{
-				cliPrint("ERROR: Game alias '%s' not found\n", cmd.gameName.c_str());
-				return FALSE;
-			}
-
-			params.target = patchTargetForComponent(*game, *comp);
-			break;
-		}
-
-		case SEMPQTargetMode::CustomRegistry:
-			params.target.useRegistry = true;
-			params.target.registryKey = cmd.registryKey;
-			params.target.registryValue = cmd.registryValue;
-			params.target.valueIsFullPath = cmd.fullPath;
-			params.target.spawnFileName = cmd.exeFileName;
-			params.target.targetFileName = cmd.targetFileName;
-			break;
-
-		case SEMPQTargetMode::CustomTarget:
-			// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched, where the player has it
-			params.target = sempqTargetForPath(cmd.targetPath);
-			break;
-	}
-
-	// The command line's own, which start out as the game's (see CommandParser)
-	params.target.parameters = cmd.parameters;
-	params.target.shuntCount = cmd.shuntCount;
-	params.target.flags = sempqFlags(cmd);
+	params.target = sempqTarget(cmd);
 
 	// Load plugins. They stay loaded, and the files with their settings last, until the SEMPQ is made.
 	PluginManager pluginManager;

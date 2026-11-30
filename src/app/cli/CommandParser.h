@@ -9,6 +9,7 @@
 #pragma once
 #include <vector>
 #include <string>
+#include "core/PatchTarget.h"
 
 // Command types
 enum class CommandType {
@@ -77,6 +78,10 @@ struct SEMPQCommand {
 
 // The patching flags a SEMPQ command asks for, as the patcher takes them; see PatcherFlags.h
 unsigned long sempqFlags(const SEMPQCommand& cmd);
+
+// The program a SEMPQ command is for, and how it's started and patched, as the
+// SEMPQ keeps it. For a command the parser has taken, whose game is known.
+PatchTarget sempqTarget(const SEMPQCommand& cmd);
 
 class CommandParser
 {

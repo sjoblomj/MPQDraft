@@ -94,3 +94,9 @@ SEMPQBinaries sempqBinariesFromFiles(const std::string&, const std::string&)
 {
 	return SEMPQBinaries();
 }
+
+// Nothing is written here, so the files needn't be looked at
+bool checkSEMPQFiles(const SEMPQCreationParams&, CoreMessage&)
+{
+	return true;
+}

@@ -200,6 +200,32 @@ static bool CanBeReplaced(const std::string& path)
 	return true;
 }
 
+bool checkSEMPQFiles(const SEMPQCreationParams& params, CoreMessage& errorMessage)
+{
+	// The MPQ is optional, but if there is one, it has to be there
+	if (!params.mpqPath.empty())
+	{
+		const DWORD dwAttributes = GetFileAttributesA(params.mpqPath.c_str());
+		if (dwAttributes == INVALID_FILE_ATTRIBUTES || (dwAttributes & FILE_ATTRIBUTE_DIRECTORY))
+		{
+			errorMessage = CoreMessage(CoreMessageCode::MPQMissing, {utf8Path(params.mpqPath)});
+			return false;
+		}
+	}
+
+	if (IsOutputAnInput(params, errorMessage))
+		return false;
+
+	// Found out now, rather than once everything has been written
+	if (!CanBeReplaced(params.outputPath))
+	{
+		errorMessage = CoreMessage(CoreMessageCode::CantReplaceFile, {utf8Path(params.outputPath)});
+		return false;
+	}
+
+	return true;
+}
+
 SEMPQBinaries sempqBinariesFromFiles(const std::string& stubPath, const std::string& patcherDLLPath)
 {
 	SEMPQBinaries binaries;
@@ -218,96 +244,10 @@ bool SEMPQCreator::createSEMPQ(
 	CancellationCheck cancellationCheck,
 	CoreMessage& errorMessage)
 {
-	// Validate parameters
-	if (params.outputPath.empty())
-	{
-		errorMessage = CoreMessage(CoreMessageCode::OutputPathEmpty);
-		return false;
-	}
-
-	if (params.sempqName.empty())
-	{
-		errorMessage = CoreMessage(CoreMessageCode::SEMPQNameEmpty);
-		return false;
-	}
-
-	for (const std::string* path : {&params.outputPath, &params.mpqPath, &params.iconPath, &params.target.programPath})
-	{
-		if (!isPathShortEnough(*path))
-		{
-			errorMessage = CoreMessage(CoreMessageCode::PathTooLong, {utf8Path(*path)});
-			return false;
-		}
-	}
-
-	// Check the icon now, so that a bad one doesn't leave a partly written SEMPQ behind
-	// Its text is in English only, as IconFile's
-	std::string iconError;
-	if (!params.iconPath.empty() && !validateIconFile(params.iconPath, iconError))
-	{
-		errorMessage = CoreMessage::plain(iconError);
-		return false;
-	}
-
-	// MPQ is optional - but if specified, it must exist
-	bool hasMPQ = !params.mpqPath.empty();
-
-	const char* limitError = checkPatchLimits(hasMPQ ? 1 : 0, (DWORD)params.pluginModules.size(), params.pluginModules.data());
-	if (!limitError)
-		limitError = checkPatchFlags(params.target.flags, params.target.shuntCount);
-	if (limitError)
-	{
-		errorMessage = CoreMessage::plain(limitError);
-		return false;
-	}
-
-	// The stub unpacks each file by its plugin's number and its own, so of two with the same numbers, the second would get the first one's contents
-	for (size_t iModule = 0; iModule < params.pluginModules.size(); iModule++)
-	{
-		const MPQDRAFTPLUGINMODULE& module = params.pluginModules[iModule];
-		for (size_t iEarlier = 0; iEarlier < iModule; iEarlier++)
-		{
-			const MPQDRAFTPLUGINMODULE& earlier = params.pluginModules[iEarlier];
-			// The same file twice is no harm
-			if (earlier.dwComponentID == module.dwComponentID && earlier.dwModuleID == module.dwModuleID
-				&& _stricmp(earlier.szModuleFileName, module.szModuleFileName) != 0)
-			{
-				char szPlugin[16];
-				sprintf(szPlugin, "0x%08lX", (unsigned long)module.dwComponentID);
-				errorMessage = CoreMessage(CoreMessageCode::PluginFilesSameNumbers, {szPlugin, std::to_string((unsigned long)module.dwModuleID),
-					utf8Path(earlier.szModuleFileName), utf8Path(module.szModuleFileName)});
-				return false;
-			}
-		}
-	}
-
-	if (hasMPQ)
-	{
-		// Check if MPQ file exists
-		DWORD dwAttrib = GetFileAttributesA(params.mpqPath.c_str());
-		if (dwAttrib == INVALID_FILE_ATTRIBUTES || (dwAttrib & FILE_ATTRIBUTE_DIRECTORY))
-		{
-			errorMessage = CoreMessage(CoreMessageCode::MPQMissing, {utf8Path(params.mpqPath)});
-			return false;
-		}
-	}
-
-	if (IsOutputAnInput(params, errorMessage))
+	if (!checkSEMPQParams(params, errorMessage))
 		return false;
 
-	// A SEMPQ is a program, and Windows only runs it as one if its name says so
-	if (!hasExeExtension(params.outputPath))
-	{
-		errorMessage = CoreMessage(CoreMessageCode::OutputNotExe, {utf8Path(params.outputPath)});
-		return false;
-	}
-
-	// Found out now, rather than once everything has been written
-	if (!CanBeReplaced(params.outputPath))
-	{
-		errorMessage = CoreMessage(CoreMessageCode::CantReplaceFile, {utf8Path(params.outputPath)});
-		return false;
-	}
+	const bool hasMPQ = !params.mpqPath.empty();
 
 	UnfinishedSEMPQ unfinished;
 	if (!unfinished.create(params.outputPath))
@@ -727,28 +667,8 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 // Helper: Create STUBDATA structure from parameters
 static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
 {
-	// Validate parameters
-	if (params.sempqName.empty())
-	{
-		errorMessage = CoreMessage(CoreMessageCode::SEMPQNameEmpty);
-		return nullptr;
-	}
-
-	// Determine if we're using registry (built-in game) or custom path
+	// checkSEMPQParams has been through the parameters, so the target is one or the other, and has its file names
 	bool bUseRegistry = params.target.useRegistry;
-	bool bUseCustomPath = !params.target.programPath.empty();
-
-	if (!bUseRegistry && !bUseCustomPath)
-	{
-		errorMessage = CoreMessage(CoreMessageCode::NoTarget);
-		return nullptr;
-	}
-
-	if (bUseRegistry && bUseCustomPath)
-	{
-		errorMessage = CoreMessage(CoreMessageCode::BothTargets);
-		return nullptr;
-	}
 
     // Compute the size for the stub data. We need this for both verifying
     // that it will all fit, and so we can get all the offsets correct.
@@ -763,13 +683,6 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 	if (bUseRegistry)
 	{
 		// A built-in one
-		// The file names are added to the folder in the registry. When the registry has the program itself, there are none.
-		if (!params.target.valueIsFullPath && (params.target.targetFileName.empty() || params.target.spawnFileName.empty()))
-		{
-			errorMessage = CoreMessage(CoreMessageCode::RegistryFileNamesMissing);
-			return nullptr;
-		}
-
 		cbRegKeyName     = params.target.registryKey   .length() + 1;
 		cbRegValueName   = params.target.registryValue .length() + 1;
 
@@ -781,15 +694,8 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 		// Custom one
 		// Create the target path
 		targetDirectory = parentDirectory(params.target.programPath);
-		const char* lpszFileName = PathFindFileNameA(params.target.programPath.c_str());
-
-		if (!lpszFileName || !*lpszFileName)
-		{
-			errorMessage = CoreMessage(CoreMessageCode::TargetWithoutFileName);
-			return nullptr;
-		}
-
-		targetFileNameToUse = lpszFileName;
+		const size_t separator = findLastCharacterOf(params.target.programPath, "\\/", 0);
+		targetFileNameToUse = separator == std::string::npos ? params.target.programPath : params.target.programPath.substr(separator + 1);
 		// The program to patch is the one started, unless that's a launcher, which starts the game beside it
 		patchFileNameToUse = params.target.targetFileName.empty() ? targetFileNameToUse : params.target.targetFileName;
 		cbTargetPathName = targetDirectory.length() + 1;
@@ -806,12 +712,10 @@ static std::unique_ptr<BYTE[]> CreateStubDataFromParams(const SEMPQCreationParam
 			nArgsOffset       = nSpawnFileOffset  + cbSpawnFileName,
 			nStubSize = sizeof(STUBDATA) + nArgsOffset + cbArgs - nRegKeyOffset;
 
-	// Long parameters, or a long target or registry entry, can take more room than the stub has.
-	// In English, as MPQDraft's other limits.
-	if (nStubSize > STUBDATASIZE)
+	// checkSEMPQParams has found that it fits, by sempqTextSize, which has to agree
+	if (nStubSize > STUBDATASIZE || nStubSize - sizeof(STUBDATA) != sempqTextSize(params.target))
 	{
-		errorMessage = CoreMessage::plain("The SEMPQ's parameters, target and registry entry are too long: together they take "
-			+ std::to_string(nStubSize - sizeof(STUBDATA)) + " bytes, and a SEMPQ has room for " + std::to_string(SEMPQ_STRINGS_ROOM) + ".");
+		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"the stub's settings take another size than was checked"});
 		return nullptr;
 	}
 
