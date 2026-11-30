@@ -55,7 +55,7 @@ private slots:
 	{
 		startThenWait = true;
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"}, {mod}, {besideTests("TestPlugin2.dll")});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod}, {besideTests("TestPlugin2.dll")});
 		QCOMPARE(run.dwPatcherError, (DWORD)0);
 		QVERIFY(run.bStarted);
 		QVERIFY(!run.bFinishedWhenStarted);
@@ -65,9 +65,10 @@ private slots:
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 	}
 
-	void waitingForAGameThatEndsWithinTwoSecondsCountsAsFailure()
+	void waitingForAGameThatEndsTooSoonCountsAsFailure()
 	{
 		startThenWait = true;
+		shortestRunMs = 60000;
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
 		QVERIFY(run.bStarted);
 		QVERIFY(run.bFinished);
@@ -79,7 +80,7 @@ private slots:
 	{
 		startThenWait = true;
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:2500"}, {}, {besideTests("TestPlugin2.dll")});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bStarted);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("launch.thread"), QString::number(run.dwStartThread));
@@ -169,18 +170,19 @@ private slots:
 			CloseHandle(hSection);
 		};
 
-		QElapsedTimer timer;
-		timer.start();
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:3000"});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:1500"});
 		QVERIFY(run.bFinished);
-		QVERIFY2(timer.elapsed() >= 3000, "The patcher returned before the game had ended");
+		QVERIFY2(readReport().contains("finished"), "The patcher returned before the game had ended");
 	}
 
 	// --- The patcher's result -----------------------------------------------
 
-	// A very short run is taken to mean that something went wrong in the game
+	// A very short run is taken to mean that something went wrong in the game,
+	// when there's no report file to say whether it was patched: by default,
+	// one that ended within two seconds
 	void aGameEndingWithinTwoSecondsCountsAsFailure()
 	{
+		shortestRunMs = 0;
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
 		QVERIFY(run.bFinished);
 		QVERIFY(!run.bPatcherResult);
@@ -188,7 +190,25 @@ private slots:
 
 	void aGameRunningLongerCountsAsSuccess()
 	{
+		shortestRunMs = 0;
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:2500"});
+		QVERIFY(run.bFinished);
+		QVERIFY(run.bPatcherResult);
+	}
+
+	// The request can say how long is too short, which the tests use so as not to keep the game running
+	void aGameEndingSoonerThanTheRequestSaysCountsAsFailure()
+	{
+		shortestRunMs = 60000;
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "sleep:500"});
+		QVERIFY(run.bFinished);
+		QVERIFY(!run.bPatcherResult);
+	}
+
+	void aGameRunningAsLongAsTheRequestSaysCountsAsSuccess()
+	{
+		shortestRunMs = 1;
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
 		QVERIFY(run.bFinished);
 		QVERIFY(run.bPatcherResult);
 	}

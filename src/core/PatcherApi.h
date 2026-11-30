@@ -66,6 +66,10 @@ struct MPQDRAFTPATCHREQUEST
 	// The folder the debug log is written to, in the game's processes as in the
 	// one asking (optional: no log). See common/QDebug.h.
 	LPCSTR lpszDebugLogFolder;
+	// The shortest time, in milliseconds, a game has to run for to count as
+	// patched when nothing in the report file says whether it was (optional:
+	// 0 is two seconds). See "Why a patch fails" below.
+	DWORD dwShortestRunMs;
 };
 
 // A game that MPQDraftPatchStart has started, for MPQDraftPatchWait. Each start
@@ -95,9 +99,9 @@ typedef BOOL (WINAPI *MPQDraftPatchPtr)(IN const MPQDRAFTPATCHREQUEST *lpRequest
 // can't be used gives ERROR_INVALID_PARAMETER. With a report file, the game
 // counts as patched if the process the MPQs and plugins are for got them
 // loaded, however soon it ended. Without one, errors in the game are shown in
-// a window there, and the game counts as patched if it ran for two seconds, as
-// it also does if the game was started as the program to patch but left
-// nothing at all in the file.
+// a window there, and the game counts as patched if it ran for as long as the
+// request's dwShortestRunMs, as it also does if the game was started as the
+// program to patch but left nothing at all in the file.
 
 // Function pointer type for GetMPQDraftPlugin
 typedef BOOL (WINAPI *GetMPQDraftPluginPtr)(OUT IMPQDraftPlugin **lppMPQDraftPlugin);

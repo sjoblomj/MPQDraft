@@ -152,16 +152,18 @@ private slots:
 			QVERIFY(QFile::copy(besideTests(QString("kernel/full/") + lpszFile), inTemp(QString("helper/") + lpszFile)));
 		QVERIFY(QFile::copy(besideTests("kernel/full/DummyGame.exe"), inTemp("helper/Helper.exe")));
 
-		QElapsedTimer timer;
-		timer.start();
-		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "startexe:" + inTemp("helper/Helper.exe"), "sleep:6000"}, {}, {besideTests("TestPlugin2.dll")});
-		const qint64 elapsed = timer.elapsed();
+		// The helper runs on until it's told to end, after the game has
+		const QString goOn = inTemp("helper-goes-on");
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "startexe:" + inTemp("helper/Helper.exe"), "waitfor:" + goOn}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("startexe"), QString("1"));
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
-		QVERIFY2(elapsed < 4500, qPrintable(QString::number(elapsed)));
+		QCOMPARE(readReport().count("finished"), 1);
 
 		// The helper ends on its own, after the game
+		QFile file(goOn);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
 		QTRY_COMPARE_WITH_TIMEOUT(readReport().count("finished"), 2, 10000);
 	}
 
@@ -171,11 +173,10 @@ private slots:
 		gameName = "StarCraft.exe";
 		launcherName = "DummyGame.exe";
 		launcherSkipsGame = true;
-		QElapsedTimer timer;
-		timer.start();
-		const GameRun run = runGame("full", {"sleep:3000"}, {}, {besideTests("TestPlugin2.dll")});
+		const GameRun run = runGame("full", {"sleep:1000"}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(run.bFinished);
-		QVERIFY2(timer.elapsed() >= 3000, qPrintable(QString::number(timer.elapsed())));
+		// The launcher had ended
+		QCOMPARE(readReport().count("finished"), 1);
 	}
 
 	// --- Before the game starts -----------------------------------------------

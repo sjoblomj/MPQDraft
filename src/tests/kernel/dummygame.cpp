@@ -39,7 +39,9 @@
 //   loaddata:<file>  Loads a DLL as a data file with LoadLibraryExA, as a
 //                    game might to read its resources, and reports whether
 //                    that worked
-//   sleep:<ms>       Waits, to outlast the patcher's check for an early exit
+//   sleep:<ms>       Waits
+//   waitfor:<path>   Waits until that file exists, for at most 30 seconds, so
+//                    a test can say when the game goes on
 //   proc:<module>:<function>  Looks up a function with GetProcAddress, by name or
 //                    as #<ordinal>. The module is storm or kernel32. Reports
 //                    "found" or "null".
@@ -451,6 +453,11 @@ int main(int argc, char** argv)
 			report("writableexec", std::to_string(countWritableExecutableMemory()));
 		else if (name == "sleep")
 			Sleep(atoi(argument.c_str()));
+		else if (name == "waitfor")
+		{
+			for (const DWORD dwStart = GetTickCount(); GetFileAttributesA(argument.c_str()) == INVALID_FILE_ATTRIBUTES && GetTickCount() - dwStart < 30000;)
+				Sleep(50);
+		}
 		else if (name == "crash")
 		{
 			report("crashing", "1");

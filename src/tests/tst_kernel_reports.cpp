@@ -470,21 +470,22 @@ private slots:
 	// If the game can't write to the file, nothing says that it was patched. A game that then ran for a while isn't called a failure for that: it's judged by how long it ran, as when nothing collects the reports.
 	void aGameThatCannotNoteThatItWasPatchedIsJudgedByHowLongItRan_data()
 	{
-		QTest::addColumn<QStringList>("commands");
+		QTest::addColumn<int>("shortest");
 		QTest::addColumn<bool>("patched");
-		QTest::newRow("for a while") << QStringList({"read:patch.txt", "sleep:2500"}) << true;
-		QTest::newRow("for no time") << QStringList({"read:patch.txt"}) << false;
+		QTest::newRow("for long enough") << 1 << true;
+		QTest::newRow("for too short a time") << 60000 << false;
 	}
 
 	void aGameThatCannotNoteThatItWasPatchedIsJudgedByHowLongItRan()
 	{
-		QFETCH(QStringList, commands);
+		QFETCH(int, shortest);
 		QFETCH(bool, patched);
+		shortestRunMs = (DWORD)shortest;
 
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
 		const std::string reportFile = startCollecting();
 		QVERIFY(SetFileAttributesA(reportFile.c_str(), FILE_ATTRIBUTE_READONLY));
-		const GameRun run = runGame("full", QStringList({"open:" + writeBaseArchive()}) + commands, {mod});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
 		SetFileAttributesA(reportFile.c_str(), FILE_ATTRIBUTE_NORMAL);
 		const std::vector<GameReport> reports = finishCollecting(reportFile);
 
@@ -501,7 +502,7 @@ private slots:
 		launcherName = "Launcher.exe";
 		launcherSkipsGame = true;
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
-		const GameRun run = runGameCollecting("full", {"cwd", "sleep:2500"}, {mod});
+		const GameRun run = runGameCollecting("full", {"cwd"}, {mod});
 		QVERIFY(run.bFinished);
 		QVERIFY(!run.bPatcherResult);
 		QVERIFY2(ownErrors(run).contains("Nothing was patched"), qPrintable(ownErrors(run)));
@@ -525,7 +526,7 @@ private slots:
 	{
 		shuntCount = 1;
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
-		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"}, {mod});
+		const GameRun run = runGameCollecting("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
 		QVERIFY(!run.bPatcherResult);

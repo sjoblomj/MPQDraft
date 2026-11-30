@@ -19,7 +19,7 @@ private slots:
 	{
 		const QString mod = writeSEMPQMod();
 		adjustSEMPQ = [&](SEMPQCreationParams& params) { params.mpqPath = mod.toStdString(); };
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "read:patch.txt", "read:only-base.txt", "sleep:2500"});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "read:patch.txt", "read:only-base.txt"});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
 		QCOMPARE(run.value("read.only-base.txt"), QString("base-only"));
@@ -50,7 +50,7 @@ private slots:
 		QFETCH(int, length);
 		const QString mod = writeSEMPQMod();
 		adjustSEMPQ = [&](SEMPQCreationParams& params) { params.mpqPath = mod.toStdString(); };
-		QStringList commands = {"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"};
+		QStringList commands = {"open:" + writeBaseArchive(), "read:patch.txt"};
 		const int nPadding = length - commands.join(' ').size() - (int)strlen(" sleep:");
 		QVERIFY(nPadding > 0);
 		commands += "sleep:" + QString(nPadding, '0');
@@ -63,7 +63,7 @@ private slots:
 	// As a game started from its own shortcut is, and as MPQDraft starts it
 	void aSEMPQStartsTheGameInTheGamesFolder()
 	{
-		const GameRun run = runSEMPQ({"cwd", "sleep:2500"});
+		const GameRun run = runSEMPQ({"cwd"});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("cwd").toLower(), besideTests("kernel/full").toLower());
 	}
@@ -108,7 +108,7 @@ private slots:
 			params.target.programPath = inTemp("game/Diablo II.exe").toStdString();
 			params.target.targetFileName = "Game.exe";
 		};
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "read:patch.txt", "sleep:2500"});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "read:patch.txt"});
 		QVERIFY(!run.bHung);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
@@ -139,7 +139,7 @@ private slots:
 	void aSEMPQForAProgramByItsPathKeepsItsShuntCount()
 	{
 		adjustSEMPQ = [](SEMPQCreationParams& params) { params.target.shuntCount = 1; };
-		const GameRun run = runSEMPQ({"spawn", "open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		const GameRun run = runSEMPQ({"spawn", "open:" + writeBaseArchive()}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
 		QCOMPARE(run.value("game.depth"), QString("1"));
@@ -152,7 +152,7 @@ private slots:
 		QStringList left;
 		{
 			OwnTemporaryFolder temp(inTemp("temp"));
-			run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+			run = runSEMPQ({"open:" + writeBaseArchive()}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
 			left = temp.contents();
 		}
 		QVERIFY(run.bFinished);
@@ -173,7 +173,7 @@ private slots:
 			std::string commandLine = "\"" + besideTests("MPQDraft.exe").toStdString() + "\" patch --target \""
 				+ besideTests("kernel/full/DummyGame.exe").toStdString() + "\" --mpq \"" + mod.toStdString()
 				+ "\" --plugin \"" + besideTests("TestPlugin2.dll").toStdString()
-				+ "\" --params \"open:" + base.toStdString() + " read:patch.txt sleep:2500\"";
+				+ "\" --params \"open:" + base.toStdString() + " read:patch.txt\"";
 			STARTUPINFOA si = {};
 			si.cb = sizeof(si);
 			PROCESS_INFORMATION pi = {};
@@ -209,7 +209,7 @@ private slots:
 			params.target.programPath = inTemp("d2/Launcher.exe").toStdString();
 			params.target.targetFileName = "Game.exe";
 		};
-		const GameRun run = runSEMPQ({"spawnexe:" + inTemp("d2/Game.exe"), "open:" + writeBaseArchive(), "sleep:2500"},
+		const GameRun run = runSEMPQ({"spawnexe:" + inTemp("d2/Game.exe"), "open:" + writeBaseArchive()},
 			{module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("spawnexe"), QString("1"));
@@ -226,7 +226,7 @@ private slots:
 			findProgramInRegistry(params);
 			params.target.valueIsFullPath = true;
 		};
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
 		QVERIFY(run.bFinished);
 	}
 
@@ -237,7 +237,7 @@ private slots:
 			findProgramInRegistry(params);
 			params.target.spawnFileName = params.target.targetFileName = "DummyGame.exe";
 		};
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
 		QVERIFY(run.bFinished);
 	}
 
@@ -251,7 +251,7 @@ private slots:
 			findProgramInRegistry(params);
 			params.target.spawnFileName = params.target.targetFileName = "DummyGame.exe";
 		};
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
 		QVERIFY(run.bFinished);
 	}
 
@@ -259,7 +259,7 @@ private slots:
 	void aSEMPQAsksItsPluginsAboutTheGamesProgram()
 	{
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "ask");
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
 		QVERIFY(!run.bHung);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.values("canpatch.program"), QStringList({"DummyGame.exe"}));
@@ -272,7 +272,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
 		qputenv("MPQDRAFT_TEST_PREPARE_FILE", inTemp("prepared.txt").toLocal8Bit());
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
 		QVERIFY(!run.bHung);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("launch.pid"), 1);
@@ -284,7 +284,7 @@ private slots:
 
 	void aSEMPQRunsItsPlugins()
 	{
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
 		QVERIFY(!run.bHung);
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.report.count("plugin.initialized"), 1);
@@ -293,7 +293,7 @@ private slots:
 	// So that a plugin's DLL finds DLLs of its own beside it, and files keep their extensions
 	void aSEMPQUnpacksAPluginsFilesUnderTheirNames()
 	{
-		const GameRun run = runSEMPQ({"open:" + writeBaseArchive(), "sleep:2500"}, {
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()}, {
 			module(0x51440001, 0, besideTests("helped/TestPluginHelped.dll"), TRUE),
 			module(0x51440001, 1, besideTests("helped/TestHelper.dll"), FALSE)});
 		QVERIFY(!run.bHung);

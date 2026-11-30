@@ -163,7 +163,7 @@ private slots:
 	void theWizardStartsTheGameWithTheModAndThePlugins()
 	{
 		const QString base = writeArchive("base.mpq", "from-base");
-		enter("cwd open:" + base + " read:patch.txt sleep:2500", {writeArchive("mod.mpq", "from-mod")}, {"TestPlugin2.dll"});
+		enter("cwd open:" + base + " read:patch.txt", {writeArchive("mod.mpq", "from-mod")}, {"TestPlugin2.dll"});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
@@ -179,7 +179,7 @@ private slots:
 	// Waiting returns once the game has ended, not before
 	void waitingForTheGameLastsUntilItHasEnded()
 	{
-		enter("cwd sleep:2500");
+		enter("cwd");
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
@@ -233,7 +233,7 @@ private slots:
 	void aGameStoppedByAPluginIsNotAlsoCalledAFailure()
 	{
 		qputenv("MPQDRAFT_TEST_ABORT", "1");
-		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		enter("cwd", {}, {"TestPlugin2.dll"});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
@@ -266,7 +266,7 @@ private slots:
 	void whatAPluginReportsInTheGameIsToldOfOnceItHasEnded()
 	{
 		qputenv("MPQDRAFT_TEST_REPORTS", "1");
-		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		enter("cwd", {}, {"TestPlugin2.dll"});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
@@ -283,7 +283,7 @@ private slots:
 		qputenv("TMP", inTemp("temp").toLocal8Bit());
 		qputenv("TEMP", inTemp("temp").toLocal8Bit());
 
-		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		enter("cwd", {}, {"TestPlugin2.dll"});
 		{
 			PatchWizard wizard;
 			if (goToTheLastPage(wizard))
@@ -346,7 +346,7 @@ private slots:
 	void pluginsAreToldTheGameIsStartingOnTheWizardsThread()
 	{
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
-		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		enter("cwd", {}, {"TestPlugin2.dll"});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
@@ -359,7 +359,7 @@ private slots:
 	void aPluginThatIsNotReadyStopsTheGameFromStarting()
 	{
 		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
-		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		enter("cwd", {}, {"TestPlugin2.dll"});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
@@ -385,7 +385,7 @@ private slots:
 	void answeringNoToThePluginsWarningsDoesNotStartTheGame()
 	{
 		qputenv("MPQDRAFT_TEST_WARN", "1");
-		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		enter("cwd", {}, {"TestPlugin2.dll"});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
@@ -402,7 +402,7 @@ private slots:
 	void theWizardStaysOpenWhenTheGameCannotBeStarted()
 	{
 		qputenv("MPQDRAFT_TEST_PREPARE", "fail");
-		enter("cwd sleep:2500", {}, {"TestPlugin2.dll"});
+		enter("cwd", {}, {"TestPlugin2.dll"});
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();

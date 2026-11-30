@@ -221,6 +221,8 @@ static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpsz
 struct MPQDRAFTPATCHSESSION
 {
 	DWORD dwStartTick;
+	// How long the game has to run for to count as patched, when nothing in the report file says
+	DWORD dwShortestRunMs;
 	std::string program, target;
 	DWORD nShuntCount;
 	HANDLE hProcess;
@@ -325,6 +327,7 @@ extern "C" MPQDRAFTPATCHSESSION *WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATC
 	const std::string startFolder = request.lpszStartFolder ? request.lpszStartFolder : parentDirectory(request.lpszProgramPath);
 
 	lpSession->dwStartTick = GetTickCount();
+	lpSession->dwShortestRunMs = request.dwShortestRunMs ? request.dwShortestRunMs : 2000;
 	DWORD dwFailedAt = 0;
 
 	BOOL bRetVal = CreateAndPatchProcess(request.lpszProgramPath, &commandLine[0], NULL, NULL, FALSE, 0, NULL, startFolder.c_str(), &si, &processInfo,
@@ -380,7 +383,7 @@ extern "C" BOOL WINAPI MPQDraftPatchWait(IN MPQDRAFTPATCHSESSION *lpSession)
 	if (!lpszReportFile[0])
 	{
 		// Nothing collects what's reported in the game, which leaves the time it ran for: a very quick exit probably indicates injection failure, rather than the program closing normally
-		if (GetTickCount() - session->dwStartTick < 2000)
+		if (GetTickCount() - session->dwStartTick < session->dwShortestRunMs)
 			return FALSE;	// Doesn't look good
 
 		return TRUE;	// V
@@ -402,7 +405,7 @@ extern "C" BOOL WINAPI MPQDraftPatchWait(IN MPQDRAFTPATCHSESSION *lpSession)
 
 		case GAME_NOT_PATCHED:
 			// Nothing says that anything was patched, or why not. If the program we started is the one to patch, at once, then it did start, and if it also ran for a while, the likeliest reason is that it couldn't write to the file. That isn't called a failure: it's judged by how long it ran, as without a file.
-			if (!session->nShuntCount && !_stricmp(session->program.c_str(), session->target.c_str()) && GetTickCount() - session->dwStartTick >= 2000)
+			if (!session->nShuntCount && !_stricmp(session->program.c_str(), session->target.c_str()) && GetTickCount() - session->dwStartTick >= session->dwShortestRunMs)
 				return TRUE;
 
 			// Otherwise we say what we can

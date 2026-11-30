@@ -261,6 +261,11 @@ protected:
 	// report file, if they're set
 	std::string language, reportFile, debugLogFolder;
 	const MPQDRAFTHOST2* host = NULL;
+	// The shortest run that counts as patched when there's nothing in a report
+	// file to tell, which runGame's request has. A run of any length counts,
+	// so that a test needn't keep the game running for it; one that needs a
+	// game that ended early to count as failure says so.
+	DWORD shortestRunMs = 1;
 	// If set, runGame calls this on the test's thread once the patcher has been
 	// started, before waiting for the game to end
 	std::function<void()> whileGameRuns;
@@ -408,6 +413,7 @@ protected:
 		request.lpszReportFile = reportFile.empty() ? NULL : reportFile.c_str();
 		request.lpHost = host;
 		request.lpszDebugLogFolder = debugLogFolder.empty() ? NULL : debugLogFolder.c_str();
+		request.dwShortestRunMs = shortestRunMs;
 
 		GameRun run;
 		QScopedPointer<QThread> thread(QThread::create([&]() {
@@ -530,6 +536,7 @@ protected slots:
 		language.clear();
 		reportFile.clear();
 		debugLogFolder.clear();
+		shortestRunMs = 1;
 	}
 
 	// What the next games' requests have
