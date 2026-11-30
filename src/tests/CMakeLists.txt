@@ -11,6 +11,13 @@ if(NOT Qt${QT_VERSION_MAJOR}Test_FOUND)
     return()
 endif()
 
+# Most targets here, such as the test plugins, the fake Storms and the dummy
+# games, don't use Qt, so Qt's code generators are only on for the test programs
+# that do (add_mpqdraft_test), and C stays C
+set(CMAKE_AUTOMOC OFF)
+set(CMAKE_AUTOUIC OFF)
+set(CMAKE_AUTORCC OFF)
+
 if(CMAKE_CROSSCOMPILING AND NOT CMAKE_CROSSCOMPILING_EMULATOR)
     set(CMAKE_CROSSCOMPILING_EMULATOR wine)
 endif()
@@ -67,7 +74,15 @@ set_tests_properties(CrashedTestsFail PROPERTIES PASS_REGULAR_EXPRESSION "stoppe
 
 # What core asks of the system, and text in the system code page
 add_mpqdraft_test(SystemTests tst_system.cpp LIBRARIES mpqdraft_core)
-add_mpqdraft_test(DescriptionTests tst_description.cpp LIBRARIES mpqdraft_core)
+# With the SDK sample's description built in, as CI's Windows runner has no source tree
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/sdk_sample.qrc CONTENT
+    "<RCC><qresource prefix=\"/sdk\"><file alias=\"sampleplugin.ini\">${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/sample/sampleplugin.ini</file></qresource></RCC>\n" @ONLY)
+if(Qt6_FOUND)
+    qt6_add_resources(SDK_SAMPLE_RCC ${CMAKE_CURRENT_BINARY_DIR}/sdk_sample.qrc)
+else()
+    qt5_add_resources(SDK_SAMPLE_RCC ${CMAKE_CURRENT_BINARY_DIR}/sdk_sample.qrc)
+endif()
+add_mpqdraft_test(DescriptionTests tst_description.cpp ${SDK_SAMPLE_RCC} LIBRARIES mpqdraft_core)
 # Parsing the command line
 add_mpqdraft_test(CommandTests tst_commands.cpp LIBRARIES mpqdraft_commands)
 # Reading resources from Windows programs' and DLLs' files

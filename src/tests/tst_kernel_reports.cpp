@@ -549,6 +549,24 @@ private slots:
 			+ "\" --params \"open:" + writeBaseArchive() + " startupinfo\"", output);
 		QCOMPARE(readReport().value("startupinfo"), QString("0"));
 	}
+
+	// The command the plugin SDK's guide gives, with the options it lists, and the sample plugin
+	void theSDKGuidesCommandWorksWithTheSamplePlugin()
+	{
+		QString output;
+		const int exitCode = runCommandLine("patch --target \"" + besideTests("kernel/full/DummyGame.exe") + "\" --plugin \"" + besideTests("SamplePlugin.dll")
+			+ "\" --plugin-option filter=patch --plugin-option log_mpqs=no --plugin-option limit=all --plugin-log \"" + inTemp("plugin.log")
+			+ "\" --params \"open:" + writeBaseArchive() + " read:patch.txt read:only-base.txt\"", output);
+		QCOMPARE(exitCode, 0);
+		QVERIFY2(output.contains("[info] File log (sample plugin): Logging the files the game opens, in: "), qPrintable(output));
+		QVERIFY2(output.contains("[info] File log (sample plugin): Opened: patch.txt"), qPrintable(output));
+		QVERIFY2(!output.contains("Opened: only-base.txt"), qPrintable(output));
+		QVERIFY2(!output.contains("MPQ opened"), qPrintable(output));
+
+		QFile log(inTemp("plugin.log"));
+		QVERIFY(log.open(QIODevice::ReadOnly));
+		QVERIFY(log.readAll().contains("Opened: patch.txt"));
+	}
 };
 
 QTEST_GUILESS_MAIN(KernelReportsTests)

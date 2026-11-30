@@ -10,6 +10,7 @@
 // text. Reading them from a plugin's DLL is tested in tst_plugins.cpp.
 
 #include <QtTest>
+#include <QFile>
 #include <string>
 #include "core/PluginDescription.h"
 
@@ -43,6 +44,20 @@ private:
 	}
 
 private slots:
+	// The SDK's sample is what plugin authors start from, and its comment asks
+	// for it to be saved as UTF-8, which it has letters beyond ASCII to show
+	void theSDKSamplesDescriptionIsUTF8AndReads()
+	{
+		QFile file(":/sdk/sampleplugin.ini");
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const std::string text = file.readAll().toStdString();
+		QVERIFY(IsValidUtf8(text));
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse(text, description, error), error.c_str());
+		QCOMPARE(description.settings.size(), (size_t)3);
+	}
+
 	void theSmallestDescriptionHasAnIDAndAName()
 	{
 		PluginDescription description;
