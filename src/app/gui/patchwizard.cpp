@@ -1012,11 +1012,22 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
     // Show menu and handle action
     QAction *selectedAction = contextMenu.exec(gameList->mapToGlobal(pos));
     if (selectedAction == action) {
-        AppSettings::forgetApplication(appName);
-
-        // Refresh the game list
-        populateInstalledGames();
+        forgetApplication(appName);
     }
+}
+
+void TargetSelectionPage::forgetApplication(const QString &appName)
+{
+    const QString selected = gameList->currentItem() ? gameList->currentItem()->text() : QString();
+    AppSettings::forgetApplication(appName);
+    populateInstalledGames();
+
+    // The same game again, if it's still listed, as a supported game is after a reset
+    const QList<QListWidgetItem *> same = gameList->findItems(selected, Qt::MatchExactly);
+    if (!selected.isEmpty() && !same.isEmpty()) {
+        gameList->setCurrentItem(same.first());
+    }
+    emit completeChanged();
 }
 
 void TargetSelectionPage::onBrowseClicked()

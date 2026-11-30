@@ -58,6 +58,10 @@ public:
     int getShuntCount() const;
     bool useNoSpawning() const;
 
+    // Forgets a remembered application, as its menu does: a supported game is
+    // reset to how MPQDraft has it, and stays selected, and another is removed
+    void forgetApplication(const QString &appName);
+
     // Override to validate page completion
     bool isComplete() const override;
     void initializePage() override;

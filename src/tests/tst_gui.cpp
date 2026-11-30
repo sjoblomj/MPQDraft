@@ -324,6 +324,31 @@ private slots:
 		QVERIFY(items[0]->icon().isNull());
 	}
 
+	// Removing the selected application leaves nothing selected, so Next is
+	// disabled, rather than leading to a launch without a program
+	void removingTheSelectedApplicationLeavesThePageIncomplete()
+	{
+		const QString exe = tempDir.filePath("Removed.exe");
+		QFile file(exe);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
+		AppSettings::RememberedApplication application;
+		application.name = "Removed Game";
+		application.executablePath = exe;
+		AppSettings::rememberApplication(application);
+
+		TargetSelectionPage page;
+		QListWidget* games = child<QListWidget>(page, "gameList");
+		select(games, "Removed Game");
+		QVERIFY(page.isComplete());
+
+		QSignalSpy changed(&page, &QWizardPage::completeChanged);
+		page.forgetApplication("Removed Game");
+		QVERIFY(games->findItems("Removed Game", Qt::MatchExactly).isEmpty());
+		QVERIFY(!page.isComplete());
+		QVERIFY(changed.count() > 0);
+	}
+
 	// --- SEMPQ wizard: custom registry shunt count ---------------------------
 
 	void customRegistryShuntCountFollowsTheSelectedGame()
