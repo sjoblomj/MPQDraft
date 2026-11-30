@@ -1,11 +1,12 @@
 /*
     SEMPQWizard - Wizard for creating Self-Executing MPQ files
 
-    This wizard has 4 pages:
+    This wizard has 5 pages:
     0. Introduction
     1. SEMPQ settings (name, output, MPQ, icon)
     2. Select target executable
-    3. Select plugins
+    3. Select plugins (PluginPage, in pluginpage.h)
+    4. Progress, as the SEMPQ is made
 */
 
 #ifndef SEMPQWIZARD_H
@@ -137,7 +138,6 @@ private:
     QWidget *createCustomRegistryTab();
     QWidget *createCustomTargetTab();
 
-    bool isRegistryBased() const;
     void validateCustomPath();
     void updateExtendedRedirCheckbox();
     void updateCustomRegistryPlaceholders();
@@ -205,13 +205,9 @@ public:
 
     void startCreation();
 
-signals:
-    void creationFinished(bool success, const QString& message);
-
 private slots:
     void onProgressUpdate(int progress, const QString& statusText);
     void onCreationComplete(bool success, const QString& message);
-    void onCancelClicked();
 
 private:
     QLabel *statusLabel;
@@ -220,15 +216,11 @@ private:
     QTextEdit *progressLog;
 
     bool creationComplete;
-    bool creationSuccess;
-    QString resultMessage;
-    bool cancelRequested;
 
     SEMPQCreationWorker *worker;
 
     // Progress tracking
     QStringList pluginNames;
-    int currentPluginIndex;
     bool hasMPQ;  // Whether an MPQ file was specified
     int lastLoggedProgress = -1;  // The progress the log was last drawn for
 

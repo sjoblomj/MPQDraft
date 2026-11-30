@@ -110,7 +110,6 @@ public:
 	}
 };
 
-// Helper for case-insensitive string comparison
 // With a shunt count, the game is only patched once it has restarted itself, and with --no-spawning the game it restarts as isn't reached
 static const std::string noSpawningWithShuntCountError =
 	"Error: --no-spawning can't be used with a shunt count (--shunt-count). With a shunt count, the game is only patched once it has restarted itself, and the game it restarts as wouldn't be patched.\n\n";

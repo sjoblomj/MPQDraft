@@ -810,9 +810,9 @@ void PluginPage::onConfigureClicked()
         return;
     }
 
-    // Get the native window handle for the plugin to use
-    // This is how we bridge Qt and the Windows plugin API
-    void *hwnd = (void*)winId();
+    // The wizard's own window, for the plugin's dialog to belong to. The page's winId() would make the page,
+    // and every widget above it, native windows of their own.
+    void *hwnd = (void*)window()->winId();
 
     // Delegate to PluginManager
     if (!pluginManager->configurePlugin(pluginKey(pluginPath), hwnd)) {

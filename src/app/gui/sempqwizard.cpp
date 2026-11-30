@@ -634,8 +634,8 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
 
     // Now that all widgets are created, connect the signals
     connect(tabWidget, &QTabWidget::currentChanged, this, &SEMPQTargetPage::onTabChanged);
+    // Only the custom registry's: a custom target has no game's default to warn about changing
     connect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
-    connect(customTargetExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
 
     // Connect field changes to save settings
     connect(gameList, &QListWidget::currentRowChanged, this, &SEMPQTargetPage::saveSettings);
@@ -1217,12 +1217,6 @@ QWidget *SEMPQTargetPage::createSupportedGamesTab()
     return supportedGamesTab;
 }
 
-bool SEMPQTargetPage::isRegistryBased() const
-{
-    int index = tabWidget->currentIndex();
-    return (index == 0 || index == 1);  // Tab 0: Supported Games, Tab 1: Custom Registry
-}
-
 SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
 {
     SEMPQTargetSettings settings;
@@ -1741,10 +1735,7 @@ void SEMPQTargetPage::onPasteTargetFileClicked()
 SEMPQProgressPage::SEMPQProgressPage(QWidget *parent)
     : QWizardPage(parent)
     , creationComplete(false)
-    , creationSuccess(false)
-    , cancelRequested(false)
     , worker(nullptr)
-    , currentPluginIndex(-1)
     , hasMPQ(true)
 {
     setTitle(tr("Creating SEMPQ"));
@@ -1817,9 +1808,6 @@ void SEMPQProgressPage::initializePage()
 {
     // Reset state
     creationComplete = false;
-    creationSuccess  = false;
-    cancelRequested  = false;
-    resultMessage.clear();
     hasMPQ = true;  // Default to true, will be updated below
 
     progressBar ->setValue(0);
@@ -1828,7 +1816,6 @@ void SEMPQProgressPage::initializePage()
     progressLog ->clear();
     lastLoggedProgress = -1;
     pluginNames.clear();
-    currentPluginIndex = -1;
 
     // Get the list of plugins from the plugin page and check if MPQ was specified
     for (int i = 0; i < wizard()->pageIds().count(); i++) {
@@ -1935,22 +1922,9 @@ void SEMPQProgressPage::startCreation()
     connect(worker, &SEMPQCreationWorker::progressUpdate,   this, &SEMPQProgressPage::onProgressUpdate);
     connect(worker, &SEMPQCreationWorker::creationComplete, this, &SEMPQProgressPage::onCreationComplete);
 
-    // Connect the wizard's Cancel button to the worker. Only once, however many times a SEMPQ is made.
-    QPushButton *cancelButton = qobject_cast<QPushButton*>(wizard()->button(QWizard::CancelButton));
-    if (cancelButton) {
-        connect(cancelButton, &QPushButton::clicked, this, &SEMPQProgressPage::onCancelClicked, Qt::UniqueConnection);
-    }
+    // Cancel needs nothing of its own here: QWizard's reject() runs cleanupPage, which stops the worker
 
     worker->start();
-}
-
-void SEMPQProgressPage::onCancelClicked()
-{
-    if (worker) {
-        worker->requestCancellation();
-        cancelRequested = true;
-        statusLabel->setText(tr("Cancelling operation..."));
-    }
 }
 
 void SEMPQProgressPage::rebuildProgressLog(int progress)
@@ -2042,8 +2016,6 @@ void SEMPQProgressPage::onProgressUpdate(int progress, const QString& /*statusTe
 void SEMPQProgressPage::onCreationComplete(bool success, const QString& message)
 {
     creationComplete = true;
-    creationSuccess  = success;
-    resultMessage    = message;
 
     // Restore window title (i.e. remove percentage)
     wizard()->setWindowTitle(tr("MPQDraft SEMPQ Wizard"));
