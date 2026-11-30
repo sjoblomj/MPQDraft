@@ -9,9 +9,11 @@
 #include <windows.h>
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "common/QDebug.h"
 #include "dll/Patcher.h"
 #include "core/PatcherApi.h"
+#include "core/PatcherLimits.h"
 #include "common/QInjectDLL.h"
 
 // The maximum length of a patch context name
@@ -190,14 +192,41 @@ BOOL DuplicatePatchContextInChild(
 		&rhChildContext, 0, FALSE, DUPLICATE_SAME_ACCESS);
 }
 
-MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext)
+// Whether a string in the context ends within its array
+template <size_t nSize>
+static bool EndsWithin(const char (&szText)[nSize])
+{
+	return memchr(szText, '\0', nSize) != NULL;
+}
+
+const MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext)
 {
 	assert(hContext);	// NULL if invalid
 
-	return (MPQDRAFTPATCHCONTEXT *)MapViewOfFile(hContext, FILE_MAP_WRITE, 0, 0, 0);
+	const MPQDRAFTPATCHCONTEXT *lpContext = (const MPQDRAFTPATCHCONTEXT *)MapViewOfFile(hContext, FILE_MAP_READ, 0, 0, 0);
+	if (!lpContext)
+		return NULL;
+
+	// What's mapped, which the context's own size has to fit in
+	MEMORY_BASIC_INFORMATION memory;
+	const SIZE_T nMapped = VirtualQuery(lpContext, &memory, sizeof(memory)) ? memory.RegionSize : 0;
+	const ULONGLONG nSize = nMapped >= sizeof(MPQDRAFTPATCHCONTEXT) ? lpContext->dwSize : 0;
+	const bool bValid = nSize >= sizeof(MPQDRAFTPATCHCONTEXT) && nSize <= nMapped
+		&& lpContext->nPatchMPQs <= MAX_PATCH_MPQS
+		&& (ULONGLONG)lpContext->dwMPQNamesOffset + (ULONGLONG)lpContext->nPatchMPQs * MPQDRAFT_MAX_PATH <= nSize
+		&& (ULONGLONG)lpContext->dwModulesOffset + (ULONGLONG)lpContext->nModules * sizeof(MPQDRAFTPLUGINMODULE) <= nSize
+		&& EndsWithin(lpContext->szTargetPath) && EndsWithin(lpContext->szMPQDraftDir) && EndsWithin(lpContext->szLanguage)
+		&& EndsWithin(lpContext->szReportFile) && EndsWithin(lpContext->szDebugLogFolder) && EndsWithin(lpContext->szRunningName);
+	if (!bValid)
+	{
+		QDebugWriteEntry("OpenContextHandle : The patch context isn't valid");
+		UnmapViewOfFile(lpContext);
+		return NULL;
+	}
+	return lpContext;
 }
 
-void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext)
+void CloseContext(IN HANDLE hContext, IN const MPQDRAFTPATCHCONTEXT *lpContext)
 {
 	assert(hContext);
 	assert(lpContext);

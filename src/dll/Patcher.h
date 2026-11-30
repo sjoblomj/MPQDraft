@@ -99,10 +99,10 @@ BOOL DuplicatePatchContextInChild(
 	OUT HANDLE &rhChildContext
 );
 
-// Opens the patch context by mapping the injected HANDLE into the address space. This is used inside patched processes. Returns NULL on failure.
-MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext);
+// Opens the patch context by mapping the injected HANDLE into the address space, to read only, as nothing writes it once it's made. This is used inside patched processes. The context comes from the same build of MPQDraft, which injected this DLL, so it's trusted as to its layout, but it's checked once here, so that what's used of it stays inside it: its counts are within the patcher's limits, and its arrays and strings within its size. Returns NULL on failure, or if the check fails.
+const MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext);
 // Closes everything associated with the patch context - the HANDLE to the context mapping, and the mapping itself.
-void CloseContext(IN HANDLE hContext, IN MPQDRAFTPATCHCONTEXT *lpContext);
+void CloseContext(IN HANDLE hContext, IN const MPQDRAFTPATCHCONTEXT *lpContext);
 // Waits for the game to end: for every process of the game's program, and every one started before the game, such as a launcher, that began with us to close, so that we can return to the caller (MPQDraft itself). Other programs the game starts, such as a helper that runs on after it, aren't waited for. Each process that's waited for holds the event CreatePatchContext made, by the name in the context's szRunningName, and the caller must have closed its own handle to it.
 void WaitForContextClose(IN LPCSTR lpszRunningName);
 
