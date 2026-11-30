@@ -164,10 +164,18 @@ public:
 	std::string path;
 };
 
+// A path for LoadLibraryEx, which adds ".dll" to a file name without an extension, as the unfinished SEMPQ's is, unless it ends in a dot
+static std::string libraryPath(const std::string& path)
+{
+	const size_t nameStart = findLastCharacterOf(path, "\\/", 0);
+	const std::string name = nameStart == std::string::npos ? path : path.substr(nameStart + 1);
+	return findLastCharacterOf(name, ".", 0) == std::string::npos ? path + "." : path;
+}
+
 bool isSEMPQFile(const std::string& path)
 {
 	// Loaded for its resources only, so nothing in it is run. As an image, only the program at the start of the file is mapped, and not the MPQ after it, however large that is.
-	HMODULE hFile = LoadLibraryExA(path.c_str(), NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE);
+	HMODULE hFile = LoadLibraryExA(libraryPath(path).c_str(), NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE);
 	if (!hFile)
 		return false;
 
@@ -363,7 +371,7 @@ static DWORD GetStubDataWriteOffset(const std::string& stubFileName)
 		return 0;
 
 	// Load the stub as a data file
-	HMODULE hStub = LoadLibraryExA(stubFileName.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	HMODULE hStub = LoadLibraryExA(libraryPath(stubFileName).c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
 	if (!hStub)
 		return 0;
 
@@ -925,7 +933,7 @@ static BOOL CALLBACK AddExistingResourcesByName(HMODULE hModule, LPCSTR lpszType
 // The icons a program has, and their images, in every language
 static bool FindIconResources(const std::string& filePath, std::vector<ExistingResource>& resources)
 {
-	HMODULE hProgram = LoadLibraryExA(filePath.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	HMODULE hProgram = LoadLibraryExA(libraryPath(filePath).c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
 	if (!hProgram)
 		return false;
 
