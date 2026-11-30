@@ -9,6 +9,7 @@
 #include "core/GameLauncher.h"
 #include "common/FunctionCast.h"
 #include "core/PatchLimits.h"
+#include "core/LaunchErrors.h"
 #include <string.h>
 
 std::string describeLaunchProblem(LaunchOutcome outcome, const std::vector<GameReport>& reports, const LaunchProblemTexts& texts)

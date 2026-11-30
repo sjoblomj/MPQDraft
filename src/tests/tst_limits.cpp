@@ -19,6 +19,7 @@
 #include <vector>
 #include "tests/testhelpers.h"
 #include "core/PatchLimits.h"
+#include "core/LaunchErrors.h"
 #include "core/PatcherApi.h"
 #include "core/PatcherFlags.h"
 #include "core/PatcherLimits.h"

@@ -89,6 +89,12 @@ endfunction()
 function(configure_windows_target target)
     target_link_libraries(${target} PRIVATE mpqdraft_headers)
     mpqdraft_warnings(${target})
+    # Without the time of linking in the headers, the same source gives the same
+    # files, as long as the date in the version information is the same, which
+    # a release takes from its tag, and string(TIMESTAMP) from SOURCE_DATE_EPOCH
+    if(MINGW)
+        target_link_options(${target} PRIVATE -Wl,--no-insert-timestamp)
+    endif()
     if(MSVC)
         # In the build directory itself, not a folder for each configuration, so
         # MPQDraft.rc finds the patcher DLL and the stub where the MinGW build has them
@@ -114,6 +120,7 @@ set(MPQDRAFT_CORE_SOURCES
     core/GameReports.cpp
     core/LaunchPaths.cpp
     core/ModuleNames.cpp
+    core/LaunchErrors.cpp
     core/PatchLimits.cpp
     core/PatchTarget.cpp
     core/PEResources.cpp
