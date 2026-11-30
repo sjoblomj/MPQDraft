@@ -161,7 +161,7 @@ void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN LPCSTR
 // Adds the functions that show windows to the hooks
 void AddWindowHooks(IN OUT IMPORTHOOKLIST &list)
 {
-	HMODULE hUser32 = GetModuleHandleA("User32.dll");
+	// User32, as FindWindowFunctions found it
 	AddImportHook(list, hUser32, "CreateWindowExA", fnCreateWindowExA, FunctionCast<FARPROC>(PatchCreateWindowExA));
 	AddImportHook(list, hUser32, "CreateWindowExW", fnCreateWindowExW, FunctionCast<FARPROC>(PatchCreateWindowExW));
 	AddImportHook(list, hUser32, "ShowWindow", fnShowWindow, FunctionCast<FARPROC>(PatchShowWindow));
@@ -418,11 +418,7 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	if (g_hooks.nHookedFunctions)
 	{
 		FARPROC pfnReal = GetProcAddress(hModule, lpProcName);
-#ifdef __GNUC__
 		void *lpCaller = __builtin_return_address(0);
-#else
-		void *lpCaller = NULL;
-#endif
 		FARPROC pfnHook = pfnReal ? FindPluginHook(hModule, pfnReal, lpCaller) : NULL;
 		if (pfnHook)
 			return pfnHook;

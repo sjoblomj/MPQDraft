@@ -47,54 +47,10 @@ struct LOADERSTACKFRAME
 
 // The loader function that gets injected into the target process. This function cannot call any functions outside itself and the ones pointers are stored to in the loader data, as any external references will not be copied into the target process. The problem of dependencies is also the reason we must use hand-coded assembly for this function.
 // ** NOT 64-BIT COMPATIBLE **
-#ifdef _MSC_VER
-void __declspec(naked) __stdcall LoaderFunction(IN const LOADERFUNCTIONPARAMS *lpParams)
-{
-	__asm {
-		push ebp
-		mov ebp, esp
-		pushad
-
-		// Call LoadLibraryA to load DLL
-		//int 3	// Uncomment this for debugging of the loader function
-		mov ebx, lpParams
-		lea edx, [ebx]LOADERFUNCTIONPARAMS.szDLLFilePath
-		push edx
-		call [ebx]LOADERFUNCTIONPARAMS.lpfnLoadLibraryA
-
-		test eax, eax
-		jne LibraryLoaded
-
-KillProcess:
-		// Couldn't load library. Call ExitProcess with GetLastError value
-		call [ebx]LOADERFUNCTIONPARAMS.lpfnGetLastError
-		push eax
-		call [ebx]LOADERFUNCTIONPARAMS.lpfnExitProcess
-
-LibraryLoaded:	// Now call the patcher entry point, if applicable
-		cmp [ebx]LOADERFUNCTIONPARAMS.nPatcherOffset, 0
-		je Done
-		lea ecx, [ebx]LOADERFUNCTIONPARAMS.byPatcherData
-		add ecx, (PATCHER_DATA_ALIGNMENT - 1)	// Align the data on a 16 byte boundary
-		and ecx, ~(PATCHER_DATA_ALIGNMENT - 1)
-		mov edx, [ebx]LOADERFUNCTIONPARAMS.nPatcherDataLen
-		add eax, [ebx]LOADERFUNCTIONPARAMS.nPatcherOffset
-		push edx
-		push ecx
-		call eax
-
-		test eax, eax
-		je KillProcess
-
-Done:
-		// Return to the target thread
-		popad
-		mov esp, ebp
-		pop ebp
-		ret size LPCVOID	// Pop the parameter
-	};
-}
-#else
+// Written for GCC (MinGW), with which the patcher is built, for 32-bit x86
+#if !defined(__GNUC__) || !defined(__i386__)
+#error "The loader is only written for GCC (MinGW) for 32-bit x86"
+#endif
 // GCC version with AT&T syntax inline assembly
 // The assembly reads lpParams from the stack itself
 void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOADERFUNCTIONPARAMS *lpParams __attribute__((unused)))
@@ -153,7 +109,6 @@ void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOA
 		  [align_mask]       "i" (~(PATCHER_DATA_ALIGNMENT - 1))
 	);
 }
-#endif
 
 // This helper function attempts to find the true location of a given function. This is necessary because compilers will, in various circumstances, generate call stubs in place of the actual functions, and attempts to get a function address will actually get the address of the stub function. This can be easily demonstrated with incremental linking in VC++: the address returned by LoaderFunction will actually be to a JMP rel32 stub. Since we're injecting the loader function into a foreign process, we have to get the function, and not its call stub.
 // ** NOT 64-BIT COMPATIBLE **

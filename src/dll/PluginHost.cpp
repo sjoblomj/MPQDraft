@@ -45,7 +45,6 @@ static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN
 
 
 
-#if defined(__GNUC__) && defined(__i386__)
 EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, IN void *lpFrame, IN CONTEXT *lpContext, IN void * /*lpDispatcherContext*/)
 {
 	// Called again when the stack is unwound past the call, which isn't a crash
@@ -64,7 +63,6 @@ EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, I
 	TerminateProcess(GetCurrentProcess(), lpRecord->ExceptionCode);
 	return ExceptionContinueSearch;
 }
-#endif
 
 
 
@@ -271,11 +269,7 @@ static void WaitForDebugger()
 
 	QDebugWriteEntry("WaitForDebugger : A debugger has attached");
 	// Our own breakpoint rather than DebugBreak's, so that the debugger stops here and not inside Windows
-#ifdef _MSC_VER
-	__debugbreak();
-#else
 	__asm__ __volatile__("int3");
-#endif
 }
 
 // Loads and initializes the plugins. lpbStoppedByPlugin is set if a new-style plugin's InitializePlugin failed, which means the plugin wants the game stopped, and has told the user why.

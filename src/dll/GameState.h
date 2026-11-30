@@ -24,6 +24,15 @@
 #ifndef GAMESTATE_H
 #define GAMESTATE_H
 
+// The patcher is only built with GCC (MinGW) for 32-bit x86. CPluginCall's
+// exception frames, the caller of GetProcAddress in its hook, and the loader
+// injected into the game are written for it, and with another compiler the
+// patcher couldn't say which plugin crashed, nor keep a plugin's own lookups
+// from its hooks.
+#if !defined(__GNUC__) || !defined(__i386__)
+#error "The patcher is only built with GCC (MinGW) for 32-bit x86"
+#endif
+
 #include <windows.h>
 #include <tlhelp32.h>
 #include <assert.h>
@@ -37,6 +46,7 @@
 #include "dll/MPQDraftDLL.h"
 #include "dll/CrashLog.h"
 #include "core/PatchLimits.h"
+#include "core/LaunchErrors.h"
 #include "core/PluginLoader.h"
 #include "core/TextEncoding.h"
 #include "core/GameData.h"
@@ -183,7 +193,7 @@ struct PROCESSPATCH
 {
 	// The patch context, constant until MPQDraftTerminate closes it, after which it's NULL. The hooks don't read it, as they can still be called then.
 	HANDLE hPatchContext = NULL;
-	MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
+	const MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
 	// Whether the game is patched in this process only, from the context's MPQD_NO_SPAWNING
 	BOOL bNoSpawning = FALSE;
 
@@ -203,7 +213,6 @@ struct PROCESSPATCH
 	BOOL bLoadPlugins = FALSE;
 	// Whether reads that name an archive are sent through the priority chain instead. Only when loading MPQs, as it's there so that ours win.
 	BOOL bRedirectReads = FALSE;
-	BOOL bHideFailureMessage = FALSE;
 
 	// The file that collects what the plugins and we ourselves report, copied from the patch context. Empty if nothing collects the reports.
 	char szReportFile[MPQDRAFT_MAX_PATH] = "";
@@ -235,8 +244,8 @@ struct STORMSTATE
 	SFileOpenFileAsArchivePtr SFileOpenFileAsArchive = NULL;
 	SFileOpenPathAsArchivePtr SFileOpenPathAsArchive = NULL;
 
-	// Blizzard did something really evil in Diablo II and Warcraft III: the ordinals of new functions in Storm got out of sync. Thus we have two sets of ordinals for this one - the initial value is the one for Warcraft III.
-	DWORD nLoadFileEx2Ord = 0x124;	// 0x122 for Diablo 2
+	// SFileLoadFileEx2's ordinal in Warcraft III's Storm. Diablo II's has it as 0x122, as the ordinals of Storm's newer functions differ between the two, and that one isn't looked for: the check that told the two Storms apart, by their base address, was never called.
+	DWORD nLoadFileEx2Ord = 0x124;
 };
 extern STORMSTATE g_storm;
 
@@ -402,19 +411,15 @@ public:
 	{
 		m_frame.iPlugin = iPlugin;
 		m_frame.lpszCall = lpszCall;
-#if defined(__GNUC__) && defined(__i386__)
 		NT_TIB *lpTib = (NT_TIB *)NtCurrentTeb();
 		m_frame.record.Next = lpTib->ExceptionList;
 		m_frame.record.Handler = (PEXCEPTION_ROUTINE)PluginCallHandler;
 		lpTib->ExceptionList = &m_frame.record;
-#endif
 	}
 
 	~CPluginCall()
 	{
-#if defined(__GNUC__) && defined(__i386__)
 		((NT_TIB *)NtCurrentTeb())->ExceptionList = m_frame.record.Next;
-#endif
 	}
 
 private:
