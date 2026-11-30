@@ -170,17 +170,6 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
     return result;
 }
 
-std::string locateInstalledProgram(const GameComponent& component) {
-    for (const SupportedGame& game : getSupportedGames()) {
-        for (const GameComponent& candidate : game.components) {
-            if (candidate.targetFileName == component.targetFileName && candidate.aliases == component.aliases) {
-                return locateComponent(game.registryKey, game.registryValue, component.targetFileName);
-            }
-        }
-    }
-    return std::string();
-}
-
 static std::string lowerCase(std::string text) {
     for (char& c : text) {
         if (c >= 'A' && c <= 'Z') {

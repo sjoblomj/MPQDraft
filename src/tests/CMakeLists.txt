@@ -92,6 +92,8 @@ add_mpqdraft_test(StubDataTests tst_stubdata.cpp LIBRARIES mpqdraft_sempq)
 add_mpqdraft_test(SEMPQTargetTests tst_sempqtarget.cpp LIBRARIES mpqdraft_sempq)
 # The table of supported games
 add_mpqdraft_test(GameDataTests tst_gamedata.cpp LIBRARIES mpqdraft_core)
+# What plugins are told they'll be used with
+add_mpqdraft_test(ReadinessTests tst_readiness.cpp LIBRARIES mpqdraft_core)
 
 if(BUILD_GUI)
     # MPQDraft's translations and Qt's, built in as in MPQDraft, so the tests

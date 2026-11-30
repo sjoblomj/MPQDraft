@@ -64,9 +64,6 @@ std::string launchedGameFileName(const std::string& programPath);
 // on the player's computer.
 std::string launcherGameFileName(const std::string& programPath);
 
-// The program of a supported game's component as installed on this computer, in
-// UTF-8, found through its game's registry entry, or an empty string if it isn't
-std::string locateInstalledProgram(const GameComponent& component);
 
 // Get list of installed games (only games that are actually detected on the system)
 std::vector<const SupportedGame*> getInstalledGames();

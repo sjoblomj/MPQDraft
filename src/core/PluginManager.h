@@ -21,6 +21,7 @@
 #include <set>
 #include <cstdint>
 #include "core/PatcherApi.h"
+#include "core/PatchTarget.h"
 #include "core/PluginDescription.h"
 
 class CPlugin;  // See PluginLoader.h
@@ -280,6 +281,12 @@ public:
 
         // Sets targetPath, and game and possibleGames from its file name
         void setProgram(const std::string &program);
+        // Sets them from what's about to be patched, or made a SEMPQ for: the
+        // program the MPQs and plugins are for, as the launcher or stub finds
+        // it here. A launcher without its game beside it is patched itself. A
+        // supported game's registry entry is that game, as it's installed
+        // here, if it is. Another registry entry is known by its file names.
+        void setTarget(const PatchTarget &target);
         // The games the program may be, for checkCompatibility: game alone, if it's known
         std::vector<std::string> gamesItMayBe() const;
     };

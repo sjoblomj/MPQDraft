@@ -15,6 +15,7 @@
 #include "core/PluginSettings.h"
 #include "core/System.h"
 #include "core/GameData.h"
+#include "core/GameDetection.h"
 #include "core/PatcherLimits.h"
 #include <algorithm>
 #include <cstring>
@@ -410,4 +411,51 @@ bool PluginManager::prepare(const std::vector<std::string> &selection, Readiness
     }
     prepared.modules = modules;
     return true;
+}
+
+// Whether two file names are the same but for the case of ASCII letters, as Windows takes them
+static bool sameFileName(const std::string &first, const std::string &second) {
+    if (first.size() != second.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < first.size(); i++) {
+        const unsigned char a = (unsigned char)first[i], b = (unsigned char)second[i];
+        if ((a >= 'A' && a <= 'Z' ? a + 32 : a) != (b >= 'A' && b <= 'Z' ? b + 32 : b)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void PluginManager::ReadinessInput::setTarget(const PatchTarget &target) {
+    if (!target.useRegistry) {
+        // The game beside a launcher, unless it isn't there, as the launcher and stub do
+        const std::string patched = targetProgramPath(target);
+        setProgram(target.targetFileName.empty() || fileExists(patched) ? patched : target.programPath);
+        return;
+    }
+
+    // A supported game's, which is found here as the stub finds it on the player's computer
+    if (!target.valueIsFullPath) {
+        for (const SupportedGame &supported : getSupportedGames()) {
+            if (supported.registryKey != target.registryKey || supported.registryValue != target.registryValue) {
+                continue;
+            }
+            for (const GameComponent &component : supported.components) {
+                if (!component.aliases.empty() && sameFileName(component.fileName, target.spawnFileName)
+                    && sameFileName(component.targetFileName, target.targetFileName)) {
+                    game = component.aliases[0];
+                    possibleGames.clear();
+                    if (!utf8ToAnsi(locateComponent(supported.registryKey, supported.registryValue, component.targetFileName), targetPath)) {
+                        targetPath.clear();
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    // Only its file name, as the folder the registry has is the player's
+    setProgram(target.valueIsFullPath ? std::string() : target.targetFileName);
+    targetPath.clear();
 }

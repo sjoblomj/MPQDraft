@@ -2051,10 +2051,10 @@ void SEMPQCreationWorker::requestCancellation()
     cancelRequested = true;
 }
 
-// Converts the UTF-8 text in params. On failure, returns the text that couldn't be converted.
-static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupportedText)
+// Converts the UTF-8 text in the target. On failure, returns the text that couldn't be converted.
+static bool convertTargetToAnsi(PatchTarget &target, QString &unsupportedText)
 {
-    for (std::string *text : {&params.sempqName, &params.target.parameters, &params.target.registryKey, &params.target.registryValue}) {
+    for (std::string *text : {&target.parameters, &target.registryKey, &target.registryValue}) {
         const QString original = QString::fromStdString(*text);
         if (!toAnsiText(original, *text)) {
             unsupportedText = original;
@@ -2062,8 +2062,32 @@ static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupporte
         }
     }
 
-    for (std::string *path : {&params.mpqPath, &params.iconPath, &params.outputPath, &params.target.spawnFileName,
-                              &params.target.targetFileName, &params.target.programPath}) {
+    for (std::string *path : {&target.spawnFileName, &target.targetFileName, &target.programPath}) {
+        const QString original = QString::fromStdString(*path);
+        if (!toAnsiPath(original, *path)) {
+            unsupportedText = original;
+            return false;
+        }
+    }
+    return true;
+}
+
+// Converts the UTF-8 text in params. On failure, returns the text that couldn't be converted.
+static bool convertParamsToAnsi(SEMPQCreationParams &params, QString &unsupportedText)
+{
+    if (!convertTargetToAnsi(params.target, unsupportedText)) {
+        return false;
+    }
+
+    for (std::string *text : {&params.sempqName}) {
+        const QString original = QString::fromStdString(*text);
+        if (!toAnsiText(original, *text)) {
+            unsupportedText = original;
+            return false;
+        }
+    }
+
+    for (std::string *path : {&params.mpqPath, &params.iconPath, &params.outputPath}) {
         const QString original = QString::fromStdString(*path);
         if (!toAnsiPath(original, *path)) {
             unsupportedText = original;
@@ -2197,29 +2221,12 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
             input.mpqs.push_back(mpq);
         }
 
-        const SEMPQTargetSettings target = targetPage->getTargetSettings();
-        if (target.mode == SEMPQTargetMode::SupportedGame && target.component) {
-            if (!target.component->aliases.empty()) {
-                input.game = target.component->aliases[0];
-            }
-            toAnsiPath(QString::fromStdString(locateInstalledProgram(*target.component)), input.targetPath);
-        } else if (target.mode == SEMPQTargetMode::CustomTarget) {
-            // The settings hold the path in UTF-8
-            if (toAnsiPath(QString::fromStdString(target.programPath), input.targetPath)) {
-                // The game itself, when it's started through a launcher
-                input.targetPath = patchTargetForProgram(input.targetPath);
-            }
-            if (input.targetPath.empty()) {
-                // Only its file name is needed
-                input.setProgram(target.programPath);
-                input.targetPath.clear();
-            } else {
-                input.setProgram(input.targetPath);
-            }
-        } else {
-            // Only its file name, in the folder the registry has
-            input.setProgram(target.targetFileName);
-            input.targetPath.clear();
+        // The target as the SEMPQ will have it. One that can't be made can't be told of either.
+        PatchTarget target;
+        CoreMessage unused;
+        QString unsupportedText;
+        if (buildSEMPQTarget(targetPage->getTargetSettings(), target, unused) && convertTargetToAnsi(target, unsupportedText)) {
+            input.setTarget(target);
         }
         return input;
     });

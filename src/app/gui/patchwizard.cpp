@@ -1099,9 +1099,10 @@ PatchWizard::PatchWizard(QWidget *parent)
     // The plugins are told what they'll be used with when the user presses Launch
     pluginPage->setReadinessInput([this]() {
         PluginManager::ReadinessInput input;
-        if (toAnsiPath(targetPage->getTargetPath(), input.targetPath)) {
-            // The game itself, when it's started through a launcher
-            input.setProgram(patchTargetForProgram(input.targetPath));
+        std::string program;
+        if (toAnsiPath(targetPage->getTargetPath(), program)) {
+            // As startPatch will patch it: a launcher's game, beside it
+            input.setTarget(patchTargetForPath(program));
         }
         // Higher up in the list takes priority, and the plugins get the lowest first
         const QStringList mpqs = mpqPage->getSelectedMPQs();
