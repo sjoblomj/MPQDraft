@@ -151,8 +151,8 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 	}
 
 	// New-style plugins have nothing to configure this way, so aren't loaded for it
-	PluginInfo *info = it->second;
-	if (info && !info->description.id.empty()) {
+	PluginInfo *info = it->second.get();
+	if (!info->description.id.empty()) {
 		return true;
 	}
 	if (!ensureLoaded(info)) {
@@ -180,22 +180,19 @@ static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODU
     return info->pPlugin->GetModules(modules);
 }
 
-void freePluginInfo(PluginInfo *info) {
-    delete info->pPlugin;
-    freeLibrary(info->hDLLModule);
-    delete info;
+PluginInfo::~PluginInfo() {
+    delete pPlugin;
+    freeLibrary(hDLLModule);
 }
 
-
-
-bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) const {
+bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) {
     error.clear();
     auto it = loadedPlugins.find(path);
     if (it == loadedPlugins.end()) {
         error = CoreMessage(CoreMessageCode::PluginNotAdded);
         return false;
     }
-    PluginInfo *info = it->second;
+    PluginInfo *info = it->second.get();
     if (!ensureLoaded(info)) {
         error = info->loadError;
         return false;
@@ -230,22 +227,22 @@ bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRA
 }
 
 bool PluginManager::addPlugin(const std::string &path, CoreMessage &errorMessage) {
-    // Don't add duplicates - silently filter them out
-    if (loadedPlugins.find(path) != loadedPlugins.end() ||
-        failedPlugins.find(path) != failedPlugins.end()) {
-        return true;  // Already handled
+    // Added already: nothing to do, unless it was refused, which it is again, for the same reason
+    if (loadedPlugins.find(path) != loadedPlugins.end()) {
+        return true;
+    }
+    auto failed = failedPlugins.find(path);
+    if (failed != failedPlugins.end()) {
+        errorMessage = failed->second;
+        return false;
     }
 
-    // Try to load the plugin
-    PluginInfo *info = new PluginInfo();
+    std::unique_ptr<PluginInfo> info(new PluginInfo());
     std::string reason;
-    bool loadSuccess = LoadPluginInfo(path.c_str(), *info, reason);
-
-    if (!loadSuccess) {
-        delete info;
-        failedPlugins.insert(path);
+    if (!LoadPluginInfo(path.c_str(), *info, reason)) {
         errorMessage = CoreMessage(CoreMessageCode::FailedToLoadPlugin, {utf8Path(path)},
             {reason.empty() ? CoreMessage(CoreMessageCode::PluginNotLoadedReason) : CoreMessage::plain(reason)});
+        failedPlugins[path] = errorMessage;
         return false;
     }
 
@@ -258,111 +255,28 @@ bool PluginManager::addPlugin(const std::string &path, CoreMessage &errorMessage
         info->dwPluginID = nextComponentNumber++;
     }
 
-    // Add to our map
-    loadedPlugins[path] = info;
+    loadedPlugins[path] = std::move(info);
     return true;
 }
 
 bool PluginManager::removePlugin(const std::string &path) {
-    // Remove from loaded plugins map and clean up
-    auto it = loadedPlugins.find(path);
-    if (it != loadedPlugins.end()) {
-        PluginInfo *info = it->second;
-        freePluginInfo(info);
-        loadedPlugins.erase(it);
-        return true;
-    }
-
-    // Remove from failed plugins set if it's there
-    auto failedIt = failedPlugins.find(path);
-    if (failedIt != failedPlugins.end()) {
-        failedPlugins.erase(failedIt);
-        return true;
-    }
-
-    return false;
+    // Its plugin is deleted, and its DLL freed, with it
+    return loadedPlugins.erase(path) || failedPlugins.erase(path);
 }
 
 void PluginManager::clear() {
-    // Clean up all loaded plugins
-    for (auto &pair : loadedPlugins) {
-        PluginInfo *info = pair.second;
-        freePluginInfo(info);
-    }
     loadedPlugins.clear();
     failedPlugins.clear();
-}
-
-std::vector<std::string> PluginManager::getLoadedPlugins() const {
-    std::vector<std::string> result;
-    result.reserve(loadedPlugins.size());
-    for (const auto &pair : loadedPlugins) {
-        result.push_back(pair.first);
-    }
-    return result;
-}
-
-std::vector<std::string> PluginManager::getFailedPlugins() const {
-    std::vector<std::string> result;
-    result.reserve(failedPlugins.size());
-    for (const std::string &path : failedPlugins) {
-        result.push_back(path);
-    }
-    return result;
 }
 
 const PluginInfo* PluginManager::getPluginInfo(const std::string &path) const {
     auto it = loadedPlugins.find(path);
     if (it != loadedPlugins.end()) {
-        return it->second;
+        return it->second.get();
     }
     return nullptr;
 }
 
 bool PluginManager::isPluginLoaded(const std::string &path) const {
     return loadedPlugins.find(path) != loadedPlugins.end();
-}
-
-bool PluginManager::isPluginFailed(const std::string &path) const {
-    return failedPlugins.find(path) != failedPlugins.end();
-}
-
-int PluginManager::getPluginModuleCount(const std::string &path) const {
-    auto it = loadedPlugins.find(path);
-    if (it == loadedPlugins.end()) {
-        return 0;
-    }
-
-    return getAuxiliaryModuleCount(it->second);
-}
-
-std::vector<MPQDRAFTPLUGINMODULE> PluginManager::getPluginModules(const std::string &path) const {
-    std::vector<MPQDRAFTPLUGINMODULE> modules;
-
-    auto it = loadedPlugins.find(path);
-    if (it == loadedPlugins.end()) {
-        return modules;  // Empty vector if plugin not found
-    }
-
-    PluginInfo *info = it->second;
-    if (!ensureLoaded(info)) {
-        return modules;
-    }
-
-    modules.resize(1);
-
-    // First entry: the plugin DLL itself (dwModuleID=0, bExecute=TRUE)
-    modules[0].dwComponentID = info->dwPluginID;
-    modules[0].dwModuleID = 0;
-    modules[0].bExecute = 1;
-    strncpy(modules[0].szModuleFileName, info->strFileName.c_str(), MPQDRAFT_MAX_PATH - 1);
-    modules[0].szModuleFileName[MPQDRAFT_MAX_PATH - 1] = '\0';
-
-    // Get auxiliary modules (if any)
-    if (!getAuxiliaryModules(info, modules) || !removeRepeatedModules(modules).empty()) {
-        // Failed to get auxiliary modules - return just the plugin DLL
-        modules.resize(1);
-    }
-
-    return modules;
 }

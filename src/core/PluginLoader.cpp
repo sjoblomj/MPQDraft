@@ -305,7 +305,7 @@ private:
 	bool m_bPluginFailed = true;
 };
 
-// What new-style plugins are told about MPQDraft
+// What new-style plugins are told about MPQDraft. One for the process, as PluginLoader.h says.
 static const DWORD MPQDRAFT_VERSION = VER_MAJOR * 10000 + VER_MINOR * 100 + VER_PATCH;
 // The language in them is filled in by SetPluginLanguage, before any plugin gets them.
 static MPQDRAFTHOST2 SetupHost = { sizeof(MPQDRAFTHOST2), MPQDRAFT_VERSION, MPQDRAFT_HOST_SETUP, "" };

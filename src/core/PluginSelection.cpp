@@ -36,7 +36,9 @@ struct ReadinessCall {
     std::string pluginName;
 };
 
-// The call under way, so Report only accepts the context it belongs to
+// The call under way, so Report only accepts the context it belongs to. Each
+// plugin's has its own address, so one a plugin kept from its own call isn't
+// taken for the next plugin's.
 static const ReadinessCall *activeReadinessCall = nullptr;
 
 // The longest message a plugin may report, in bytes; longer ones are cut off
@@ -64,7 +66,7 @@ static void WINAPI reportReadiness(const MPQDRAFTREADINESS2 *lpContext, DWORD dw
     activeReadinessCall->messages->push_back({activeReadinessCall->pluginName, dwSeverity != MPQDRAFT_REPORT_WARNING, CoreMessage::plain(text)});
 }
 
-bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) const {
+bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<ReadinessMessage> &messages) {
     messages.clear();
 
     // What every plugin is told, in UTF-8. The strings mustn't move once pointed to.
@@ -84,7 +86,7 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
     static const char *const empty = "";
     for (const std::string &path : input.plugins) {
         auto it = loadedPlugins.find(path);
-        PluginInfo *info = it == loadedPlugins.end() ? nullptr : it->second;
+        PluginInfo *info = it == loadedPlugins.end() ? nullptr : it->second.get();
         plugins.push_back(info);
         MPQDRAFTPLUGININFO2 pluginInfo = { empty, empty, empty };
         if (info) {
@@ -95,6 +97,8 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
         pluginInfos.push_back(pluginInfo);
     }
 
+    // Kept until every plugin has been asked
+    std::vector<ReadinessCall> calls(plugins.size());
     for (size_t i = 0; i < plugins.size(); i++) {
         PluginInfo *info = plugins[i];
         if (!info) {
@@ -117,7 +121,7 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
             settings.push_back({value.first.c_str(), value.second.c_str()});
         }
 
-        ReadinessCall call;
+        ReadinessCall &call = calls[i];
         memset(&call.context, 0, sizeof(call.context));
         call.context.cbSize = sizeof(call.context);
         call.context.dwFlags = (input.forSEMPQ ? MPQDRAFT_READY_SEMPQ : 0) | (input.noUI ? MPQDRAFT_READY_NO_UI : 0);
@@ -160,13 +164,13 @@ std::vector<std::string> PluginManager::ReadinessInput::gamesItMayBe() const {
 }
 
 PluginManager::Compatibility PluginManager::checkCompatibility(const std::string &path, const std::vector<std::string> &gamesItMayBe,
-                                                               const std::string &program, bool loadIfNeeded) const {
+                                                               const std::string &program, bool loadIfNeeded) {
     Compatibility result;
     auto it = loadedPlugins.find(path);
     if (it == loadedPlugins.end()) {
         return result;
     }
-    PluginInfo *info = it->second;
+    PluginInfo *info = it->second.get();
 
     // A plugin lists games by any of their names on the command line
     const std::vector<std::string> &games = info->description.games;
@@ -225,7 +229,7 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
 }
 
 PluginManager::ValidationResult PluginManager::validateSelection(
-        const std::vector<std::string> &selectedPaths, bool loadPlugins) const {
+        const std::vector<std::string> &selectedPaths, bool loadPlugins) {
 
     ValidationResult result;
     result.valid = true;
@@ -250,7 +254,7 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         // and besides the modules MPQDraft makes for their settings
         // Get the plugin info to count auxiliary modules. This loads a
         // new-style plugin, if it isn't already and loadPlugins is set.
-        PluginInfo *info = it->second;
+        PluginInfo *info = it->second.get();
         if ((loadPlugins || info->pPlugin) && !ensureLoaded(info) && result.valid) {
             result.valid = false;
             result.errorMessage = info->loadError;
@@ -336,7 +340,7 @@ bool PluginManager::orderSelection(const std::vector<std::string> &selectedPaths
     // A plugin in the list that isn't selected can be named in an error
     std::map<std::string, std::string> knownNames;
     for (const auto &entry : loadedPlugins) {
-        const PluginInfo *info = entry.second;
+        const PluginInfo *info = entry.second.get();
         knownNames[info->description.id.empty() ? oldStylePluginID(info->dwPluginID) : info->description.id] = info->strPluginName;
     }
 
@@ -350,7 +354,7 @@ bool PluginManager::orderSelection(const std::vector<std::string> &selectedPaths
 }
 
 bool PluginManager::prepare(const std::vector<std::string> &selection, ReadinessInput input, const std::string &tempDir,
-                            Preparation &prepared) const {
+                            Preparation &prepared) {
     prepared = Preparation();
 
     // A plugin is loaded after those it says it needs or comes after. Otherwise the order given is kept.

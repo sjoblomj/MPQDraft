@@ -82,7 +82,7 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
         }
         return false;
     }
-    const PluginInfo *info = loadedPlugins.find(path)->second;
+    const PluginInfo *info = loadedPlugins.find(path)->second.get();
     const std::vector<PluginSetting> &settings = info->description.settings;
     if (settings.empty()) {
         return true;
@@ -209,7 +209,7 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
         messages.push_back({ansiToUtf8(path), true, CoreMessage(CoreMessageCode::PluginNotAdded)});
         return false;
     }
-    const PluginInfo *info = it->second;
+    const PluginInfo *info = it->second.get();
     const std::vector<PluginSetting> &settings = info->description.settings;
     bool bValid = true;
     auto fail = [&](const CoreMessage &text) {

@@ -105,6 +105,16 @@ protected:
 // MPQDraft's version, as new-style plugins are told it, as YYYYMMDD
 DWORD GetMPQDraftVersion();
 
+/*
+	The hosts new-style plugins are given, and the language in them, belong to
+	the process: a plugin keeps the host it's given for as long as it's loaded,
+	and reads the language from it whenever it shows a message, so there is one
+	of each, and changing the language changes it in place. The patcher DLL has
+	its own, as a module of its own, which it sets from the patch request, or
+	points at the program's with SetSetupHost. Tests that change the language
+	put it back with SetPluginLanguage("").
+*/
+
 // Whether text is a language tag new-style plugins can be told: 1 to 15
 // English letters, digits and '-', not starting with '-'
 bool IsLanguageTag(LPCSTR lpszLanguage);

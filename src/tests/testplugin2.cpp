@@ -44,6 +44,10 @@
 // "Café". MPQDRAFT_TEST_LONG_WARNING makes it report a warning of 4095 'a's,
 // then "é" and "b", so that the é is across the 4096th byte.
 // MPQDRAFT_TEST_NO_CHECK leaves out CheckReady.
+// MPQDRAFT_TEST_LATE_REPORT makes it keep the context it's asked with, in the
+// environment variable MPQDRAFT_TEST_READY_CONTEXT, and first report the error
+// "Too late" through the one kept there by a plugin asked before it, as a
+// thread of that plugin still running would.
 //
 // MPQDRAFT_TEST_PREPARE gives it a PrepareGame, which reports the process and
 // thread it's called in as "launch.pid=<ID>" and "launch.thread=<ID>", the host
@@ -172,6 +176,17 @@ static void WINAPI checkReady2(const MPQDRAFTREADINESS2* lpContext)
 	}
 	if (isSet("MPQDRAFT_TEST_LONG_WARNING"))
 		lpContext->Report(lpContext, MPQDRAFT_REPORT_WARNING, (std::string(4095, 'a') + "\xC3\xA9" "b").c_str());
+	if (isSet("MPQDRAFT_TEST_LATE_REPORT"))
+	{
+		char szKept[32] = "";
+		if (GetEnvironmentVariableA("MPQDRAFT_TEST_READY_CONTEXT", szKept, sizeof(szKept)))
+		{
+			const MPQDRAFTREADINESS2* lpKept = (const MPQDRAFTREADINESS2*)(UINT_PTR)strtoul(szKept, NULL, 16);
+			lpKept->Report(lpKept, MPQDRAFT_REPORT_ERROR, "Too late");
+		}
+		snprintf(szKept, sizeof(szKept), "%lx", (unsigned long)(UINT_PTR)lpContext);
+		SetEnvironmentVariableA("MPQDRAFT_TEST_READY_CONTEXT", szKept);
+	}
 }
 
 static BOOL WINAPI prepareGame2(const MPQDRAFTLAUNCH2* lpLaunch)

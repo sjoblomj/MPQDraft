@@ -105,6 +105,15 @@ private:
 		qputenv("MPQDRAFT_TEST_MODULES", QString("%1,%2").arg(count).arg(returned).toLatin1());
 	}
 
+	// A plugin's modules, or none if they're refused
+	static std::vector<MPQDRAFTPLUGINMODULE> modulesOf(PluginManager& manager, const std::string& path)
+	{
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		CoreMessage error;
+		manager.getPluginModules(path, modules, error);
+		return modules;
+	}
+
 	// Modules are fetched once per call, so each test gets its own manager
 	static std::vector<MPQDRAFTPLUGINMODULE> modulesWithCounts(int count, int returned, const std::string& path = pluginPath())
 	{
@@ -115,7 +124,7 @@ private:
 		if (!manager.addPlugin(path, errorMessage))
 			qFatal("Could not load the test plugin: %s", errorMessage.text().c_str());
 
-		return manager.getPluginModules(path);
+		return modulesOf(manager, path);
 	}
 
 private slots:
@@ -139,6 +148,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_WARN");
 		qunsetenv("MPQDRAFT_TEST_LONG_WARNING");
 		qunsetenv("MPQDRAFT_TEST_NO_CHECK");
+		qunsetenv("MPQDRAFT_TEST_LATE_REPORT");
 		qunsetenv("MPQDRAFT_TEST_GUARDED");
 		qunsetenv("MPQDRAFT_TEST_FAIL_ATTACH");
 		SetPluginLanguage("");
@@ -173,8 +183,8 @@ private slots:
 		QVERIFY(manager.addPlugin(first, errorMessage));
 		QVERIFY(manager.addPlugin(second, errorMessage));
 
-		const std::vector<MPQDRAFTPLUGINMODULE> firstModules = manager.getPluginModules(first);
-		const std::vector<MPQDRAFTPLUGINMODULE> secondModules = manager.getPluginModules(second);
+		const std::vector<MPQDRAFTPLUGINMODULE> firstModules = modulesOf(manager, first);
+		const std::vector<MPQDRAFTPLUGINMODULE> secondModules = modulesOf(manager, second);
 		QCOMPARE((int)firstModules.size(), 3);
 		QCOMPARE((int)secondModules.size(), 3);
 		for (const MPQDRAFTPLUGINMODULE& module : firstModules)
@@ -321,7 +331,7 @@ private slots:
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		QCOMPARE((int)manager.getPluginModules(newStylePluginPath()).size(), 3);
+		QCOMPARE((int)modulesOf(manager, newStylePluginPath()).size(), 3);
 		QVERIFY(report.pluginRan());
 	}
 
@@ -365,7 +375,7 @@ private slots:
 		QCOMPARE((int)messages.size(), 1);
 		QVERIFY(messages[0].error);
 		QVERIFY(QString::fromStdString(messages[0].text.text()).contains("Test plugin 2"));
-		QVERIFY(manager.getPluginModules(newStylePluginPath()).empty());
+		QVERIFY(modulesOf(manager, newStylePluginPath()).empty());
 	}
 
 	// --- Language -----------------------------------------------------------
@@ -404,7 +414,7 @@ private slots:
 		QCOMPARE(report.value("host.language.now"), QString("sv"));
 
 		QVERIFY(SetPluginLanguage("zh-CN"));
-		manager.getPluginModules(newStylePluginPath());
+		modulesOf(manager, newStylePluginPath());
 		QCOMPARE(report.value("host.language.now"), QString("zh-CN"));
 	}
 
@@ -513,6 +523,25 @@ private slots:
 		QVERIFY2(text.contains("(error "), qPrintable(text));
 		QVERIFY2(!text.contains("missing required dependencies"), qPrintable(text));
 		QVERIFY2(!text.contains("%1"), qPrintable(text));
+	}
+
+	// Added again, a plugin that was refused is refused again, for the same
+	// reason, rather than taken as added
+	void aPluginRefusedBeforeIsRefusedAgain()
+	{
+		QTemporaryDir dir;
+		const QString path = dir.filePath("Broken.qdp");
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("MZ, but not a DLL");
+		file.close();
+
+		PluginManager manager;
+		CoreMessage first, second;
+		QVERIFY(!manager.addPlugin(QDir::toNativeSeparators(path).toStdString(), first));
+		QVERIFY(!manager.addPlugin(QDir::toNativeSeparators(path).toStdString(), second));
+		QCOMPARE(QString::fromStdString(second.text()), QString::fromStdString(first.text()));
+		QVERIFY(!manager.getPluginInfo(QDir::toNativeSeparators(path).toStdString()));
 	}
 
 	// ERROR_DLL_INIT_FAILED, rather than a guess at a missing DLL
@@ -745,7 +774,7 @@ private slots:
 	void newStylePluginsWithTooManyModulesFail()
 	{
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(MAX_AUXILIARY_MODULES + 1, 0, newStylePluginPath());
-		QCOMPARE((int)modules.size(), 1);
+		QVERIFY(modules.empty());
 
 		setModuleCounts(MAX_AUXILIARY_MODULES + 1, 0);
 		PluginManager manager;
@@ -759,7 +788,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_MODULE_ID_ZERO", "1");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(2, 0, newStylePluginPath());
-		QCOMPARE((int)modules.size(), 1);
+		QVERIFY(modules.empty());
 	}
 
 	// MPQDraft refused them, not the plugin, so the plugin isn't asked why
@@ -834,7 +863,7 @@ private slots:
 	void newStylePluginModulesWithReservedIDsAreRefused()
 	{
 		qputenv("MPQDRAFT_TEST_FIRST_MODULE_ID", "0xFFFF0000");
-		QCOMPARE((int)modulesWithCounts(2, 0, newStylePluginPath()).size(), 1);
+		QVERIFY(modulesWithCounts(2, 0, newStylePluginPath()).empty());
 		qputenv("MPQDRAFT_TEST_FIRST_MODULE_ID", "0xFFFEFFFF");
 		QCOMPARE((int)modulesWithCounts(2, 0, newStylePluginPath()).size(), 3);
 	}
@@ -844,7 +873,7 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_UNTERMINATED", "1");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
-		QCOMPARE((int)modules.size(), 1);
+		QVERIFY(modules.empty());
 	}
 
 	// --- Readiness ----------------------------------------------------------
@@ -1058,7 +1087,7 @@ private slots:
 	void modulesThatCannotBeToldApartAreLeftOut()
 	{
 		qputenv("MPQDRAFT_TEST_SAME_MODULE_IDS", "1");
-		QCOMPARE((int)modulesWithCounts(2, 2).size(), 1);
+		QVERIFY(modulesWithCounts(2, 2).empty());
 	}
 
 	// More than it said it has
@@ -1503,6 +1532,35 @@ private slots:
 		QCOMPARE(QString::fromStdString(messages[1].pluginName), QString("Test plugin 2"));
 	}
 
+	// A plugin can only report while it's asked, through the context it was
+	// given then: not through one it kept, while another plugin is asked
+	void aPluginCantReportThroughAnotherPluginsContext()
+	{
+		QTemporaryDir dir;
+		const std::string first = QDir::toNativeSeparators(dir.filePath("First.dll")).toStdString();
+		const std::string second = QDir::toNativeSeparators(dir.filePath("Second.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(first)));
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(second)));
+		qputenv("MPQDRAFT_TEST_LATE_REPORT", "1");
+
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(first, errorMessage));
+		QVERIFY(manager.addPlugin(second, errorMessage));
+		std::vector<PluginManager::ReadinessMessage> messages;
+		const bool ready = manager.checkReadiness(readinessFor({first, second}), messages);
+		// Both were asked, the second after the first had kept its context
+		char szKept[32] = "";
+		QVERIFY(GetEnvironmentVariableA("MPQDRAFT_TEST_READY_CONTEXT", szKept, sizeof(szKept)));
+		SetEnvironmentVariableA("MPQDRAFT_TEST_READY_CONTEXT", NULL);
+
+		QStringList texts;
+		for (const PluginManager::ReadinessMessage& message : messages)
+			texts << QString::fromStdString(message.text.text());
+		QCOMPARE(texts, QStringList());
+		QVERIFY(ready);
+	}
+
 	// Old-style plugins can only say whether they're ready
 	void oldStylePluginsThatArentReadyGetAGeneralError()
 	{
@@ -1566,7 +1624,7 @@ private slots:
 
 		qputenv("MPQDRAFT_TEST_TEXT", "cyrillic");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(1, 0, newStylePluginPath());
-		QCOMPARE((int)modules.size(), 1);
+		QVERIFY(modules.empty());
 	}
 
 	void newStylePluginsAreToldAboutMPQDraft()
@@ -1629,16 +1687,16 @@ private slots:
 	void pluginReturningMoreModulesIsTreatedAsFailing()
 	{
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(2, 20);
-		QCOMPARE((int)modules.size(), 1);
+		QVERIFY(modules.empty());
 	}
 
 	void pluginReportingTooManyModulesIsTreatedAsFailing()
 	{
 		const std::vector<MPQDRAFTPLUGINMODULE> modules = modulesWithCounts(MAX_AUXILIARY_MODULES + 1, MAX_AUXILIARY_MODULES + 1);
-		QCOMPARE((int)modules.size(), 1);
+		QVERIFY(modules.empty());
 
 		const std::vector<MPQDRAFTPLUGINMODULE> huge = modulesWithCounts(100000, 100000);
-		QCOMPARE((int)huge.size(), 1);
+		QVERIFY(huge.empty());
 	}
 
 	// The limit is on the plugins' modules besides their DLLs, as MPQDraftPlugin.h says.
