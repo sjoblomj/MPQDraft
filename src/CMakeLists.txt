@@ -1,33 +1,28 @@
 cmake_minimum_required(VERSION 3.18)
-# MPQDraft's version is a date, as its releases are tagged, such as "2026-09-13"
+# MPQDraft's version is a date, as its releases are tagged (see Version.cmake)
 project(MPQDraft LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# A release is built with its tag as the version. Other builds get the date
-# CMake was configured on, which only changes when CMake configures again.
-set(MPQDRAFT_RELEASE_VERSION "" CACHE STRING "The version to build, as YYYY-MM-DD, such as a release's tag. Empty for the date of configuring.")
-if(MPQDRAFT_RELEASE_VERSION)
-    if(NOT MPQDRAFT_RELEASE_VERSION MATCHES "^([0-9][0-9][0-9][0-9])-([0-9][0-9])-([0-9][0-9])$")
-        message(FATAL_ERROR "MPQDRAFT_RELEASE_VERSION must be a date, as YYYY-MM-DD, not \"${MPQDRAFT_RELEASE_VERSION}\"")
-    endif()
-    set(VER_MAJOR ${CMAKE_MATCH_1})
-    set(VER_MINOR ${CMAKE_MATCH_2})
-    set(VER_PATCH ${CMAKE_MATCH_3})
-else()
-    string(TIMESTAMP VER_MAJOR "%Y")
-    string(TIMESTAMP VER_MINOR "%m")
-    string(TIMESTAMP VER_PATCH "%d")
+# A release is built with its tag as the version, such as "2026-09-13" or
+# "2026-12-01-beta" (see Version.cmake). Other builds get the date CMake was
+# configured on, which only changes when CMake configures again.
+include(${CMAKE_CURRENT_SOURCE_DIR}/Version.cmake)
+set(MPQDRAFT_RELEASE_VERSION "" CACHE STRING "The version to build, as YYYY-MM-DD or YYYY-MM-DD-beta, such as a release's tag. Empty for the date of configuring.")
+set(version_to_build "${MPQDRAFT_RELEASE_VERSION}")
+if(NOT version_to_build)
+    string(TIMESTAMP version_to_build "%Y-%m-%d")
+endif()
+mpqdraft_parse_version("${version_to_build}" VER)
+if(VER_ERROR)
+    message(FATAL_ERROR "MPQDRAFT_RELEASE_VERSION: ${VER_ERROR}")
 endif()
 set(VER_BUILD 1)
 
-# Filename version keeps zero-padding (e.g., "2025-12-09")
-set(MPQDRAFT_VERSION "${VER_MAJOR}-${VER_MINOR}-${VER_PATCH}")
-
-# Strip leading zeros for C/C++ macros to avoid octal interpretation (e.g., "09" -> "9")
-math(EXPR VER_MINOR "${VER_MINOR}")
-math(EXPR VER_PATCH "${VER_PATCH}")
+# The name, such as in the exe's filename, keeps the zero-padding and any
+# suffix (e.g., "2025-12-09"). VER_MAJOR, VER_MINOR and VER_PATCH are numbers.
+set(MPQDRAFT_VERSION "${VER_VERSION}")
 
 # Generated into the build directory, so several builds of one source tree
 # can each have their own version

@@ -5,6 +5,9 @@
 #
 # Run them with: ctest --test-dir <build directory> -C Release --output-on-failure
 
+# The reading of a release's version, which is CMake's own, so needs no Qt
+add_test(NAME Version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tst_version.cmake)
+
 find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Test)
 if(NOT Qt${QT_VERSION_MAJOR}Test_FOUND)
     message(WARNING "Qt Test not found. Unit tests will not be built.")
