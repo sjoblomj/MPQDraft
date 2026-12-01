@@ -37,11 +37,6 @@ static std::string utf8Path(const std::string& path)
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// Forward declarations
-/////////////////////////////////////////////////////////////////////////////
-
-
-/////////////////////////////////////////////////////////////////////////////
 // The file the SEMPQ is saved as
 /////////////////////////////////////////////////////////////////////////////
 
@@ -233,66 +228,10 @@ SEMPQBinaries sempqBinariesFromFiles(const std::string& stubPath, const std::str
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// SEMPQCreator implementation
+// The steps, each of which writes to filePath, the name the SEMPQ is written
+// under until it's complete. Errors name params.outputPath, which the user
+// asked for.
 /////////////////////////////////////////////////////////////////////////////
-
-bool SEMPQCreator::createSEMPQ(
-	const SEMPQCreationParams& params,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-	if (!checkSEMPQParams(params, errorMessage))
-		return false;
-
-	const bool hasMPQ = !params.mpqPath.empty();
-
-	UnfinishedSEMPQ unfinished;
-	if (!unfinished.create(params.outputPath))
-	{
-		errorMessage = CoreMessage(CoreMessageCode::CantCreateFile, {utf8Path(params.outputPath)});
-		return false;
-	}
-
-	// Step 1: Write stub to SEMPQ
-	if (!writeStubToSEMPQ(params, unfinished.path, progressCallback, errorMessage))
-		return false;
-
-	// Step 1.5: Write custom icon to SEMPQ (if specified)
-	if (!params.iconPath.empty())
-	{
-		if (!writeIconToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
-			return false;
-	}
-
-	// Step 2: Write plugins to SEMPQ
-	if (!writePluginsToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
-		return false;
-
-	// Step 3: Write MPQ to SEMPQ (only if an MPQ was specified)
-	if (hasMPQ)
-	{
-		if (!writeMPQToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
-			return false;
-	}
-	else
-	{
-		// Skip MPQ writing, report progress as if it completed
-		if (progressCallback)
-			progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "No MPQ specified, skipping MPQ embedding...\n");
-	}
-
-	if (!unfinished.finish(params.outputPath))
-	{
-		errorMessage = CoreMessage(CoreMessageCode::CantReplaceFile, {utf8Path(params.outputPath)});
-		return false;
-	}
-
-	// Success!
-	if (progressCallback)
-		progressCallback(WRITE_FINISHED, "SEMPQ created successfully!");
-	return true;
-}
 
 // Helper: Get the offset where stub data should be written in the stub executable
 static DWORD GetStubDataWriteOffset(const std::string& stubFileName)
@@ -342,14 +281,12 @@ static DWORD GetStubDataWriteOffset(const std::string& stubFileName)
 	return dwRetVal;
 }
 
-bool SEMPQCreator::writeStubToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string& filePath,
-	ProgressCallback progressCallback,
-	CoreMessage& errorMessage)
+// The stub, with the SEMPQ's settings (0% - 5%), which is quick, so it can't be cancelled
+static bool writeStubToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreationParams& params, const std::string& filePath,
+	ProgressCallback progressCallback, CoreMessage& errorMessage)
 {
 	if (progressCallback)
-		progressCallback(WRITE_STUB_INITIAL_PROGRESS, "Writing Executable Code...\n");
+		progressCallback(SEMPQCreator::WRITE_STUB_INITIAL_PROGRESS, "Writing Executable Code...\n");
 
 	// The SEMPQ's settings, which checkSEMPQParams has found fit, by sempqTextSize, which has to agree
 	std::vector<unsigned char> stubData;
@@ -400,15 +337,12 @@ bool SEMPQCreator::writeStubToSEMPQ(
 	return bRetVal;
 }
 
-bool SEMPQCreator::writePluginsToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string& filePath,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
+// The patcher DLL and the plugins' files (5% - 20%)
+static bool writePluginsToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreationParams& params, const std::string& filePath,
+	ProgressCallback progressCallback, CancellationCheck cancellationCheck, CoreMessage& errorMessage)
 {
 	if (progressCallback)
-		progressCallback(WRITE_PLUGINS_INITIAL_PROGRESS, "Writing Plugins...\n");
+		progressCallback(SEMPQCreator::WRITE_PLUGINS_INITIAL_PROGRESS, "Writing Plugins...\n");
 
 	// First, extract the MPQDraft patcher DLL to a temporary file.
 	// This DLL is REQUIRED for the SEMPQ to function - the stub executable
@@ -470,12 +404,8 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 			module.bExecute, 0))
 			break;
 
-		// Update the progress bar
-		int progress = (int)(((float)iCurModule
-			* (float)WRITE_PLUGINS_PROGRESS_SIZE / (float)params.pluginModules.size())
-			+ (float)WRITE_PLUGINS_INITIAL_PROGRESS);
 		if (progressCallback)
-			progressCallback(progress, "Writing Plugins...\n");
+			progressCallback(SEMPQCreator::pluginsProgress(iCurModule + 1, params.pluginModules.size()), "Writing Plugins...\n");
 
 		// Check for cancellation
 		if (cancellationCheck && cancellationCheck())
@@ -534,15 +464,12 @@ bool SEMPQCreator::writePluginsToSEMPQ(
 	return bRetVal;
 }
 
-bool SEMPQCreator::writeMPQToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string& filePath,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
+// The MPQ, after everything else (20% - 100%)
+static bool writeMPQToSEMPQ(const SEMPQCreationParams& params, const std::string& filePath,
+	ProgressCallback progressCallback, CancellationCheck cancellationCheck, CoreMessage& errorMessage)
 {
 	if (progressCallback)
-		progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "Writing MPQ Data...\n");
+		progressCallback(SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS, "Writing MPQ Data...\n");
 
 	// Open the SEMPQ file for writing
 	const ScopedHandle sempqFile(CreateFileA(filePath.c_str(),
@@ -617,7 +544,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 
 	bool bRetVal = false, bCancel = false;
 	// Only a new percentage is reported, as each report redraws the wizard's log
-	int lastProgress = WRITE_MPQ_INITIAL_PROGRESS;
+	int lastProgress = SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS;
 	while (dwRemaining)
 	{
 		DWORD dwBlockSize = (dwRemaining < dwBufferSize) ? dwRemaining : dwBufferSize;
@@ -640,10 +567,7 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		dwTransferred += dwBlockSize;
 		dwRemaining -= dwBlockSize;
 
-		// Finally, update the progress bar
-		int progress = (int)(((float)dwTransferred
-			* WRITE_MPQ_PROGRESS_SIZE
-			/ (float)dwMPQSize) + WRITE_MPQ_INITIAL_PROGRESS);
+		const int progress = SEMPQCreator::mpqProgress(dwTransferred, dwMPQSize);
 		if (progressCallback && progress != lastProgress)
 			progressCallback(progress, "Writing MPQ Data...\n");
 		lastProgress = progress;
@@ -659,39 +583,11 @@ bool SEMPQCreator::writeMPQToSEMPQ(
 		errorMessage = CoreMessage(CoreMessageCode::Cancelled);
 	}
 
-	if (bRetVal && progressCallback && lastProgress != WRITE_FINISHED)
-		progressCallback(WRITE_FINISHED, "Writing MPQ Data...\n");
+	if (bRetVal && progressCallback && lastProgress != SEMPQCreator::WRITE_FINISHED)
+		progressCallback(SEMPQCreator::WRITE_FINISHED, "Writing MPQ Data...\n");
 
 	return bRetVal;
 }
-
-/////////////////////////////////////////////////////////////////////////////
-// Icon resource structures (the .ico file structures are in IconFile.h)
-/////////////////////////////////////////////////////////////////////////////
-
-#pragma pack(push, 1)
-
-// Icon directory entry in RT_GROUP_ICON resource
-typedef struct {
-	BYTE  bWidth;
-	BYTE  bHeight;
-	BYTE  bColorCount;
-	BYTE  bReserved;
-	WORD  wPlanes;
-	WORD  wBitCount;
-	DWORD dwBytesInRes;
-	WORD  nId;             // Resource ID of the icon
-} GRPICONDIRENTRY;
-
-// Group icon directory header (for RT_GROUP_ICON resource)
-typedef struct {
-	WORD idReserved;
-	WORD idType;
-	WORD idCount;
-	// GRPICONDIRENTRY entries follow
-} GRPICONDIR;
-
-#pragma pack(pop)
 
 // The stub's own icon, IDI_MAINICON in stub/resource.h
 static const WORD STUB_ICON_ID = 105;
@@ -740,12 +636,9 @@ static bool FindIconResources(const std::string& filePath, std::vector<ExistingR
 	return true;
 }
 
-bool SEMPQCreator::writeIconToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string& filePath,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
+// The icon, from the file's data, which checkSEMPQParams has read and checked, in place of the stub's own
+static bool writeIconToSEMPQ(const SEMPQCreationParams& params, const std::string& filePath, const std::vector<uint8_t>& iconData,
+	ProgressCallback progressCallback, CancellationCheck cancellationCheck, CoreMessage& errorMessage)
 {
 	if (cancellationCheck && cancellationCheck())
 	{
@@ -754,55 +647,11 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	if (progressCallback)
-		progressCallback(WRITE_STUB_INITIAL_PROGRESS + 2, "Writing Custom Icon...\n");
+		progressCallback(SEMPQCreator::WRITE_STUB_INITIAL_PROGRESS + 2, "Writing Custom Icon...\n");
 
-	// Check if icon file exists
-	DWORD dwAttrib = GetFileAttributesA(params.iconPath.c_str());
-	if (dwAttrib == INVALID_FILE_ATTRIBUTES || (dwAttrib & FILE_ATTRIBUTE_DIRECTORY))
-	{
-		errorMessage = CoreMessage(CoreMessageCode::IconMissing, {utf8Path(params.iconPath)});
-		return false;
-	}
-
-	// Open and read the icon file
-	const ScopedHandle iconFile(CreateFileA(params.iconPath.c_str(), GENERIC_READ,
-		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL));
-	const HANDLE hIconFile = iconFile.get();
-	if (!iconFile.valid())
-	{
-		errorMessage = CoreMessage(CoreMessageCode::CantOpenIcon, {utf8Path(params.iconPath)});
-		return false;
-	}
-
-	const DWORD dwIconFileSize = GetFileSize(hIconFile, NULL);
-	if (dwIconFileSize == INVALID_FILE_SIZE || dwIconFileSize > MAX_ICON_FILE_SIZE)
-	{
-		errorMessage = CoreMessage(CoreMessageCode::InvalidIcon, {utf8Path(params.iconPath), "The file is too large for an icon"});
-		return false;
-	}
-
-	// Read the entire icon file into memory
-	std::vector<BYTE> iconData(dwIconFileSize);
-	LPBYTE lpIconData = iconData.data();
-	DWORD dwBytesRead;
-	if (!ReadFile(hIconFile, lpIconData, dwIconFileSize, &dwBytesRead, NULL) ||
-		dwBytesRead != dwIconFileSize)
-	{
-		errorMessage = CoreMessage(CoreMessageCode::CantReadIcon, {utf8Path(params.iconPath)});
-		return false;
-	}
-
-	// Parse the icon file header. createSEMPQ has checked the file, but it could have changed since.
-	std::string iconError;
-	if (!validateIconData(lpIconData, dwIconFileSize, iconError))
-	{
-		errorMessage = CoreMessage(CoreMessageCode::InvalidIcon, {utf8Path(params.iconPath), iconError});
-		return false;
-	}
-
-	ICONDIR* pIconDir = (ICONDIR*)lpIconData;
-	WORD nIconCount = pIconDir->idCount;
-	ICONDIRENTRY* pIconEntries = (ICONDIRENTRY*)(lpIconData + sizeof(ICONDIR));
+	const uint8_t* lpIconData = iconData.data();
+	const WORD nIconCount = ((const ICONDIR*)lpIconData)->idCount;
+	const ICONDIRENTRY* pIconEntries = (const ICONDIRENTRY*)(lpIconData + sizeof(ICONDIR));
 
 	// The stub's own icon and its images are replaced. Windows shows the first icon a program has, and picks an image by its number and then by language, so if the stub's were left in, which of the two icons is shown would depend on their numbers, and on the language Windows is in where their images have the same number.
 	std::vector<ExistingResource> stubIcons;
@@ -852,55 +701,25 @@ bool SEMPQCreator::writeIconToSEMPQ(
 		}
 	}
 
-	// Create the GRPICONDIR structure for RT_GROUP_ICON
-	// Size = header + entries
-	DWORD dwGrpIconSize = sizeof(GRPICONDIR) + nIconCount * sizeof(GRPICONDIRENTRY);
-	std::vector<BYTE> grpIconData(dwGrpIconSize);
-	LPBYTE lpGrpIconData = grpIconData.data();
-	GRPICONDIR* pGrpIconDir = (GRPICONDIR*)lpGrpIconData;
-	pGrpIconDir->idReserved = 0;
-	pGrpIconDir->idType = 1;
-	pGrpIconDir->idCount = nIconCount;
-
-	GRPICONDIRENTRY* pGrpEntries = (GRPICONDIRENTRY*)(lpGrpIconData + sizeof(GRPICONDIR));
-
-	// Add each icon image as a separate RT_ICON resource
-	// Use resource IDs starting from 1
+	// Each image is a resource of its own, numbered from 1, as the icon lists them
 	for (WORD i = 0; i < nIconCount && bSuccess; i++)
 	{
-		ICONDIRENTRY* pEntry = &pIconEntries[i];
-		WORD nIconId = i + 1;  // Resource IDs start at 1
-
-		// Copy the icon image data
-		LPBYTE lpImageData = lpIconData + pEntry->dwImageOffset;
-		DWORD dwImageSize = pEntry->dwBytesInRes;
-
-		// Update the RT_ICON resource
-		if (!UpdateResourceA(hUpdate, MAKEINTRESOURCEA(3) /* RT_ICON */, MAKEINTRESOURCEA(nIconId),
-			wIconLanguage,
-			lpImageData, dwImageSize))
+		const ICONDIRENTRY& entry = pIconEntries[i];
+		const WORD nIconId = i + 1;
+		if (!UpdateResourceA(hUpdate, MAKEINTRESOURCEA(3) /* RT_ICON */, MAKEINTRESOURCEA(nIconId), wIconLanguage,
+			const_cast<uint8_t*>(lpIconData + entry.dwImageOffset), entry.dwBytesInRes))
 		{
 			bSuccess = false;
 			errorMessage = CoreMessage(CoreMessageCode::CantUpdateIcon, {std::to_string(nIconId)});
 		}
-
-		// Fill in the GRPICONDIRENTRY
-		pGrpEntries[i].bWidth = pEntry->bWidth;
-		pGrpEntries[i].bHeight = pEntry->bHeight;
-		pGrpEntries[i].bColorCount = pEntry->bColorCount;
-		pGrpEntries[i].bReserved = pEntry->bReserved;
-		pGrpEntries[i].wPlanes = pEntry->wPlanes;
-		pGrpEntries[i].wBitCount = pEntry->wBitCount;
-		pGrpEntries[i].dwBytesInRes = pEntry->dwBytesInRes;
-		pGrpEntries[i].nId = nIconId;
 	}
 
 	// Add the icon itself, which lists the images, in place of the stub's own
 	if (bSuccess)
 	{
+		std::vector<uint8_t> group = iconGroupFor(lpIconData);
 		if (!UpdateResourceA(hUpdate, MAKEINTRESOURCEA(14) /* RT_GROUP_ICON */, MAKEINTRESOURCEA(wIconID),
-			wIconLanguage,
-			lpGrpIconData, dwGrpIconSize))
+			wIconLanguage, group.data(), (DWORD)group.size()))
 		{
 			bSuccess = false;
 			errorMessage = CoreMessage(CoreMessageCode::CantUpdateGroupIcon);
@@ -917,4 +736,51 @@ bool SEMPQCreator::writeIconToSEMPQ(
 	}
 
 	return bSuccess;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// SEMPQCreator
+/////////////////////////////////////////////////////////////////////////////
+
+bool SEMPQCreator::createSEMPQ(
+	const SEMPQCreationParams& params,
+	ProgressCallback progressCallback,
+	CancellationCheck cancellationCheck,
+	CoreMessage& errorMessage)
+{
+	std::vector<uint8_t> icon;
+	if (!checkSEMPQParams(params, errorMessage, &icon))
+		return false;
+
+	UnfinishedSEMPQ unfinished;
+	if (!unfinished.create(params.outputPath))
+	{
+		errorMessage = CoreMessage(CoreMessageCode::CantCreateFile, {utf8Path(params.outputPath)});
+		return false;
+	}
+
+	if (!writeStubToSEMPQ(binaries, params, unfinished.path, progressCallback, errorMessage))
+		return false;
+	if (!icon.empty() && !writeIconToSEMPQ(params, unfinished.path, icon, progressCallback, cancellationCheck, errorMessage))
+		return false;
+	if (!writePluginsToSEMPQ(binaries, params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
+		return false;
+
+	if (!params.mpqPath.empty())
+	{
+		if (!writeMPQToSEMPQ(params, unfinished.path, progressCallback, cancellationCheck, errorMessage))
+			return false;
+	}
+	else if (progressCallback)
+		progressCallback(WRITE_MPQ_INITIAL_PROGRESS, "No MPQ specified, skipping MPQ embedding...\n");
+
+	if (!unfinished.finish(params.outputPath))
+	{
+		errorMessage = CoreMessage(CoreMessageCode::CantReplaceFile, {utf8Path(params.outputPath)});
+		return false;
+	}
+
+	if (progressCallback)
+		progressCallback(WRITE_FINISHED, "SEMPQ created successfully!");
+	return true;
 }

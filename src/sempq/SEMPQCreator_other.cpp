@@ -23,69 +23,8 @@ bool isSEMPQFile(const std::string& path)
 	return findPEResource(path, "BIN", "STUBDATA", found, stubData) && found && stubData.size >= STUBDATASIZE;
 }
 
-bool SEMPQCreator::createSEMPQ(
-	const SEMPQCreationParams& params,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
+bool SEMPQCreator::createSEMPQ(const SEMPQCreationParams&, ProgressCallback, CancellationCheck, CoreMessage& errorMessage)
 {
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writeStubToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writePluginsToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writeMPQToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
-	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
-	return false;
-}
-
-bool SEMPQCreator::writeIconToSEMPQ(
-	const SEMPQCreationParams& params,
-	const std::string&,
-	ProgressCallback progressCallback,
-	CancellationCheck cancellationCheck,
-	CoreMessage& errorMessage)
-{
-    (void)params;            // Suppress unused parameter warning
-    (void)progressCallback;  // Suppress unused parameter warning
-    (void)cancellationCheck; // Suppress unused parameter warning
 	errorMessage = CoreMessage(CoreMessageCode::SEMPQOnlyOnWindows);
 	return false;
 }

@@ -107,6 +107,8 @@ add_mpqdraft_test(PEResourceTests tst_peresources.cpp testpe.h LIBRARIES mpqdraf
 add_mpqdraft_test(SEMPQParamsTests tst_sempqparams.cpp LIBRARIES mpqdraft_sempq)
 add_mpqdraft_test(StubDataTests tst_stubdata.cpp LIBRARIES mpqdraft_sempq)
 add_mpqdraft_test(SEMPQTargetTests tst_sempqtarget.cpp LIBRARIES mpqdraft_sempq)
+# Icon files, and the icon a SEMPQ gets from one; only Windows makes the SEMPQ
+add_mpqdraft_test(IconTests tst_icons.cpp LIBRARIES mpqdraft_sempq)
 # The table of supported games
 add_mpqdraft_test(GameDataTests tst_gamedata.cpp LIBRARIES mpqdraft_core)
 # What plugins are told they'll be used with
@@ -169,7 +171,6 @@ add_mpqdraft_test(LaunchTests tst_launch.cpp LIBRARIES mpqdraft_cli mpqdraft_sem
 # The steps that put the patcher in a new process, on a process that never runs
 add_mpqdraft_test(InjectionTests tst_injection.cpp LIBRARIES mpqdraft_patcher)
 
-add_mpqdraft_test(IconTests tst_icons.cpp LIBRARIES mpqdraft_sempq)
 add_mpqdraft_test(EFSTests tst_efs.cpp LIBRARIES mpqdraft_core)
 # Where unpacked files go, and deleting what earlier runs left
 add_mpqdraft_test(TempFileTests tst_tempfiles.cpp LIBRARIES mpqdraft_core)

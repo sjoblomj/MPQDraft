@@ -72,7 +72,10 @@ StubSettings stubSettingsFor(const SEMPQCreationParams& params, uint32_t stamp);
 // over one of the files it's made from, and that the file it replaces can be.
 // If not, says why. createSEMPQ checks first; the wizard checks before the
 // page that makes the SEMPQ, so that what's wrong can still be put right.
-bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessage);
+// icon, if given, receives the icon file's data, as it was checked, or nothing
+// if there's no icon.
+bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessage,
+	std::vector<uint8_t>* icon = nullptr);
 
 // The part of checkSEMPQParams that looks at the files, which only Windows'
 // half does, as only Windows can make SEMPQs
@@ -117,6 +120,11 @@ public:
 	static constexpr int WRITE_MPQ_PROGRESS_SIZE = 80;
 	static constexpr int WRITE_FINISHED = 100;
 
+	// The progress, once this many of the plugins' files are written
+	static int pluginsProgress(size_t written, size_t count);
+	// The progress, once this many bytes of the MPQ are written
+	static int mpqProgress(uint64_t written, uint64_t size);
+
 	// Main entry point: Create a complete SEMPQ file
 	// Returns true on success, false on failure
 	// The file is written under another name beside outputPath, and only replaces
@@ -124,6 +132,7 @@ public:
 	// was. Refuses an outputPath that's one of the files the SEMPQ is made from.
 	// Calls progressCallback periodically with progress updates
 	// Calls cancellationCheck periodically to check if operation should be cancelled
+	// Only Windows can; elsewhere, it says so.
 	bool createSEMPQ(
 		const SEMPQCreationParams& params,
 		ProgressCallback progressCallback,
@@ -133,44 +142,6 @@ public:
 
 private:
 	SEMPQBinaries binaries;
-
-	// Each step writes to filePath, the name the SEMPQ is written under until
-	// it's complete. Errors name params.outputPath, which the user asked for.
-
-	// Step 1: Write executable code (0% - 5%), which is quick, so it can't be cancelled
-	bool writeStubToSEMPQ(
-		const SEMPQCreationParams& params,
-		const std::string& filePath,
-		ProgressCallback progressCallback,
-		CoreMessage& errorMessage
-	);
-
-	// Step 2: Write plugins (5% - 20%)
-	bool writePluginsToSEMPQ(
-		const SEMPQCreationParams& params,
-		const std::string& filePath,
-		ProgressCallback progressCallback,
-		CancellationCheck cancellationCheck,
-		CoreMessage& errorMessage
-	);
-
-	// Step 3: Write MPQ data (20% - 100%)
-	bool writeMPQToSEMPQ(
-		const SEMPQCreationParams& params,
-		const std::string& filePath,
-		ProgressCallback progressCallback,
-		CancellationCheck cancellationCheck,
-		CoreMessage& errorMessage
-	);
-
-	// Optional: Write custom icon to SEMPQ (called after writeStubToSEMPQ if iconPath is set)
-	bool writeIconToSEMPQ(
-		const SEMPQCreationParams& params,
-		const std::string& filePath,
-		ProgressCallback progressCallback,
-		CancellationCheck cancellationCheck,
-		CoreMessage& errorMessage
-	);
 };
 
 #endif // SEMPQCREATOR_H

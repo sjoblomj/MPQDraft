@@ -66,8 +66,26 @@ StubSettings stubSettingsFor(const SEMPQCreationParams& params, uint32_t stamp)
 	return settings;
 }
 
-bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessage)
+int SEMPQCreator::pluginsProgress(size_t written, size_t count)
 {
+	if (!count || written >= count)
+		return WRITE_PLUGINS_INITIAL_PROGRESS + WRITE_PLUGINS_PROGRESS_SIZE;
+	return WRITE_PLUGINS_INITIAL_PROGRESS + (int)(written * WRITE_PLUGINS_PROGRESS_SIZE / count);
+}
+
+int SEMPQCreator::mpqProgress(uint64_t written, uint64_t size)
+{
+	// An MPQ is under 4 GB, so this can't overflow
+	if (!size || written >= size)
+		return WRITE_FINISHED;
+	return WRITE_MPQ_INITIAL_PROGRESS + (int)(written * WRITE_MPQ_PROGRESS_SIZE / size);
+}
+
+bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessage, std::vector<uint8_t>* icon)
+{
+	if (icon)
+		icon->clear();
+
 	if (params.outputPath.empty())
 	{
 		errorMessage = CoreMessage(CoreMessageCode::OutputPathEmpty);
@@ -89,13 +107,10 @@ bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessa
 		}
 	}
 
-	// Its text is in English only, as IconFile's
-	std::string iconError;
-	if (!params.iconPath.empty() && !validateIconFile(params.iconPath, iconError))
-	{
-		errorMessage = CoreMessage::plain(iconError);
+	// Read once, so what's written is what was checked
+	std::vector<uint8_t> iconData;
+	if (!params.iconPath.empty() && !readIconFile(params.iconPath, iconData, errorMessage))
 		return false;
-	}
 
 	const char* limitError = checkPatchLimits(params.mpqPath.empty() ? 0 : 1, (DWORD)params.pluginModules.size(), params.pluginModules.data());
 	if (!limitError)
@@ -166,7 +181,12 @@ bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessa
 		return false;
 	}
 
-	return checkSEMPQFiles(params, errorMessage);
+	if (!checkSEMPQFiles(params, errorMessage))
+		return false;
+
+	if (icon)
+		icon->swap(iconData);
+	return true;
 }
 
 std::string cutSEMPQName(const std::string& name, unsigned int codePage)

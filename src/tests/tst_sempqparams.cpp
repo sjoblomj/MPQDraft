@@ -76,6 +76,21 @@ private slots:
 		QVERIFY(tempDir->isValid());
 	}
 
+	// The plugins take from 5% to 20%, and the MPQ from 20% to 100%, by what's been written of them
+	void progressIsSharedOutBetweenTheSteps()
+	{
+		QCOMPARE(SEMPQCreator::pluginsProgress(0, 4), 5);
+		QCOMPARE(SEMPQCreator::pluginsProgress(2, 4), 12);
+		QCOMPARE(SEMPQCreator::pluginsProgress(4, 4), 20);
+		QCOMPARE(SEMPQCreator::pluginsProgress(0, 0), 20);
+		QCOMPARE(SEMPQCreator::mpqProgress(0, 1000), 20);
+		QCOMPARE(SEMPQCreator::mpqProgress(500, 1000), 60);
+		QCOMPARE(SEMPQCreator::mpqProgress(1000, 1000), 100);
+		// Near 4 GB, which a float would count wrong
+		QCOMPARE(SEMPQCreator::mpqProgress(0xFFFFFFFEu, 0xFFFFFFFFu), 99);
+		QCOMPARE(SEMPQCreator::mpqProgress(0, 0), 100);
+	}
+
 	void parametersThatCanBeUsedPass()
 	{
 		CoreMessageCode code;

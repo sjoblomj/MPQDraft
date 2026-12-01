@@ -13,6 +13,8 @@
 
 #include <stdint.h>
 #include <string>
+#include <vector>
+#include "core/CoreMessage.h"
 
 #pragma pack(push, 1)
 struct ICONDIR
@@ -33,6 +35,20 @@ struct ICONDIRENTRY
 	uint32_t dwBytesInRes;
 	uint32_t dwImageOffset;
 };
+
+// An image in an icon of a program's resources (RT_GROUP_ICON), which is
+// another resource, of its own number, rather than in the same file
+struct GRPICONDIRENTRY
+{
+	uint8_t bWidth;
+	uint8_t bHeight;
+	uint8_t bColorCount;
+	uint8_t bReserved;
+	uint16_t wPlanes;
+	uint16_t wBitCount;
+	uint32_t dwBytesInRes;
+	uint16_t nId;
+};
 #pragma pack(pop)
 
 // The largest icon file MPQDraft takes. Icons with every size Windows uses are
@@ -43,8 +59,16 @@ static const uint32_t MAX_ICON_FILE_SIZE = 8 * 1024 * 1024;
 // the reason in errorMessage.
 bool validateIconData(const uint8_t* lpData, uint32_t dwSize, std::string& errorMessage);
 
-// Reads the file, whose path is in the system code page, and validates it. On
-// failure, gives the reason in errorMessage, in UTF-8.
+// Reads the file, whose path is in the system code page, into data, and
+// validates it. On failure, data is empty, and error says why.
+bool readIconFile(const std::string& path, std::vector<uint8_t>& data, CoreMessage& error);
+
+// readIconFile, with the reason in English, in UTF-8
 bool validateIconFile(const std::string& path, std::string& errorMessage);
+
+// The icon, as a program's resources have it (RT_GROUP_ICON), for an icon
+// file's data, which has been validated: the same header, and an entry for each
+// image, which is numbered from 1 in the order the file has them
+std::vector<uint8_t> iconGroupFor(const uint8_t* lpIconData);
 
 #endif // ICONFILE_H

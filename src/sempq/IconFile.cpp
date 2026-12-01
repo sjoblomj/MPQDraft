@@ -10,6 +10,7 @@
 
 #include "sempq/IconFile.h"
 #include "core/TextEncoding.h"
+#include <errno.h>
 #include <stdio.h>
 #include <vector>
 
@@ -52,19 +53,19 @@ bool validateIconData(const uint8_t* lpData, uint32_t dwSize, std::string& error
 	return true;
 }
 
-bool validateIconFile(const std::string& path, std::string& errorMessage)
+bool readIconFile(const std::string& path, std::vector<uint8_t>& data, CoreMessage& error)
 {
+	data.clear();
 	// The path is in the system code page, and the message in UTF-8
 	const std::string shownPath = ansiToUtf8(path);
 	FILE* pFile = fopen(path.c_str(), "rb");
 	if (!pFile)
 	{
-		errorMessage = "Unable to open icon file: " + shownPath;
+		error = CoreMessage(errno == ENOENT ? CoreMessageCode::IconMissing : CoreMessageCode::CantOpenIcon, {shownPath});
 		return false;
 	}
 
 	// Read to the end, as an icon is small, but no further than one can be, as the wizard checks the file as its path is typed
-	std::vector<uint8_t> data;
 	uint8_t buffer[4096];
 	size_t nRead;
 	while (data.size() <= MAX_ICON_FILE_SIZE && (nRead = fread(buffer, 1, sizeof(buffer), pFile)) > 0)
@@ -72,24 +73,53 @@ bool validateIconFile(const std::string& path, std::string& errorMessage)
 	const bool bRead = !ferror(pFile);
 	fclose(pFile);
 
-	if (!bRead)
-	{
-		errorMessage = "Unable to read icon file: " + shownPath;
-		return false;
-	}
-	if (data.size() > MAX_ICON_FILE_SIZE)
-	{
-		errorMessage = "Invalid icon file: " + shownPath + ". The file is too large for an icon.";
-		return false;
-	}
-	const uint32_t dwSize = (uint32_t)data.size();
-
 	std::string reason;
-	if (!validateIconData(data.data(), dwSize, reason))
-	{
-		errorMessage = "Invalid icon file: " + shownPath + ". " + reason + ".";
-		return false;
-	}
+	if (!bRead)
+		error = CoreMessage(CoreMessageCode::CantReadIcon, {shownPath});
+	else if (data.size() > MAX_ICON_FILE_SIZE)
+		error = CoreMessage(CoreMessageCode::InvalidIcon, {shownPath, "The file is too large for an icon"});
+	else if (!validateIconData(data.data(), (uint32_t)data.size(), reason))
+		error = CoreMessage(CoreMessageCode::InvalidIcon, {shownPath, reason});
+	else
+		return true;
 
-	return true;
+	data.clear();
+	return false;
+}
+
+bool validateIconFile(const std::string& path, std::string& errorMessage)
+{
+	std::vector<uint8_t> data;
+	CoreMessage error;
+	if (readIconFile(path, data, error))
+		return true;
+
+	errorMessage = error.text();
+	return false;
+}
+
+std::vector<uint8_t> iconGroupFor(const uint8_t* lpIconData)
+{
+	const ICONDIR* pIconDir = (const ICONDIR*)lpIconData;
+	const ICONDIRENTRY* pEntries = (const ICONDIRENTRY*)(lpIconData + sizeof(ICONDIR));
+
+	std::vector<uint8_t> group(sizeof(ICONDIR) + pIconDir->idCount * sizeof(GRPICONDIRENTRY));
+	ICONDIR* pGroupDir = (ICONDIR*)group.data();
+	pGroupDir->idReserved = 0;
+	pGroupDir->idType = 1;
+	pGroupDir->idCount = pIconDir->idCount;
+
+	GRPICONDIRENTRY* pGroupEntries = (GRPICONDIRENTRY*)(group.data() + sizeof(ICONDIR));
+	for (uint16_t i = 0; i < pIconDir->idCount; i++)
+	{
+		pGroupEntries[i].bWidth = pEntries[i].bWidth;
+		pGroupEntries[i].bHeight = pEntries[i].bHeight;
+		pGroupEntries[i].bColorCount = pEntries[i].bColorCount;
+		pGroupEntries[i].bReserved = pEntries[i].bReserved;
+		pGroupEntries[i].wPlanes = pEntries[i].wPlanes;
+		pGroupEntries[i].wBitCount = pEntries[i].wBitCount;
+		pGroupEntries[i].dwBytesInRes = pEntries[i].dwBytesInRes;
+		pGroupEntries[i].nId = (uint16_t)(i + 1);
+	}
+	return group;
 }
