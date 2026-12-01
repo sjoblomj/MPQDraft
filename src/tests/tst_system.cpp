@@ -225,9 +225,9 @@ private slots:
 
 	void caseIsIgnoredForEnglishLettersOnly()
 	{
-		QVERIFY(equalsIgnoringCase("GAME.exe", "game.EXE"));
-		QVERIFY(!equalsIgnoringCase("Game.exe", "Game.ex"));
-		QVERIFY(!equalsIgnoringCase("G\xc3\x85", "G\xc3\xa5"));
+		QVERIFY(equalsIgnoringCase("GAME.exe", "game.EXE", 0));
+		QVERIFY(!equalsIgnoringCase("Game.exe", "Game.ex", 0));
+		QVERIFY(!equalsIgnoringCase("G\xc3\x85", "G\xc3\xa5", CODE_PAGE_UTF8));
 	}
 };
 

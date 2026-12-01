@@ -7,6 +7,8 @@
 */
 
 #include "core/GameDetection.h"
+#include "core/CodePageText.h"
+#include "core/PathText.h"
 #include "core/PatcherFlags.h"
 #include <map>
 #include <set>
@@ -170,26 +172,17 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
     return result;
 }
 
-static std::string lowerCase(std::string text) {
-    for (char& c : text) {
-        if (c >= 'A' && c <= 'Z') {
-            c = (char)(c - 'A' + 'a');
-        }
-    }
-    return text;
-}
-
-// Where the program's file name starts
-static size_t fileNameStart(const std::string& programPath) {
-    const size_t separator = programPath.find_last_of("\\/");
-    return separator == std::string::npos ? 0 : separator + 1;
+// Whether the component is a launcher, and this program, by its file name, is it
+static bool isLauncherNamed(const GameComponent& component, const std::string& fileName) {
+    return equalsIgnoringCase(component.fileName.c_str(), fileName.c_str(), 0)
+        && !equalsIgnoringCase(component.targetFileName.c_str(), fileName.c_str(), 0);
 }
 
 std::string launcherGameFileName(const std::string& programPath) {
-    const std::string fileName = lowerCase(programPath.substr(fileNameStart(programPath)));
+    const std::string fileName = fileNameOf(programPath, 0);
     for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
-            if (lowerCase(component.fileName) == fileName && lowerCase(component.targetFileName) != fileName) {
+            if (isLauncherNamed(component, fileName)) {
                 return component.targetFileName;
             }
         }
@@ -198,17 +191,16 @@ std::string launcherGameFileName(const std::string& programPath) {
 }
 
 std::string patchTargetForProgram(const std::string& programPath) {
-    const size_t nameStart = fileNameStart(programPath);
-    const std::string fileName = lowerCase(programPath.substr(nameStart));
+    const std::string fileName = fileNameOf(programPath, 0);
 
     for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
-            if (lowerCase(component.fileName) != fileName || lowerCase(component.targetFileName) == fileName) {
+            if (!isLauncherNamed(component, fileName)) {
                 continue;
             }
 
             // Only with the game beside it. A launcher on its own is patched itself, as any other program.
-            const std::string targetPath = programPath.substr(0, nameStart) + component.targetFileName;
+            const std::string targetPath = withFileName(programPath, component.targetFileName, 0);
             if (fileExists(targetPath)) {
                 return targetPath;
             }
@@ -222,5 +214,5 @@ std::string launchedGameFileName(const std::string& programPath) {
     if (targetPath == programPath) {
         return std::string();
     }
-    return targetPath.substr(targetPath.find_last_of("\\/") + 1);
+    return fileNameOf(targetPath, 0);
 }

@@ -12,6 +12,7 @@
 
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
+#include "core/CodePageText.h"
 #include "core/PluginSettings.h"
 #include "core/System.h"
 #include "core/GameData.h"
@@ -173,12 +174,12 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
         const std::vector<SupportedGame> &supported = getSupportedGames();
         bool bListed = false;
         for (const std::string &game : gamesItMayBe) {
-            const std::string wanted = toLowerAscii(game);
+            const std::string wanted = toLowerAscii(game, CODE_PAGE_UTF8);
             const GameComponent *chosen = nullptr;
             for (const SupportedGame &candidate : supported) {
                 for (const GameComponent &component : candidate.components) {
                     for (const std::string &alias : component.aliases) {
-                        if (toLowerAscii(alias) == wanted) {
+                        if (toLowerAscii(alias, CODE_PAGE_UTF8) == wanted) {
                             chosen = &component;
                         }
                     }
@@ -186,11 +187,11 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
             }
 
             for (const std::string &listed : games) {
-                const std::string name = toLowerAscii(listed);
+                const std::string name = toLowerAscii(listed, CODE_PAGE_UTF8);
                 bListed = bListed || name == wanted;
                 if (chosen) {
                     for (const std::string &alias : chosen->aliases) {
-                        bListed = bListed || toLowerAscii(alias) == name;
+                        bListed = bListed || toLowerAscii(alias, CODE_PAGE_UTF8) == name;
                     }
                 }
             }
@@ -203,7 +204,7 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
                 for (const SupportedGame &candidate : supported) {
                     for (const GameComponent &component : candidate.components) {
                         for (const std::string &alias : component.aliases) {
-                            if (toLowerAscii(alias) == toLowerAscii(listed)) {
+                            if (toLowerAscii(alias, CODE_PAGE_UTF8) == toLowerAscii(listed, CODE_PAGE_UTF8)) {
                                 shown = component.componentName.compare(0, candidate.gameName.size(), candidate.gameName) == 0
                                     ? component.componentName : candidate.gameName + ": " + component.componentName;
                             }

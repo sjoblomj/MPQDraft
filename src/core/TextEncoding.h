@@ -53,7 +53,9 @@ size_t lengthInCodePage(const std::string& utf8, unsigned int codePage);
 
 // Whether the byte is the first of a two-byte character in the code page, or
 // the system's for 0. Never in UTF-8, whose bytes after the first of a letter
-// can't be mistaken for ASCII. See CodePageText.h.
+// can't be mistaken for ASCII. Elsewhere than Windows, the Chinese, Japanese and
+// Korean code pages are known too, so paths in them can be tested there. See
+// CodePageText.h.
 bool isLeadByteIn(unsigned int codePage, char c);
 
 #endif // TEXTENCODING_H

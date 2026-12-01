@@ -9,6 +9,7 @@
 // PluginDescription.cpp : Reads a new-style plugin's description
 
 #include "core/PluginDescription.h"
+#include "core/CodePageText.h"
 #include <algorithm>
 #include <set>
 #include <stdio.h>
@@ -159,16 +160,6 @@ static bool parseYesNo(const std::string &value, bool &result)
 	return true;
 }
 
-static std::string toLowerEnglish(const std::string &text)
-{
-	std::string lower = text;
-	for (size_t i = 0; i < lower.size(); i++)
-	{
-		if (lower[i] >= 'A' && lower[i] <= 'Z')
-			lower[i] = (char)(lower[i] - 'A' + 'a');
-	}
-	return lower;
-}
 
 // As plugins are told the language: at most 15 characters, two or three English letters, and then
 // parts of one to eight letters and digits, each after a '-'
@@ -203,7 +194,7 @@ static bool isTranslationOf(const std::string &key, const std::string &field, st
 	if (key.length() <= field.length() + 1 || key.compare(0, field.length(), field) != 0 || key[field.length()] != '.'
 		|| !isLanguageTag(key.substr(field.length() + 1)))
 		return false;
-	language = toLowerEnglish(key.substr(field.length() + 1));
+	language = toLowerAscii(key.substr(field.length() + 1), CODE_PAGE_UTF8);
 	return true;
 }
 
@@ -220,7 +211,7 @@ static void localizeText(std::string &text, const PluginTranslations &translatio
 
 PluginDescription LocalizePluginDescription(const PluginDescription &description, const std::string &language)
 {
-	const std::string wanted = toLowerEnglish(language);
+	const std::string wanted = toLowerAscii(language, CODE_PAGE_UTF8);
 	PluginDescription localized = description;
 	localizeText(localized.name, description.names, wanted);
 	localizeText(localized.description, description.descriptions, wanted);

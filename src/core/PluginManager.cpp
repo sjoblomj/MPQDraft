@@ -10,6 +10,7 @@
 
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
+#include "core/CodePageText.h"
 #include "core/PluginDescription.h"
 
 using namespace PluginManagerDetail;
@@ -19,7 +20,6 @@ using namespace PluginManagerDetail;
 #include <fstream>
 #include "core/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
-#include <cctype>
 #include "core/PluginLoader.h"
 #include "core/TextEncoding.h"
 
@@ -28,15 +28,6 @@ std::string PluginManagerDetail::utf8Path(const std::string &path) {
     return ansiToUtf8(path);
 }
 
-// Whether two file names are the same, whatever the case of their letters
-static bool isSameFileName(const char *first, const char *second) {
-    for (; *first && *second; first++, second++) {
-        if (tolower((unsigned char)*first) != tolower((unsigned char)*second)) {
-            return false;
-        }
-    }
-    return *first == *second;
-}
 
 // Makes sure a plugin's modules, with the plugin's own file first as module 0,
 // can be told apart. A module is found by its ID, in the game and when a SEMPQ
@@ -50,7 +41,7 @@ static CoreMessage removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modu
             if (modules[earlier].dwModuleID != modules[i].dwModuleID) {
                 continue;
             }
-            if (!isSameFileName(modules[earlier].szModuleFileName, modules[i].szModuleFileName)) {
+            if (!equalsIgnoringCase(modules[earlier].szModuleFileName, modules[i].szModuleFileName, 0)) {
                 return modules[i].dwModuleID == 0 ? CoreMessage(CoreMessageCode::PluginFileNumberedZero)
                     : CoreMessage(CoreMessageCode::PluginFilesSameNumber, {std::to_string(modules[i].dwModuleID)});
             }
@@ -191,16 +182,6 @@ void freePluginInfo(PluginInfo *info) {
 }
 
 
-
-// Lower-case, for comparing extensions
-std::string PluginManagerDetail::toLowerAscii(std::string text) {
-    for (char &c : text) {
-        if (c >= 'A' && c <= 'Z') {
-            c = (char)(c - 'A' + 'a');
-        }
-    }
-    return text;
-}
 
 bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) const {
     error.clear();

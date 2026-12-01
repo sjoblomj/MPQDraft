@@ -185,12 +185,9 @@ private slots:
 	// The second byte of this character is 0x5C, a backslash, so a plain search would stop inside it
 	void parentDirectoryUnderstandsMultiByteCharacters()
 	{
-		if (GetACP() != 932)
-			QSKIP("This character is specific to code page 932");
-
 		const std::string folder = "C:\\\x95\x5C";
-		QCOMPARE(parentDirectory(folder + "\\Game.exe"), folder);
-		QCOMPARE(parentDirectory("C:\\\x95\x5C"), std::string("C:\\"));
+		QCOMPARE(parentDirectory(folder + "\\Game.exe", 932), folder);
+		QCOMPARE(parentDirectory("C:\\\x95\x5C", 932), std::string("C:\\"));
 	}
 
 	void parentDirectoryKeepsTheRootOfADrive()
@@ -231,12 +228,9 @@ private slots:
 
 	void joinUnderstandsMultiByteCharacters()
 	{
-		if (GetACP() != 932)
-			QSKIP("This character is specific to code page 932");
-
 		// The folder's last byte is 0x5C, but it isn't a backslash
 		char out[MAX_PATH + 1];
-		QVERIFY(joinPath("C:\\\x95\x5C", "Game.exe", out, sizeof(out)));
+		QVERIFY(joinPath("C:\\\x95\x5C", "Game.exe", out, sizeof(out), 932));
 		QCOMPARE(QByteArray(out), QByteArray("C:\\\x95\x5C\\Game.exe"));
 	}
 

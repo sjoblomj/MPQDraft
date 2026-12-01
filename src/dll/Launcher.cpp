@@ -10,6 +10,7 @@
 // asking the plugins to prepare it, starting it patched, and waiting for it
 
 #include "dll/GameState.h"
+#include "core/PathText.h"
 
 // What a plugin is given while it prepares the game, in the process that starts it. Only one at a time.
 struct LAUNCHENTRY
@@ -76,11 +77,10 @@ static void ReportLaunchError(IN LPCSTR lpszReportFile, IN const std::string &pl
 	QDebugWriteEntry("ReportLaunchError : \"%s\"", message.c_str());
 }
 
-// Why a plugin can't be used with the game's program, when the plugin doesn't say
+// Why a plugin can't be used with the game's program, by its path in UTF-8, when the plugin doesn't say
 static std::string DescribeRefusedProgram(IN const std::string &target, IN const std::string &version)
 {
-	const size_t slash = target.find_last_of("\\/");
-	std::string text = "Can't be used with this copy of the game (" + (slash == std::string::npos ? target : target.substr(slash + 1));
+	std::string text = "Can't be used with this copy of the game (" + fileNameOf(target, CODE_PAGE_UTF8);
 	if (!version.empty())
 		text += ", version " + version;
 	return text + ")";

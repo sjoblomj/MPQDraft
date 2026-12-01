@@ -7,10 +7,11 @@
 */
 
 // CodePageText.h : Looking for characters in text in the system code page, or
-// another, a character at a time. In a double-byte code page, such as 932 for
-// Japanese or 950 for Chinese, the second byte of a letter can be '\\' or
-// another ASCII character, so a byte that looks like one may be half a letter.
-// A code page of 0 is the system's.
+// another, a character at a time, and comparing it in any case of its English
+// letters. PathText.h takes paths apart with these. In a double-byte code
+// page, such as 932 for Japanese or 950 for Chinese, the second byte of a
+// letter can be '\\' or another ASCII character, so a byte that looks like one
+// may be half a letter. A code page of 0 is the system's.
 
 #ifndef CODEPAGETEXT_H
 #define CODEPAGETEXT_H
@@ -45,13 +46,35 @@ inline bool endsWithCharacterOf(const std::string& text, const char* lpszCharact
 	return found != std::string::npos && found + 1 == text.size();
 }
 
-// Whether the two are the same, whatever the case of their English letters, as
-// Windows takes file names to be. Other bytes have to be the same.
-inline bool equalsIgnoringCase(const char* lpszFirst, const char* lpszSecond)
+// The English letters made lower case. The second byte of a letter in a
+// double-byte code page can look like an English letter, and is kept as it is.
+inline std::string toLowerAscii(std::string text, unsigned int codePage)
 {
-	for (; *lpszFirst && *lpszSecond; lpszFirst++, lpszSecond++)
+	for (size_t i = 0; i < text.size(); i += characterLengthAt(text, i, codePage))
 	{
-		char first = *lpszFirst, second = *lpszSecond;
+		if (text[i] >= 'A' && text[i] <= 'Z')
+			text[i] = (char)(text[i] - 'A' + 'a');
+	}
+	return text;
+}
+
+// Whether the two are the same, whatever the case of their English letters, as
+// Windows takes file names to be. Other bytes have to be the same, as does a
+// letter of two bytes, whose second byte can look like an English letter.
+inline bool equalsIgnoringCase(const char* lpszFirst, const char* lpszSecond, unsigned int codePage)
+{
+	while (*lpszFirst && *lpszSecond)
+	{
+		if (isLeadByteIn(codePage, *lpszFirst) && lpszFirst[1])
+		{
+			if (lpszFirst[0] != lpszSecond[0] || lpszFirst[1] != lpszSecond[1])
+				return false;
+			lpszFirst += 2;
+			lpszSecond += 2;
+			continue;
+		}
+
+		char first = *lpszFirst++, second = *lpszSecond++;
 		if (first >= 'A' && first <= 'Z')
 			first = (char)(first - 'A' + 'a');
 		if (second >= 'A' && second <= 'Z')

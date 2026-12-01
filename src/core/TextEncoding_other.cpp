@@ -166,11 +166,22 @@ size_t lengthInCodePage(const std::string& utf8, unsigned int codePage)
 	return validUtf8(utf8).size();
 }
 
+// The double-byte code pages' lead bytes, as Windows has them, so that paths in
+// them are taken apart the same way here. The system's own, for 0, is UTF-8.
 bool isLeadByteIn(unsigned int codePage, char c)
 {
-	(void)codePage;
-	(void)c;
-	return false;
+	const unsigned char byte = (unsigned char)c;
+	switch (codePage)
+	{
+	case 932:  // Japanese
+		return (byte >= 0x81 && byte <= 0x9F) || (byte >= 0xE0 && byte <= 0xFC);
+	case 936:  // Simplified Chinese
+	case 949:  // Korean
+	case 950:  // Traditional Chinese
+		return byte >= 0x81 && byte <= 0xFE;
+	default:
+		return false;
+	}
 }
 
 unsigned int systemCodePage()

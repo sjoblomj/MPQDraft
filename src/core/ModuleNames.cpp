@@ -10,19 +10,13 @@
 
 #include "core/ModuleNames.h"
 #include "core/CodePageText.h"
+#include "core/PathText.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 // The longest name kept, so that a path with the folders above it stays within MAX_PATH
 #define MAX_MODULE_NAME 128
-
-// By character, as the second byte of a letter can be a backslash
-static std::string fileNameOf(const std::string &path, unsigned int codePage)
-{
-	const size_t slash = findLastCharacterOf(path, "\\/", codePage);
-	return slash == std::string::npos ? path : path.substr(slash + 1);
-}
 
 static std::string hex(uint32_t value)
 {
@@ -95,23 +89,13 @@ bool IsSafeModuleName(const std::string &name, unsigned int codePage)
 	return last + 1 < name.size() || (name[last] != ' ' && name[last] != '.');
 }
 
-static std::string lowerAscii(std::string text)
-{
-	for (size_t i = 0; i < text.size(); i++)
-	{
-		if (text[i] >= 'A' && text[i] <= 'Z')
-			text[i] = (char)(text[i] - 'A' + 'a');
-	}
-	return text;
-}
-
 std::string ModuleUnpackPath(const std::string &baseFolder, ModuleKey key, const std::string &name,
                              std::set<std::string> &usedPaths)
 {
 	const std::string pluginFolder = baseFolder + "\\" + hex(key.first);
 	std::string path = pluginFolder + "\\" + name;
-	if (usedPaths.count(lowerAscii(path)))
+	if (usedPaths.count(toLowerAscii(path, 0)))
 		path = pluginFolder + "\\" + hex(key.second) + "\\" + name;
-	usedPaths.insert(lowerAscii(path));
+	usedPaths.insert(toLowerAscii(path, 0));
 	return path;
 }

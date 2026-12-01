@@ -10,6 +10,7 @@
 #include "core/GameData.h"
 #include "core/GameDetection.h"
 #include "core/LaunchPaths.h"
+#include "core/PathText.h"
 #include "core/PatcherFlags.h"
 #include "core/System.h"
 #include "core/TextEncoding.h"
@@ -59,6 +60,5 @@ std::string targetProgramPath(const PatchTarget& target)
 	if (target.targetFileName.empty())
 		return target.programPath;
 	// The program's folder as patchTargetForProgram takes it, so the two give the same path
-	const size_t separator = target.programPath.find_last_of("\\/");
-	return target.programPath.substr(0, separator == std::string::npos ? 0 : separator + 1) + target.targetFileName;
+	return withFileName(target.programPath, target.targetFileName, 0);
 }

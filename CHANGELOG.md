@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- For developers, paths are taken apart in one place, a letter at a time, so the letters in Japanese, Chinese and Korean names that look like a backslash are no longer mistaken for one. Its tests run on every system, also Linux, rather than only on Japanese Windows.
 - For developers, the automated tests, their plugins and stand-in games, and the plugin SDK's sample are built with the same compiler warnings as MPQDraft, in C as well as C++, and CI fails on any of them.
 - For developers, the GUI and the command line find a supported game, build a SEMPQ's target, tell plugins what they'll be used with, and start a game, the same way, in one place. A SEMPQ for a registry entry that's a supported game's now tells the plugins that game, wherever the entry came from.
 - For developers, a SEMPQ's settings are written and read in one place, the same on every system, and tested on Linux too. Settings left empty no longer take any of the room a SEMPQ has for them.
@@ -57,6 +58,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- On Japanese, Chinese and Korean Windows, a game's launcher, such as Diablo II's, is now found in a folder whose name ends in certain letters, and file names with such letters are no longer mistaken for others that differ only in case.
 - A game or plugin that looks up one of the functions MPQDraft replaces now gets what Windows would give it: nothing for a name in the wrong case, and MPQDraft's own function when it's looked up by number.
 - For plugin authors, a plugin that replaces one of Storm's functions now does so also in games whose Storm has another name, such as StormAE.dll, and the sample plugin works in them. Replacing a function now takes the function as a `FARPROC`, so plain C compilers no longer warn about it, and the plugin interface says it needs C99 or later.
 - For plugin authors, the sample plugin now reports and filters file names with letters beyond English ones correctly, converting between the game's text and MPQDraft's, as the guide says a plugin has to.

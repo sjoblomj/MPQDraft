@@ -11,6 +11,7 @@
 // written as the modules that carry them into the game
 
 #include "core/CodePageText.h"
+#include "core/PathText.h"
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
 #include "core/PluginSettings.h"
@@ -45,13 +46,10 @@ static CoreMessage checkSettingFile(const PluginSetting &setting, const std::str
     if (setting.extensions.empty()) {
         return CoreMessage();
     }
-    const size_t dot = value.find_last_of('.');
-    const size_t slash = value.find_last_of("\\/");
-    const std::string extension = dot == std::string::npos || (slash != std::string::npos && dot < slash)
-        ? std::string() : toLowerAscii(value.substr(dot + 1));
+    const std::string extension = extensionOf(value, CODE_PAGE_UTF8);
     std::string allowed;
     for (const std::string &candidate : setting.extensions) {
-        if (toLowerAscii(candidate) == extension) {
+        if (equalsIgnoringCase(candidate.c_str(), extension.c_str(), CODE_PAGE_UTF8)) {
             return CoreMessage();
         }
         allowed += (allowed.empty() ? "" : ", ") + ("." + candidate);
@@ -117,7 +115,7 @@ bool PluginManager::getSettingModules(const std::string &path, const SettingValu
 
     char szName[32];
     snprintf(szName, sizeof(szName), "settings-%08X.txt", (unsigned)info->dwPluginID);
-    const std::string valuesPath = tempDir + (tempDir.empty() || endsWithCharacterOf(tempDir, "\\", 0) ? "" : "\\") + szName;
+    const std::string valuesPath = joinPath(tempDir, szName, 0);
     MPQDRAFTPLUGINMODULE valuesModule;
     if (!makeModule(info->dwPluginID, SETTINGS_VALUES_MODULE_ID, valuesPath, valuesModule)) {
         error = CoreMessage(CoreMessageCode::TempFolderPathTooLong);

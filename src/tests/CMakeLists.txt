@@ -89,6 +89,8 @@ set_tests_properties(CrashedTestsFail PROPERTIES PASS_REGULAR_EXPRESSION "stoppe
 
 # What core asks of the system, and text in the system code page
 add_mpqdraft_test(SystemTests tst_system.cpp LIBRARIES mpqdraft_core)
+# Paths and file names, a character at a time in a code page
+add_mpqdraft_test(PathTextTests tst_pathtext.cpp LIBRARIES mpqdraft_core)
 # With the SDK sample's description built in, as CI's Windows runner has no source tree
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/sdk_sample.qrc CONTENT
     "<RCC><qresource prefix=\"/sdk\"><file alias=\"sampleplugin.ini\">${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/sample/sampleplugin.ini</file></qresource></RCC>\n" @ONLY)

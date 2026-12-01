@@ -12,6 +12,7 @@
 #include <string.h>
 #include "core/LaunchErrors.h"
 #include "core/CodePageText.h"
+#include "core/PathText.h"
 
 std::string describeSystemError(unsigned long error, const std::string& systemMessage)
 {
@@ -61,29 +62,22 @@ std::string describePluginLoadError(const std::string& plugin, const std::string
 	return message;
 }
 
-// The file's name, without its folder. By character, as the second byte of a letter can be a backslash.
-static std::string fileNameOf(const std::string& path)
-{
-	const size_t separator = findLastCharacterOf(path, "\\/", 0);
-	return separator == std::string::npos ? path : path.substr(separator + 1);
-}
-
 std::string describeNotPatched(const std::string& programPath, const std::string& targetPath, unsigned long shuntCount,
 	bool exitCodeKnown, unsigned long exitCode)
 {
 	char szNumber[32];
-	const bool bSameProgram = equalsIgnoringCase(programPath.c_str(), targetPath.c_str());
+	const bool bSameProgram = equalsIgnoringCase(programPath.c_str(), targetPath.c_str(), 0);
 
 	if (shuntCount)
 	{
 		sprintf(szNumber, "%lu", shuntCount);
-		return "Nothing was patched. With a shunt count of " + std::string(szNumber) + ", " + fileNameOf(targetPath)
+		return "Nothing was patched. With a shunt count of " + std::string(szNumber) + ", " + fileNameOf(targetPath, 0)
 			+ " is only patched once it has been started that many times before, as a game that starts itself again is, and it wasn't."
 			+ " If the game doesn't start itself again, its shunt count should be 0.";
 	}
 
 	if (!bSameProgram)
-		return "Nothing was patched. " + fileNameOf(programPath) + " was started, but " + fileNameOf(targetPath)
+		return "Nothing was patched. " + fileNameOf(programPath, 0) + " was started, but " + fileNameOf(targetPath, 0)
 			+ ", which the patch is for, was not started from it, or was started in a way MPQDraft can't follow.";
 
 	std::string message = "The game ended before MPQDraft could patch it";

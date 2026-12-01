@@ -12,6 +12,7 @@
 #include "sempq/SEMPQCreator.h"
 #include "core/System.h"
 #include "core/CodePageText.h"
+#include "core/PathText.h"
 #include "core/MPQDraftPlugin.h"
 #include "sempq/SEMPQData.h"
 #include "core/PatcherFlags.h"
@@ -116,9 +117,9 @@ public:
 	bool create(const std::string& outputPath)
 	{
 		const std::string fullPath = FullPath(outputPath);
-		const std::string folder = parentDirectory(fullPath);
-		const std::string prefix = folder.empty() || endsWithCharacterOf(folder, "\\", 0) ? folder : folder + "\\";
-		if (folder.empty() || fullPath.length() <= prefix.length())
+		// The folder, with the separator after it
+		const std::string prefix = fullPath.substr(0, fileNameStart(fullPath, 0));
+		if (prefix.empty() || fullPath.length() <= prefix.length())
 			return false;
 		const size_t nameLength = fullPath.length() - prefix.length();
 		const int nDigits = (int)(nameLength < 5 ? nameLength - 1 : 4);
@@ -166,9 +167,7 @@ public:
 // A path for LoadLibraryEx, which adds ".dll" to a file name without an extension, as the unfinished SEMPQ's is, unless it ends in a dot
 static std::string libraryPath(const std::string& path)
 {
-	const size_t nameStart = findLastCharacterOf(path, "\\/", 0);
-	const std::string name = nameStart == std::string::npos ? path : path.substr(nameStart + 1);
-	return findLastCharacterOf(name, ".", 0) == std::string::npos ? path + "." : path;
+	return findLastCharacterOf(fileNameOf(path, 0), ".", 0) == std::string::npos ? path + "." : path;
 }
 
 bool isSEMPQFile(const std::string& path)

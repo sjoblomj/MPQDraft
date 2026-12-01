@@ -135,6 +135,7 @@ set(MPQDRAFT_CORE_SOURCES
     core/LaunchErrors.cpp
     core/PatchLimits.cpp
     core/PatchTarget.cpp
+    core/PathText.cpp
     core/PEResources.cpp
     core/PluginDescription.cpp
     core/PluginLoader.cpp

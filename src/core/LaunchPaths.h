@@ -19,8 +19,8 @@
 // The command line for starting the target with these parameters
 std::string buildCommandLine(const std::string& targetPath, const std::string& parameters);
 
-// The folder that the file is in
-std::string parentDirectory(const std::string& path);
+// The folder that the file is in, in the code page given, or the system's for 0
+std::string parentDirectory(const std::string& path, unsigned int codePage = 0);
 
 // Whether the path fits the MAX_PATH buffers that the patcher and Windows' ANSI
 // APIs use. This is measured in bytes, as that's what those buffers hold.
@@ -29,8 +29,8 @@ bool isPathShortEnough(const std::string& path);
 // Writes the folder and file name, with a backslash between them, to the buffer.
 // With no file name, it just copies the folder. Returns false, without writing
 // anything, if the result doesn't fit in the buffer or isn't short enough to use
-// as a path.
-bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut, size_t outSize);
+// as a path. Both are in the code page given, or the system's for 0.
+bool joinPath(const char* lpszDirectory, const char* lpszFileName, char* lpszOut, size_t outSize, unsigned int codePage = 0);
 
 // The path, if it's a full one, or else the path taken from the folder, as a
 // SEMPQ's target is taken from the SEMPQ's own folder. ".." and "." are

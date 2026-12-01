@@ -14,29 +14,12 @@
 #include "sempq/IconFile.h"
 #include "core/CodePageText.h"
 #include "core/LaunchPaths.h"
+#include "core/PathText.h"
 #include "core/MPQDraftPlugin.h"
 #include "core/PatchLimits.h"
 #include "core/TextEncoding.h"
-#include <cctype>
 #include <cstdio>
 
-// The program's file name, after its folder
-static std::string programFileName(const std::string& path)
-{
-	const size_t separator = findLastCharacterOf(path, "\\/", 0);
-	return separator == std::string::npos ? path : path.substr(separator + 1);
-}
-
-// Whether two paths are written the same but for the case of ASCII letters, as Windows takes file names
-static bool sameIgnoringCase(const char* lpszFirst, const char* lpszSecond)
-{
-	for (; *lpszFirst && *lpszSecond; lpszFirst++, lpszSecond++)
-	{
-		if (std::tolower((unsigned char)*lpszFirst) != std::tolower((unsigned char)*lpszSecond))
-			return false;
-	}
-	return *lpszFirst == *lpszSecond;
-}
 
 size_t sempqTextRoom()
 {
@@ -62,7 +45,7 @@ static void putTarget(const PatchTarget& target, StubSettings& settings)
 
 	// The program to patch is the one started, unless that's a launcher, which starts the game beside it
 	settings.targetFolder = parentDirectory(target.programPath);
-	settings.spawnFileName = programFileName(target.programPath);
+	settings.spawnFileName = fileNameOf(target.programPath, 0);
 	settings.targetFileName = target.targetFileName.empty() ? settings.spawnFileName : target.targetFileName;
 }
 
@@ -132,7 +115,7 @@ bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessa
 			const MPQDRAFTPLUGINMODULE& earlier = params.pluginModules[iEarlier];
 			// The same file twice is no harm
 			if (earlier.dwComponentID == module.dwComponentID && earlier.dwModuleID == module.dwModuleID
-				&& !sameIgnoringCase(earlier.szModuleFileName, module.szModuleFileName))
+				&& !equalsIgnoringCase(earlier.szModuleFileName, module.szModuleFileName, 0))
 			{
 				char szPlugin[16];
 				snprintf(szPlugin, sizeof(szPlugin), "0x%08lX", (unsigned long)module.dwComponentID);
@@ -161,7 +144,7 @@ bool checkSEMPQParams(const SEMPQCreationParams& params, CoreMessage& errorMessa
 		errorMessage = CoreMessage(CoreMessageCode::RegistryFileNamesMissing);
 		return false;
 	}
-	if (hasPath && programFileName(params.target.programPath).empty())
+	if (hasPath && fileNameOf(params.target.programPath, 0).empty())
 	{
 		errorMessage = CoreMessage(CoreMessageCode::TargetWithoutFileName);
 		return false;

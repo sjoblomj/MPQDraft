@@ -1,4 +1,7 @@
 #include "core/GameData.h"
+#include "core/CodePageText.h"
+#include "core/PathText.h"
+#include "core/TextEncoding.h"
 
 // The table, as it's built once
 static std::vector<SupportedGame> buildSupportedGames() {
@@ -210,25 +213,15 @@ std::string gameForProgram(const std::string& path) {
 }
 
 std::vector<std::string> gamesForProgram(const std::string& path) {
-    const size_t separator = path.find_last_of("\\/");
-    const std::string fileName = separator == std::string::npos ? path : path.substr(separator + 1);
+    const std::string fileName = fileNameOf(path, 0);
     if (fileName.empty()) {
         return {};
     }
 
-    auto lower = [](std::string text) {
-        for (char& c : text) {
-            if (c >= 'A' && c <= 'Z') {
-                c = (char)(c - 'A' + 'a');
-            }
-        }
-        return text;
-    };
-
     std::vector<std::string> found;
     for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
-            if (lower(component.targetFileName) == lower(fileName) && !component.aliases.empty()) {
+            if (equalsIgnoringCase(component.targetFileName.c_str(), fileName.c_str(), 0) && !component.aliases.empty()) {
                 found.push_back(component.aliases[0]);
             }
         }
@@ -236,25 +229,11 @@ std::vector<std::string> gamesForProgram(const std::string& path) {
     return found;
 }
 
-// Whether two names are the same but for the case of ASCII letters
-static bool sameIgnoringCase(const std::string& first, const std::string& second) {
-    if (first.size() != second.size()) {
-        return false;
-    }
-    for (size_t i = 0; i < first.size(); i++) {
-        const unsigned char a = (unsigned char)first[i], b = (unsigned char)second[i];
-        if ((a >= 'A' && a <= 'Z' ? a + 32 : a) != (b >= 'A' && b <= 'Z' ? b + 32 : b)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 bool findComponentByAlias(const std::string& alias, const SupportedGame*& game, const GameComponent*& component) {
     for (const SupportedGame& candidateGame : getSupportedGames()) {
         for (const GameComponent& candidate : candidateGame.components) {
             for (const std::string& candidateAlias : candidate.aliases) {
-                if (sameIgnoringCase(candidateAlias, alias)) {
+                if (equalsIgnoringCase(candidateAlias.c_str(), alias.c_str(), CODE_PAGE_UTF8)) {
                     game = &candidateGame;
                     component = &candidate;
                     return true;

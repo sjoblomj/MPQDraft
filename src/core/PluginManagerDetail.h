@@ -27,9 +27,6 @@ namespace PluginManagerDetail
 
 	// The number of a plugin's auxiliary modules, which loads it
 	int getAuxiliaryModuleCount(PluginInfo *info);
-
-	// Lower-case, in ASCII only
-	std::string toLowerAscii(std::string text);
 }
 
 #endif // PLUGINMANAGERDETAIL_H
