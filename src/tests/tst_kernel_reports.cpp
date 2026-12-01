@@ -81,7 +81,7 @@ private slots:
 		setReportFile(std::string(MPQDRAFT_MAX_PATH, 'x').c_str());
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
 		QVERIFY(!run.bPatcherResult);
-		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(run.result, PatchResult::InvalidRequest);
 		QVERIFY(!run.bFinished);
 	}
 
@@ -91,7 +91,7 @@ private slots:
 		setLanguage("not a tag");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()});
 		QVERIFY(!run.bPatcherResult);
-		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(run.result, PatchResult::InvalidRequest);
 		QVERIFY(!run.bFinished);
 	}
 
@@ -103,12 +103,8 @@ private slots:
 		MPQDRAFTPATCHREQUEST request = {};
 		request.cbSize = sizeof(request) - 4;
 		request.lpszProgramPath = "C:\\Missing.exe";
-		SetLastError(0);
-		QVERIFY(!patcher(&request));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
-		SetLastError(0);
-		QVERIFY(!patcher(NULL));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(patcher(&request), PatchResult::InvalidRequest);
+		QCOMPARE(patcher(NULL), PatchResult::InvalidRequest);
 	}
 
 	// Each game has a session of its own, so two can run at once and be waited for in either order
@@ -130,18 +126,20 @@ private slots:
 		request.lpszStartFolder = directory.c_str();
 		request.lpszParameters = longer.c_str();
 		request.lpszReportFile = firstReports.c_str();
-		MPQDRAFTPATCHSESSION* lpFirst = start(&request);
+		MPQDRAFTPATCHSESSION* lpFirst = NULL;
+		QCOMPARE(start(&request, &lpFirst), PatchResult::Started);
 		QVERIFY(lpFirst);
 		request.lpszParameters = shorter.c_str();
 		request.lpszReportFile = secondReports.c_str();
-		MPQDRAFTPATCHSESSION* lpSecond = start(&request);
+		MPQDRAFTPATCHSESSION* lpSecond = NULL;
+		QCOMPARE(start(&request, &lpSecond), PatchResult::Started);
 		QVERIFY(lpSecond);
 
 		// The one started last ends first
 		QElapsedTimer timer;
 		timer.start();
-		QVERIFY(wait(lpSecond));
-		QVERIFY(wait(lpFirst));
+		QCOMPARE(wait(lpSecond), PatchResult::Patched);
+		QCOMPARE(wait(lpFirst), PatchResult::Patched);
 		QCOMPARE(judgeGameReports(readGameReportFile(firstReports)), GAME_PATCHED);
 		QCOMPARE(judgeGameReports(readGameReportFile(secondReports)), GAME_PATCHED);
 		takeGameReports(firstReports);
@@ -334,7 +332,7 @@ private slots:
 		const GameRun run = runGameCollecting("full", {});
 		QVERIFY(!run.bHung);
 		QVERIFY(!run.bPatcherResult);
-		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_PATH_NOT_FOUND);
+		QCOMPARE(run.result, PatchResult::Failed);
 		QVERIFY2(ownErrors(run).contains("could not be started"), qPrintable(ownErrors(run)));
 		QVERIFY2(ownErrors(run).contains(programOverride), qPrintable(ownErrors(run)));
 		QVERIFY2(ownErrors(run).contains("(error 3)"), qPrintable(ownErrors(run)));
@@ -431,7 +429,7 @@ private slots:
 		QVERIFY(!run.bHung);
 		QVERIFY(!run.bFinished);
 		QVERIFY(!run.bPatcherResult);
-		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_CANCELLED);
+		QCOMPARE(run.result, PatchResult::StoppedByPlugin);
 		QCOMPARE(ownErrors(run), QString());
 		QCOMPARE(pluginErrors(run), QString());
 	}

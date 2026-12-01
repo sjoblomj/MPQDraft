@@ -41,6 +41,7 @@
 //   - with MPQDRAFT_TEST_ABORT, fails
 //
 // Either plugin reports "plugin.loaded=1" whenever its DLL is loaded to run.
+// MPQDRAFT_TEST_FAIL_ATTACH makes DllMain fail, so the DLL isn't loaded at all.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -225,7 +226,11 @@ BOOL initialize()
 BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID lpReserved)
 {
 	if (dwReason == DLL_PROCESS_ATTACH)
+	{
+		if (isSet("MPQDRAFT_TEST_FAIL_ATTACH"))
+			return FALSE;
 		report("plugin.loaded=1");
+	}
 	else if (dwReason == DLL_PROCESS_DETACH && !lpReserved)
 		report("plugin.unloaded=1");
 	return TRUE;

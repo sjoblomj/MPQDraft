@@ -78,7 +78,7 @@ void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules
 		bool bFound = false;
 		std::string descriptionText, error;
 		PluginDescription description;
-		if (ReadPluginDescriptionText(lpModules[iModule].szModuleFileName, bFound, descriptionText) && bFound
+		if (ReadPluginDescriptionText(lpModules[iModule].szModuleFileName, bFound, descriptionText, error) && bFound
 			&& ParsePluginDescription(descriptionText, GetMPQDraftVersion(), description, error))
 		{
 			description = LocalizePluginDescription(description, GetPluginLanguage(dwWhere));

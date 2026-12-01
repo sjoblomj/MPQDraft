@@ -63,7 +63,7 @@ private:
 
 	// Calls the real patcher with a target that doesn't exist, so that no process
 	// can start, whatever the patcher decides.
-	BOOL callPatcher(std::vector<std::string> mpqs, const std::vector<MPQDRAFTPLUGINMODULE>& modules, DWORD dwFlags = 0, DWORD nShuntCount = 0) const
+	PatchResult callPatcher(std::vector<std::string> mpqs, const std::vector<MPQDRAFTPLUGINMODULE>& modules, DWORD dwFlags = 0, DWORD nShuntCount = 0) const
 	{
 		std::vector<LPCSTR> mpqPointers;
 		for (const std::string& mpq : mpqs)
@@ -86,13 +86,12 @@ private:
 	}
 
 	// Calls the real patcher with the request as given
-	BOOL callPatcherWith(const MPQDRAFTPATCHREQUEST& request) const
+	PatchResult callPatcherWith(const MPQDRAFTPATCHREQUEST& request) const
 	{
 		MPQDraftPatchPtr patcher = FunctionCast<MPQDraftPatchPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatch"));
 		if (!patcher)
 			qFatal("MPQDraftPatch not found");
 
-		SetLastError(0);
 		return patcher(&request);
 	}
 
@@ -384,28 +383,24 @@ private slots:
 	void patcherRejectsTooManyMPQs()
 	{
 		const std::vector<std::string> mpqs(MAX_PATCH_MPQS + 1, "C:\\mod.mpq");
-		QVERIFY(!callPatcher(mpqs, {}));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher(mpqs, {}), PatchResult::InvalidRequest);
 	}
 
 	void patcherRejectsTooManyPlugins()
 	{
 		const std::vector<MPQDRAFTPLUGINMODULE> modules(MAX_MPQDRAFT_PLUGINS + 1, makeModule(TRUE));
-		QVERIFY(!callPatcher({}, modules));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher({}, modules), PatchResult::InvalidRequest);
 	}
 
 	void patcherRejectsNoSpawningWithAShuntCount()
 	{
-		QVERIFY(!callPatcher({"C:\\mod.mpq"}, {}, MPQD_NO_SPAWNING, 1));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher({"C:\\mod.mpq"}, {}, MPQD_NO_SPAWNING, 1), PatchResult::InvalidRequest);
 	}
 
 	// Shows that the test above fails because of the two together, not the missing target
 	void patcherPassesNoSpawningAloneOnToStartTheProcess()
 	{
-		QVERIFY(!callPatcher({"C:\\mod.mpq"}, {}, MPQD_NO_SPAWNING, 0));
-		QVERIFY(GetLastError() != ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher({"C:\\mod.mpq"}, {}, MPQD_NO_SPAWNING, 0), PatchResult::Failed);
 	}
 
 	// Shows that the first two tests fail because of the limits, not the missing target
@@ -413,8 +408,7 @@ private slots:
 	{
 		const std::vector<std::string> mpqs(MAX_PATCH_MPQS, "C:\\mod.mpq");
 		const std::vector<MPQDRAFTPLUGINMODULE> modules(MAX_MPQDRAFT_PLUGINS, makeModule(TRUE));
-		QVERIFY(!callPatcher(mpqs, modules));
-		QVERIFY(GetLastError() != ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher(mpqs, modules), PatchResult::Failed);
 	}
 
 	// Shows that the tests below fail because of what's missing, not the missing target
@@ -423,38 +417,32 @@ private slots:
 		LPCSTR mpqs[] = {"C:\\mod.mpq"};
 		const MPQDRAFTPLUGINMODULE modules[] = {makeModule(FALSE)};
 		const std::string target = missingTarget();
-		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 1, mpqs, 1, modules)));
-		QVERIFY(GetLastError() != ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcherWith(requestWith(target.c_str(), 1, mpqs, 1, modules)), PatchResult::Failed);
 	}
 
 	void patcherRejectsNoProgram()
 	{
-		QVERIFY(!callPatcherWith(requestWith(NULL, 0, NULL, 0, NULL)));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
-		QVERIFY(!callPatcherWith(requestWith("", 0, NULL, 0, NULL)));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcherWith(requestWith(NULL, 0, NULL, 0, NULL)), PatchResult::InvalidRequest);
+		QCOMPARE(callPatcherWith(requestWith("", 0, NULL, 0, NULL)), PatchResult::InvalidRequest);
 	}
 
 	void patcherRejectsMPQsWithoutTheirNames()
 	{
 		const std::string target = missingTarget();
-		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 1, NULL, 0, NULL)));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcherWith(requestWith(target.c_str(), 1, NULL, 0, NULL)), PatchResult::InvalidRequest);
 	}
 
 	void patcherRejectsAnMPQWithoutAName()
 	{
 		LPCSTR mpqs[] = {"C:\\mod.mpq", NULL};
 		const std::string target = missingTarget();
-		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 2, mpqs, 0, NULL)));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcherWith(requestWith(target.c_str(), 2, mpqs, 0, NULL)), PatchResult::InvalidRequest);
 	}
 
 	void patcherRejectsModulesWithoutTheirList()
 	{
 		const std::string target = missingTarget();
-		QVERIFY(!callPatcherWith(requestWith(target.c_str(), 0, NULL, 1, NULL)));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcherWith(requestWith(target.c_str(), 0, NULL, 1, NULL)), PatchResult::InvalidRequest);
 	}
 
 	// They'd be cut short in the patch context
@@ -463,8 +451,7 @@ private slots:
 		const std::string target = missingTarget(), folder(MAX_PATH, 'x');
 		MPQDRAFTPATCHREQUEST request = requestWith(target.c_str(), 0, NULL, 0, NULL);
 		request.lpszStartFolder = folder.c_str();
-		QVERIFY(!callPatcherWith(request));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcherWith(request), PatchResult::InvalidRequest);
 	}
 
 	// --- SEMPQ creation -----------------------------------------------------

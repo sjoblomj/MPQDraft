@@ -123,9 +123,9 @@ bool IsValidUtf8(const std::string &text);
 	Reads the description resource from a plugin's DLL, without running any of
 	the plugin's code. The path is in the system code page. Returns false if
 	the DLL can't be read, or its description is larger than
-	PLUGIN_DESCRIPTION_MAX_SIZE. Otherwise found says whether it has one, and
-	text receives it.
+	PLUGIN_DESCRIPTION_MAX_SIZE, with error saying which, in UTF-8. Otherwise
+	found says whether it has one, and text receives it.
 */
-bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text);
+bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text, std::string &error);
 
 #endif // PLUGINDESCRIPTION_H

@@ -15,6 +15,8 @@
 #include <stdio.h>
 
 #include "core/System.h"
+#include "core/LaunchErrors.h"
+#include "core/TextEncoding.h"
 
 bool IsValidUtf8(const std::string &text)
 {
@@ -641,9 +643,17 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	return true;
 }
 
-bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text)
+bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text, std::string &error)
 {
-	return readLibraryResource(path, PLUGIN_DESCRIPTION_RESOURCE, 10, PLUGIN_DESCRIPTION_MAX_SIZE, found, text);  // RT_RCDATA
+	unsigned long systemError = 0;
+	if (readLibraryResource(path, PLUGIN_DESCRIPTION_RESOURCE, 10, PLUGIN_DESCRIPTION_MAX_SIZE, found, text, systemError))  // RT_RCDATA
+	{
+		error.clear();
+		return true;
+	}
+	error = systemError ? ansiToUtf8(describeSystemError(systemError, systemErrorText(systemError, path)))
+		: "The plugin's description is larger than " + std::to_string(PLUGIN_DESCRIPTION_MAX_SIZE) + " bytes.";
+	return false;
 }
 
 // The plugin's name for an error, in quotes

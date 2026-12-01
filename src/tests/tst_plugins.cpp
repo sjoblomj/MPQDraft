@@ -140,6 +140,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_LONG_WARNING");
 		qunsetenv("MPQDRAFT_TEST_NO_CHECK");
 		qunsetenv("MPQDRAFT_TEST_GUARDED");
+		qunsetenv("MPQDRAFT_TEST_FAIL_ATTACH");
 		SetPluginLanguage("");
 	}
 
@@ -233,7 +234,8 @@ private slots:
 
 		bool found = false;
 		std::string text;
-		QVERIFY(ReadPluginDescriptionText(newStylePluginPath(), found, text));
+		std::string error;
+		QVERIFY(ReadPluginDescriptionText(newStylePluginPath(), found, text, error));
 		QVERIFY(found);
 		QVERIFY(QString::fromStdString(text).contains("org.mpqdraft.test2"));
 		QVERIFY(!QFile::exists(dir.filePath("report.txt")));
@@ -489,8 +491,54 @@ private slots:
 	{
 		bool found = true;
 		std::string text;
-		QVERIFY(ReadPluginDescriptionText(pluginPath(), found, text));
+		std::string error;
+		QVERIFY(ReadPluginDescriptionText(pluginPath(), found, text, error));
 		QVERIFY(!found);
+	}
+
+	// Windows says why it couldn't load the file, rather than MPQDraft guessing
+	void aPluginThatIsNotADllIsRefusedWithWindowsReason()
+	{
+		QTemporaryDir dir;
+		const QString path = dir.filePath("Broken.qdp");
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("MZ, but not a DLL");
+		file.close();
+
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(!manager.addPlugin(QDir::toNativeSeparators(path).toStdString(), errorMessage));
+		const QString text = QString::fromStdString(errorMessage.text());
+		QVERIFY2(text.contains("(error "), qPrintable(text));
+		QVERIFY2(!text.contains("missing required dependencies"), qPrintable(text));
+		QVERIFY2(!text.contains("%1"), qPrintable(text));
+	}
+
+	// ERROR_DLL_INIT_FAILED, rather than a guess at a missing DLL
+	void aPluginWindowsWontLoadIsRefusedWithWindowsReason()
+	{
+		qputenv("MPQDRAFT_TEST_FAIL_ATTACH", "1");
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(!manager.addPlugin(pluginPath(), errorMessage));
+		const QString text = QString::fromStdString(errorMessage.text());
+		QVERIFY2(text.contains("(error 1114)"), qPrintable(text));
+		QVERIFY2(!text.contains("missing required dependencies"), qPrintable(text));
+	}
+
+	// A new-style plugin is only loaded once it's used, and says why then
+	void aNewStylePluginWindowsWontLoadSaysWhyWhenUsed()
+	{
+		qputenv("MPQDRAFT_TEST_FAIL_ATTACH", "1");
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath()});
+		QVERIFY(!result.valid);
+		const QString text = QString::fromStdString(result.errorMessage.text());
+		QVERIFY2(text.contains("(error 1114)"), qPrintable(text));
+		QVERIFY2(!text.contains("missing required dependencies"), qPrintable(text));
 	}
 
 	void newStylePluginsWithoutADescriptionAreRefused()

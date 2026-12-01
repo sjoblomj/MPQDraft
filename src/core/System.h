@@ -80,8 +80,9 @@ typedef void *LibraryHandle;
 
 // Loads a DLL, which runs its code. With besideItFirst, the DLLs it imports are
 // looked for in its own folder first, as a plugin may come with some.
-// Returns NULL if it can't be loaded: lastSystemError() then says why.
-LibraryHandle loadLibrary(const std::string &path, bool besideItFirst);
+// Returns NULL if it can't be loaded, with error the system's code for why
+// (see systemErrorText).
+LibraryHandle loadLibrary(const std::string &path, bool besideItFirst, unsigned long &error);
 
 // A function a DLL exports, to be cast to its own type with FunctionCast
 // (common/FunctionCast.h)
@@ -94,24 +95,18 @@ void freeLibrary(LibraryHandle library);
 
 // Reads a resource from a DLL or program without running any of its code. The
 // resource is named by text, and its type by number. Returns false if the file
-// can't be read, or the resource is larger than maxSize. Otherwise found says
-// whether it's there, and data receives it.
+// can't be read, with error the system's code for why, or if the resource is
+// larger than maxSize, with error 0. Otherwise found says whether it's there,
+// and data receives it.
 bool readLibraryResource(const std::string &path, const char *lpszName, unsigned int type,
-	size_t maxSize, bool &found, std::string &data);
+	size_t maxSize, bool &found, std::string &data, unsigned long &error);
 
 // --- Errors ---------------------------------------------------------------
 
-// The error code of the last call that failed, on this thread, as Windows'
-// GetLastError gives it
-unsigned long lastSystemError();
-
-// Whether lastSystemError() is the one the patcher sets for a game a plugin
-// stopped (Windows' ERROR_CANCELLED)
-bool lastErrorWasCancelled();
-
 // The system's own text for an error code, in the system code page, or an
-// empty string if it has none
-std::string systemErrorText(unsigned long error);
+// empty string if it has none. Windows' texts for some codes have a place for
+// the file they're about, which is given the path, in the system code page.
+std::string systemErrorText(unsigned long error, const std::string &path = std::string());
 
 // --- The user ---------------------------------------------------------------
 

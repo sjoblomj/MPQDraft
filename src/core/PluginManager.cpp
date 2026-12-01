@@ -15,6 +15,7 @@
 
 using namespace PluginManagerDetail;
 #include "core/System.h"
+#include "core/LaunchErrors.h"
 #include "core/PluginSettings.h"
 #include "core/GameData.h"
 #include <fstream>
@@ -61,7 +62,7 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
     // code, so a plugin MPQDraft can't use is refused before it runs
     bool hasDescription = false;
     std::string descriptionText;
-    if (!ReadPluginDescriptionText(fileName, hasDescription, descriptionText)) {
+    if (!ReadPluginDescriptionText(fileName, hasDescription, descriptionText, error)) {
         return false;
     }
     if (hasDescription && !ParsePluginDescription(descriptionText, GetMPQDraftVersion(), pluginInfo.description, error)) {
@@ -87,9 +88,13 @@ static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
 	const bool hasDescription = !pluginInfo.description.id.empty();
 
 	// The DLLs the plugin imports are looked for beside it first, as it may ship some of its own
-	pluginInfo.hDLLModule = loadLibrary(pluginInfo.strFileName, true);
-	if (!pluginInfo.hDLLModule)
+	unsigned long systemError = 0;
+	pluginInfo.hDLLModule = loadLibrary(pluginInfo.strFileName, true, systemError);
+	if (!pluginInfo.hDLLModule) {
+		// Windows knows why, such as a DLL the plugin needs that isn't there
+		error = ansiToUtf8(describeSystemError(systemError, systemErrorText(systemError, pluginInfo.strFileName)));
 		return false;
+	}
 
 	// Get the plugin, of either style
 	pluginInfo.pPlugin = LoadPlugin(pluginInfo.hDLLModule, MPQDRAFT_HOST_SETUP, nullptr, nullptr);

@@ -156,18 +156,32 @@ private slots:
 	void aFileThatIsNotADllIsNotLoaded()
 	{
 		const std::string path = createFile("plugin.qdp", "not a DLL");
-		QVERIFY(!loadLibrary(path, true));
-		QVERIFY(lastSystemError() != 0);
-		QVERIFY(!lastErrorWasCancelled());
+		unsigned long error = 0;
+		QVERIFY(!loadLibrary(path, true, error));
+		QVERIFY(error != 0);
 	}
 
 	void aFileThatIsNotADllHasNoResources()
 	{
 		bool found = true;
 		std::string data = "left over";
-		QVERIFY(!readLibraryResource(createFile("plugin.qdp", "not a DLL"), PLUGIN_DESCRIPTION_RESOURCE, 10, 1024, found, data));
+		unsigned long error = 0;
+		QVERIFY(!readLibraryResource(createFile("plugin.qdp", "not a DLL"), PLUGIN_DESCRIPTION_RESOURCE, 10, 1024, found, data, error));
 		QVERIFY(!found);
 		QVERIFY(data.empty());
+		QVERIFY(error != 0);
+	}
+
+	// Windows' texts for some errors have a place for the file they're about
+	void systemErrorTextsNameTheFile()
+	{
+#ifdef _WIN32
+		const std::string text = systemErrorText(ERROR_BAD_EXE_FORMAT, "Broken.qdp");
+		QVERIFY2(text.find("%1") == std::string::npos, text.c_str());
+		QVERIFY2(text.find("Broken.qdp") != std::string::npos, text.c_str());
+#else
+		QSKIP("Only Windows has texts for its errors");
+#endif
 	}
 
 	void aFileThatIsNotAProgramHasNoVersion()

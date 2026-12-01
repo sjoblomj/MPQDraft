@@ -86,7 +86,7 @@ private:
 		QVERIFY(!QFile::exists(QString::fromStdString(params.outputPath)));
 	}
 
-	BOOL callPatcher(const std::string& target, const std::string& mpq) const
+	PatchResult callPatcher(const std::string& target, const std::string& mpq) const
 	{
 		MPQDraftPatchPtr patcher = FunctionCast<MPQDraftPatchPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatch"));
 		if (!patcher)
@@ -102,7 +102,6 @@ private:
 		request.nMPQs = 1;
 		request.lplpszMPQs = mpqs;
 
-		SetLastError(0);
 		return patcher(&request);
 	}
 
@@ -406,15 +405,12 @@ private slots:
 		const std::string target = QDir::toNativeSeparators(tempDir->path() + "/Missing.exe").toStdString();
 		const std::string tooLong = pathOfLength(MAX_PATH + 40);
 
-		QVERIFY(!callPatcher(tooLong, "C:\\mod.mpq"));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher(tooLong, "C:\\mod.mpq"), PatchResult::InvalidRequest);
 
-		QVERIFY(!callPatcher(target, tooLong));
-		QCOMPARE(GetLastError(), (DWORD)ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher(target, tooLong), PatchResult::InvalidRequest);
 
 		// Shows that these fail because of the paths, not the missing target
-		QVERIFY(!callPatcher(target, "C:\\mod.mpq"));
-		QVERIFY(GetLastError() != ERROR_INVALID_PARAMETER);
+		QCOMPARE(callPatcher(target, "C:\\mod.mpq"), PatchResult::Failed);
 	}
 
 	void pathCheckFindsLongPaths()

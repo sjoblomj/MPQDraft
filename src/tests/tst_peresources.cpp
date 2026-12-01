@@ -59,7 +59,8 @@ private:
 		const bool read = readPEResource(path, typeId, name, 1024 * 1024, found, data);
 		if (!typeId.name.empty())
 			return read;  // System.h only takes numbered types
-		const bool readBySystem = readLibraryResource(path, name, typeId.number, 1024 * 1024, foundBySystem, bySystem);
+		unsigned long error = 0;
+		const bool readBySystem = readLibraryResource(path, name, typeId.number, 1024 * 1024, foundBySystem, bySystem, error);
 		if (read != readBySystem || found != foundBySystem || data != bySystem)
 			qWarning("Read %d, found %d, %d bytes; the system read %d, found %d, %d bytes", read, found, (int)data.size(),
 				readBySystem, foundBySystem, (int)bySystem.size());

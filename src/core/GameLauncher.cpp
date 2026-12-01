@@ -90,6 +90,20 @@ void GameLauncher::release()
 	}
 }
 
+// What the patcher's result means for the launch
+static LaunchOutcome outcomeOf(PatchResult result)
+{
+	switch (result)
+	{
+		case PatchResult::Started:			return LaunchOutcome::Running;
+		case PatchResult::Patched:			return LaunchOutcome::Patched;
+		case PatchResult::StoppedByPlugin:	return LaunchOutcome::StoppedByPlugin;
+		case PatchResult::Failed:
+		case PatchResult::InvalidRequest:	break;
+	}
+	return LaunchOutcome::Failed;
+}
+
 void GameLauncher::fail(LaunchOutcome outcome, const std::string& reason)
 {
 	m_outcome = outcome;
@@ -122,13 +136,13 @@ bool GameLauncher::start()
 		return false;
 	}
 
-	m_hPatcherDLL = loadLibrary(m_launch.patcherDLLPath.str(), false);
+	unsigned long error = 0;
+	m_hPatcherDLL = loadLibrary(m_launch.patcherDLLPath.str(), false, error);
 	if (!m_hPatcherDLL)
 	{
 		// It was written or unpacked a moment ago, so something has removed or blocked it since
-		const unsigned long error = lastSystemError();
 		fail(LaunchOutcome::Failed, "MPQDraft's patcher could not be loaded. Antivirus software may have removed or blocked it.\n\n"
-			+ m_launch.patcherDLLPath.toUtf8() + "\n\n" + ansiToUtf8(describeSystemError(error, systemErrorText(error))));
+			+ m_launch.patcherDLLPath.toUtf8() + "\n\n" + ansiToUtf8(describeSystemError(error, systemErrorText(error, m_launch.patcherDLLPath.str()))));
 		return false;
 	}
 
@@ -163,13 +177,12 @@ bool GameLauncher::start()
 	request.lpHost = m_launch.host;
 	request.lpszDebugLogFolder = m_launch.debugLogFolder.empty() ? NULL : m_launch.debugLogFolder.c_str();
 
-	m_lpSession = pfnStart(&request);
-	if (!m_lpSession)
+	const PatchResult result = pfnStart(&request, &m_lpSession);
+	if (result != PatchResult::Started)
 	{
-		// A plugin refused the game's program, or stopped the game, while preparing for it. Read before anything else is called.
-		const bool bStoppedByPlugin = lastErrorWasCancelled();
-		// Why is among what was reported: by the patcher, or by the plugin
-		fail(bStoppedByPlugin ? LaunchOutcome::StoppedByPlugin : LaunchOutcome::Failed, std::string());
+		// Why is among what was reported: by the patcher, or by the plugin that refused the game's program, or stopped the game, while preparing for it
+		m_lpSession = NULL;
+		fail(outcomeOf(result), std::string());
 		return false;
 	}
 
@@ -182,12 +195,10 @@ void GameLauncher::wait()
 	if (m_outcome != LaunchOutcome::Running)
 		return;
 
-	const BOOL bPatched = m_pfnWait(m_lpSession);
+	const PatchResult result = m_pfnWait(m_lpSession);
 	m_lpSession = NULL;
-	// The error code is this thread's own, and read before anything else is called
-	const bool bStoppedByPlugin = !bPatched && lastErrorWasCancelled();
 
 	collectReports();
-	m_outcome = bPatched ? LaunchOutcome::Patched : bStoppedByPlugin ? LaunchOutcome::StoppedByPlugin : LaunchOutcome::Failed;
+	m_outcome = outcomeOf(result);
 	release();
 }

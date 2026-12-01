@@ -49,8 +49,8 @@ struct GameRun
 {
 	bool bHung = false;		// The game had to be killed, most likely because of an error dialog
 	bool bFinished = false;	// The game got to the end of its commands
-	BOOL bPatcherResult = FALSE;
-	DWORD dwPatcherError = 0;	// GetLastError, if the patcher failed
+	BOOL bPatcherResult = FALSE;	// Whether the result is that it was patched
+	PatchResult result = PatchResult::Failed;	// What the patcher returned
 	// With startThenWait: whether the game was started, the thread that was asked on, and whether the game had got to the end of its commands by then
 	BOOL bStarted = FALSE;
 	DWORD dwStartThread = 0;
@@ -424,27 +424,29 @@ protected:
 				MPQDraftPatchWaitPtr wait = FunctionCast<MPQDraftPatchWaitPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatchWait"));
 				if (!start || !wait)
 				{
-					run.dwPatcherError = ERROR_PROC_NOT_FOUND;
 					return;
 				}
 
 				run.dwStartThread = GetCurrentThreadId();
-				MPQDRAFTPATCHSESSION* lpSession = start(&request);
-				run.bStarted = lpSession != NULL;
-				run.dwPatcherError = run.bStarted ? 0 : GetLastError();
+				MPQDRAFTPATCHSESSION* lpSession = NULL;
+				run.result = start(&request, &lpSession);
+				run.bStarted = run.result == PatchResult::Started;
 				run.bFinishedWhenStarted = readReport().contains("finished");
 				if (run.bStarted)
 				{
 					// Waiting calls no plugin, so it can be left to another thread
-					QScopedPointer<QThread> waiter(QThread::create([&]() { run.bPatcherResult = wait(lpSession); }));
+					QScopedPointer<QThread> waiter(QThread::create([&]() {
+						run.result = wait(lpSession);
+						run.bPatcherResult = run.result == PatchResult::Patched;
+					}));
 					waiter->start();
 					waiter->wait();
 				}
 				return;
 			}
 
-			run.bPatcherResult = patcher(&request);
-			run.dwPatcherError = run.bPatcherResult ? 0 : GetLastError();
+			run.result = patcher(&request);
+			run.bPatcherResult = run.result == PatchResult::Patched;
 		}));
 		thread->start();
 		if (whileGameRuns)

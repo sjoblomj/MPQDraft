@@ -111,20 +111,17 @@ std::vector<std::string> registryStrings(const std::string &, const std::string 
 
 // --- Programs and DLLs ----------------------------------------------------
 
-// As GetLastError, one for each thread
-static thread_local unsigned long lastError = 0;
-
-// ERROR_FILE_NOT_FOUND and ERROR_CANCELLED, as Windows numbers them
-static const unsigned long NOT_FOUND = 2, CANCELLED = 1223;
+// ERROR_FILE_NOT_FOUND and ERROR_BAD_FORMAT, as Windows numbers them
+static const unsigned long NOT_FOUND = 2, BAD_FORMAT = 11;
 
 std::string getProgramVersion(const std::string &path)
 {
 	return readPEVersion(path);
 }
 
-LibraryHandle loadLibrary(const std::string &, bool)
+LibraryHandle loadLibrary(const std::string &, bool, unsigned long &error)
 {
-	lastError = NOT_FOUND;
+	error = NOT_FOUND;
 	return NULL;
 }
 
@@ -138,27 +135,22 @@ void freeLibrary(LibraryHandle)
 }
 
 bool readLibraryResource(const std::string &path, const char *lpszName, unsigned int type,
-	size_t maxSize, bool &found, std::string &data)
+	size_t maxSize, bool &found, std::string &data, unsigned long &error)
 {
-	return readPEResource(path, type, lpszName, maxSize, found, data);
+	// readPEResource doesn't say why it failed, so every failure is given as one
+	const bool read = readPEResource(path, type, lpszName, maxSize, found, data);
+	error = read ? 0 : BAD_FORMAT;
+	return read;
 }
 
 // --- Errors ---------------------------------------------------------------
 
-unsigned long lastSystemError()
-{
-	return lastError;
-}
-
-bool lastErrorWasCancelled()
-{
-	return lastError == CANCELLED;
-}
-
-std::string systemErrorText(unsigned long error)
+std::string systemErrorText(unsigned long error, const std::string &)
 {
 	if (error == NOT_FOUND)
 		return "Windows DLLs can only be loaded on Windows.";
+	if (error == BAD_FORMAT)
+		return "The file isn't a Windows DLL that can be read, or what was read from it is too large.";
 	return std::string();
 }
 

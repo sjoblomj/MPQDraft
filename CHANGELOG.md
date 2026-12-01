@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- A plugin that Windows can't load is now refused with Windows' own reason, such as a file that isn't a 32-bit DLL, rather than a guess that it may be missing other files.
 - For developers, paths are taken apart in one place, a letter at a time, so the letters in Japanese, Chinese and Korean names that look like a backslash are no longer mistaken for one. Its tests run on every system, also Linux, rather than only on Japanese Windows.
 - For developers, the automated tests, their plugins and stand-in games, and the plugin SDK's sample are built with the same compiler warnings as MPQDraft, in C as well as C++, and CI fails on any of them.
 - For developers, the GUI and the command line find a supported game, build a SEMPQ's target, tell plugins what they'll be used with, and start a game, the same way, in one place. A SEMPQ for a registry entry that's a supported game's now tells the plugins that game, wherever the entry came from.

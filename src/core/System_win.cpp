@@ -154,9 +154,11 @@ std::string getProgramVersion(const std::string &path)
 		+ std::to_string(HIWORD(lpInfo->dwFileVersionLS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionLS));
 }
 
-LibraryHandle loadLibrary(const std::string &path, bool besideItFirst)
+LibraryHandle loadLibrary(const std::string &path, bool besideItFirst, unsigned long &error)
 {
-	return LoadLibraryExA(path.c_str(), NULL, besideItFirst ? LOAD_WITH_ALTERED_SEARCH_PATH : 0);
+	HMODULE hModule = LoadLibraryExA(path.c_str(), NULL, besideItFirst ? LOAD_WITH_ALTERED_SEARCH_PATH : 0);
+	error = hModule ? ERROR_SUCCESS : GetLastError();
+	return hModule;
 }
 
 LibraryFunction findLibraryFunction(LibraryHandle library, const char *lpszName)
@@ -171,15 +173,19 @@ void freeLibrary(LibraryHandle library)
 }
 
 bool readLibraryResource(const std::string &path, const char *lpszName, unsigned int type,
-	size_t maxSize, bool &found, std::string &data)
+	size_t maxSize, bool &found, std::string &data, unsigned long &error)
 {
 	found = false;
 	data.clear();
+	error = ERROR_SUCCESS;
 
 	// As data, so none of its code runs, not even DllMain
 	HMODULE hModule = LoadLibraryExA(path.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
 	if (!hModule)
+	{
+		error = GetLastError();
 		return false;
+	}
 
 	bool bResult = true;
 	HRSRC hResource = FindResourceA(hModule, lpszName, MAKEINTRESOURCEA(type));
@@ -188,7 +194,12 @@ bool readLibraryResource(const std::string &path, const char *lpszName, unsigned
 		const DWORD nSize = SizeofResource(hModule, hResource);
 		HGLOBAL hData = LoadResource(hModule, hResource);
 		const void *lpData = hData ? LockResource(hData) : NULL;
-		if (!lpData || nSize > maxSize)
+		if (!lpData)
+		{
+			error = GetLastError();
+			bResult = false;
+		}
+		else if (nSize > maxSize)
 			bResult = false;
 		else
 		{
@@ -203,21 +214,16 @@ bool readLibraryResource(const std::string &path, const char *lpszName, unsigned
 
 // --- Errors ---------------------------------------------------------------
 
-unsigned long lastSystemError()
-{
-	return GetLastError();
-}
-
-bool lastErrorWasCancelled()
-{
-	return GetLastError() == ERROR_CANCELLED;
-}
-
-std::string systemErrorText(unsigned long error)
+std::string systemErrorText(unsigned long error, const std::string &path)
 {
 	char szMessage[512] = "";
 	FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error, 0, szMessage, sizeof(szMessage), NULL);
-	return szMessage;
+
+	// Such as "%1 is not a valid Win32 application." Without a path, the place is left as it is.
+	std::string text = szMessage;
+	for (size_t place = path.empty() ? std::string::npos : text.find("%1"); place != std::string::npos; place = text.find("%1", place + path.size()))
+		text.replace(place, 2, path);
+	return text;
 }
 
 // --- The user ---------------------------------------------------------------

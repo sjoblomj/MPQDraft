@@ -417,11 +417,10 @@ private slots:
 		const std::string reportFile = startCollecting();
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
-		const DWORD dwError = run.dwPatcherError;
-		const std::vector<GameReport> reports = finishCollecting(reportFile);
+				const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(!run.bHung);
 		QVERIFY(!run.bPatcherResult);
-		QCOMPARE(dwError, (DWORD)ERROR_CANCELLED);
+		QCOMPARE(run.result, PatchResult::StoppedByPlugin);
 		QVERIFY(!run.report.contains("plugin.initialized"));
 		QVERIFY(!run.report.contains("open"));
 		QCOMPARE(describeGameErrors(reports), std::string("Test plugin 2: Wrong game version"));

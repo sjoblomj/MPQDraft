@@ -56,7 +56,7 @@ private slots:
 		startThenWait = true;
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod}, {besideTests("TestPlugin2.dll")});
-		QCOMPARE(run.dwPatcherError, (DWORD)0);
+		QCOMPARE(run.result, PatchResult::Patched);
 		QVERIFY(run.bStarted);
 		QVERIFY(!run.bFinishedWhenStarted);
 		QVERIFY(run.bFinished);
@@ -92,7 +92,7 @@ private slots:
 		qputenv("MPQDRAFT_TEST_PREPARE", "silentfail");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(!run.bStarted);
-		QCOMPARE(run.dwPatcherError, (DWORD)ERROR_CANCELLED);
+		QCOMPARE(run.result, PatchResult::StoppedByPlugin);
 		QVERIFY(!run.bFinished);
 		QVERIFY(!run.report.contains("open"));
 	}

@@ -76,32 +76,42 @@ struct MPQDRAFTPATCHREQUEST
 // has one of its own, so several games can run at once.
 struct MPQDRAFTPATCHSESSION;
 
+// What a patch came to, as the functions below return it
+enum class PatchResult : DWORD
+{
+	Started,			// MPQDraftPatchStart only: the game is running, patched
+	Patched,			// The game was patched, and has ended
+	Failed,				// It couldn't be started or patched: see "Why a patch fails"
+	StoppedByPlugin,	// A plugin stopped the game, and has told the user why itself, or reported it
+	InvalidRequest		// The request can't be used, and nothing was started
+};
+
 // MPQDraftPatchStart, exported by the patcher DLL, does everything up to the
 // game running, patched: it asks the plugins that prepare the game, on the
 // calling thread, starts the game and puts MPQDraft in it, and returns without
-// waiting for the game to end. It returns NULL if the game wasn't started, and
-// otherwise the session to give MPQDraftPatchWait.
-typedef MPQDRAFTPATCHSESSION *(WINAPI *MPQDraftPatchStartPtr)(IN const MPQDRAFTPATCHREQUEST *lpRequest);
+// waiting for the game to end. It returns Started, with the session to give
+// MPQDraftPatchWait in lplpSession, or why the game wasn't started, with
+// lplpSession NULL.
+typedef PatchResult (WINAPI *MPQDraftPatchStartPtr)(IN const MPQDRAFTPATCHREQUEST *lpRequest, OUT MPQDRAFTPATCHSESSION **lplpSession);
 
 // MPQDraftPatchWait, exported by the patcher DLL, waits until the game and every
 // process it started before it have ended, frees the session, and returns
-// whether the patch succeeded. It calls no plugin, and can be called on another
-// thread than the game was started on.
-typedef BOOL (WINAPI *MPQDraftPatchWaitPtr)(IN MPQDRAFTPATCHSESSION *lpSession);
+// Patched, or why not. It calls no plugin, and can be called on another thread
+// than the game was started on.
+typedef PatchResult (WINAPI *MPQDraftPatchWaitPtr)(IN MPQDRAFTPATCHSESSION *lpSession);
 
 // MPQDraftPatch, exported by the patcher DLL, is the two one after the other
-typedef BOOL (WINAPI *MPQDraftPatchPtr)(IN const MPQDRAFTPATCHREQUEST *lpRequest);
+typedef PatchResult (WINAPI *MPQDraftPatchPtr)(IN const MPQDRAFTPATCHREQUEST *lpRequest);
 
-// Why a patch fails: when either returns NULL or FALSE, the reason has been
-// added to the request's report file, as an error without a plugin's name,
-// unless a plugin stopped the game, which then has told the user why itself,
-// or reported it, and GetLastError gives ERROR_CANCELLED. A request that
-// can't be used gives ERROR_INVALID_PARAMETER. With a report file, the game
-// counts as patched if the process the MPQs and plugins are for got them
-// loaded, however soon it ended. Without one, errors in the game are shown in
-// a window there, and the game counts as patched if it ran for as long as the
-// request's dwShortestRunMs, as it also does if the game was started as the
-// program to patch but left nothing at all in the file.
+// Why a patch fails: when one returns Failed or InvalidRequest, the reason
+// has been added to the request's report file, as an error without a plugin's
+// name, unless the request is NULL or of another size, which leaves nowhere to
+// add it. With a report file, the game counts as patched if the process
+// the MPQs and plugins are for got them loaded, however soon it ended. Without
+// one, errors in the game are shown in a window there, and the game counts as
+// patched if it ran for as long as the request's dwShortestRunMs, as it also
+// does if the game was started as the program to patch but left nothing at all
+// in the file. Nothing is told by the thread's last error.
 
 // Function pointer type for GetMPQDraftPlugin
 typedef BOOL (WINAPI *GetMPQDraftPluginPtr)(OUT IMPQDraftPlugin **lppMPQDraftPlugin);
