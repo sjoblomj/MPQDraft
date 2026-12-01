@@ -285,7 +285,7 @@ Cross-compiled builds run the tests with Wine. Under Wine, the test programs' me
 wine <build directory>/tests/PathTests.exe -o result.txt,txt
 ```
 
-CI runs them on Windows with **run-tests.ps1**, which CMake writes beside them from the same list ctest has, with the same timeouts.
+CI runs them on Windows, where there's no build tree, with `ctest --test-dir ci` in a copy of the tests folder: CMake writes **ci/CTestTestfile.cmake** beside them from the same list, with the same timeouts and paths relative to the folder, and each test is judged by the same **RunTest.cmake**. Setting `MPQDRAFT_TEST_EMULATOR=wine` runs that copy with Wine.
 
 The kernel tests, **Kernel*Tests**, one for each part of the patcher, run the code that goes into a game's process, by starting a dummy game with a fake `Storm.dll` through the real patcher (see **src/tests/kernel**). If a game gets stuck, most likely on an error dialog, the test kills it after a timeout. Several check how long a game took, so ctest doesn't run two of them at once. A test that expects this shows the dialog for a few seconds if you run the tests on your desktop.
 

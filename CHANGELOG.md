@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- For developers, GitHub runs the tests on Windows with ctest, judging them the same way as everywhere else, rather than with a script of its own. It also builds the plugin SDK's sample from the SDK as it's released, with both its scripts, and has the released MPQDraft make a SEMPQ with the one Visual C++ built.
 - The options a program is started with, its parameters, shunt count and the two advanced flags, are now laid out the same in the patch wizard and on both of the SEMPQ wizard's custom tabs. Beside a supported game's extended redirection, the SEMPQ wizard now says Yes or No, in the wizard's language, rather than True or False.
 - For developers, more of making a SEMPQ is the same on every system, and tested on Linux too: reading its icon and how far along it is. The icon file is read once, so the SEMPQ gets the icon that was checked, even if the file changes while it's made.
 - A plugin that Windows can't load is now refused with Windows' own reason, such as a file that isn't a 32-bit DLL, rather than a guess that it may be missing other files.

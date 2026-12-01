@@ -3,6 +3,13 @@
 # end with exit code 0, partway through, which ctest took as a pass.
 #
 # cmake -DPROGRAM=<test program> -DRESULTS=<results file> [-DEMULATOR=<runner>] -P RunTest.cmake
+#
+# ctest runs every test through this, here and on CI's Windows runner (see the
+# end of CMakeLists.txt), so a test is judged the same way everywhere. Paths
+# may be relative to the folder it's run in.
+
+get_filename_component(PROGRAM "${PROGRAM}" ABSOLUTE)
+get_filename_component(RESULTS "${RESULTS}" ABSOLUTE)
 
 # One from an earlier run mustn't stand in for this one's
 file(REMOVE "${RESULTS}" "${RESULTS}.output")
