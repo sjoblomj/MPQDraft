@@ -157,9 +157,11 @@ static BOOL WINAPI InitializePlugin(const MPQDRAFTSERVER2 *lpMPQDraftServer)
 		MPQDraft does the hooking, so that this hook works together with
 		MPQDraft's own and other plugins'. Passing a call on from the hook
 		still reaches the mod's MPQs. A game without Storm isn't an error
-		for this plugin, only something to tell its user.
+		for this plugin, only something to tell its user. The hook is cast
+		through void (*)(void), which GCC takes as any function, as it
+		otherwise warns of casting one function type to another.
 	*/
-	if (Server->HookFunction(Server, "Storm.dll", STORM_SFILEOPENFILEEX, (FARPROC)OpenFileExHook, (FARPROC *)&NextOpenFileEx))
+	if (Server->HookFunction(Server, "Storm.dll", STORM_SFILEOPENFILEEX, (FARPROC)(void (*)(void))OpenFileExHook, (FARPROC *)&NextOpenFileEx))
 		ReportNamed(MPQDRAFT_REPORT_INFO, "Logging the files the game opens, in", Server->lpszTargetPath);
 	else if (GetLastError() == ERROR_MOD_NOT_FOUND)
 		Server->Report(Server, MPQDRAFT_REPORT_WARNING, "The game doesn't use Storm, so there are no files to log");
