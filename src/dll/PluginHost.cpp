@@ -160,7 +160,7 @@ static BOOL WINAPI Server2ProvideInterface(IN const MPQDRAFTSERVER2 *lpServer, I
 	PLUGININTERFACES &provided = pluginInterfaces[iPlugin];
 	DWORD dwError = ERROR_SUCCESS;
 
-	EnterCriticalSection(&g_csDataLock);
+	CDataLock lock;
 
 	if (FindPluginInterface(provided, dwVersion))
 		dwError = ERROR_ALREADY_EXISTS;
@@ -175,7 +175,7 @@ static BOOL WINAPI Server2ProvideInterface(IN const MPQDRAFTSERVER2 *lpServer, I
 		InterlockedIncrement(&provided.nInterfaces);
 	}
 
-	LeaveCriticalSection(&g_csDataLock);
+	lock.Release();
 
 	QDebugWriteEntry("Server2ProvideInterface : Plugin slot %lu, version %lu, interface %p, error %lu", iPlugin, dwVersion, lpInterface, dwError);
 

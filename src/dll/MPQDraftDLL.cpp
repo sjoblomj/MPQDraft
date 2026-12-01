@@ -16,8 +16,35 @@ PROCESSPATCH g_patch;
 // Bootstrap variables
 HMODULE hMPQDraftDLL = NULL; // The MPQDraft DLL itself, constant
 
-CRITICAL_SECTION g_csDataLock;	// Protects writable global data
+CRITICAL_SECTION g_csDataLock;	// Protects writable global data. See GameState.h for the order of the locks.
 CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See PluginHooks.cpp.
+
+void (*g_pfnLockRuleBroken)(IN LPCSTR lpszFunction, IN BOOL bHeld) = NULL;
+
+BOOL ThisThreadHoldsDataLock()
+{
+	return g_csDataLock.OwningThread == (HANDLE)(ULONG_PTR)GetCurrentThreadId();
+}
+
+// One of the rules in GameState.h was broken
+static void LockRuleBroken(IN LPCSTR lpszFunction, IN BOOL bHeld)
+{
+	QDebugWriteEntry("%s : Called %s g_csDataLock, against its rule", lpszFunction, bHeld ? "with" : "without");
+	if (g_pfnLockRuleBroken)
+		g_pfnLockRuleBroken(lpszFunction, bHeld);
+}
+
+void RequireDataLock(IN LPCSTR lpszFunction)
+{
+	if (!ThisThreadHoldsDataLock())
+		LockRuleBroken(lpszFunction, FALSE);
+}
+
+void RequireNoDataLock(IN LPCSTR lpszFunction)
+{
+	if (ThisThreadHoldsDataLock())
+		LockRuleBroken(lpszFunction, TRUE);
+}
 
 
 static BOOL IsTargetProgram();
@@ -166,9 +193,9 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	// Load our MPQs now, before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now. Without Storm, they're loaded when the game loads it.
 	if (g_patch.bLoadMPQs && g_storm.bWatchStorm)
 	{
-		EnterCriticalSection(&g_csDataLock);
+		CDataLock lock;
 		bRetVal = LoadPatchMPQs();
-		LeaveCriticalSection(&g_csDataLock);
+		lock.Release();
 		QDebugWriteEntry("MPQDraftInitialize : LoadPatchMPQs returned %d", bRetVal);
 
 		if (!bRetVal)
@@ -187,15 +214,17 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		g_plugins.PluginServer.SetModules(lpModules, g_patch.lpPatchContext->nModules);
 
 		BOOL bStoppedByPlugin = FALSE;
-		EnterCriticalSection(&g_csDataLock);
-		g_mpqs.bLoadingPlugins = TRUE;
-		LeaveCriticalSection(&g_csDataLock);
+		{
+			CDataLock lock;
+			g_mpqs.bLoadingPlugins = TRUE;
+		}
 		bRetVal = LoadPlugins(&bStoppedByPlugin);
-		EnterCriticalSection(&g_csDataLock);
-		g_mpqs.bLoadingPlugins = FALSE;
-		// From now on, the plugins are told of MPQs opening and closing
-		g_mpqs.bTellMPQChanges = TRUE;
-		LeaveCriticalSection(&g_csDataLock);
+		{
+			CDataLock lock;
+			g_mpqs.bLoadingPlugins = FALSE;
+			// From now on, the plugins are told of MPQs opening and closing
+			g_mpqs.bTellMPQChanges = TRUE;
+		}
 		QDebugWriteEntry("MPQDraftInitialize : LoadPlugins returned %d, stopped by plugin %d", bRetVal, bStoppedByPlugin);
 
 		if (!bRetVal)
@@ -446,13 +475,13 @@ BOOL MPQDraftTerminate()
 	QDebugWriteEntry("MPQDraftTerminate()");
 
 	// The plugins aren't cleaned up, due to various evilness involving DLL unload order. See PatchExitProcess.
-	EnterCriticalSection(&g_csDataLock);
+	CDataLock lock;
 	UnloadPatchMPQs();
 	// The patch context closes below, so the hooks can't load the patch MPQs again from it. From now on they only pass the game's calls on to Storm.
 	g_patch.bLoadMPQs = FALSE;
 	g_mpqs.bTellMPQChanges = FALSE;
 	g_mpqs.pendingNotices.clear();
-	LeaveCriticalSection(&g_csDataLock);
+	lock.Release();
 
 	// Close the patch context
 	if (g_patch.hPatchContext && g_patch.lpPatchContext)

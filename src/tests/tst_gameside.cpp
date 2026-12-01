@@ -59,6 +59,45 @@ static BOOL WINAPI FakeOpenArchiveOpeningAnother(IN LPCSTR lpFileName, IN DWORD 
 	return FakeOpenArchive(lpFileName, dwPriority, dwFlags, lphMPQ);
 }
 
+// Archives opened from a path inside another, as SFileOpenPathAsArchive does
+static BOOL WINAPI FakeOpenPathAsArchive(IN HANDLE, IN LPCSTR lpszPath, IN DWORD dwPriority, IN DWORD dwUnused, OUT HANDLE *lphChild)
+{
+	return FakeOpenArchive(lpszPath, dwPriority, dwUnused, lphChild);
+}
+
+static BOOL WINAPI FakeRefusePathAsArchive(IN HANDLE, IN LPCSTR, IN DWORD, IN DWORD, OUT HANDLE *)
+{
+	SetLastError(ERROR_FILE_NOT_FOUND);
+	return FALSE;
+}
+
+// Another thread closing the game's last MPQ while Storm opens one from a
+// path. Storm waits for it for half a second, as long as it would ever take,
+// and notes whether it finished meanwhile.
+static HANDLE hClosedMeanwhile = NULL;
+static std::thread closer;
+static bool bClosedWhileOpening = false;
+
+static BOOL WINAPI FakeOpenPathAsArchiveWhileClosing(IN HANDLE hParent, IN LPCSTR lpszPath, IN DWORD dwPriority, IN DWORD dwUnused, OUT HANDLE *lphChild)
+{
+	HANDLE hClosed = CreateEventA(NULL, TRUE, FALSE, NULL);
+	closer = std::thread([hClosed]() {
+		PatchCloseArchive(hClosedMeanwhile);
+		SetEvent(hClosed);
+	});
+	bClosedWhileOpening = WaitForSingleObject(hClosed, 500) == WAIT_OBJECT_0;
+	CloseHandle(hClosed);
+	return FakeOpenPathAsArchive(hParent, lpszPath, dwPriority, dwUnused, lphChild);
+}
+
+// The rules on g_csDataLock that were broken, as RequireDataLock and RequireNoDataLock note them
+static QStringList brokenLockRules;
+
+static void NoteBrokenLockRule(IN LPCSTR lpszFunction, IN BOOL bHeld)
+{
+	brokenLockRules << QString("%1 %2").arg(lpszFunction, bHeld ? "with the lock" : "without the lock");
+}
+
 // Whether this thread holds g_csDataLock
 static bool holdsDataLock()
 {
@@ -187,6 +226,15 @@ private slots:
 		g_storm.SFileCloseArchive = FakeCloseArchive;
 		openArchives.clear();
 		openedNames.clear();
+		brokenLockRules.clear();
+		g_pfnLockRuleBroken = NoteBrokenLockRule;
+	}
+
+	// Every function that needs g_csDataLock held, or not held, was called so
+	void cleanup()
+	{
+		g_pfnLockRuleBroken = NULL;
+		QCOMPARE(brokenLockRules, QStringList());
 	}
 
 	// --- The open MPQs --------------------------------------------------------
@@ -249,6 +297,90 @@ private slots:
 		// And again, if the game opens one again
 		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hFirst));
 		QCOMPARE((int)openArchives.size(), 3);
+	}
+
+	// Storm opens an archive with the lock held, so the game's last MPQ can't
+	// be closed meanwhile, on another thread, which would unload ours while
+	// the new one is open. Ours are loaded again only once the game has none.
+	void anArchiveOpenedFromAPathKeepsThePatchMPQsOpen()
+	{
+		setPatchMPQs({"C:\\Mod\\mod.mpq"});
+		HANDLE hParent, hChild;
+		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hParent));
+		g_storm.SFileOpenPathAsArchive = FakeOpenPathAsArchiveWhileClosing;
+		hClosedMeanwhile = hParent;
+
+		QVERIFY(PatchOpenPathAsArchive(hParent, "Inner\\inner.mpq", 2000, 0, &hChild));
+		closer.join();
+
+		QVERIFY(!bClosedWhileOpening);
+		QVERIFY(g_mpqs.bMPQsLoaded);
+		QCOMPARE(listedMPQs(), QStringList({"C:\\Mod\\mod.mpq", "Inner\\inner.mpq"}));
+	}
+
+	// As with the other two, in case the game closed all of its MPQs, and with
+	// them ours, but kept the parent open through a function we don't hook
+	void anArchiveOpenedFromAPathLoadsThePatchMPQsIfNoneAreOpen()
+	{
+		setPatchMPQs({"C:\\Mod\\mod.mpq"});
+		g_storm.SFileOpenPathAsArchive = FakeOpenPathAsArchive;
+		HANDLE hChild;
+		QVERIFY(PatchOpenPathAsArchive((HANDLE)0x1, "Inner\\inner.mpq", 2000, 0, &hChild));
+		QCOMPARE(openedNames, std::vector<std::string>({"C:\\Mod\\mod.mpq", "Inner\\inner.mpq"}));
+		QCOMPARE(listedMPQs(), QStringList({"C:\\Mod\\mod.mpq", "Inner\\inner.mpq"}));
+	}
+
+	// The game's error is Storm's, whatever the plugins are told of afterwards
+	void anArchiveStormRefusesKeepsStormsError()
+	{
+		g_storm.SFileOpenPathAsArchive = FakeRefusePathAsArchive;
+		HANDLE hChild = NULL;
+		QVERIFY(!PatchOpenPathAsArchive((HANDLE)0x1, "Inner\\missing.mpq", 2000, 0, &hChild));
+		QCOMPARE(GetLastError(), (DWORD)ERROR_FILE_NOT_FOUND);
+		QVERIFY(g_mpqs.hostMPQs.empty());
+	}
+
+	// --- The rules on the lock -----------------------------------------------
+
+	// What's only for a thread that holds the lock says so when it doesn't
+	void aFunctionNeedingTheLockSaysSoWithoutIt()
+	{
+		setPatchMPQs({"C:\\Mod\\mod.mpq"});
+		QVERIFY(LoadPatchMPQs());
+		QVERIFY(UnloadPatchMPQs());
+		// And the functions they call that need it too
+		QVERIFY2(brokenLockRules.contains("LoadPatchMPQs without the lock"), qPrintable(brokenLockRules.join(", ")));
+		QVERIFY2(brokenLockRules.contains("UnloadPatchMPQs without the lock"), qPrintable(brokenLockRules.join(", ")));
+		brokenLockRules.clear();
+	}
+
+	// Looking for Storm waits for the loader lock, which a thread holding
+	// g_csDataLock mustn't
+	void lookingForStormWithTheLockSaysSo()
+	{
+		g_storm.bStormPending = TRUE;
+		EnterCriticalSection(&g_csDataLock);
+		LocateLateStorm();
+		LeaveCriticalSection(&g_csDataLock);
+		QCOMPARE(brokenLockRules, QStringList({"LocateLateStorm with the lock"}));
+		brokenLockRules.clear();
+	}
+
+	void theGuardHoldsTheLockUntilReleased()
+	{
+		{
+			CDataLock lock;
+			QVERIFY(holdsDataLock());
+			lock.Release();
+			QVERIFY(!holdsDataLock());
+			// Released once only
+		}
+		QVERIFY(!holdsDataLock());
+		{
+			CDataLock lock;
+			QVERIFY(holdsDataLock());
+		}
+		QVERIFY(!holdsDataLock());
 	}
 
 	// A plugin's own MPQs, opened as it loads, don't count as the game's

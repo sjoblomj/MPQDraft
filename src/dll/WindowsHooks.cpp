@@ -69,6 +69,8 @@ BOOL WINAPI PatchCreateProcessA(
 // Tells new-style plugins of the game's first window: the first top-level window of this process that's visible after one of the functions we hook has created or shown it. Once, even if several threads show windows. Call without g_csDataLock held, so plugins can use the server.
 static void NoteWindowShown(IN HWND hWnd)
 {
+	RequireNoDataLock("NoteWindowShown");
+
 	// Our hooks can be in place without any plugin wanting to be told, if a plugin hooks the same functions, and then already while the plugins load
 	if (!bWatchWindows || nGameWindowTold || !hWnd)
 		return;
@@ -242,10 +244,10 @@ void WINAPI PatchExitProcess(IN DWORD nExitCode)
 	// such as one a plugin closes in OnGameExit, or another thread opens meanwhile. The patch MPQs stay open: other threads
 	// may still be reading from them, until Windows ends those, and so may the game's own DLLs as they're unloaded.
 	// Windows frees them with the process.
-	EnterCriticalSection(&g_csDataLock);
+	CDataLock lock;
 	g_mpqs.bTellMPQChanges = FALSE;
 	g_mpqs.pendingNotices.clear();
-	LeaveCriticalSection(&g_csDataLock);
+	lock.Release();
 
 	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
 	NotifyPluginsOfGameExit();
@@ -270,6 +272,9 @@ void LocateLateStorm()
 	if (InterlockedCompareExchange(&lLookingForStorm, 1, 0) != 0)
 		return;
 
+	// Looking waits for the loader lock
+	RequireNoDataLock("LocateLateStorm");
+
 	// Only this thread writes g_storm's module and functions until bStormPending is FALSE, and nothing reads them before bWatchStorm is TRUE
 	if (!g_storm.bStormPending || !LocateStorm())
 	{
@@ -279,12 +284,12 @@ void LocateLateStorm()
 	const BOOL bFoundFunctions = GetFunctionPointers();
 	QDebugWriteEntry("LocateLateStorm : GetFunctionPointers returned %d", bFoundFunctions);
 
-	EnterCriticalSection(&g_csDataLock);
+	CDataLock lock;
 	InterlockedExchange((volatile LONG*)&g_storm.bStormPending, FALSE);
 	InterlockedExchange(&lLookingForStorm, 0);
 	if (!bFoundFunctions)
 	{
-		LeaveCriticalSection(&g_csDataLock);
+		lock.Release();
 		if (g_patch.bLoadMPQs)
 		{
 			FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod can't be loaded in it.");
@@ -302,11 +307,13 @@ void LocateLateStorm()
 		QDebugWriteEntry("LocateLateStorm : LoadPatchMPQs returned %d", bRetVal);
 		if (!bRetVal)
 		{
+			// The game's other threads needn't wait for the lock while the error is shown
+			lock.Release();
 			ShowPatchMPQError();
 			MPQDraftAbort();
 		}
 	}
-	LeaveCriticalSection(&g_csDataLock);
+	lock.Release();
 	TellMPQChanges();
 
 	if (g_patch.bLoadMPQs && g_patch.bIsThisPatchTarget)
@@ -316,9 +323,9 @@ void LocateLateStorm()
 // Whether the game ended without ever loading Storm, so our MPQs never were. Reported as the game exits.
 void ReportStormNeverLoaded()
 {
-	EnterCriticalSection(&g_csDataLock);
+	CDataLock lock;
 	const BOOL bNeverLoaded = g_storm.bStormPending && g_patch.bLoadMPQs;
-	LeaveCriticalSection(&g_csDataLock);
+	lock.Release();
 
 	if (bNeverLoaded)
 		FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod couldn't be loaded in it.");

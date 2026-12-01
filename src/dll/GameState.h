@@ -340,8 +340,62 @@ struct CRASHREPORT
 };
 extern CRASHREPORT g_crashReport;
 
+/*
+	The locks, in the order they're taken: a thread holding one may wait for
+	those below it, never for those above it.
+
+	  g_csHookLock    Held while a plugin's hook is added (Server2HookFunction),
+	                  which then puts it into every module, listing them, and so
+	                  waits for the loader lock. So a plugin mustn't hook a
+	                  function in its DllMain, nor from a hook called there.
+	  The loader lock Windows' own, held in every DllMain and taken by
+	                  LoadLibrary, GetModuleHandle, GetProcAddress and listing
+	                  the modules. Our LoadLibrary hooks may be called with it
+	                  held, by a DllMain, and take g_csDataLock under it.
+	  g_csDataLock    Guards OPENMPQS, the plugins' interfaces, and Storm being
+	                  found late. Storm's own locks come after it, as our Storm
+	                  hooks call Storm with it held.
+
+	So nothing that may wait for the loader lock is called with g_csDataLock
+	held, and the plugins aren't called by us with it either: TellMPQChanges
+	tells them once it's released. (A plugin's hook on a function Storm calls
+	still runs under it, which is why our hooks can be entered with it held.)
+
+	The functions that need g_csDataLock held, or not held, check it with
+	RequireDataLock and RequireNoDataLock, which GameSideTests catch.
+*/
 extern CRITICAL_SECTION g_csDataLock;
 extern CRITICAL_SECTION g_csHookLock;
+
+// Whether this thread holds g_csDataLock
+BOOL ThisThreadHoldsDataLock();
+// Called when a function that needs g_csDataLock is called without it, or one that mustn't be called with it is, with whether it was held. Unset, the debug log says so, and nothing else happens, as the game shouldn't end for it. Tests set it.
+extern void (*g_pfnLockRuleBroken)(IN LPCSTR lpszFunction, IN BOOL bHeld);
+void RequireDataLock(IN LPCSTR lpszFunction);
+void RequireNoDataLock(IN LPCSTR lpszFunction);
+
+// Holds g_csDataLock until it's released, or goes out of scope
+class CDataLock
+{
+public:
+	CDataLock() { EnterCriticalSection(&g_csDataLock); }
+	~CDataLock() { Release(); }
+
+	// Before the scope ends, such as to tell the plugins, or to end the game
+	void Release()
+	{
+		if (!m_bHeld)
+			return;
+		m_bHeld = FALSE;
+		LeaveCriticalSection(&g_csDataLock);
+	}
+
+private:
+	CDataLock(const CDataLock &);
+	CDataLock &operator=(const CDataLock &);
+
+	BOOL m_bHeld = TRUE;
+};
 extern LPTOP_LEVEL_EXCEPTION_FILTER pfnPreviousCrashFilter;
 extern LPCSTR lpszStormNames[];
 extern HMODULE hKernel32;

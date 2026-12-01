@@ -61,6 +61,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The automated tests that don't need MPQDraft's windows now also run on the build without them, and on GitHub every test is run, also new ones, from the same list the build has.
 
 ### Fixed
+- An MPQ that a game opens from inside another can no longer, rarely, leave the mod's MPQs closed, when another part of the game closes its last MPQ at the same moment. If the mod's MPQs were closed then, they're opened again first, as with the game's other MPQs.
 - On Japanese, Chinese and Korean Windows, a game's launcher, such as Diablo II's, is now found in a folder whose name ends in certain letters, and file names with such letters are no longer mistaken for others that differ only in case.
 - A game or plugin that looks up one of the functions MPQDraft replaces now gets what Windows would give it: nothing for a name in the wrong case, and MPQDraft's own function when it's looked up by number.
 - For plugin authors, a plugin that replaces one of Storm's functions now does so also in games whose Storm has another name, such as StormAE.dll, and the sample plugin works in them. Replacing a function now takes the function as a `FARPROC`, so plain C compilers no longer warn about it, and the plugin interface says it needs C99 or later.
