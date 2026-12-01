@@ -46,6 +46,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "tests/testplugin.h"
+#include "common/FunctionCast.h"
 
 bool isSet(const char* lpszName)
 {
@@ -153,9 +154,9 @@ void readThroughStorm(const char* lpszName, char* lpszContents, DWORD nSize)
 	if (!hStorm)
 		return;
 
-	OpenFileExPtr pfnOpen = (OpenFileExPtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(268));
-	ReadFilePtr pfnRead = (ReadFilePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(269));
-	CloseFilePtr pfnClose = (CloseFilePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(253));
+	OpenFileExPtr pfnOpen = FunctionCast<OpenFileExPtr>(GetProcAddress(hStorm, MAKEINTRESOURCEA(268)));
+	ReadFilePtr pfnRead = FunctionCast<ReadFilePtr>(GetProcAddress(hStorm, MAKEINTRESOURCEA(269)));
+	CloseFilePtr pfnClose = FunctionCast<CloseFilePtr>(GetProcAddress(hStorm, MAKEINTRESOURCEA(253)));
 	HANDLE hFile = NULL;
 	if (!pfnOpen || !pfnRead || !pfnClose || !pfnOpen(NULL, lpszName, 0, &hFile))
 		return;
@@ -177,8 +178,8 @@ bool openAndCloseThroughStorm(const char* lpszArchive)
 	if (!hStorm)
 		return false;
 
-	OpenArchivePtr pfnOpen = (OpenArchivePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(266));
-	CloseArchivePtr pfnClose = (CloseArchivePtr)GetProcAddress(hStorm, MAKEINTRESOURCEA(252));
+	OpenArchivePtr pfnOpen = FunctionCast<OpenArchivePtr>(GetProcAddress(hStorm, MAKEINTRESOURCEA(266)));
+	CloseArchivePtr pfnClose = FunctionCast<CloseArchivePtr>(GetProcAddress(hStorm, MAKEINTRESOURCEA(252)));
 	HANDLE hMPQ = NULL;
 	if (!pfnOpen || !pfnClose || !pfnOpen(lpszArchive, 500, 0, &hMPQ))
 		return false;

@@ -93,6 +93,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include "common/FunctionCast.h"
 
 extern "C" {
 BOOL WINAPI SFileOpenArchive(LPCSTR lpFileName, DWORD dwPriority, DWORD dwFlags, HANDLE* lphMPQ);
@@ -277,14 +278,14 @@ int main(int argc, char** argv)
 			// GetProcAddress hook gives its own versions.
 			typedef BOOL (WINAPI *OpenAsArchivePtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
 			const bool bFromLast = name == "openinmpqfrom" || name == "openpathfrom";
-			OpenAsArchivePtr pfnOpen = (OpenAsArchivePtr)lookUp(moduleNamed("storm"), name.compare(0, 9, "openinmpq") == 0 ? "#293" : "#300");
+			OpenAsArchivePtr pfnOpen = FunctionCast<OpenAsArchivePtr>(lookUp(moduleNamed("storm"), name.compare(0, 9, "openinmpq") == 0 ? "#293" : "#300"));
 			report(name, pfnOpen && pfnOpen(bFromLast ? hLastMPQ : NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
 		}
 		else if (name == "openpathlate")
 		{
 			typedef BOOL (*OpenPathLatePtr)(HANDLE, const char*, HANDLE*);
 			HMODULE hReader = LoadLibraryA("LateReader.dll");
-			OpenPathLatePtr pfnOpen = hReader ? (OpenPathLatePtr)GetProcAddress(hReader, "OpenPathLate") : NULL;
+			OpenPathLatePtr pfnOpen = hReader ? FunctionCast<OpenPathLatePtr>(GetProcAddress(hReader, "OpenPathLate")) : NULL;
 			report(name, !pfnOpen ? "(no reader)" : pfnOpen(hLastMPQ, argument.c_str(), &hLastMPQ) ? "1" : "0");
 		}
 		else if (name == "close")
@@ -296,7 +297,7 @@ int main(int argc, char** argv)
 		else if (name == "readvia")
 		{
 			typedef BOOL (WINAPI *OpenFileExPtr)(HANDLE, LPCSTR, DWORD, HANDLE*);
-			OpenFileExPtr pfnOpen = (OpenFileExPtr)lookUp(moduleNamed("storm"), "#268");
+			OpenFileExPtr pfnOpen = FunctionCast<OpenFileExPtr>(lookUp(moduleNamed("storm"), "#268"));
 			HANDLE hFile = NULL;
 			std::string contents = "(none)";
 			if (pfnOpen && pfnOpen(NULL, argument.c_str(), 0, &hFile))
@@ -313,7 +314,7 @@ int main(int argc, char** argv)
 		{
 			typedef BOOL (*ReadLatePtr)(const char*, char*, DWORD);
 			HMODULE hReader = LoadLibraryA("LateReader.dll");
-			ReadLatePtr pfnRead = hReader ? (ReadLatePtr)GetProcAddress(hReader, "ReadLate") : NULL;
+			ReadLatePtr pfnRead = hReader ? FunctionCast<ReadLatePtr>(GetProcAddress(hReader, "ReadLate")) : NULL;
 			char szContents[256] = "";
 			report("readlate." + argument, !pfnRead ? "(no reader)" : pfnRead(argument.c_str(), szContents, sizeof(szContents)) ? szContents : "(none)");
 		}
@@ -330,10 +331,10 @@ int main(int argc, char** argv)
 				hReader = LoadLibraryExW(L"LateReader.dll", NULL, 0);
 			else
 			{
-				LoadLibraryExWPtr pfnLoad = (LoadLibraryExWPtr)lookUp(moduleNamed("kernel32"), "LoadLibraryExW");
+				LoadLibraryExWPtr pfnLoad = FunctionCast<LoadLibraryExWPtr>(lookUp(moduleNamed("kernel32"), "LoadLibraryExW"));
 				hReader = pfnLoad ? pfnLoad(L"LateReader.dll", NULL, 0) : NULL;
 			}
-			ReadLatePtr pfnRead = hReader ? (ReadLatePtr)GetProcAddress(hReader, "ReadLate") : NULL;
+			ReadLatePtr pfnRead = hReader ? FunctionCast<ReadLatePtr>(GetProcAddress(hReader, "ReadLate")) : NULL;
 			char szContents[256] = "";
 			report(name + "." + argument, !pfnRead ? "(no reader)" : pfnRead(argument.c_str(), szContents, sizeof(szContents)) ? szContents : "(none)");
 		}
@@ -351,13 +352,13 @@ int main(int argc, char** argv)
 		else if (name == "openvia")
 		{
 			typedef BOOL (WINAPI *OpenArchivePtr)(LPCSTR, DWORD, DWORD, HANDLE*);
-			OpenArchivePtr pfnOpen = (OpenArchivePtr)lookUp(moduleNamed("storm"), "#266");
+			OpenArchivePtr pfnOpen = FunctionCast<OpenArchivePtr>(lookUp(moduleNamed("storm"), "#266"));
 			report("openvia", pfnOpen && pfnOpen(argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
 		}
 		else if (name == "openunhooked")
 		{
 			typedef BOOL (WINAPI *OpenPathPtr)(HANDLE, LPCSTR, DWORD, DWORD, HANDLE*);
-			OpenPathPtr pfnOpen = (OpenPathPtr)findExportByOrdinal(moduleNamed("storm"), 300);
+			OpenPathPtr pfnOpen = FunctionCast<OpenPathPtr>(findExportByOrdinal(moduleNamed("storm"), 300));
 			report("openunhooked", pfnOpen && pfnOpen(NULL, argument.c_str(), 1000, 0, &hLastMPQ) ? "1" : "0");
 		}
 		else if (name == "window" || name == "windowvisible" || name == "windowchild" || name == "windowmessage")
@@ -380,7 +381,7 @@ int main(int argc, char** argv)
 		}
 		else if (name == "windowvia")
 		{
-			CreateWindowExAPtr pfnCreate = (CreateWindowExAPtr)lookUp(moduleNamed("user32"), "CreateWindowExA");
+			CreateWindowExAPtr pfnCreate = FunctionCast<CreateWindowExAPtr>(lookUp(moduleNamed("user32"), "CreateWindowExA"));
 			report(name, pfnCreate && createWindow(pfnCreate, argument, WS_POPUP | WS_VISIBLE, NULL) ? "1" : "0");
 		}
 		else if (name == "windowbad")
@@ -397,7 +398,7 @@ int main(int argc, char** argv)
 		else if (name == "showvia")
 		{
 			typedef BOOL (WINAPI *ShowWindowPtr)(HWND, int);
-			ShowWindowPtr pfnShow = (ShowWindowPtr)lookUp(moduleNamed("user32"), "ShowWindow");
+			ShowWindowPtr pfnShow = FunctionCast<ShowWindowPtr>(lookUp(moduleNamed("user32"), "ShowWindow"));
 			if (pfnShow)
 				pfnShow(hLastWindow, SW_SHOWNOACTIVATE);
 			report(name, IsWindowVisible(hLastWindow) ? "1" : "0");
@@ -428,7 +429,7 @@ int main(int argc, char** argv)
 			memset(&si, 0, sizeof(si));
 			si.cb = sizeof(si);
 			typedef BOOL (WINAPI *CreateProcessPtr)(LPCSTR, LPSTR, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES, BOOL, DWORD, LPVOID, LPCSTR, LPSTARTUPINFOA, LPPROCESS_INFORMATION);
-			CreateProcessPtr pfnCreateProcess = name == "spawnvia" ? (CreateProcessPtr)lookUp(moduleNamed("kernel32"), "CreateProcessA") : CreateProcessA;
+			CreateProcessPtr pfnCreateProcess = name == "spawnvia" ? FunctionCast<CreateProcessPtr>(lookUp(moduleNamed("kernel32"), "CreateProcessA")) : CreateProcessA;
 			const BOOL bStarted = pfnCreateProcess && pfnCreateProcess(program.c_str(), &commandLine[0], NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
 			report(name, bStarted ? "1" : "0");
 			if (bStarted)

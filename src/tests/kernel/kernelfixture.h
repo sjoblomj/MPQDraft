@@ -41,6 +41,7 @@
 #include "core/GameReports.h"
 #include "sempq/SEMPQCreator.h"
 #include "tests/testbinaries.h"
+#include "common/FunctionCast.h"
 
 static const int DEFAULT_TIMEOUT_MS = 30000;
 
@@ -68,7 +69,7 @@ struct GameRun
 // The dummy games running now that this test program started, itself or through
 // the SEMPQs it ran. Only those, so that another test program running at the
 // same time, such as one from another build, keeps its own.
-static std::vector<DWORD> findDummyGames()
+inline std::vector<DWORD> findDummyGames()
 {
 	std::vector<DWORD> games;
 	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -111,7 +112,7 @@ static std::vector<DWORD> findDummyGames()
 
 // Ends the dummy games this test program started. The patcher only returns
 // once the game has ended.
-static void killDummyGames()
+inline void killDummyGames()
 {
 	for (DWORD dwProcessID : findDummyGames())
 	{
@@ -134,7 +135,7 @@ struct DebugSession
 
 // The file name of the module an address is in, in another process, or an
 // empty string if it's in none
-static QString moduleAt(DWORD dwProcessID, const void* lpAddress)
+inline QString moduleAt(DWORD dwProcessID, const void* lpAddress)
 {
 	QString name;
 	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, dwProcessID);
@@ -154,7 +155,7 @@ static QString moduleAt(DWORD dwProcessID, const void* lpAddress)
 
 // Attaches to a game as a debugger does, and lets it run on from everything it
 // stops at, until it ends. The game is left running if it takes too long.
-static DebugSession debugUntilExit(DWORD dwProcessID, int timeoutMs)
+inline DebugSession debugUntilExit(DWORD dwProcessID, int timeoutMs)
 {
 	DebugSession session;
 	if (!DebugActiveProcess(dwProcessID))
@@ -202,7 +203,7 @@ static DebugSession debugUntilExit(DWORD dwProcessID, int timeoutMs)
 
 // The Windows display language, as plugins are told it when MPQDraft's own isn't
 // known, such as "en-US"
-static QString windowsLanguage()
+inline QString windowsLanguage()
 {
 	char szLanguage[16] = "", szCountry[16] = "";
 	const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
@@ -336,7 +337,7 @@ protected:
 	GameRun runGame(const QString& stormVariant, const QStringList& commands, const QStringList& mpqs = {},
 		const QStringList& plugins = {}, DWORD dwFlags = 0, int timeoutMs = DEFAULT_TIMEOUT_MS)
 	{
-		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
+		MPQDraftPatchPtr patcher = FunctionCast<MPQDraftPatchPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatch"));
 		if (!patcher)
 			qFatal("MPQDraftPatch not found");
 
@@ -419,8 +420,8 @@ protected:
 		QScopedPointer<QThread> thread(QThread::create([&]() {
 			if (startThenWait)
 			{
-				MPQDraftPatchStartPtr start = (MPQDraftPatchStartPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchStart");
-				MPQDraftPatchWaitPtr wait = (MPQDraftPatchWaitPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchWait");
+				MPQDraftPatchStartPtr start = FunctionCast<MPQDraftPatchStartPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatchStart"));
+				MPQDraftPatchWaitPtr wait = FunctionCast<MPQDraftPatchWaitPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatchWait"));
 				if (!start || !wait)
 				{
 					run.dwPatcherError = ERROR_PROC_NOT_FOUND;

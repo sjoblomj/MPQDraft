@@ -25,6 +25,7 @@
 #include "core/PatcherLimits.h"
 #include "sempq/SEMPQCreator.h"
 #include "tests/testbinaries.h"
+#include "common/FunctionCast.h"
 
 static MPQDRAFTPLUGINMODULE makeModule(BOOL bExecute)
 {
@@ -87,7 +88,7 @@ private:
 	// Calls the real patcher with the request as given
 	BOOL callPatcherWith(const MPQDRAFTPATCHREQUEST& request) const
 	{
-		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
+		MPQDraftPatchPtr patcher = FunctionCast<MPQDraftPatchPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatch"));
 		if (!patcher)
 			qFatal("MPQDraftPatch not found");
 

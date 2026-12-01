@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/FunctionCast.h"
 
 static void report(const char* lpszKey, const char* lpszValue)
 {
@@ -41,7 +42,7 @@ int main(int argc, char** argv)
 
 		typedef BOOL (*ReadLatePtr)(const char*, char*, DWORD);
 		HMODULE hReader = LoadLibraryA("LateReader.dll");
-		ReadLatePtr pfnRead = hReader ? (ReadLatePtr)GetProcAddress(hReader, "ReadLate") : NULL;
+		ReadLatePtr pfnRead = hReader ? FunctionCast<ReadLatePtr>(GetProcAddress(hReader, "ReadLate")) : NULL;
 		char szContents[256] = "";
 		char szKey[300];
 		snprintf(szKey, sizeof(szKey), "readlate.%s", argv[i] + 9);

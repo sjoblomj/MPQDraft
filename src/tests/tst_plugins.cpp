@@ -28,6 +28,7 @@
 #include "version_rc.h"
 #include <QFile>
 #include <QTemporaryDir>
+#include "common/FunctionCast.h"
 
 
 // The Windows display language, as plugins are told it when MPQDraft's own isn't
@@ -268,9 +269,9 @@ private slots:
 		HMODULE hPlugin = LoadLibraryA(pluginPath(plugin).c_str());
 		QVERIFY(hPlugin);
 		typedef BOOL (WINAPI *EntryPtr)(const MPQDRAFTHOST2*, const MPQDRAFTPLUGIN2**);
-		EntryPtr pfnEntry = (EntryPtr)GetProcAddress(hPlugin, "GetMPQDraftPlugin2");
+		EntryPtr pfnEntry = FunctionCast<EntryPtr>(GetProcAddress(hPlugin, "GetMPQDraftPlugin2"));
 		if (!pfnEntry)
-			pfnEntry = (EntryPtr)GetProcAddress(hPlugin, "_GetMPQDraftPlugin2@8");
+			pfnEntry = FunctionCast<EntryPtr>(GetProcAddress(hPlugin, "_GetMPQDraftPlugin2@8"));
 		const MPQDRAFTPLUGIN2* lpPlugin = NULL;
 		const bool bEntered = pfnEntry && pfnEntry(NULL, &lpPlugin) && lpPlugin;
 		const bool bHasExit = bEntered && lpPlugin->OnGameExit;

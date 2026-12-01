@@ -17,6 +17,7 @@
 #include <cstring>
 #include <vector>
 #include "common/QHookAPI.h"
+#include "common/FunctionCast.h"
 
 namespace
 {
@@ -96,15 +97,15 @@ namespace
 	{
 	public:
 		CallRecorder(const char *name, Function recorder)
-			: real((Function)kernel32Function(name)), recorder(recorder)
+			: real(FunctionCast<Function>(kernel32Function(name))), recorder(recorder)
 		{
 			current = this;
-			hooked = PatchImportEntry(GetModuleHandleA(NULL), "kernel32.dll", (FARPROC)real, (FARPROC)recorder, FALSE) != DWORD(-1);
+			hooked = PatchImportEntry(GetModuleHandleA(NULL), "kernel32.dll", FunctionCast<FARPROC>(real), FunctionCast<FARPROC>(recorder), FALSE) != DWORD(-1);
 		}
 
 		~CallRecorder()
 		{
-			PatchImportEntry(GetModuleHandleA(NULL), "kernel32.dll", (FARPROC)recorder, (FARPROC)real, FALSE);
+			PatchImportEntry(GetModuleHandleA(NULL), "kernel32.dll", FunctionCast<FARPROC>(recorder), FunctionCast<FARPROC>(real), FALSE);
 			current = NULL;
 		}
 

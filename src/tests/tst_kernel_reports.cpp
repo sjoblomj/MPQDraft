@@ -98,7 +98,7 @@ private slots:
 	// A request from another version of MPQDraft, of another size, is refused without reading it
 	void aRequestOfAnotherSizeIsRefused()
 	{
-		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
+		MPQDraftPatchPtr patcher = FunctionCast<MPQDraftPatchPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatch"));
 		QVERIFY(patcher);
 		MPQDRAFTPATCHREQUEST request = {};
 		request.cbSize = sizeof(request) - 4;
@@ -114,8 +114,8 @@ private slots:
 	// Each game has a session of its own, so two can run at once and be waited for in either order
 	void twoGamesCanRunAtOnce()
 	{
-		MPQDraftPatchStartPtr start = (MPQDraftPatchStartPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchStart");
-		MPQDraftPatchWaitPtr wait = (MPQDraftPatchWaitPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatchWait");
+		MPQDraftPatchStartPtr start = FunctionCast<MPQDraftPatchStartPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatchStart"));
+		MPQDraftPatchWaitPtr wait = FunctionCast<MPQDraftPatchWaitPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatchWait"));
 		QVERIFY(start && wait);
 
 		const std::string program = besideTests("kernel/full/DummyGame.exe").toStdString();

@@ -25,6 +25,21 @@ endif()
 # Builds everything the tests need
 add_custom_target(MPQDraftAllTests)
 
+# Every program and DLL here, the tests, their plugins, the stand-in games and
+# the SDK's sample, has the warnings MPQDraft's own code has, so one that's
+# added later can't be left out. Called wherever this file ends.
+function(warn_about_test_targets)
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target ${targets})
+        get_target_property(type ${target} TYPE)
+        get_target_property(warned ${target} MPQDRAFT_WARNED)
+        if(type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|STATIC_LIBRARY|MODULE_LIBRARY)$" AND NOT warned)
+            mpqdraft_warnings(${target})
+            set_target_properties(${target} PROPERTIES MPQDRAFT_WARNED TRUE)
+        endif()
+    endforeach()
+endfunction()
+
 # The tests' names, for CI to run them on Windows with the same arguments
 # ctest gives them (see the end of this file)
 set_property(GLOBAL PROPERTY MPQDRAFT_TEST_NAMES "")
@@ -128,6 +143,7 @@ if(BUILD_GUI)
 endif()
 
 if(NOT (WIN32 OR MINGW))
+    warn_about_test_targets()
     return()
 endif()
 
@@ -365,6 +381,7 @@ target_link_libraries(LateReader PRIVATE FakeStormFull)
 add_executable(NoStormGame kernel/nostormgame.cpp)
 set_target_properties(NoStormGame PROPERTIES OUTPUT_NAME DummyGame
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/NoStormGame)
+target_link_libraries(NoStormGame PRIVATE mpqdraft_headers)
 
 #############################################################################
 # Files the tests need next to them
@@ -443,3 +460,5 @@ foreach ($test in $tests.Keys) {
 if ($failed.Count -gt 0) { throw "Failed: $($failed -join ', ')" }
 ]=])
 file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/run-tests.ps1 CONTENT "${RUN_TESTS_SCRIPT}")
+
+warn_about_test_targets()

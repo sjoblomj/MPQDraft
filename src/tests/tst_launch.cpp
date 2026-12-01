@@ -23,6 +23,7 @@
 #include "core/PatcherApi.h"
 #include "sempq/SEMPQCreator.h"
 #include "tests/testbinaries.h"
+#include "common/FunctionCast.h"
 
 // A path of exactly this many bytes
 static std::string pathOfLength(size_t length)
@@ -87,7 +88,7 @@ private:
 
 	BOOL callPatcher(const std::string& target, const std::string& mpq) const
 	{
-		MPQDraftPatchPtr patcher = (MPQDraftPatchPtr)GetProcAddress(hPatcherDLL, "MPQDraftPatch");
+		MPQDraftPatchPtr patcher = FunctionCast<MPQDraftPatchPtr>(GetProcAddress(hPatcherDLL, "MPQDraftPatch"));
 		if (!patcher)
 			qFatal("MPQDraftPatch not found");
 

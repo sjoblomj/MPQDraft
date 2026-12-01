@@ -466,8 +466,8 @@ private slots:
 		const GameRun run = runGame("full", {"proc:storm:#281", "proc:storm:#292", "proc:storm:#293", "proc:storm:#300"},
 			{mod}, {}, MPQD_EXTENDED_REDIR);
 		QVERIFY(run.bFinished);
-		for (const QString& ordinal : {"281", "292", "293", "300"})
-			QCOMPARE(run.value("proc.storm.#" + ordinal), QString("found"));
+		for (const char* ordinal : {"281", "292", "293", "300"})
+			QCOMPARE(run.value(QString("proc.storm.#") + ordinal), QString("found"));
 	}
 
 	void aStormArchiveOpenedThroughGetProcAddressLoadsThePatchMPQs()

@@ -20,6 +20,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - When a plugin crashes in the game as it starts, or while MPQDraft is telling it of something, MPQDraft or the SEMPQ now says which plugin it was once the game has ended, instead of the game just disappearing. This also works for old plugins.
 
 ### Changed
+- For developers, the automated tests, their plugins and stand-in games, and the plugin SDK's sample are built with the same compiler warnings as MPQDraft, in C as well as C++, and CI fails on any of them.
 - For developers, the GUI and the command line find a supported game, build a SEMPQ's target, tell plugins what they'll be used with, and start a game, the same way, in one place. A SEMPQ for a registry entry that's a supported game's now tells the plugins that game, wherever the entry came from.
 - For developers, a SEMPQ's settings are written and read in one place, the same on every system, and tested on Linux too. Settings left empty no longer take any of the room a SEMPQ has for them.
 - For developers, GitHub also builds MPQDraft on Linux with checks for memory errors and undefined behaviour, and runs the tests with them.
