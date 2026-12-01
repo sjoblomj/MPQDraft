@@ -21,6 +21,7 @@
 #include <QMap>
 #include <QTemporaryDir>
 #include <string>
+#include <vector>
 #include "core/MPQDraftPlugin.h"
 #include "sempq/SEMPQCreator.h"
 #include "sempq/SEMPQData.h"
@@ -185,7 +186,8 @@ private:
 
 	// Runs MPQDraft's command line from the temporary folder, and returns its exit code, or -1 if it didn't end
 	// Runs MPQDraft's command line, with its output sent to NUL, as a script's
-	// would be sent somewhere. Without that, a command that fails shows what it
+	// would be sent somewhere. Without that, it's started as from a shortcut,
+	// with no output and no terminal, and a command that fails shows what it
 	// printed in a message box, whose text is then given in messageBox, and which
 	// is closed.
 	int runCommandLine(const QString& arguments, bool bOutputSent = true, QString* messageBox = nullptr) const
@@ -194,19 +196,52 @@ private:
 
 		SECURITY_ATTRIBUTES inheritable = {sizeof(inheritable), NULL, TRUE};
 		HANDLE hNul = bOutputSent ? CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, NULL) : INVALID_HANDLE_VALUE;
-		STARTUPINFOA si = {};
-		si.cb = sizeof(si);
-		if (hNul != INVALID_HANDLE_VALUE)
+		STARTUPINFOEXA si = {};
+		si.StartupInfo.cb = sizeof(si);
+		// What's printed goes to NUL, or, as from a shortcut, nowhere
+		si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+		si.StartupInfo.hStdOutput = bOutputSent ? hNul : NULL;
+		si.StartupInfo.hStdError = bOutputSent ? hNul : NULL;
+
+		// This test program has a terminal, as ctest gives it one, which MPQDraft
+		// would print in. As from a shortcut, its parent is instead one without
+		// a terminal: another MPQDraft, which is started suspended, so never runs.
+		PROCESS_INFORMATION placeholder = {};
+		std::vector<char> attributes;
+		if (!bOutputSent)
 		{
-			si.dwFlags = STARTF_USESTDHANDLES;
-			si.hStdOutput = hNul;
-			si.hStdError = hNul;
+			std::string placeholderLine = "\"" + besideTests("MPQDraft.exe").toStdString() + "\"";
+			SIZE_T cbAttributes = 0;
+			InitializeProcThreadAttributeList(NULL, 1, 0, &cbAttributes);
+			attributes.resize(cbAttributes);
+			si.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)attributes.data();
+			STARTUPINFOA placeholderSi = {};
+			placeholderSi.cb = sizeof(placeholderSi);
+			if (!CreateProcessA(NULL, &placeholderLine[0], NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &placeholderSi, &placeholder))
+				return -1;
+			if (!InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &cbAttributes)
+				|| !UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_PARENT_PROCESS, &placeholder.hProcess, sizeof(placeholder.hProcess), NULL, NULL))
+			{
+				TerminateProcess(placeholder.hProcess, 1);
+				CloseHandle(placeholder.hThread);
+				CloseHandle(placeholder.hProcess);
+				return -1;
+			}
 		}
+
 		PROCESS_INFORMATION pi = {};
-		const BOOL bStarted = CreateProcessA(NULL, &commandLine[0], NULL, NULL, hNul != INVALID_HANDLE_VALUE, 0, NULL,
-			QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), &si, &pi);
+		const BOOL bStarted = CreateProcessA(NULL, &commandLine[0], NULL, NULL, hNul != INVALID_HANDLE_VALUE,
+			bOutputSent ? 0 : EXTENDED_STARTUPINFO_PRESENT, NULL,
+			QDir::toNativeSeparators(tempDir->path()).toLocal8Bit().constData(), &si.StartupInfo, &pi);
 		if (hNul != INVALID_HANDLE_VALUE)
 			CloseHandle(hNul);
+		if (!bOutputSent)
+		{
+			DeleteProcThreadAttributeList(si.lpAttributeList);
+			TerminateProcess(placeholder.hProcess, 1);
+			CloseHandle(placeholder.hThread);
+			CloseHandle(placeholder.hProcess);
+		}
 		if (!bStarted)
 			return -1;
 
