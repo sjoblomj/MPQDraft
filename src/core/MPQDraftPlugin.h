@@ -1577,9 +1577,10 @@ MPQDRAFT_CHECK(MPQDraftCheckLaunch2, MPQDRAFTLAUNCH2_SIZE_V1 == 56);
 /*
 	GetMPQDraftPlugin2
 
-	Exported by name from a new-style plugin's DLL. It's declared as C, not
-	C++, so __declspec(dllexport) is enough to export it, and no .def file
-	is needed. MPQDraft finds it under its plain name, and also as compilers
+	Exported by name from a new-style plugin's DLL. It's declared here as C,
+	not C++, and with __declspec(dllexport), so defining it exports it, and
+	no .def file is needed. A definition may repeat __declspec(dllexport) or
+	leave it out, as this declaration comes first, which Visual C++ needs. MPQDraft finds it under its plain name, and also as compilers
 	name a C function with WINAPI: "GetMPQDraftPlugin2@8" for MinGW and
 	"_GetMPQDraftPlugin2@8" for Visual C++. Called by MPQDraft to obtain the plugin's
 	functions, both in MPQDraft itself and in the game. It's called before
@@ -1594,6 +1595,11 @@ MPQDRAFT_CHECK(MPQDraftCheckLaunch2, MPQDRAFTLAUNCH2_SIZE_V1 == 56);
 		MPQDRAFTPLUGIN2. The structure must stay valid until the plugin is
 		unloaded, so a single global one is best.
 */
-MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTHOST2 *lpHost, const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
+#ifdef _WIN32
+#define MPQDRAFT_EXPORT __declspec(dllexport)
+#else
+#define MPQDRAFT_EXPORT
+#endif
+MPQDRAFT_EXTERN_C MPQDRAFT_EXPORT BOOL WINAPI GetMPQDraftPlugin2(const MPQDRAFTHOST2 *lpHost, const MPQDRAFTPLUGIN2 **lppMPQDraftPlugin);
 
 #endif // #ifndef QDPLUGIN_H
