@@ -457,6 +457,61 @@
     </message>
 </context>
 <context>
+    <name>PatchOptionsWidget</name>
+    <message>
+        <source>Command-Line Parameters (optional):</source>
+        <translation>명령줄 파라미터 (선택 사항):</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
+        <translation>&lt;b&gt;명령줄 파라미터&lt;/b&gt;&lt;br&gt;&lt;br&gt;대상 실행 파일이 시작될 때 전달될 선택적 인수입니다.&lt;br&gt;&lt;br&gt;이 파라미터는 게임 실행 파일에 직접 전달되며 MPQDraft 자체에는 영향을 주지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Shunt Count:</source>
+        <translation>션트 카운트(Shunt Count):</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
+        <translation>&lt;b&gt;션트 카운트&lt;/b&gt;&lt;br&gt;&lt;br&gt;MPQDraft가 패치를 활성화하기 전에 게임이 스스로 재시작되는 횟수입니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (기본값):&lt;/b&gt; 게임이 시작될 때 즉시 활성화합니다. 대부분의 게임에 사용됩니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; 활성화하기 전에 게임이 한 번 재시작될 때까지 기다립니다. 복사 방지 기능이 있는 일부 게임(예: Diablo)은 CD 확인 후 스스로 재시작되므로 MPQDraft가 이 재시작을 기다려야 합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;높은 값:&lt;/b&gt; 드물게 필요하지만, 게임이 시작 시퀀스 중에 여러 번 재시작되는 경우 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Advanced Flags:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;고급 플래그:&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Do not inject into child processes</source>
+        <translation>자식 프로세스에 인젝션하지 않음</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
+        <translation>&lt;b&gt;자식 프로세스에 인젝션하지 않음 (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;기본적으로 MPQDraft는 게임에서 생성된 모든 자식 프로세스에 자신을 인젝션합니다. 이는 게임이 추가 실행 파일을 실행하더라도 패치가 작동하도록 보장합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;활성화해야 하는 경우:&lt;/b&gt; 일부 게임은 패치가 필요하지 않은 도우미 프로세스(업데이터, 런처, 크래시 리포터)를 실행하며, MPQDraft가 여기에 인젝션되면 문제를 일으킬 수 있습니다. 자식 프로세스로의 인젝션을 방지하려면 이 플래그를 활성화하십시오.&lt;br&gt;&lt;br&gt;&lt;b&gt;비활성화해야 하는 경우 (기본값):&lt;/b&gt; 대부분의 게임은 자식 프로세스 인젝션이 있어도 잘 작동하며, 일부 게임은 패치가 올바르게 작동하기 위해 이 기능이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Use extended file redirection</source>
+        <translation>확장 파일 리디렉션 사용</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
+        <translation>&lt;b&gt;확장 파일 리디렉션 (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard 게임은 MPQ 아카이브에 액세스하기 위해 Storm.dll을 사용합니다. 일부 Storm 함수(예: SFileOpenFileEx)는 특정 아카이브 핸들을 수락하여 일반적인 MPQ 우선순위 체인을 우회할 수 있습니다.&lt;br&gt;&lt;br&gt;이 기능을 활성화하면 MPQDraft는 이러한 함수를 후킹하여 게임이 특정 아카이브에서 읽으려고 할 때도 전체 MPQ 우선순위 체인(사용자 지정 MPQ 포함)을 검색하도록 강제합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;활성화해야 하는 경우:&lt;/b&gt; 스타크래프트 및 워크래프트 III를 포함한 대부분의 Blizzard 게임은 모드가 올바르게 작동하기 위해 이 기능이 필요합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;비활성화해야 하는 경우:&lt;/b&gt; 대상 프로그램이 이러한 Storm 함수를 사용하지 않는 것이 확실하거나 호환성 문제가 발생하는 경우에만 비활성화하십시오.</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: 예</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: 아니요</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: 예</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: 아니요</translation>
+    </message>
+</context>
+<context>
     <name>PatchWizard</name>
     <message>
         <source>MPQDraft Patch Wizard</source>
@@ -971,10 +1026,6 @@ File: %1</source>
         <translation>실행 파일 (*.exe);;모든 파일 (*.*)</translation>
     </message>
     <message>
-        <source>%1: Yes</source>
-        <translation>%1: 예</translation>
-    </message>
-    <message>
         <source>%1: No</source>
         <translation>%1: 아니요</translation>
     </message>
@@ -1051,42 +1102,6 @@ File: %1</source>
         <translation>&lt;b&gt;레지스트리 값이 전체 경로를 포함함&lt;/b&gt;&lt;br&gt;&lt;br&gt;최종 사용자의 컴퓨터에서 SEMPQ가 실행될 때 레지스트리 값이 해석되는 방식을 제어합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;체크 해제(기본값):&lt;/b&gt; 레지스트리 값에는 설치 디렉터리만 포함되어 있습니다. 실행 파일 이름과 대상 파일 이름이 이 디렉터리 경로 뒤에 추가됩니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;예:&lt;/b&gt; 레지스트리에 &apos;C:\Program Files\StarCraft&apos;가 있고 실행 파일 이름이 &apos;StarCraft.exe&apos;인 경우, 최종 경로는 &apos;C:\Program Files\StarCraft\StarCraft.exe&apos;가 됩니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;체크됨:&lt;/b&gt; 레지스트리 값에 이미 실행 파일의 전체 경로가 포함되어 있습니다. 실행 파일 이름 및 대상 파일 이름 필드는 무시됩니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;예:&lt;/b&gt; 레지스트리에 &apos;C:\Program Files\StarCraft\StarCraft.exe&apos;가 포함된 경우 이 경로가 직접 사용됩니다.&lt;br&gt;&lt;br&gt;대부분의 게임은 디렉터리 경로만 저장하므로, 레지스트리 값에 .exe 파일 이름이 포함되어 있음을 확인하지 않은 한 체크 해제된 상태로 두십시오.</translation>
     </message>
     <message>
-        <source>Shunt Count:</source>
-        <translation>션트 카운트(Shunt Count):</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
-        <translation>&lt;b&gt;션트 카운트&lt;/b&gt;&lt;br&gt;&lt;br&gt;MPQDraft가 패치를 활성화하기 전에 게임이 스스로 재시작되는 횟수입니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (기본값):&lt;/b&gt; 게임이 시작될 때 즉시 활성화합니다. 대부분의 게임에 사용됩니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; 활성화하기 전에 게임이 한 번 재시작될 때까지 기다립니다. 복사 방지 기능이 있는 일부 게임(예: Diablo)은 CD 확인 후 스스로 재시작되므로 MPQDraft가 이 재시작을 기다려야 합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;높은 값:&lt;/b&gt; 드물게 필요하지만, 게임이 시작 시퀀스 중에 여러 번 재시작되는 경우 사용할 수 있습니다.</translation>
-    </message>
-    <message>
-        <source>Command-Line Parameters (optional):</source>
-        <translation>명령줄 파라미터 (선택 사항):</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
-        <translation>&lt;b&gt;명령줄 파라미터&lt;/b&gt;&lt;br&gt;&lt;br&gt;대상 실행 파일이 시작될 때 전달될 선택적 인수입니다.&lt;br&gt;&lt;br&gt;이 파라미터는 게임 실행 파일에 직접 전달되며 MPQDraft 자체에는 영향을 주지 않습니다.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Advanced Flags:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;고급 플래그:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>Do not inject into child processes</source>
-        <translation>자식 프로세스에 인젝션하지 않음</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
-        <translation>&lt;b&gt;자식 프로세스에 인젝션하지 않음 (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;기본적으로 MPQDraft는 게임에서 생성된 모든 자식 프로세스에 자신을 인젝션합니다. 이는 게임이 추가 실행 파일을 실행하더라도 패치가 작동하도록 보장합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;활성화해야 하는 경우:&lt;/b&gt; 일부 게임은 패치가 필요하지 않은 도우미 프로세스(업데이터, 런처, 크래시 리포터)를 실행하며, MPQDraft가 여기에 인젝션되면 문제를 일으킬 수 있습니다. 자식 프로세스로의 인젝션을 방지하려면 이 플래그를 활성화하십시오.&lt;br&gt;&lt;br&gt;&lt;b&gt;비활성화해야 하는 경우 (기본값):&lt;/b&gt; 대부분의 게임은 자식 프로세스 인젝션이 있어도 잘 작동하며, 일부 게임은 패치가 올바르게 작동하기 위해 이 기능이 필요합니다.</translation>
-    </message>
-    <message>
-        <source>Use extended file redirection</source>
-        <translation>확장 파일 리디렉션 사용</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
-        <translation>&lt;b&gt;확장 파일 리디렉션 (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard 게임은 MPQ 아카이브에 액세스하기 위해 Storm.dll을 사용합니다. 일부 Storm 함수(예: SFileOpenFileEx)는 특정 아카이브 핸들을 수락하여 일반적인 MPQ 우선순위 체인을 우회할 수 있습니다.&lt;br&gt;&lt;br&gt;이 기능을 활성화하면 MPQDraft는 이러한 함수를 후킹하여 게임이 특정 아카이브에서 읽으려고 할 때도 전체 MPQ 우선순위 체인(사용자 지정 MPQ 포함)을 검색하도록 강제합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;활성화해야 하는 경우:&lt;/b&gt; 스타크래프트 및 워크래프트 III를 포함한 대부분의 Blizzard 게임은 모드가 올바르게 작동하기 위해 이 기능이 필요합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;비활성화해야 하는 경우:&lt;/b&gt; 대상 프로그램이 이러한 Storm 함수를 사용하지 않는 것이 확실하거나 호환성 문제가 발생하는 경우에만 비활성화하십시오.</translation>
-    </message>
-    <message>
         <source>Specify a custom program path. This can be used for programs not in the list in the Supported Games tab.</source>
         <translation>사용자 지정 프로그램 경로를 지정하십시오. 지원되는 게임 탭의 리스트에 없는 프로그램에 사용할 수 있습니다.</translation>
     </message>
@@ -1101,10 +1116,6 @@ File: %1</source>
     <message>
         <source>Bro&amp;wse...</source>
         <translation>찾아보기(&amp;W)...</translation>
-    </message>
-    <message>
-        <source>Path is not a file</source>
-        <translation>경로가 파일이 아닙니다</translation>
     </message>
     <message>
         <source>Extended File Redirection</source>
@@ -1157,14 +1168,6 @@ File: %1</source>
         <translation>고급 설정(&amp;S)</translation>
     </message>
     <message>
-        <source>Use extended file redirection</source>
-        <translation>확장 파일 리디렉션 사용</translation>
-    </message>
-    <message>
-        <source>Do not inject into child processes</source>
-        <translation>자식 프로세스에 인젝션하지 않음</translation>
-    </message>
-    <message>
         <source>Executables (*.exe);;All Files (*.*)</source>
         <translation>실행 파일 (*.exe);;모든 파일 (*.*)</translation>
     </message>
@@ -1183,30 +1186,6 @@ File: %1</source>
     <message>
         <source>Path to game executable (e.g., StarCraft.exe)</source>
         <translation>게임 실행 파일 경로 (예: StarCraft.exe)</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-line Parameters (optional):&lt;/b&gt;</source>
-        <translation>&lt;b&gt;명령줄 파라미터 (선택 사항):&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
-        <translation>&lt;b&gt;명령줄 파라미터&lt;/b&gt;&lt;br&gt;&lt;br&gt;대상 실행 파일이 시작될 때 전달될 선택적 인수입니다.&lt;br&gt;&lt;br&gt;이 파라미터는 게임 실행 파일에 직접 전달되며 MPQDraft 자체에는 영향을 주지 않습니다.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
-        <translation>&lt;b&gt;확장 파일 리디렉션 (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard 게임은 MPQ 아카이브에 액세스하기 위해 Storm.dll을 사용합니다. 일부 Storm 함수(예: SFileOpenFileEx)는 특정 아카이브 핸들을 수락하여 일반적인 MPQ 우선순위 체인을 우회할 수 있습니다.&lt;br&gt;&lt;br&gt;이 기능을 활성화하면 MPQDraft는 이러한 함수를 후킹하여 게임이 특정 아카이브에서 읽으려고 할 때도 전체 MPQ 우선순위 체인(사용자 지정 MPQ 포함)을 검색하도록 강제합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;활성화해야 하는 경우:&lt;/b&gt; 스타크래프트 및 워크래프트 III를 포함한 대부분의 Blizzard 게임은 모드가 올바르게 작동하기 위해 이 기능이 필요합니다.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
-        <translation>&lt;b&gt;자식 프로세스에 인젝션하지 않음 (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;기본적으로 MPQDraft는 게임에서 생성된 모든 자식 프로세스에 자신을 인젝션합니다. 이는 게임이 추가 실행 파일을 실행하더라도 패치가 작동하도록 보장합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;활성화해야 하는 경우:&lt;/b&gt; 일부 게임은 패치가 필요하지 않은 도우미 프로세스를 실행하며, MPQDraft가 여기에 인젝션되면 문제를 일으킬 수 있습니다. 인젝션을 방지하려면 이 플래그를 활성화하십시오.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;션트 카운트:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
-        <translation>&lt;b&gt;션트 카운트&lt;/b&gt;&lt;br&gt;&lt;br&gt;MPQDraft가 패치를 활성화하기 전에 게임이 스스로 재시작되는 횟수입니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (기본값):&lt;/b&gt; 게임이 시작될 때 즉시 활성화합니다.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; 활성화하기 전에 게임이 한 번 재시작될 때까지 기다립니다 (예: CD 확인 시).</translation>
     </message>
     <message>
         <source>&amp;Remember Application</source>
@@ -1253,14 +1232,6 @@ File: %1</source>
         <translation>&apos;%1&apos;이(가) 성공적으로 저장되었으며 감지된 게임 리스트에 추가되었습니다.</translation>
     </message>
     <message>
-        <source>File does not exist</source>
-        <translation>파일이 존재하지 않습니다</translation>
-    </message>
-    <message>
-        <source>Path is not a file</source>
-        <translation>경로가 파일이 아닙니다</translation>
-    </message>
-    <message>
         <source>Executable not found - Right click to reset</source>
         <translation>실행 파일을 찾을 수 없음 - 우클릭하여 초기화</translation>
     </message>
@@ -1291,6 +1262,17 @@ File: %1</source>
     <message>
         <source>Remove from list</source>
         <translation>리스트에서 제거</translation>
+    </message>
+</context>
+<context>
+    <name>WizardWidgets</name>
+    <message>
+        <source>File does not exist</source>
+        <translation>파일이 존재하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Path is not a file</source>
+        <translation>경로가 파일이 아닙니다</translation>
     </message>
 </context>
 </TS>

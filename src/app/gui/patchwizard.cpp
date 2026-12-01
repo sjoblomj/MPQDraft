@@ -54,7 +54,6 @@
 #include "core/PluginManager.h"
 
 // Stylesheet for invalid input fields
-static const char* INVALID_FIELD_STYLE = "QLineEdit { border: 2px solid #ff6b6b; background-color: #ffe0e0; }";
 
 // Data roles for game list items (stored via QListWidgetItem::setData)
 enum GameListDataRole {
@@ -154,10 +153,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     connect(gameList, &QListWidget::currentRowChanged, this, &TargetSelectionPage::saveSettings);
     connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::saveSettings);
     connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
-    connect(customParametersEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
-    connect(customExtendedRedirCheck, &QCheckBox::toggled, this, &TargetSelectionPage::saveSettings);
-    connect(customShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &TargetSelectionPage::saveSettings);
-    connect(customNoSpawningCheck, &QCheckBox::toggled, this, &TargetSelectionPage::saveSettings);
+    connect(customOptions, &PatchOptionsWidget::changed, this, &TargetSelectionPage::saveSettings);
 }
 
 // The tab for a program picked by its path
@@ -429,12 +425,11 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
         QString iconPath = iconPathEdit->text().trimmed();
         bool iconValid = true;  // Empty is valid
         if (!iconPath.isEmpty()) {
-            QFileInfo iconFileInfo(iconPath);
-            if (!iconFileInfo.exists() || !iconFileInfo.isFile()) {
+            const QString problem = fileProblem(iconPath);
+            markField(iconPathEdit, problem);
+            if (!problem.isEmpty()) {
                 iconValid = false;
-                iconPathEdit->setStyleSheet("QLineEdit { border: 2px solid #ff6b6b; background-color: #ffe0e0; }");
             } else {
-                iconPathEdit->setStyleSheet("");
                 // Try to load as image
                 QPixmap pixmap(iconPath);
                 if (!pixmap.isNull()) {
@@ -442,7 +437,7 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
                 }
             }
         } else {
-            iconPathEdit->setStyleSheet("");
+            markField(iconPathEdit, QString());
         }
 
         // Enable save button if the executable and the icon are valid
@@ -532,10 +527,10 @@ void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QV
         AppSettings::RememberedApplication application;
         application.name = appName;
         application.executablePath = QDir::toNativeSeparators(QFileInfo(customTargetPathEdit->text().trimmed()).absoluteFilePath());
-        application.parameters = customParametersEdit->text();
-        application.shuntCount = customShuntCountSpinBox->value();
-        application.extendedRedir = customExtendedRedirCheck->isChecked();
-        application.noSpawning = customNoSpawningCheck->isChecked();
+        application.parameters = customOptions->parameters();
+        application.shuntCount = customOptions->shuntCount();
+        application.extendedRedir = customOptions->extendedRedir();
+        application.noSpawning = customOptions->noSpawning();
         application.iconPath = iconPathEdit->text().trimmed();
         AppSettings::rememberApplication(application);
 
@@ -575,96 +570,9 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
             isVisible ? QStyle::SP_ArrowRight : QStyle::SP_ArrowDown));
     });
 
-    // Parameters with help icon
-    QHBoxLayout *paramsLayout = new QHBoxLayout();
-    QLabel *paramsLabel = new QLabel(tr("<b>Command-line Parameters (optional):</b>"), advancedWidget);
-    paramsLayout->addWidget(paramsLabel);
-
-    QLabel *paramsHelp = createHelpLabel(
-        tr("<b>Command-Line Parameters</b><br><br>"
-        "Optional arguments that will be passed to the target executable when it launches.<br><br>"
-        "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."), advancedWidget);
-    paramsLayout->addWidget(paramsHelp);
-    paramsLayout->addStretch();
-    advancedLayout->addLayout(paramsLayout);
-
-    customParametersEdit = new QLineEdit(advancedWidget);
-    advancedLayout->addWidget(customParametersEdit);
-
-    advancedLayout->addSpacing(10);
-
-    // Extended redirect option with info icon
-    QHBoxLayout *extendedRedirLayout = new QHBoxLayout();
-
-    customExtendedRedirCheck = new QCheckBox(tr("Use extended file redirection"), advancedWidget);
-    customExtendedRedirCheck->setChecked(defaultExtendedRedir(nullptr));
-    extendedRedirLayout->addWidget(customExtendedRedirCheck);
-
-    // Info icon with detailed explanation
-    QLabel *extendedRedirHelp = createHelpLabel(
-        tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
-        "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
-        "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
-        "a specific archive handle.<br><br>"
-        "When enabled, MPQDraft hooks these functions to force them to search through "
-        "the entire MPQ priority chain (including your custom MPQs), even when the game "
-        "tries to read from a specific archive.<br><br>"
-        "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
-        "require this for mods to work correctly.<br><br>"
-        "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
-        "use these Storm functions, or if you experience compatibility issues."), advancedWidget);
-    extendedRedirLayout->addWidget(extendedRedirHelp);
-
-    extendedRedirLayout->addStretch();
-    advancedLayout->addLayout(extendedRedirLayout);
-    advancedLayout->addSpacing(10);
-
-    // No Spawning flag
-    QHBoxLayout *noSpawningLayout = new QHBoxLayout();
-
-    customNoSpawningCheck = new QCheckBox(tr("Do not inject into child processes"), advancedWidget);
-    customNoSpawningCheck->setChecked(false);  // Default to unchecked
-    noSpawningLayout->addWidget(customNoSpawningCheck);
-
-    QLabel *noSpawningHelp = createHelpLabel(
-        tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
-        "By default, MPQDraft injects itself into any child processes created by the game. "
-        "This ensures that patches work even if the game launches additional executables.<br><br>"
-        "<b>When to enable:</b> Some games launch helper processes (updaters, launchers, "
-        "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
-        "into them. Enable this flag to prevent injection into child processes.<br><br>"
-        "<b>When to disable (default):</b> Most games work fine with child process injection, "
-        "and some games require it for patches to work correctly."), advancedWidget);
-    noSpawningLayout->addWidget(noSpawningHelp);
-
-    noSpawningLayout->addStretch();
-    advancedLayout->addLayout(noSpawningLayout);
-
-    advancedLayout->addSpacing(10);
-
-    // Shunt Count
-    QHBoxLayout *shuntCountLabelLayout = new QHBoxLayout();
-    QLabel *shuntCountLabel = new QLabel(tr("<b>Shunt Count:</b>"), advancedWidget);
-    shuntCountLabelLayout->addWidget(shuntCountLabel);
-
-    QLabel *shuntCountHelp = createHelpLabel(
-        tr("<b>Shunt Count</b><br><br>"
-        "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
-        "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
-        "<b>1:</b> Wait for the game to restart itself once before activating. Some games with "
-        "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
-        "needs to wait for this restart.<br><br>"
-        "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
-        "during its startup sequence."), advancedWidget);
-    shuntCountLabelLayout->addWidget(shuntCountHelp);
-    shuntCountLabelLayout->addStretch();
-    advancedLayout->addLayout(shuntCountLabelLayout);
-
-    customShuntCountSpinBox = new QSpinBox(advancedWidget);
-    customShuntCountSpinBox->setMinimum(0);
-    customShuntCountSpinBox->setMaximum(INT_MAX);
-    customShuntCountSpinBox->setValue(0);
-    advancedLayout->addWidget(customShuntCountSpinBox);
+    customOptions = new PatchOptionsWidget(advancedWidget);
+    customOptions->setObjectName("customOptions");
+    advancedLayout->addWidget(customOptions);
 
     customLayout->addWidget(advancedWidget);
     customLayout->addSpacing(15);
@@ -714,10 +622,10 @@ void TargetSelectionPage::saveSettings()
     AppSettings::PatchTargetPage page;
     page.currentTab = tabWidget->currentIndex();
     page.customTargetPath = customTargetPathEdit->text();
-    page.customParameters = customParametersEdit->text();
-    page.customExtendedRedir = customExtendedRedirCheck->isChecked();
-    page.customShuntCount = customShuntCountSpinBox->value();
-    page.customNoSpawning = customNoSpawningCheck->isChecked();
+    page.customParameters = customOptions->parameters();
+    page.customExtendedRedir = customOptions->extendedRedir();
+    page.customShuntCount = customOptions->shuntCount();
+    page.customNoSpawning = customOptions->noSpawning();
     // The selected game, if any; without one, the one before is kept
     if (QListWidgetItem *currentItem = gameList->currentItem()) {
         page.selectedGame = currentItem->text();
@@ -729,44 +637,31 @@ void TargetSelectionPage::loadSettings()
 {
     const AppSettings::PatchTargetPage page = AppSettings::patchTargetPage();
 
-    // Block signals while loading to avoid triggering saves
-    tabWidget->blockSignals(true);
-    customTargetPathEdit->blockSignals(true);
-    customParametersEdit->blockSignals(true);
-    customExtendedRedirCheck->blockSignals(true);
-    customShuntCountSpinBox->blockSignals(true);
-    customNoSpawningCheck->blockSignals(true);
-    gameList->blockSignals(true);
+    {
+        // Block signals while loading to avoid triggering saves
+        const QSignalBlocker blockTabs(tabWidget), blockPath(customTargetPathEdit), blockOptions(customOptions), blockGames(gameList);
 
-    // Restore tab
-    tabWidget->setCurrentIndex(page.currentTab);
+        // Restore tab
+        tabWidget->setCurrentIndex(page.currentTab);
 
-    // Restore custom executable settings
-    customTargetPathEdit->setText(page.customTargetPath);
-    customParametersEdit->setText(page.customParameters);
-    customExtendedRedirCheck->setChecked(page.customExtendedRedir);
-    customShuntCountSpinBox->setValue(page.customShuntCount);
-    customNoSpawningCheck->setChecked(page.customNoSpawning);
+        // Restore custom executable settings
+        customTargetPathEdit->setText(page.customTargetPath);
+        customOptions->setParameters(page.customParameters);
+        customOptions->setExtendedRedir(page.customExtendedRedir);
+        customOptions->setShuntCount(page.customShuntCount);
+        customOptions->setNoSpawning(page.customNoSpawning);
 
-    // Restore selected game
-    const QString selectedGame = page.selectedGame;
-    if (!selectedGame.isEmpty()) {
-        for (int i = 0; i < gameList->count(); ++i) {
-            if (gameList->item(i)->text() == selectedGame) {
-                gameList->setCurrentRow(i);
-                break;
+        // Restore selected game
+        const QString selectedGame = page.selectedGame;
+        if (!selectedGame.isEmpty()) {
+            for (int i = 0; i < gameList->count(); ++i) {
+                if (gameList->item(i)->text() == selectedGame) {
+                    gameList->setCurrentRow(i);
+                    break;
+                }
             }
         }
     }
-
-    // Unblock signals
-    tabWidget->blockSignals(false);
-    customTargetPathEdit->blockSignals(false);
-    customParametersEdit->blockSignals(false);
-    customExtendedRedirCheck->blockSignals(false);
-    customShuntCountSpinBox->blockSignals(false);
-    customNoSpawningCheck->blockSignals(false);
-    gameList->blockSignals(false);
 
     // Manually trigger validation to update the page's complete state
     // This is necessary because we blocked signals during loading
@@ -809,7 +704,7 @@ QString TargetSelectionPage::getParameters() const
         return QString();
     } else {
         // Custom Executable tab
-        return customParametersEdit->text();
+        return customOptions->parameters();
     }
 }
 
@@ -826,7 +721,7 @@ bool TargetSelectionPage::useExtendedRedir() const
         return true;  // Default to true
     } else {
         // Custom Executable tab
-        return customExtendedRedirCheck->isChecked();
+        return customOptions->extendedRedir();
     }
 }
 
@@ -843,7 +738,7 @@ int TargetSelectionPage::getShuntCount() const
         return 0;
     } else {
         // Custom Executable tab
-        return customShuntCountSpinBox->value();
+        return customOptions->shuntCount();
     }
 }
 
@@ -860,7 +755,7 @@ bool TargetSelectionPage::useNoSpawning() const
         return false;
     } else {
         // Custom Executable tab
-        return customNoSpawningCheck->isChecked();
+        return customOptions->noSpawning();
     }
 }
 
@@ -868,23 +763,7 @@ void TargetSelectionPage::validateTargetPath()
 {
     QString targetPath = customTargetPathEdit->text().trimmed();
 
-    if (targetPath.isEmpty()) {
-        customTargetPathEdit->setStyleSheet("");
-        customTargetPathEdit->setToolTip("");
-        return;
-    }
-
-    QFileInfo fileInfo(targetPath);
-    if (!fileInfo.exists()) {
-        customTargetPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        customTargetPathEdit->setToolTip(tr("File does not exist"));
-    } else if (!fileInfo.isFile()) {
-        customTargetPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        customTargetPathEdit->setToolTip(tr("Path is not a file"));
-    } else {
-        customTargetPathEdit->setStyleSheet("");
-        customTargetPathEdit->setToolTip("");
-    }
+    markField(customTargetPathEdit, targetPath.isEmpty() ? QString() : fileProblem(targetPath));
 }
 
 void TargetSelectionPage::onTargetPathChanged()
@@ -1050,7 +929,7 @@ void TargetSelectionPage::onBrowseClicked()
 
         // Set focus based on whether Advanced Settings is expanded
         if (advancedWidget->isVisible()) {
-            customParametersEdit->setFocus();
+            customOptions->setFocus();
         } else {
             customTargetPathEdit->setFocus();
         }

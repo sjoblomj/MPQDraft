@@ -41,7 +41,6 @@
 #include <QDir>
 
 // Stylesheet for invalid input fields
-static const char* INVALID_FIELD_STYLE = "QLineEdit { border: 2px solid #ff6b6b; background-color: #ffe0e0; }";
 
 //=============================================================================
 // Helper functions
@@ -312,22 +311,14 @@ void SEMPQSettingsPage::loadSettings()
 {
     const AppSettings::SEMPQSettingsPage page = AppSettings::sempqSettingsPage();
 
-    // Block signals while loading to avoid triggering saves
-    sempqNameEdit ->blockSignals(true);
-    mpqPathEdit   ->blockSignals(true);
-    iconPathEdit  ->blockSignals(true);
-    outputPathEdit->blockSignals(true);
-
-    sempqNameEdit ->setText(page.sempqName);
-    mpqPathEdit   ->setText(page.mpqPath);
-    iconPathEdit  ->setText(page.iconPath);
-    outputPathEdit->setText(page.outputPath);
-
-    // Unblock signals
-    sempqNameEdit ->blockSignals(false);
-    mpqPathEdit   ->blockSignals(false);
-    iconPathEdit  ->blockSignals(false);
-    outputPathEdit->blockSignals(false);
+    {
+        // Block signals while loading to avoid triggering saves
+        const QSignalBlocker blockName(sempqNameEdit), blockMPQ(mpqPathEdit), blockIcon(iconPathEdit), blockOutput(outputPathEdit);
+        sempqNameEdit ->setText(page.sempqName);
+        mpqPathEdit   ->setText(page.mpqPath);
+        iconPathEdit  ->setText(page.iconPath);
+        outputPathEdit->setText(page.outputPath);
+    }
 
     // Trigger validation and icon preview update
     onMPQPathChanged();
@@ -359,23 +350,7 @@ void SEMPQSettingsPage::validateMPQPath()
 {
     QString mpqPath = mpqPathEdit->text().trimmed();
 
-    if (mpqPath.isEmpty()) {
-        mpqPathEdit->setStyleSheet("");
-        mpqPathEdit->setToolTip("");
-        return;
-    }
-
-    QFileInfo fileInfo(mpqPath);
-    if (!fileInfo.exists()) {
-        mpqPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        mpqPathEdit->setToolTip(tr("File does not exist"));
-    } else if (!fileInfo.isFile()) {
-        mpqPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        mpqPathEdit->setToolTip(tr("Path is not a file"));
-    } else {
-        mpqPathEdit->setStyleSheet("");
-        mpqPathEdit->setToolTip("");
-    }
+    markField(mpqPathEdit, mpqPath.isEmpty() ? QString() : fileProblem(mpqPath));
 }
 
 void SEMPQSettingsPage::onMPQPathChanged()
@@ -452,13 +427,7 @@ void SEMPQSettingsPage::onOutputPathChanged()
 void SEMPQSettingsPage::validateIconPath()
 {
     QString errorMessage;
-    if (isIconPathValid(&errorMessage)) {
-        iconPathEdit->setStyleSheet("");
-        iconPathEdit->setToolTip("");
-    } else {
-        iconPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        iconPathEdit->setToolTip(errorMessage);
-    }
+    markField(iconPathEdit, isIconPathValid(&errorMessage) ? QString() : errorMessage);
 }
 
 bool SEMPQSettingsPage::isIconPathValid(QString *errorMessage) const
@@ -511,16 +480,9 @@ void SEMPQSettingsPage::validateOutputPath()
 {
     QString outputPath = outputPathEdit->text().trimmed();
 
-    if (outputPath.isEmpty()) {
-        outputPathEdit->setStyleSheet("");
-        outputPathEdit->setToolTip("");
-        return;
-    }
-
     QString errorMessage;
-    if (!isOutputPathValid(&errorMessage)) {
-        outputPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        outputPathEdit->setToolTip(errorMessage);
+    if (outputPath.isEmpty() || !isOutputPathValid(&errorMessage)) {
+        markField(outputPathEdit, errorMessage);
         return;
     }
 
@@ -530,8 +492,7 @@ void SEMPQSettingsPage::validateOutputPath()
         outputPathEdit->setStyleSheet("QLineEdit { border: 2px solid #ffa500; background-color: #fff4e0; }");
         outputPathEdit->setToolTip(tr("Warning: File already exists and will be overwritten"));
     } else {
-        outputPathEdit->setStyleSheet("");
-        outputPathEdit->setToolTip("");
+        markField(outputPathEdit, QString());
     }
 }
 
@@ -629,7 +590,7 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     // Now that all widgets are created, connect the signals
     connect(tabWidget, &QTabWidget::currentChanged, this, &SEMPQTargetPage::onTabChanged);
     // Only the custom registry's: a custom target has no game's default to warn about changing
-    connect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
+    connect(customRegOptions, &PatchOptionsWidget::extendedRedirToggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
 
     // Connect field changes to save settings
     connect(gameList, &QListWidget::currentRowChanged, this, &SEMPQTargetPage::saveSettings);
@@ -638,16 +599,10 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     connect(customRegValueEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
     connect(customRegExeEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
     connect(customRegTargetFileEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
-    connect(customRegShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &SEMPQTargetPage::saveSettings);
     connect(customRegIsFullPathCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
-    connect(customRegNoSpawningCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
-    connect(customRegParametersEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
-    connect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
+    connect(customRegOptions, &PatchOptionsWidget::changed, this, &SEMPQTargetPage::saveSettings);
     connect(customPathEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
-    connect(customTargetShuntCountSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &SEMPQTargetPage::saveSettings);
-    connect(customTargetNoSpawningCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
-    connect(customTargetParametersEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
-    connect(customTargetExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::saveSettings);
+    connect(customTargetOptions, &PatchOptionsWidget::changed, this, &SEMPQTargetPage::saveSettings);
 
     // Initialize Custom Registry placeholders with the first game from gamedata
     updateCustomRegistryPlaceholders();
@@ -735,97 +690,9 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
 
     customLayout->addSpacing(10);
 
-    // Shunt Count
-    QHBoxLayout *customTargetShuntCountLabelLayout = new QHBoxLayout();
-    QLabel *customTargetShuntCountLabel = new QLabel(tr("Shunt Count:"), customTargetContentWidget);
-    customTargetShuntCountLabelLayout->addWidget(customTargetShuntCountLabel);
-
-    QLabel *customTargetShuntCountHelp = createHelpLabel(
-        tr("<b>Shunt Count</b><br><br>"
-        "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
-        "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
-        "<b>1:</b> Wait for the game to restart itself once before activating. Some games with "
-        "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
-        "needs to wait for this restart.<br><br>"
-        "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
-        "during its startup sequence."), customTargetContentWidget);
-    customTargetShuntCountLabelLayout->addWidget(customTargetShuntCountHelp);
-    customTargetShuntCountLabelLayout->addStretch();
-    customLayout->addLayout(customTargetShuntCountLabelLayout);
-
-    customTargetShuntCountSpinBox = new QSpinBox(customTargetContentWidget);
-    customTargetShuntCountSpinBox->setMinimum(0);
-    customTargetShuntCountSpinBox->setMaximum(INT_MAX);
-    customTargetShuntCountSpinBox->setValue(0);
-    customLayout->addWidget(customTargetShuntCountSpinBox);
-
-    customLayout->addSpacing(10);
-
-    // Command-Line Parameters
-    QHBoxLayout *customTargetParamsLayout = new QHBoxLayout();
-    QLabel *customTargetParamsLabel = new QLabel(tr("Command-Line Parameters (optional):"), customTargetContentWidget);
-    customTargetParamsLayout->addWidget(customTargetParamsLabel);
-
-    QLabel *customTargetParamsHelp = createHelpLabel(
-            tr("<b>Command-Line Parameters</b><br><br>"
-               "Optional arguments that will be passed to the target executable when it launches.<br><br>"
-               "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."), customTargetContentWidget);
-    customTargetParamsLayout->addWidget(customTargetParamsHelp);
-    customTargetParamsLayout->addStretch();
-    customLayout->addLayout(customTargetParamsLayout);
-
-    customTargetParametersEdit = new QLineEdit(customTargetContentWidget);
-    customLayout->addWidget(customTargetParametersEdit);
-
-    customLayout->addSpacing(10);
-
-    // Advanced flags section
-    QLabel *customTargetFlagsLabel = new QLabel(tr("<b>Advanced Flags:</b>"), customTargetContentWidget);
-    customLayout->addWidget(customTargetFlagsLabel);
-
-    QHBoxLayout *customTargetNoSpawningLayout = new QHBoxLayout();
-    customTargetNoSpawningCheckbox = new QCheckBox(
-        tr("Do not inject into child processes"),
-        customTargetContentWidget);
-    customTargetNoSpawningLayout->addWidget(customTargetNoSpawningCheckbox);
-
-    QLabel *customTargetNoSpawningHelp = createHelpLabel(
-        tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
-        "By default, MPQDraft injects itself into any child processes created by the game. "
-        "This ensures that patches work even if the game launches additional executables.<br><br>"
-        "<b>When to enable:</b> Some games launch helper processes (updaters, launchers, "
-        "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
-        "into them. Enable this flag to prevent injection into child processes.<br><br>"
-        "<b>When to disable (default):</b> Most games work fine with child process injection, "
-        "and some games require it for patches to work correctly."), customTargetContentWidget);
-    customTargetNoSpawningLayout->addWidget(customTargetNoSpawningHelp);
-
-    customTargetNoSpawningLayout->addStretch();
-    customLayout->addLayout(customTargetNoSpawningLayout);
-
-    // Extended file redirection checkbox
-    QHBoxLayout *customTargetExtendedRedirLayout = new QHBoxLayout();
-
-    customTargetExtendedRedirCheckbox = new QCheckBox(tr("Use extended file redirection"), customTargetContentWidget);
-    customTargetExtendedRedirCheckbox->setChecked(defaultExtendedRedir(nullptr));
-    customTargetExtendedRedirLayout->addWidget(customTargetExtendedRedirCheckbox);
-
-    QLabel *customTargetExtendedRedirHelp = createHelpLabel(
-            tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
-               "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
-               "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
-               "a specific archive handle.<br><br>"
-               "When enabled, MPQDraft hooks these functions to force them to search through "
-               "the entire MPQ priority chain (including your custom MPQs), even when the game "
-               "tries to read from a specific archive.<br><br>"
-               "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
-               "require this for mods to work correctly.<br><br>"
-               "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
-               "use these Storm functions, or if you experience compatibility issues."), customTargetContentWidget);
-    customTargetExtendedRedirLayout->addWidget(customTargetExtendedRedirHelp);
-
-    customTargetExtendedRedirLayout->addStretch();
-    customLayout->addLayout(customTargetExtendedRedirLayout);
+    customTargetOptions = new PatchOptionsWidget(customTargetContentWidget);
+    customTargetOptions->setObjectName("customTargetOptions");
+    customLayout->addWidget(customTargetOptions);
 
     customLayout->addStretch();
 
@@ -1039,114 +906,9 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     customRegLayout->addSpacing(10);
 
-    // Shunt Count
-    QHBoxLayout *shuntCountLabelLayout = new QHBoxLayout();
-    QLabel *shuntCountLabel = new QLabel(tr("Shunt Count:"), customRegContentWidget);
-    shuntCountLabelLayout->addWidget(shuntCountLabel);
-
-    QLabel *shuntCountHelp = createHelpLabel(
-        tr("<b>Shunt Count</b><br><br>"
-        "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
-        "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
-        "<b>1:</b> Wait for the game to restart itself once before activating. Some games with "
-        "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
-        "needs to wait for this restart.<br><br>"
-        "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
-        "during its startup sequence."), customRegContentWidget);
-    shuntCountLabelLayout->addWidget(shuntCountHelp);
-    shuntCountLabelLayout->addStretch();
-    customRegLayout->addLayout(shuntCountLabelLayout);
-
-    QHBoxLayout *shuntCountInputLayout = new QHBoxLayout();
-    customRegShuntCountSpinBox = new QSpinBox(customRegContentWidget);
-    customRegShuntCountSpinBox->setObjectName("customRegShuntCountSpinBox");
-    customRegShuntCountSpinBox->setMinimum(0);
-    customRegShuntCountSpinBox->setMaximum(INT_MAX);  // Unlimited (max int value)
-    customRegShuntCountSpinBox->setValue(0);
-    shuntCountInputLayout->addWidget(customRegShuntCountSpinBox);
-
-    shuntCountRefLabel = new QLabel(customRegContentWidget);
-    shuntCountRefLabel->setStyleSheet("QLabel { color: #808080; }");  // Gray text
-    shuntCountInputLayout->addWidget(shuntCountRefLabel);
-
-    shuntCountInputLayout->addStretch();
-    customRegLayout->addLayout(shuntCountInputLayout);
-
-    customRegLayout->addSpacing(10);
-
-    // Command-Line Parameters
-    QHBoxLayout *customRegParamsLayout = new QHBoxLayout();
-    QLabel *customRegParamsLabel = new QLabel(tr("Command-Line Parameters (optional):"), customRegContentWidget);
-    customRegParamsLayout->addWidget(customRegParamsLabel);
-
-    QLabel *customRegParamsHelp = createHelpLabel(
-            tr("<b>Command-Line Parameters</b><br><br>"
-               "Optional arguments that will be passed to the target executable when it launches.<br><br>"
-               "These parameters are passed directly to the game executable and have no effect on MPQDraft itself."), customRegContentWidget);
-    customRegParamsLayout->addWidget(customRegParamsHelp);
-    customRegParamsLayout->addStretch();
-    customRegLayout->addLayout(customRegParamsLayout);
-
-    customRegParametersEdit = new QLineEdit(customRegContentWidget);
-    customRegLayout->addWidget(customRegParametersEdit);
-
-    customRegLayout->addSpacing(10);
-
-    // Advanced flags section
-    QLabel *flagsLabel = new QLabel(tr("<b>Advanced Flags:</b>"), customRegContentWidget);
-    customRegLayout->addWidget(flagsLabel);
-
-    QHBoxLayout *noSpawningLayout = new QHBoxLayout();
-    customRegNoSpawningCheckbox = new QCheckBox(
-        tr("Do not inject into child processes"),
-        customRegContentWidget);
-    noSpawningLayout->addWidget(customRegNoSpawningCheckbox);
-
-    QLabel *noSpawningHelp = createHelpLabel(
-        tr("<b>Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)</b><br><br>"
-        "By default, MPQDraft injects itself into any child processes created by the game. "
-        "This ensures that patches work even if the game launches additional executables.<br><br>"
-        "<b>When to enable:</b> Some games launch helper processes (updaters, launchers, "
-        "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
-        "into them. Enable this flag to prevent injection into child processes.<br><br>"
-        "<b>When to disable (default):</b> Most games work fine with child process injection, "
-        "and some games require it for patches to work correctly."), customRegContentWidget);
-    noSpawningLayout->addWidget(noSpawningHelp);
-
-    noSpawningRefLabel = new QLabel(customRegContentWidget);
-    noSpawningRefLabel->setStyleSheet("QLabel { color: #808080; }");  // Gray text
-    noSpawningLayout->addWidget(noSpawningRefLabel);
-
-    noSpawningLayout->addStretch();
-    customRegLayout->addLayout(noSpawningLayout);
-
-    // Extended file redirection checkbox
-    QHBoxLayout *customRegExtendedRedirLayout = new QHBoxLayout();
-
-    customRegExtendedRedirCheckbox = new QCheckBox(tr("Use extended file redirection"), customRegContentWidget);
-    customRegExtendedRedirCheckbox->setChecked(defaultExtendedRedir(nullptr));
-    customRegExtendedRedirLayout->addWidget(customRegExtendedRedirCheckbox);
-
-    QLabel *customRegExtendedRedirHelp = createHelpLabel(
-            tr("<b>Extended File Redirection (MPQD_EXTENDED_REDIR)</b><br><br>"
-               "Blizzard games use Storm.dll to access MPQ archives. Some Storm functions "
-               "(like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting "
-               "a specific archive handle.<br><br>"
-               "When enabled, MPQDraft hooks these functions to force them to search through "
-               "the entire MPQ priority chain (including your custom MPQs), even when the game "
-               "tries to read from a specific archive.<br><br>"
-               "<b>When to enable:</b> Most Blizzard games including StarCraft and Warcraft III "
-               "require this for mods to work correctly.<br><br>"
-               "<b>When to disable:</b> Only disable if you're certain the target program doesn't "
-               "use these Storm functions, or if you experience compatibility issues."), customRegContentWidget);
-    customRegExtendedRedirLayout->addWidget(customRegExtendedRedirHelp);
-
-    extendedRedirRefLabel = new QLabel(customRegContentWidget);
-    extendedRedirRefLabel->setStyleSheet("QLabel { color: #808080; }");  // Gray text
-    customRegExtendedRedirLayout->addWidget(extendedRedirRefLabel);
-
-    customRegExtendedRedirLayout->addStretch();
-    customRegLayout->addLayout(customRegExtendedRedirLayout);
+    customRegOptions = new PatchOptionsWidget(customRegContentWidget);
+    customRegOptions->setObjectName("customRegOptions");
+    customRegLayout->addWidget(customRegOptions);
 
     customRegLayout->addStretch();
 
@@ -1238,17 +1000,17 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
             settings.spawnFileName  = customRegExeEdit       ->text().trimmed().toStdString();
             settings.targetFileName = customRegTargetFileEdit->text().trimmed().toStdString();
         }
-        settings.shuntCount    = customRegShuntCountSpinBox    ->value();
-        settings.extendedRedir = customRegExtendedRedirCheckbox->isChecked();
-        settings.noSpawning    = customRegNoSpawningCheckbox   ->isChecked();
+        settings.shuntCount    = customRegOptions->shuntCount();
+        settings.extendedRedir = customRegOptions->extendedRedir();
+        settings.noSpawning    = customRegOptions->noSpawning();
 
     } else {
         // Mode 3: Custom Target (Hardcoded Path)
         settings.mode = SEMPQTargetMode::CustomTarget;
         settings.programPath   = customPathEdit                   ->text().toStdString();
-        settings.shuntCount    = customTargetShuntCountSpinBox    ->value();
-        settings.extendedRedir = customTargetExtendedRedirCheckbox->isChecked();
-        settings.noSpawning    = customTargetNoSpawningCheckbox   ->isChecked();
+        settings.shuntCount    = customTargetOptions              ->shuntCount();
+        settings.extendedRedir = customTargetOptions              ->extendedRedir();
+        settings.noSpawning    = customTargetOptions              ->noSpawning();
     }
 
     return settings;
@@ -1259,10 +1021,10 @@ QString SEMPQTargetPage::getParameters() const
     int tabIndex = tabWidget->currentIndex();
     if (tabIndex == 1) {
         // Custom Registry tab
-        return customRegParametersEdit->text();
+        return customRegOptions->parameters();
     } else if (tabIndex == 2) {
         // Custom Target tab
-        return customTargetParametersEdit->text();
+        return customTargetOptions->parameters();
     }
     // Supported Games tab - no parameters
     return QString();
@@ -1283,7 +1045,7 @@ void SEMPQTargetPage::onGameSelectionChanged(QListWidgetItem *current, QListWidg
 
     // The Custom Registry tab starts from the selected game's settings
     updateExtendedRedirCheckbox();
-    customRegShuntCountSpinBox->setValue(selectedComponent->shuntCount);
+    customRegOptions->setShuntCount(selectedComponent->shuntCount);
 
     // Update Custom Registry placeholders to show values from the selected game
     updateCustomRegistryPlaceholders();
@@ -1306,7 +1068,7 @@ void SEMPQTargetPage::onBrowseClicked()
     if (!fileName.isEmpty()) {
         customPathEdit->setText(fileName);
         AppSettings::setLastFolderOf(AppSettings::Folder::SEMPQCustomTarget, fileName);
-        customTargetShuntCountSpinBox->setFocus();
+        customTargetOptions->setFocus();
     }
 }
 
@@ -1335,26 +1097,11 @@ void SEMPQTargetPage::validateCustomPath()
 {
     QString path = customPathEdit->text();
 
-    if (path.isEmpty()) {
-        customPathEdit->setStyleSheet("");
-        customPathEdit->setToolTip("");
-        return;
-    }
-
     // For SEMPQ wizard, we allow relative paths and non-existent files
     // (since the target might not exist on the machine creating the SEMPQ)
-    // So we only do basic validation
-
+    // So we only check that an absolute path that's there is a file
     QFileInfo fileInfo(path);
-
-    // If it's an absolute path and exists, check if it's a file
-    if (fileInfo.isAbsolute() && fileInfo.exists() && !fileInfo.isFile()) {
-        customPathEdit->setStyleSheet(INVALID_FIELD_STYLE);
-        customPathEdit->setToolTip(tr("Path is not a file"));
-    } else {
-        customPathEdit->setStyleSheet("");
-        customPathEdit->setToolTip("");
-    }
+    markField(customPathEdit, fileInfo.isAbsolute() && fileInfo.exists() ? fileProblem(path) : QString());
 }
 
 // Called when the selected game changes. The Custom Registry tab is based on the
@@ -1362,22 +1109,16 @@ void SEMPQTargetPage::validateCustomPath()
 // isn't, so it keeps whatever the user chose.
 void SEMPQTargetPage::updateExtendedRedirCheckbox()
 {
-    // Temporarily disconnect to avoid triggering warning when we update programmatically
-    disconnect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
-
-    customRegExtendedRedirCheckbox->setChecked(defaultExtendedRedir(selectedComponent));
+    // Not a change of the user's, so nothing to warn about
+    warnOnExtendedRedirChange = false;
+    customRegOptions->setExtendedRedir(defaultExtendedRedir(selectedComponent));
 
     // Reset warning flag when changing games
     warnOnExtendedRedirChange = true;
-
-    // Reconnect the signal
-    connect(customRegExtendedRedirCheckbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
 }
 
 void SEMPQTargetPage::onExtendedRedirChanged(bool checked)
 {
-    Q_UNUSED(checked);
-
     // Only warn if we haven't warned yet
     if (!warnOnExtendedRedirChange) {
         return;
@@ -1389,7 +1130,6 @@ void SEMPQTargetPage::onExtendedRedirChanged(bool checked)
     if (tabIndex != 1 || !selectedComponent) {
         return;
     }
-    QCheckBox *checkbox = customRegExtendedRedirCheckbox;
 
     QMessageBox msgBox(this);
     msgBox.setIcon(QMessageBox::Question);
@@ -1400,14 +1140,12 @@ void SEMPQTargetPage::onExtendedRedirChanged(bool checked)
     msgBox.setDefaultButton(QMessageBox::No);
     int result = msgBox.exec();
 
-    if (result == QMessageBox::Yes) {
-        // User confirmed - don't warn again
-        warnOnExtendedRedirChange = false;
-    } else {
-        // User cancelled - revert the change
-        disconnect(checkbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
-        checkbox->setChecked(!checkbox->isChecked());
-        connect(checkbox, &QCheckBox::toggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
+    // User confirmed - don't warn again
+    warnOnExtendedRedirChange = false;
+    if (result != QMessageBox::Yes) {
+        // User cancelled - revert the change, which is saved as any other, and warn the next time too
+        customRegOptions->setExtendedRedir(!checked);
+        warnOnExtendedRedirChange = true;
     }
 }
 
@@ -1503,17 +1241,17 @@ void SEMPQTargetPage::saveSettings()
     page.customRegValue         = customRegValueEdit            ->text();
     page.customRegExe           = customRegExeEdit              ->text();
     page.customRegTargetFile    = customRegTargetFileEdit       ->text();
-    page.customRegShuntCount    = customRegShuntCountSpinBox    ->value();
+    page.customRegShuntCount    = customRegOptions              ->shuntCount();
     page.customRegIsFullPath    = customRegIsFullPathCheckbox   ->isChecked();
-    page.customRegNoSpawning    = customRegNoSpawningCheckbox   ->isChecked();
-    page.customRegParameters    = customRegParametersEdit       ->text();
-    page.customRegExtendedRedir = customRegExtendedRedirCheckbox->isChecked();
+    page.customRegNoSpawning    = customRegOptions              ->noSpawning();
+    page.customRegParameters    = customRegOptions              ->parameters();
+    page.customRegExtendedRedir = customRegOptions              ->extendedRedir();
 
     page.customTargetPath          = customPathEdit                   ->text();
-    page.customTargetShuntCount    = customTargetShuntCountSpinBox    ->value();
-    page.customTargetNoSpawning    = customTargetNoSpawningCheckbox   ->isChecked();
-    page.customTargetParameters    = customTargetParametersEdit       ->text();
-    page.customTargetExtendedRedir = customTargetExtendedRedirCheckbox->isChecked();
+    page.customTargetShuntCount    = customTargetOptions              ->shuntCount();
+    page.customTargetNoSpawning    = customTargetOptions              ->noSpawning();
+    page.customTargetParameters    = customTargetOptions              ->parameters();
+    page.customTargetExtendedRedir = customTargetOptions              ->extendedRedir();
     AppSettings::setSEMPQTargetPage(page);
 }
 
@@ -1525,10 +1263,8 @@ void SEMPQTargetPage::loadSettings()
     const std::initializer_list<QObject*> widgets = {
         tabWidget, gameList,
         customRegKeyEdit, customRegValueEdit, customRegExeEdit, customRegTargetFileEdit,
-        customRegShuntCountSpinBox, customRegIsFullPathCheckbox, customRegNoSpawningCheckbox,
-        customRegParametersEdit, customRegExtendedRedirCheckbox,
-        customPathEdit, customTargetShuntCountSpinBox, customTargetNoSpawningCheckbox,
-        customTargetParametersEdit, customTargetExtendedRedirCheckbox
+        customRegIsFullPathCheckbox, customRegOptions,
+        customPathEdit, customTargetOptions
     };
     for (QObject *widget : widgets) {
         widget->blockSignals(true);
@@ -1559,14 +1295,14 @@ void SEMPQTargetPage::loadSettings()
     customRegExeEdit              ->setText   (page.customRegExe);
     customRegTargetFileEdit       ->setText   (page.customRegTargetFile);
     customRegIsFullPathCheckbox   ->setChecked(page.customRegIsFullPath);
-    customRegNoSpawningCheckbox   ->setChecked(page.customRegNoSpawning);
-    customRegParametersEdit       ->setText   (page.customRegParameters);
+    customRegOptions              ->setNoSpawning(page.customRegNoSpawning);
+    customRegOptions              ->setParameters(page.customRegParameters);
 
     // Restore Custom Target settings
     customPathEdit                   ->setText   (page.customTargetPath);
-    customTargetShuntCountSpinBox    ->setValue  (page.customTargetShuntCount);
-    customTargetNoSpawningCheckbox   ->setChecked(page.customTargetNoSpawning);
-    customTargetParametersEdit       ->setText   (page.customTargetParameters);
+    customTargetOptions              ->setShuntCount(page.customTargetShuntCount);
+    customTargetOptions              ->setNoSpawning(page.customTargetNoSpawning);
+    customTargetOptions              ->setParameters(page.customTargetParameters);
 
     // Unblock signals
     for (QObject *widget : widgets) {
@@ -1588,17 +1324,12 @@ void SEMPQTargetPage::loadSettings()
 
     // Restore the values that follow the selected game AFTER all updates (which overwrite them with defaults).
     // Block signals to avoid triggering the warning dialog
-    customRegShuntCountSpinBox->blockSignals(true);
-    customRegShuntCountSpinBox->setValue(savedCustomRegShuntCount);
-    customRegShuntCountSpinBox->blockSignals(false);
-
-    customRegExtendedRedirCheckbox->blockSignals(true);
-    customRegExtendedRedirCheckbox->setChecked(savedCustomRegExtendedRedir);
-    customRegExtendedRedirCheckbox->blockSignals(false);
-
-    customTargetExtendedRedirCheckbox->blockSignals(true);
-    customTargetExtendedRedirCheckbox->setChecked(savedCustomTargetExtendedRedir);
-    customTargetExtendedRedirCheckbox->blockSignals(false);
+    {
+        const QSignalBlocker blockRegistry(customRegOptions), blockTarget(customTargetOptions);
+        customRegOptions->setShuntCount(savedCustomRegShuntCount);
+        customRegOptions->setExtendedRedir(savedCustomRegExtendedRedir);
+        customTargetOptions->setExtendedRedir(savedCustomTargetExtendedRedir);
+    }
 
     // Update the enabled state of filename fields based on isFullPath checkbox
     onIsFullPathChanged(0);
@@ -1646,15 +1377,8 @@ void SEMPQTargetPage::updateCustomRegistryPlaceholders()
     // For "value is full path" - this is always false for supported games (they store directory only)
     isFullPathRefLabel->setText(tr("%1: No").arg(displayName));
 
-    // For "no spawning" - check if MPQD_NO_SPAWNING flag is set
-    bool noSpawning = (refComp->flags & MPQD_NO_SPAWNING) != 0;
-    noSpawningRefLabel->setText((noSpawning ? tr("%1: Yes") : tr("%1: No")).arg(displayName));
-
-    // For shunt count - show the value from the reference component
-    shuntCountRefLabel->setText(QString("%1: %2").arg(displayName).arg(refComp->shuntCount));
-
-    // For extended redir - show the value from the reference component
-    extendedRedirRefLabel->setText(QString("%1: %2").arg(displayName, refComp->extendedRedir ? "True" : "False"));
+    // The shunt count, spawning and extended redirection the game has
+    customRegOptions->showReference(displayName, (int)refComp->shuntCount, (refComp->flags & MPQD_NO_SPAWNING) != 0, refComp->extendedRedir);
 }
 
 void SEMPQTargetPage::onPasteRegKeyClicked()

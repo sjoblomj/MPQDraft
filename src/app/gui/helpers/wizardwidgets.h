@@ -15,10 +15,18 @@
 #include <QString>
 
 class QLabel;
+class QLineEdit;
 class QWidget;
 
 // A round "?" beside an option, which explains it in its tooltip
 QLabel *createHelpLabel(const QString &toolTip, QWidget *parent);
+
+// Marks a field as wrong, red and with the problem in its tooltip, or with no
+// problem, as right
+void markField(QLineEdit *field, const QString &problem);
+
+// Why the path isn't a file there, or an empty string if it is
+QString fileProblem(const QString &path);
 
 // The wizards' sidebar: the image in a grey frame, 10 pixels inside it, with 25
 // pixels at its sides and verticalMargin above and below

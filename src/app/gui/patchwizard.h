@@ -27,6 +27,7 @@
 #include <QGroupBox>
 
 #include "app/gui/mpqpage.h"
+#include "app/gui/helpers/patchoptionswidget.h"
 
 // Forward declarations
 class PluginPage;
@@ -94,10 +95,7 @@ private:
 
     // Custom Executable tab
     QLineEdit *customTargetPathEdit;
-    QLineEdit *customParametersEdit;
-    QCheckBox *customExtendedRedirCheck;
-    QSpinBox *customShuntCountSpinBox;
-    QCheckBox *customNoSpawningCheck;
+    PatchOptionsWidget *customOptions;
     QPushButton *customBrowseButton;
     QWidget *advancedWidget;
 };

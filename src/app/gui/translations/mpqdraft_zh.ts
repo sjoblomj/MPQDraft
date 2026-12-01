@@ -457,6 +457,61 @@
     </message>
 </context>
 <context>
+    <name>PatchOptionsWidget</name>
+    <message>
+        <source>Command-Line Parameters (optional):</source>
+        <translation>命令行参数（可选）：</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
+        <translation>&lt;b&gt;命令行参数&lt;/b&gt;&lt;br&gt;&lt;br&gt;启动目标可执行文件时将传递的可选参数。&lt;br&gt;&lt;br&gt;这些参数直接传递给游戏可执行文件，对 MPQDraft 本身没有影响。</translation>
+    </message>
+    <message>
+        <source>Shunt Count:</source>
+        <translation>分流计数：</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
+        <translation>&lt;b&gt;分流计数&lt;/b&gt;&lt;br&gt;&lt;br&gt;MPQDraft 激活补丁之前游戏自行重启的次数。&lt;br&gt;&lt;br&gt;&lt;b&gt;0（默认）：&lt;/b&gt;游戏启动时立即激活。适用于大多数游戏。&lt;br&gt;&lt;br&gt;&lt;b&gt;1：&lt;/b&gt;等待游戏自行重启一次后再激活。某些带有复制保护的游戏（如暗黑破坏神）在检查 CD 后会自行重启，因此 MPQDraft 需要等待这次重启。&lt;br&gt;&lt;br&gt;&lt;b&gt;更高的值：&lt;/b&gt;很少需要，但如果游戏在启动序列中多次重启，则可以使用。</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Advanced Flags:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;高级选项：&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Do not inject into child processes</source>
+        <translation>不注入子进程</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
+        <translation>&lt;b&gt;不注入子进程（MPQD_NO_SPAWNING）&lt;/b&gt;&lt;br&gt;&lt;br&gt;默认情况下，MPQDraft 会将自身注入游戏创建的任何子进程中。这确保即使游戏启动其他可执行文件，补丁也能正常工作。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时启用：&lt;/b&gt;某些游戏会启动不需要补丁的辅助进程（更新程序、启动器、崩溃报告器），如果 MPQDraft 注入这些进程可能会导致问题。启用此标志可防止注入子进程。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时禁用（默认）：&lt;/b&gt;大多数游戏在子进程注入后都能正常工作，有些游戏需要它才能使补丁正常工作。</translation>
+    </message>
+    <message>
+        <source>Use extended file redirection</source>
+        <translation>使用扩展文件重定向</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
+        <translation>&lt;b&gt;扩展文件重定向（MPQD_EXTENDED_REDIR）&lt;/b&gt;&lt;br&gt;&lt;br&gt;暴雪游戏使用 Storm.dll 访问 MPQ 文件。某些 Storm 函数（如 SFileOpenFileEx）可以通过接受特定的句柄来绕过正常的 MPQ 优先级链。&lt;br&gt;&lt;br&gt;启用后，MPQDraft 会挂钩这些函数，强制它们搜索整个 MPQ 优先级链（包括您的自定义 MPQ），即使游戏尝试从特定文件读取也是如此。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时启用：&lt;/b&gt;包括星际争霸和魔兽争霸 III 在内的大多数暴雪游戏都需要此功能才能使模组正常工作。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时禁用：&lt;/b&gt;仅当您确定目标程序不使用这些 Storm 函数，或者遇到兼容性问题时才禁用。</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: 是</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: 否</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: 是</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: 否</translation>
+    </message>
+</context>
+<context>
     <name>PatchWizard</name>
     <message>
         <source>MPQDraft Patch Wizard</source>
@@ -971,10 +1026,6 @@ File: %1</source>
         <translation>可执行文件 (*.exe);;所有文件 (*.*)</translation>
     </message>
     <message>
-        <source>%1: Yes</source>
-        <translation>%1: 是</translation>
-    </message>
-    <message>
         <source>%1: No</source>
         <translation>%1: 否</translation>
     </message>
@@ -1051,42 +1102,6 @@ File: %1</source>
         <translation>&lt;b&gt;注册表值包含完整路径&lt;/b&gt;&lt;br&gt;&lt;br&gt;控制 SEMPQ 在最终用户计算机上运行时如何解释注册表值。&lt;br&gt;&lt;br&gt;&lt;b&gt;未勾选（默认）：&lt;/b&gt;注册表值仅包含安装目录。可执行文件名和目标文件名将附加到此目录路径后。&lt;br&gt;&lt;br&gt;&lt;b&gt;示例：&lt;/b&gt;如果注册表包含 &apos;C:\Program Files\StarCraft&apos; 且可执行文件名为 &apos;StarCraft.exe&apos;，则最终路径将为 &apos;C:\Program Files\StarCraft\StarCraft.exe&apos;。&lt;br&gt;&lt;br&gt;&lt;b&gt;已勾选：&lt;/b&gt;注册表值已包含可执行文件的完整路径。可执行文件名和目标文件名字段将被忽略。&lt;br&gt;&lt;br&gt;&lt;b&gt;示例：&lt;/b&gt;如果注册表包含 &apos;C:\Program Files\StarCraft\StarCraft.exe&apos;，则将直接使用此路径。&lt;br&gt;&lt;br&gt;大多数游戏只存储目录路径，因此请保持未勾选状态，除非您已确认注册表值包含 .exe 文件名。</translation>
     </message>
     <message>
-        <source>Shunt Count:</source>
-        <translation>分流计数：</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
-        <translation>&lt;b&gt;分流计数&lt;/b&gt;&lt;br&gt;&lt;br&gt;MPQDraft 激活补丁之前游戏自行重启的次数。&lt;br&gt;&lt;br&gt;&lt;b&gt;0（默认）：&lt;/b&gt;游戏启动时立即激活。适用于大多数游戏。&lt;br&gt;&lt;br&gt;&lt;b&gt;1：&lt;/b&gt;等待游戏自行重启一次后再激活。某些带有复制保护的游戏（如暗黑破坏神）在检查 CD 后会自行重启，因此 MPQDraft 需要等待这次重启。&lt;br&gt;&lt;br&gt;&lt;b&gt;更高的值：&lt;/b&gt;很少需要，但如果游戏在启动序列中多次重启，则可以使用。</translation>
-    </message>
-    <message>
-        <source>Command-Line Parameters (optional):</source>
-        <translation>命令行参数（可选）：</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
-        <translation>&lt;b&gt;命令行参数&lt;/b&gt;&lt;br&gt;&lt;br&gt;启动目标可执行文件时将传递的可选参数。&lt;br&gt;&lt;br&gt;这些参数直接传递给游戏可执行文件，对 MPQDraft 本身没有影响。</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Advanced Flags:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;高级选项：&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>Do not inject into child processes</source>
-        <translation>不注入子进程</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
-        <translation>&lt;b&gt;不注入子进程（MPQD_NO_SPAWNING）&lt;/b&gt;&lt;br&gt;&lt;br&gt;默认情况下，MPQDraft 会将自身注入游戏创建的任何子进程中。这确保即使游戏启动其他可执行文件，补丁也能正常工作。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时启用：&lt;/b&gt;某些游戏会启动不需要补丁的辅助进程（更新程序、启动器、崩溃报告器），如果 MPQDraft 注入这些进程可能会导致问题。启用此标志可防止注入子进程。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时禁用（默认）：&lt;/b&gt;大多数游戏在子进程注入后都能正常工作，有些游戏需要它才能使补丁正常工作。</translation>
-    </message>
-    <message>
-        <source>Use extended file redirection</source>
-        <translation>使用扩展文件重定向</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
-        <translation>&lt;b&gt;扩展文件重定向（MPQD_EXTENDED_REDIR）&lt;/b&gt;&lt;br&gt;&lt;br&gt;暴雪游戏使用 Storm.dll 访问 MPQ 文件。某些 Storm 函数（如 SFileOpenFileEx）可以通过接受特定的句柄来绕过正常的 MPQ 优先级链。&lt;br&gt;&lt;br&gt;启用后，MPQDraft 会挂钩这些函数，强制它们搜索整个 MPQ 优先级链（包括您的自定义 MPQ），即使游戏尝试从特定文件读取也是如此。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时启用：&lt;/b&gt;包括星际争霸和魔兽争霸 III 在内的大多数暴雪游戏都需要此功能才能使模组正常工作。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时禁用：&lt;/b&gt;仅当您确定目标程序不使用这些 Storm 函数，或者遇到兼容性问题时才禁用。</translation>
-    </message>
-    <message>
         <source>Specify a custom program path. This can be used for programs not in the list in the Supported Games tab.</source>
         <translation>指定自定义程序路径。可用于「支持的游戏」选项卡列表中没有的程序。</translation>
     </message>
@@ -1101,10 +1116,6 @@ File: %1</source>
     <message>
         <source>Bro&amp;wse...</source>
         <translation>浏览(&amp;W)...</translation>
-    </message>
-    <message>
-        <source>Path is not a file</source>
-        <translation>需指定路径，而非文件</translation>
     </message>
     <message>
         <source>Extended File Redirection</source>
@@ -1157,14 +1168,6 @@ File: %1</source>
         <translation>高级设置(&amp;S)</translation>
     </message>
     <message>
-        <source>Use extended file redirection</source>
-        <translation>使用扩展文件重定向</translation>
-    </message>
-    <message>
-        <source>Do not inject into child processes</source>
-        <translation>不注入子进程</translation>
-    </message>
-    <message>
         <source>Executables (*.exe);;All Files (*.*)</source>
         <translation>可执行文件 (*.exe);;所有文件 (*.*)</translation>
     </message>
@@ -1183,30 +1186,6 @@ File: %1</source>
     <message>
         <source>Path to game executable (e.g., StarCraft.exe)</source>
         <translation>游戏可执行文件路径（例如：StarCraft.exe）</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-line Parameters (optional):&lt;/b&gt;</source>
-        <translation>&lt;b&gt;命令行参数（可选）：&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
-        <translation>&lt;b&gt;命令行参数&lt;/b&gt;&lt;br&gt;&lt;br&gt;启动目标可执行文件时将传递的可选参数。&lt;br&gt;&lt;br&gt;这些参数直接传递给游戏可执行文件，对 MPQDraft 本身没有影响。</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
-        <translation>&lt;b&gt;扩展文件重定向（MPQD_EXTENDED_REDIR）&lt;/b&gt;&lt;br&gt;&lt;br&gt;暴雪游戏使用 Storm.dll 访问 MPQ 文件。某些 Storm 函数（如 SFileOpenFileEx）可以通过接受特定的句柄来绕过正常的 MPQ 优先级链。&lt;br&gt;&lt;br&gt;启用后，MPQDraft 会挂钩这些函数，强制它们搜索整个 MPQ 优先级链（包括您的自定义 MPQ），即使游戏尝试从特定文件读取也是如此。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时启用：&lt;/b&gt;包括星际争霸和魔兽争霸 III 在内的大多数暴雪游戏都需要此功能才能使模组正常工作。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时禁用：&lt;/b&gt;仅当您确定目标程序不使用这些 Storm 函数，或者遇到兼容性问题时才禁用。</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
-        <translation>&lt;b&gt;不注入子进程（MPQD_NO_SPAWNING）&lt;/b&gt;&lt;br&gt;&lt;br&gt;默认情况下，MPQDraft 会将自身注入游戏创建的任何子进程中。这确保即使游戏启动其他可执行文件，补丁也能正常工作。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时启用：&lt;/b&gt;某些游戏会启动不需要补丁的辅助进程（更新程序、启动器、崩溃报告器），如果 MPQDraft 注入这些进程可能会导致问题。启用此标志可防止注入子进程。&lt;br&gt;&lt;br&gt;&lt;b&gt;何时禁用（默认）：&lt;/b&gt;大多数游戏在子进程注入下都能正常工作，有些游戏需要它才能使补丁正常工作。</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;分流计数：&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
-        <translation>&lt;b&gt;分流计数&lt;/b&gt;&lt;br&gt;&lt;br&gt;MPQDraft 激活补丁之前游戏自行重启的次数。&lt;br&gt;&lt;br&gt;&lt;b&gt;0（默认）：&lt;/b&gt;游戏启动时立即激活。适用于大多数游戏。&lt;br&gt;&lt;br&gt;&lt;b&gt;1：&lt;/b&gt;等待游戏自行重启一次后再激活。某些带有复制保护的游戏（如暗黑破坏神）在检查 CD 后会自行重启，因此 MPQDraft 需要等待这次重启。&lt;br&gt;&lt;br&gt;&lt;b&gt;更高的值：&lt;/b&gt;很少需要，但如果游戏在启动序列中多次重启，则可以使用。</translation>
     </message>
     <message>
         <source>&amp;Remember Application</source>
@@ -1253,14 +1232,6 @@ File: %1</source>
         <translation>&apos;%1&apos; 已成功保存并添加到游戏列表中。</translation>
     </message>
     <message>
-        <source>File does not exist</source>
-        <translation>文件不存在</translation>
-    </message>
-    <message>
-        <source>Path is not a file</source>
-        <translation>需指定路径，而非文件</translation>
-    </message>
-    <message>
         <source>Executable not found - Right click to reset</source>
         <translation>未找到可执行文件 — 右键单击重置</translation>
     </message>
@@ -1291,6 +1262,17 @@ File: %1</source>
     <message>
         <source>Remove from list</source>
         <translation>从列表中移除</translation>
+    </message>
+</context>
+<context>
+    <name>WizardWidgets</name>
+    <message>
+        <source>File does not exist</source>
+        <translation>文件不存在</translation>
+    </message>
+    <message>
+        <source>Path is not a file</source>
+        <translation>需指定路径，而非文件</translation>
     </message>
 </context>
 </TS>

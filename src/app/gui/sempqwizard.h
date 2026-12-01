@@ -30,6 +30,7 @@
 #include "sempq/SEMPQParamsBuilder.h"
 #include "sempq/SEMPQCreator.h"
 #include "app/EmbeddedBinaries.h"
+#include "app/gui/helpers/patchoptionswidget.h"
 
 // Forward declarations
 class PluginPage;
@@ -157,11 +158,8 @@ private:
     QLineEdit *customRegValueEdit;
     QLineEdit *customRegExeEdit;
     QLineEdit *customRegTargetFileEdit;
-    QSpinBox *customRegShuntCountSpinBox;
     QCheckBox *customRegIsFullPathCheckbox;
-    QCheckBox *customRegNoSpawningCheckbox;
-    QLineEdit *customRegParametersEdit;
-    QCheckBox *customRegExtendedRedirCheckbox;
+    PatchOptionsWidget *customRegOptions;
 
     // Paste buttons for Custom Registry
     QPushButton *pasteRegKeyButton;
@@ -169,20 +167,14 @@ private:
     QPushButton *pasteExeFileButton;
     QPushButton *pasteTargetFileButton;
 
-    // Labels showing reference game values for checkboxes and spinbox
+    // The value the reference game has for whether the registry has the full path
     QLabel *isFullPathRefLabel;
-    QLabel *noSpawningRefLabel;
-    QLabel *shuntCountRefLabel;
-    QLabel *extendedRedirRefLabel;
 
     // Custom Target tab (Mode 3)
     QLineEdit *customPathEdit;
     QPushButton *browseButton;
     QLabel *warningLabel;
-    QSpinBox *customTargetShuntCountSpinBox;
-    QCheckBox *customTargetNoSpawningCheckbox;
-    QLineEdit *customTargetParametersEdit;
-    QCheckBox *customTargetExtendedRedirCheckbox;
+    PatchOptionsWidget *customTargetOptions;
 
     // Track whether to warn about extended redir changes
     bool warnOnExtendedRedirChange;

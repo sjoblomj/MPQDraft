@@ -9,7 +9,10 @@
 #include "wizardwidgets.h"
 
 #include <QColor>
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPen>
 
@@ -24,6 +27,24 @@ QLabel *createHelpLabel(const QString &toolTip, QWidget *parent)
     help->setToolTip(toolTip);
     help->setCursor(Qt::WhatsThisCursor);
     return help;
+}
+
+void markField(QLineEdit *field, const QString &problem)
+{
+    field->setStyleSheet(problem.isEmpty() ? QString() : QString("QLineEdit { border: 2px solid #ff6b6b; background-color: #ffe0e0; }"));
+    field->setToolTip(problem);
+}
+
+QString fileProblem(const QString &path)
+{
+    const QFileInfo fileInfo(path);
+    if (!fileInfo.exists()) {
+        return QCoreApplication::translate("WizardWidgets", "File does not exist");
+    }
+    if (!fileInfo.isFile()) {
+        return QCoreApplication::translate("WizardWidgets", "Path is not a file");
+    }
+    return QString();
 }
 
 QPixmap framedSidebarPixmap(const QPixmap &image, int verticalMargin)

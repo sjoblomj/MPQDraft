@@ -35,6 +35,8 @@
 #include "app/gui/helpers/ansilengthvalidator.h"
 #include "app/gui/helpers/highdpi.h"
 #include "app/gui/helpers/wizardwidgets.h"
+#include "app/gui/helpers/patchoptionswidget.h"
+#include <QCheckBox>
 #include <QLabel>
 #include <QWizard>
 #include "core/GameData.h"
@@ -368,19 +370,83 @@ private slots:
 		QVERIFY(changed.count() > 0);
 	}
 
+	// --- The options a program is started with ------------------------------
+
+	void patchOptionsStartFromTheDefaults()
+	{
+		PatchOptionsWidget options;
+		QCOMPARE(options.parameters(), QString());
+		QCOMPARE(options.shuntCount(), 0);
+		QVERIFY(!options.noSpawning());
+		QCOMPARE(options.extendedRedir(), defaultExtendedRedir(nullptr));
+	}
+
+	void patchOptionsKeepWhatTheyAreGiven()
+	{
+		PatchOptionsWidget options;
+		options.setParameters("-window");
+		options.setShuntCount(2);
+		options.setNoSpawning(true);
+		options.setExtendedRedir(!defaultExtendedRedir(nullptr));
+		QCOMPARE(options.parameters(), QString("-window"));
+		QCOMPARE(options.shuntCount(), 2);
+		QVERIFY(options.noSpawning());
+		QCOMPARE(options.extendedRedir(), !defaultExtendedRedir(nullptr));
+	}
+
+	// Each change the user makes is told, so the page can save it, and none while its signals are blocked
+	void patchOptionsSayWhenTheyChange()
+	{
+		PatchOptionsWidget options;
+		QSignalSpy changed(&options, &PatchOptionsWidget::changed);
+		QSignalSpy redirection(&options, &PatchOptionsWidget::extendedRedirToggled);
+		child<QLineEdit>(options, "parametersEdit")->setText("-x");
+		child<QSpinBox>(options, "shuntCountSpinBox")->setValue(1);
+		child<QCheckBox>(options, "noSpawningCheckbox")->setChecked(true);
+		child<QCheckBox>(options, "extendedRedirCheckbox")->toggle();
+		QCOMPARE(changed.count(), 4);
+		QCOMPARE(redirection.count(), 1);
+
+		const QSignalBlocker blocker(options);
+		options.setShuntCount(5);
+		options.setExtendedRedir(!options.extendedRedir());
+		QCOMPARE(changed.count(), 4);
+		QCOMPARE(redirection.count(), 1);
+	}
+
+	// What a game has, beside each, for the custom registry
+	void patchOptionsCanShowAGamesValues()
+	{
+		PatchOptionsWidget options;
+		QLabel* shuntCount = child<QLabel>(options, "shuntCountReference");
+		QVERIFY(shuntCount->text().isEmpty());
+
+		options.showReference("Diablo", 1, false, true);
+		QCOMPARE(shuntCount->text(), QString("Diablo: 1"));
+		QCOMPARE(child<QLabel>(options, "noSpawningReference")->text(), QString("Diablo: No"));
+		QCOMPARE(child<QLabel>(options, "extendedRedirReference")->text(), QString("Diablo: Yes"));
+	}
+
+	// The first of them gets the focus given to the whole
+	void patchOptionsGiveTheirFocusToTheParameters()
+	{
+		PatchOptionsWidget options;
+		QCOMPARE(options.focusProxy(), static_cast<QWidget*>(child<QLineEdit>(options, "parametersEdit")));
+	}
+
 	// --- SEMPQ wizard: custom registry shunt count ---------------------------
 
 	void customRegistryShuntCountFollowsTheSelectedGame()
 	{
 		SEMPQTargetPage page;
 		QListWidget* games = child<QListWidget>(page, "gameList");
-		QSpinBox* shuntCount = child<QSpinBox>(page, "customRegShuntCountSpinBox");
+		PatchOptionsWidget* options = child<PatchOptionsWidget>(page, "customRegOptions");
 
 		select(games, gameWithShuntCount(1));
-		QCOMPARE(shuntCount->value(), 1);
+		QCOMPARE(options->shuntCount(), 1);
 
 		select(games, gameWithShuntCount(0));
-		QCOMPARE(shuntCount->value(), 0);
+		QCOMPARE(options->shuntCount(), 0);
 	}
 
 	void savedCustomRegistryShuntCountIsKept()
@@ -392,7 +458,7 @@ private slots:
 
 		SEMPQTargetPage page;
 		page.initializePage();
-		QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 3);
+		QCOMPARE(child<PatchOptionsWidget>(page, "customRegOptions")->shuntCount(), 3);
 	}
 
 	// With the program's full path in the registry, the file names are disabled,
@@ -427,7 +493,7 @@ private slots:
 		{
 			SEMPQTargetPage page;
 			page.initializePage();
-			QCOMPARE(child<QSpinBox>(page, "customRegShuntCountSpinBox")->value(), 2);
+			QCOMPARE(child<PatchOptionsWidget>(page, "customRegOptions")->shuntCount(), 2);
 
 			QSettings stored;
 			QCOMPARE(stored.value("SEMPQWizard/Target/customRegShuntCount").toInt(), 2);
@@ -1022,6 +1088,27 @@ private slots:
 		QCOMPARE(help->toolTip(), QString("<b>Explained</b>"));
 		QCOMPARE(help->cursor().shape(), Qt::WhatsThisCursor);
 		QVERIFY(help->styleSheet().contains("#0079ff"));
+	}
+
+	// A field that's wrong is red, and says why in its tooltip, until it's right
+	void aFieldIsMarkedWithItsProblem()
+	{
+		QLineEdit field;
+		markField(&field, "Broken");
+		QCOMPARE(field.toolTip(), QString("Broken"));
+		QVERIFY(field.styleSheet().contains("#ff6b6b"));
+
+		markField(&field, QString());
+		QCOMPARE(field.toolTip(), QString());
+		QCOMPARE(field.styleSheet(), QString());
+	}
+
+	void aPathIsCheckedToBeAFile()
+	{
+		const QString folder = createFolder("checked");
+		QCOMPARE(fileProblem(createFileIn(folder, "a.mpq")), QString());
+		QCOMPARE(fileProblem(folder), QString("Path is not a file"));
+		QCOMPARE(fileProblem(folder + "/missing.mpq"), QString("File does not exist"));
 	}
 
 	// The sidebar's image sits in a grey frame, with room around it

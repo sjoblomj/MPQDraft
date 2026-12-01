@@ -457,6 +457,61 @@
     </message>
 </context>
 <context>
+    <name>PatchOptionsWidget</name>
+    <message>
+        <source>Command-Line Parameters (optional):</source>
+        <translation>Kommandoradsparametrar (valfritt):</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
+        <translation>&lt;b&gt;Kommandoradsparametrar&lt;/b&gt;&lt;br&gt;&lt;br&gt;Valfria argument som skickas till spelets körbara fil när den startas.&lt;br&gt;&lt;br&gt;Dessa parametrar skickas direkt till spelet och påverkar inte MPQDraft i sig.</translation>
+    </message>
+    <message>
+        <source>Shunt Count:</source>
+        <translation>Shunt-räknare:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
+        <translation>&lt;b&gt;Shunt-räknare&lt;/b&gt;&lt;br&gt;&lt;br&gt;Antalet gånger spelet startar om sig själv innan MPQDraft aktiverar patchningen.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (standard):&lt;/b&gt; Aktivera direkt när spelet startar. Använd detta för de flesta spel.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Vänta på att spelet startar om sig själv en gång innan aktivering. Vissa spel med kopieringsskydd (som Diablo) startar om efter att ha kontrollerat CD-skivan.&lt;br&gt;&lt;br&gt;&lt;b&gt;Högre värden:&lt;/b&gt; Behövs sällan, men är möjliga att ange, om ett spel startar om flera gånger under uppstarten.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Advanced Flags:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Avancerade flaggor:&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Do not inject into child processes</source>
+        <translation>Injicera inte i underprocesser</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
+        <translation>&lt;b&gt;Injicera inte i underprocesser (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Som standard injicerar MPQDraft sig i alla underprocesser som spelet skapar. Detta säkerställer att patchar fungerar även om spelet startar ytterligare filer.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska aktiveras:&lt;/b&gt; Vissa spel startar hjälpprocesser (uppdaterare, kraschrapporterare) som inte behöver patchas. Aktivera denna flagga för att förhindra problem med dessa.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska vara inaktiverad (standard):&lt;/b&gt; De flesta spel fungerar bäst om underprocesser inkluderas.</translation>
+    </message>
+    <message>
+        <source>Use extended file redirection</source>
+        <translation>Använd utökad filomdirigering</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
+        <translation>&lt;b&gt;Utökad filomdirigering (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard-spel använder Storm.dll för att läsa MPQ-arkiv. Vissa funktioner i Storm kan gå förbi den vanliga MPQ-prioritetskedjan.&lt;br&gt;&lt;br&gt;När detta är aktiverat tvingar MPQDraft spelet att leta igenom alla dina anpassade MPQ-filer även när spelet försöker läsa från ett specifikt arkiv.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska aktiveras:&lt;/b&gt; De flesta Blizzard-spel såsom StarCraft och Warcraft III kräver detta för att moddar ska fungera korrekt.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska inaktiveras:&lt;/b&gt; Inaktivera endast om du har kompatibilitetsproblem.</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: Ja</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: Nej</translation>
+    </message>
+    <message>
+        <source>%1: Yes</source>
+        <translation>%1: Ja</translation>
+    </message>
+    <message>
+        <source>%1: No</source>
+        <translation>%1: Nej</translation>
+    </message>
+</context>
+<context>
     <name>PatchWizard</name>
     <message>
         <source>MPQDraft Patch Wizard</source>
@@ -973,10 +1028,6 @@ Fil: %1</translation>
         <translation>Körbara filer (*.exe);;Alla filer (*.*)</translation>
     </message>
     <message>
-        <source>%1: Yes</source>
-        <translation>%1: Ja</translation>
-    </message>
-    <message>
         <source>%1: No</source>
         <translation>%1: Nej</translation>
     </message>
@@ -1053,42 +1104,6 @@ Fil: %1</translation>
         <translation>&lt;b&gt;Registervärdet innehåller fullständig sökväg&lt;/b&gt;&lt;br&gt;&lt;br&gt;Styr hur registervärdet tolkas när din SEMPQ körs på slutanvändarens dator.&lt;br&gt;&lt;br&gt;&lt;b&gt;Avmarkerad (standard):&lt;/b&gt; Registervärdet innehåller bara mappen där spelet är installerat. Filnamnet läggs till i slutet av denna sökväg.&lt;br&gt;&lt;br&gt;&lt;b&gt;Exempel:&lt;/b&gt; Om registret innehåller &quot;C:\Spel\StarCraft&quot; och filnamnet är &quot;StarCraft.exe&quot;, blir den slutgiltiga sökvägen &quot;C:\Spel\StarCraft\StarCraft.exe&quot;.&lt;br&gt;&lt;br&gt;&lt;b&gt;Markerad:&lt;/b&gt; Registervärdet innehåller redan den fullständiga sökvägen till filen. Fälten för filnamn ignoreras.&lt;br&gt;&lt;br&gt;De flesta spel sparar bara mappsökvägen, så låt denna vara avmarkerad om du inte är säker på att registervärdet inkluderar filnamnet.</translation>
     </message>
     <message>
-        <source>Shunt Count:</source>
-        <translation>Shunt-räknare:</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
-        <translation>&lt;b&gt;Shunt-räknare&lt;/b&gt;&lt;br&gt;&lt;br&gt;Antalet gånger spelet startar om sig själv innan MPQDraft aktiverar patchningen.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (standard):&lt;/b&gt; Aktivera direkt när spelet startar. Använd detta för de flesta spel.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Vänta på att spelet startar om sig själv en gång innan aktivering. Vissa spel med kopieringsskydd (som Diablo) startar om efter att ha kontrollerat CD-skivan.&lt;br&gt;&lt;br&gt;&lt;b&gt;Högre värden:&lt;/b&gt; Behövs sällan, men är möjliga att ange, om ett spel startar om flera gånger under uppstarten.</translation>
-    </message>
-    <message>
-        <source>Command-Line Parameters (optional):</source>
-        <translation>Kommandoradsparametrar (valfritt):</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
-        <translation>&lt;b&gt;Kommandoradsparametrar&lt;/b&gt;&lt;br&gt;&lt;br&gt;Valfria argument som skickas till spelets körbara fil när den startas.&lt;br&gt;&lt;br&gt;Dessa parametrar skickas direkt till spelet och påverkar inte MPQDraft i sig.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Advanced Flags:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Avancerade flaggor:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>Do not inject into child processes</source>
-        <translation>Injicera inte i underprocesser</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
-        <translation>&lt;b&gt;Injicera inte i underprocesser (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Som standard injicerar MPQDraft sig i alla underprocesser som spelet skapar. Detta säkerställer att patchar fungerar även om spelet startar ytterligare filer.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska aktiveras:&lt;/b&gt; Vissa spel startar hjälpprocesser (uppdaterare, kraschrapporterare) som inte behöver patchas. Aktivera denna flagga för att förhindra problem med dessa.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska vara inaktiverad (standard):&lt;/b&gt; De flesta spel fungerar bäst om underprocesser inkluderas.</translation>
-    </message>
-    <message>
-        <source>Use extended file redirection</source>
-        <translation>Använd utökad filomdirigering</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
-        <translation>&lt;b&gt;Utökad filomdirigering (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard-spel använder Storm.dll för att läsa MPQ-arkiv. Vissa funktioner i Storm kan gå förbi den vanliga MPQ-prioritetskedjan.&lt;br&gt;&lt;br&gt;När detta är aktiverat tvingar MPQDraft spelet att leta igenom alla dina anpassade MPQ-filer även när spelet försöker läsa från ett specifikt arkiv.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska aktiveras:&lt;/b&gt; De flesta Blizzard-spel såsom StarCraft och Warcraft III kräver detta för att moddar ska fungera korrekt.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska inaktiveras:&lt;/b&gt; Inaktivera endast om du har kompatibilitetsproblem.</translation>
-    </message>
-    <message>
         <source>Specify a custom program path. This can be used for programs not in the list in the Supported Games tab.</source>
         <translation>Ange en explicit sökväg till ett program. Detta kan användas för program som inte finns med i listan över stöttade spel.</translation>
     </message>
@@ -1103,10 +1118,6 @@ Fil: %1</translation>
     <message>
         <source>Bro&amp;wse...</source>
         <translation>Blä&amp;ddra...</translation>
-    </message>
-    <message>
-        <source>Path is not a file</source>
-        <translation>Sökvägen är inte en fil</translation>
     </message>
     <message>
         <source>Extended File Redirection</source>
@@ -1159,14 +1170,6 @@ Fil: %1</translation>
         <translation>Avancerade &amp;inställningar</translation>
     </message>
     <message>
-        <source>Use extended file redirection</source>
-        <translation>Använd utökad filomdirigering</translation>
-    </message>
-    <message>
-        <source>Do not inject into child processes</source>
-        <translation>Injicera inte i underprocesser</translation>
-    </message>
-    <message>
         <source>Executables (*.exe);;All Files (*.*)</source>
         <translation>Körbara filer (*.exe);;Alla filer (*.*)</translation>
     </message>
@@ -1185,30 +1188,6 @@ Fil: %1</translation>
     <message>
         <source>Path to game executable (e.g., StarCraft.exe)</source>
         <translation>Sökväg till spelets .exe-fil (t.ex. StarCraft.exe)</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-line Parameters (optional):&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Kommandoradsparametrar (valfritt):&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Command-Line Parameters&lt;/b&gt;&lt;br&gt;&lt;br&gt;Optional arguments that will be passed to the target executable when it launches.&lt;br&gt;&lt;br&gt;These parameters are passed directly to the game executable and have no effect on MPQDraft itself.</source>
-        <translation>&lt;b&gt;Kommandoradsparametrar&lt;/b&gt;&lt;br&gt;&lt;br&gt;Valfria argument som skickas till spelets körbara fil när den startas.&lt;br&gt;&lt;br&gt;Dessa parametrar påverkar inte MPQDraft i sig.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Extended File Redirection (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard games use Storm.dll to access MPQ archives. Some Storm functions (like SFileOpenFileEx) can bypass the normal MPQ priority chain by accepting a specific archive handle.&lt;br&gt;&lt;br&gt;When enabled, MPQDraft hooks these functions to force them to search through the entire MPQ priority chain (including your custom MPQs), even when the game tries to read from a specific archive.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Most Blizzard games including StarCraft and Warcraft III require this for mods to work correctly.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable:&lt;/b&gt; Only disable if you&apos;re certain the target program doesn&apos;t use these Storm functions, or if you experience compatibility issues.</source>
-        <translation>&lt;b&gt;Utökad filomdirigering (MPQD_EXTENDED_REDIR)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Blizzard-spel använder Storm.dll för att läsa MPQ-arkiv. Vissa funktioner i Storm kan gå förbi den vanliga MPQ-prioritetskedjan.&lt;br&gt;&lt;br&gt;När detta är aktiverat tvingar MPQDraft spelet att leta igenom alla dina anpassade MPQ-filer även när spelet försöker läsa från ett specifikt arkiv.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska aktiveras:&lt;/b&gt; De flesta Blizzard-spel såsom StarCraft och Warcraft III kräver detta för att moddar ska fungera korrekt.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Do Not Inject Into Child Processes (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;By default, MPQDraft injects itself into any child processes created by the game. This ensures that patches work even if the game launches additional executables.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to enable:&lt;/b&gt; Some games launch helper processes (updaters, launchers, crash reporters) that don&apos;t need patching and may cause issues if MPQDraft injects into them. Enable this flag to prevent injection into child processes.&lt;br&gt;&lt;br&gt;&lt;b&gt;When to disable (default):&lt;/b&gt; Most games work fine with child process injection, and some games require it for patches to work correctly.</source>
-        <translation>&lt;b&gt;Injicera inte i underprocesser (MPQD_NO_SPAWNING)&lt;/b&gt;&lt;br&gt;&lt;br&gt;Som standard injicerar MPQDraft sig i alla underprocesser som spelet skapar. Detta säkerställer att patchar fungerar även om spelet startar ytterligare filer.&lt;br&gt;&lt;br&gt;&lt;b&gt;När den ska aktiveras:&lt;/b&gt; Vissa spel startar hjälpprocesser som inte behöver patchas. Aktivera denna flagga för att förhindra problem med dessa.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count:&lt;/b&gt;</source>
-        <translation>&lt;b&gt;Shunt-räknare:&lt;/b&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Shunt Count&lt;/b&gt;&lt;br&gt;&lt;br&gt;The number of times the game restarts itself before MPQDraft activates patching.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (default):&lt;/b&gt; Activate immediately when the game starts. Use this for most games.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Wait for the game to restart itself once before activating. Some games with copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft needs to wait for this restart.&lt;br&gt;&lt;br&gt;&lt;b&gt;Higher values:&lt;/b&gt; Rarely needed, but available if a game restarts multiple times during its startup sequence.</source>
-        <translation>&lt;b&gt;Shunt-räknare&lt;/b&gt;&lt;br&gt;&lt;br&gt;Antalet gånger spelet startar om sig själv innan MPQDraft aktiverar patchningen.&lt;br&gt;&lt;br&gt;&lt;b&gt;0 (standard):&lt;/b&gt; Aktivera direkt när spelet startar.&lt;br&gt;&lt;br&gt;&lt;b&gt;1:&lt;/b&gt; Vänta på att spelet startar om sig själv en gång innan aktivering (t.ex. vid CD-kontroll).</translation>
     </message>
     <message>
         <source>&amp;Remember Application</source>
@@ -1255,14 +1234,6 @@ Fil: %1</translation>
         <translation>&apos;%1&apos; har sparats och lagts till i listan över hittade spel.</translation>
     </message>
     <message>
-        <source>File does not exist</source>
-        <translation>Filen existerar inte</translation>
-    </message>
-    <message>
-        <source>Path is not a file</source>
-        <translation>Sökvägen är inte en fil</translation>
-    </message>
-    <message>
         <source>Executable not found - Right click to reset</source>
         <translation>Körbar fil hittades inte - Högerklicka för att återställa</translation>
     </message>
@@ -1293,6 +1264,17 @@ Fil: %1</translation>
     <message>
         <source>Remove from list</source>
         <translation>Ta bort från listan</translation>
+    </message>
+</context>
+<context>
+    <name>WizardWidgets</name>
+    <message>
+        <source>File does not exist</source>
+        <translation>Filen existerar inte</translation>
+    </message>
+    <message>
+        <source>Path is not a file</source>
+        <translation>Sökvägen är inte en fil</translation>
     </message>
 </context>
 </TS>
