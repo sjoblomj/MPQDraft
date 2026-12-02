@@ -17,6 +17,7 @@
 #include <QLabel>
 #include "core/PluginManager.h"
 #include "app/gui/helpers/appsettings.h"
+#include "app/gui/helpers/pluginlist.h"
 #include "sempq/SEMPQCreator.h"  // For MPQDRAFTPLUGINMODULE
 #include <QScopedPointer>
 #include <QTemporaryDir>
@@ -73,11 +74,16 @@ private slots:
     void onItemChanged(QListWidgetItem *item);
 
 private:
-    bool addPlugin(const QString &path, bool showMessages = true);
-    // Lists a plugin whose file isn't there now, so it isn't forgotten
-    void addMissingPlugin(const QString &path, bool checked);
-    // Lists a plugin that crashed MPQDraft as it was loaded, without loading it
-    void addCrashedPlugin(const QString &path, bool checked);
+    // Adds a plugin the user picked, ticked, loading it unless it's loaded.
+    // One that's already listed keeps its place.
+    void addPlugin(const QString &path);
+    // Loads the plugin and lists it, as loaded or as having failed, in its
+    // place if it's listed. Says why it failed if showMessages is set.
+    bool loadPlugin(const QString &path, bool wanted, bool showMessages);
+    // Draws the rows into the list, adding items for new ones
+    void drawList();
+    // The path of the plugin an item shows
+    QString pathOf(QListWidgetItem *item) const;
     void validatePluginSelection();
     // Prepares the ticked plugins, as validatePage and getSelectedPluginModules do
     bool prepareSelection(PluginManager::Preparation &prepared, QString &error);
@@ -93,6 +99,8 @@ private:
     QString lastPluginDirectory;
     QStringList filesToAdd;
 
+    // The plugins listed, which pluginListWidget shows, row for row
+    PluginList plugins;
     QListWidget *pluginListWidget;
     QPushButton *browseButton;
     QPushButton *removeButton;

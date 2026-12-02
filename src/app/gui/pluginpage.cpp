@@ -23,6 +23,9 @@
 #include <QLabel>
 #include <QFileInfo>
 #include <QIcon>
+#include <QSignalBlocker>
+#include <algorithm>
+#include <functional>
 
 PluginPage::PluginPage(Mode mode, QWidget *parent)
     : QWizardPage(parent),
@@ -88,16 +91,6 @@ PluginPage::~PluginPage()
     // PluginManager handles cleanup automatically
     delete pluginManager;
 }
-
-// What the list's items hold, besides the path in Qt::UserRole
-enum {
-    // The item's text without why the plugin can't be used, for plugins that loaded
-    BaseTextRole = Qt::UserRole + 1,
-    // For a plugin that can't be used with what's chosen: whether the user had ticked it
-    WantedRole = Qt::UserRole + 2,
-    // Set on a plugin that crashed MPQDraft as it was loaded, which isn't loaded again
-    CrashedRole = Qt::UserRole + 3
-};
 
 /*
     Plugins that crash MPQDraft as they're loaded. An old-style plugin has to be
@@ -169,11 +162,8 @@ static std::string pluginKey(const QString &path)
 std::vector<std::string> PluginPage::getSelectedPluginPaths() const
 {
     std::vector<std::string> selectedPaths;
-    for (int i = 0; i < pluginListWidget->count(); ++i) {
-        QListWidgetItem *item = pluginListWidget->item(i);
-        if (item->checkState() == Qt::Checked) {
-            selectedPaths.push_back(pluginKey(item->data(Qt::UserRole).toString()));
-        }
+    for (const QString &path : plugins.tickedPaths()) {
+        selectedPaths.push_back(pluginKey(path));
     }
 
     // In the order they're loaded in: as listed, except that a plugin comes
@@ -244,7 +234,7 @@ bool PluginPage::getSettingsFolder(std::string &folder)
 void PluginPage::updateSettingsSummary()
 {
     QListWidgetItem *item = pluginListWidget->selectedItems().count() == 1 ? pluginListWidget->selectedItems().first() : nullptr;
-    const std::string key = item ? pluginKey(item->data(Qt::UserRole).toString()) : std::string();
+    const std::string key = item ? pluginKey(pathOf(item)) : std::string();
     const PluginInfo *info = item ? pluginManager->getPluginInfo(key) : nullptr;
     if (!info || info->description.settings.empty()) {
         settingsSummary->hide();
@@ -334,13 +324,11 @@ void PluginPage::saveSettings()
 {
     AppSettings::PluginPage page;
     page.lastDirectory = lastPluginDirectory;
-    for (int i = 0; i < pluginListWidget->count(); ++i) {
-        QListWidgetItem *item = pluginListWidget->item(i);
+    for (int i = 0; i < plugins.size(); ++i) {
         AppSettings::PluginEntry entry;
-        entry.path = item->data(Qt::UserRole).toString();
-        // A plugin that can't be used with the game keeps the tick the user gave it
-        const QVariant wanted = item->data(WantedRole);
-        entry.checked = wanted.isValid() ? wanted.toBool() : item->checkState() == Qt::Checked;
+        entry.path = plugins.at(i).path;
+        // A plugin that can't be used now keeps the tick the user gave it
+        entry.checked = plugins.at(i).wanted;
         entry.settings = getSettingValues(pluginKey(entry.path));
         page.plugins << entry;
     }
@@ -350,45 +338,27 @@ void PluginPage::saveSettings()
 void PluginPage::loadSettings()
 {
     const AppSettings::PluginPage page = AppSettings::pluginPage(settingsWizard());
-
-    // Block signals while loading to avoid triggering saves
-    pluginListWidget->blockSignals(true);
-
     lastPluginDirectory = page.lastDirectory;
 
     for (const AppSettings::PluginEntry &entry : page.plugins) {
-        const QString path = entry.path;
-        const bool checked = entry.checked;
-        const PluginManager::SettingValues values = entry.settings;
-        if (!values.empty()) {
-            settingValues[pluginKey(path)] = values;
+        const QString &path = entry.path;
+        if (!entry.settings.empty()) {
+            settingValues[pluginKey(path)] = entry.settings;
         }
 
         // A plugin that's missing, crashed MPQDraft, or fails to load, keeps its place and its tick, for when it's back
-        if (!QFileInfo::exists(path)) {
-            addMissingPlugin(path, checked);
+        const int row = plugins.find(path);
+        if (row >= 0 && !plugins.needsLoading(path, false)) {
+            plugins.setWanted(row, entry.checked);
+        } else if (!QFileInfo::exists(path)) {
+            plugins.list(PluginList::Row::of(path, PluginList::State::Missing, entry.checked));
         } else if (hasCrashed(path)) {
-            addCrashedPlugin(path, checked);
+            plugins.list(PluginList::Row::of(path, PluginList::State::Crashed, entry.checked));
         } else {
-            bool added = addPlugin(path, false);  // Don't show messages during load
-            // Find the item we just added and set its check state
-            for (int j = 0; j < pluginListWidget->count(); ++j) {
-                QListWidgetItem *item = pluginListWidget->item(j);
-                if (item->data(Qt::UserRole).toString() == path) {
-                    if (added) {
-                        item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
-                    } else {
-                        item->setData(WantedRole, checked);
-                    }
-                    break;
-                }
-            }
+            loadPlugin(path, entry.checked, false);
         }
-
     }
-
-    // Unblock signals
-    pluginListWidget->blockSignals(false);
+    drawList();
 }
 
 bool PluginPage::validatePage()
@@ -507,103 +477,119 @@ void PluginPage::updateCompatibility(bool askPlugins)
     const PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
     const std::string program = mode == Mode::SEMPQ ? std::string() : input.targetPath;
 
-    const bool bBlocked = pluginListWidget->blockSignals(true);
-    for (int i = 0; i < pluginListWidget->count(); ++i) {
-        QListWidgetItem *item = pluginListWidget->item(i);
-        const QString baseText = item->data(BaseTextRole).toString();
-        if (baseText.isEmpty()) {
-            continue;  // It didn't load
+    for (int i = 0; i < plugins.size(); ++i) {
+        const PluginList::Row &row = plugins.at(i);
+        if (row.state != PluginList::State::Loaded && row.state != PluginList::State::Incompatible) {
+            continue;
         }
 
         // Plugins aren't run only to show the page: a new-style plugin is asked once it's used, and an old-style one is loaded already
         const PluginManager::Compatibility compatibility = pluginManager->checkCompatibility(
-            pluginKey(item->data(Qt::UserRole).toString()), input.gamesItMayBe(), program, askPlugins && item->checkState() == Qt::Checked);
-        const bool bWasIncompatible = item->data(WantedRole).isValid();
-        if (!compatibility.compatible) {
-            if (!bWasIncompatible) {
-                item->setData(WantedRole, item->checkState() == Qt::Checked);
-            }
-            QStringList games;
-            for (const std::string &game : compatibility.otherGames) {
-                games << QString::fromStdString(game);
-            }
-            const QString reason = compatibility.refusesProgram
-                ? tr("can't be used with this program") : tr("only for %1").arg(games.join(", "));
-            item->setText(tr("%1 - %2", "A plugin, and why it can't be used").arg(baseText, reason));
-            item->setCheckState(Qt::Unchecked);
-            // Still selectable, so it can be removed
-            item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
-            item->setForeground(palette().brush(QPalette::Disabled, QPalette::Text));
-        } else if (bWasIncompatible) {
-            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-            item->setCheckState(item->data(WantedRole).toBool() ? Qt::Checked : Qt::Unchecked);
-            item->setData(WantedRole, QVariant());
-            item->setText(baseText);
-            item->setData(Qt::ForegroundRole, QVariant());
+            pluginKey(row.path), input.gamesItMayBe(), program, askPlugins && row.isTicked());
+        QStringList games;
+        for (const std::string &game : compatibility.otherGames) {
+            games << QString::fromStdString(game);
         }
+        plugins.setCompatible(i, compatibility.compatible, compatibility.refusesProgram
+            ? tr("can't be used with this program") : tr("only for %1").arg(games.join(", ")));
     }
-    pluginListWidget->blockSignals(bBlocked);
+    drawList();
 }
 
 void PluginPage::onItemChanged(QListWidgetItem *item)
 {
-    Q_UNUSED(item);
+    const int row = pluginListWidget->row(item);
+    if (row >= 0 && row < plugins.size() && plugins.at(row).isTickable()) {
+        plugins.setWanted(row, item->checkState() == Qt::Checked);
+    }
     updateCompatibility();
     validatePluginSelection();
     emit completeChanged();
     saveSettings();  // Save whenever items change (check state, etc.)
 }
 
-bool PluginPage::addPlugin(const QString &path, bool showMessages)
+QString PluginPage::pathOf(QListWidgetItem *item) const
 {
-    // A plugin that's already listed isn't added again. When the user adds it, it's ticked, and one that crashed MPQDraft is tried again.
-    for (int i = 0; i < pluginListWidget->count(); ++i) {
-        QListWidgetItem *item = pluginListWidget->item(i);
-        if (showMessages && item->data(CrashedRole).toBool() && isSamePath(item->data(Qt::UserRole).toString(), path)) {
-            forgetCrash(path);
-            const int row = pluginListWidget->row(item);
-            delete item;
-            const bool added = addPlugin(path, showMessages);
-            if (added) {
-                pluginListWidget->insertItem(row, pluginListWidget->takeItem(pluginListWidget->count() - 1));
-                pluginListWidget->setCurrentRow(row);
-            }
-            return added;
-        }
-        if (!isSamePath(item->data(Qt::UserRole).toString(), path)) {
-            continue;
-        }
-        // Loaded, though it may not be tickable now, for another game
-        if (!item->data(CrashedRole).toBool() && pluginManager->getPluginInfo(pluginKey(path))) {
-            if (showMessages && (item->flags() & Qt::ItemIsUserCheckable)) {
-                item->setCheckState(Qt::Checked);
-                pluginListWidget->setCurrentItem(item);
-            }
-            return true;
-        }
+    const int row = pluginListWidget->row(item);
+    return row >= 0 && row < plugins.size() ? plugins.at(row).path : QString();
+}
 
-        // One that failed to load, or wasn't found, is tried again in its place, as it may have been
-        // put right meanwhile. The manager remembers the failure, so it forgets it first.
-        if (item->data(CrashedRole).toBool()) {
-            return false;
-        }
-        const QVariant wanted = item->data(WantedRole);
-        const int row = pluginListWidget->row(item);
-        delete item;
-        pluginManager->removePlugin(pluginKey(path));
-        const bool added = addPlugin(path, showMessages);
-        QListWidgetItem *readded = pluginListWidget->takeItem(pluginListWidget->count() - 1);
-        pluginListWidget->insertItem(row, readded);
-        if (!added && wanted.isValid()) {
-            readded->setData(WantedRole, wanted);
-        }
-        if (showMessages) {
-            pluginListWidget->setCurrentRow(row);
-        }
-        return added;
+void PluginPage::drawList()
+{
+    const QSignalBlocker blocker(pluginListWidget);
+    while (pluginListWidget->count() < plugins.size()) {
+        QListWidgetItem *item = new QListWidgetItem(pluginListWidget);
+        item->setIcon(QIcon(":/icons/plugin.svg"));
     }
 
-    // Delegate plugin loading to PluginManager
+    for (int i = 0; i < plugins.size(); ++i) {
+        const PluginList::Row &row = plugins.at(i);
+        QListWidgetItem *item = pluginListWidget->item(i);
+        const QString fileName = QFileInfo(row.path).fileName();
+        const QString nativePath = QDir::toNativeSeparators(row.path).toHtmlEscaped();
+        item->setData(Qt::UserRole, row.path);
+        item->setFlags(row.isTickable() ? item->flags() | Qt::ItemIsUserCheckable : item->flags() & ~Qt::ItemIsUserCheckable);
+        // Only a plugin that loaded has a box to tick
+        item->setData(Qt::CheckStateRole, QVariant());
+        item->setData(Qt::ForegroundRole, QVariant());
+        switch (row.state) {
+        case PluginList::State::Loaded:
+            item->setText(row.name);
+            item->setToolTip(row.toolTip);
+            item->setCheckState(row.wanted ? Qt::Checked : Qt::Unchecked);
+            break;
+        case PluginList::State::Incompatible:
+            // Still selectable, so it can be removed
+            item->setText(tr("%1 - %2", "A plugin, and why it can't be used").arg(row.name, row.reason));
+            item->setToolTip(row.toolTip);
+            item->setCheckState(Qt::Unchecked);
+            item->setForeground(palette().brush(QPalette::Disabled, QPalette::Text));
+            break;
+        case PluginList::State::Failed:
+            item->setText(tr("%1 (failed to load)").arg(fileName));
+            item->setToolTip("<qt>" + nativePath + "</qt>");
+            item->setForeground(Qt::red);
+            break;
+        case PluginList::State::Missing:
+            item->setText(tr("%1 (not found)").arg(fileName));
+            item->setToolTip("<qt>" + nativePath + "</qt>");
+            item->setForeground(Qt::red);
+            break;
+        case PluginList::State::Crashed:
+            item->setText(tr("%1 (crashed MPQDraft when it was loaded)").arg(fileName));
+            item->setToolTip("<qt>" + tr("It isn't loaded again unless it's added again.") + "<br>" + nativePath + "</qt>");
+            item->setForeground(Qt::red);
+            break;
+        }
+    }
+}
+
+void PluginPage::addPlugin(const QString &path)
+{
+    // A plugin that's already loaded is ticked, if it can be
+    int row = plugins.find(path);
+    if (!plugins.needsLoading(path, true)) {
+        if (plugins.at(row).isTickable()) {
+            plugins.setWanted(row, true);
+        }
+    } else {
+        // One that crashed MPQDraft is tried again, as the user asks for it
+        forgetCrash(path);
+        loadPlugin(path, true, true);
+        row = plugins.find(path);
+    }
+    drawList();
+    pluginListWidget->setCurrentRow(row);
+}
+
+bool PluginPage::loadPlugin(const QString &path, bool wanted, bool showMessages)
+{
+    // One that failed to load, or wasn't found, is tried again, as it may have been put
+    // right meanwhile. The manager remembers the failure, so it forgets it first.
+    if (plugins.find(path) >= 0) {
+        pluginManager->removePlugin(pluginKey(path));
+    }
+
     std::string stdPath;
     QString errorText;
     bool success = toAnsiPath(path, stdPath);
@@ -616,17 +602,10 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
     } else {
         errorText = unsupportedTextMessage(path);
     }
+    const PluginInfo *info = success ? pluginManager->getPluginInfo(stdPath) : nullptr;
 
-    if (!success) {
-        // Plugin failed to load - add to list in red, but make it non-checkable
-        QString displayName = tr("%1 (failed to load)").arg(QFileInfo(path).fileName());
-        QListWidgetItem *item = new QListWidgetItem(displayName, pluginListWidget);
-        // Remove the checkable flag so the checkbox cannot be enabled
-        item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
-        item->setData(Qt::UserRole, path);
-        item->setForeground(Qt::red);
-        item->setIcon(QIcon(":/icons/plugin.svg"));
-
+    if (!info) {
+        plugins.list(PluginList::Row::of(path, PluginList::State::Failed, wanted));
         if (showMessages) {
             QMessageBox::warning(this, tr("Failed to Load Plugin"),
                                tr("Failed to load plugin from:\n%1\n\n%2")
@@ -634,12 +613,6 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
                                .arg(errorText));
         }
         return false;
-    }
-
-    // Plugin loaded successfully - get info and add to list
-    const PluginInfo *info = pluginManager->getPluginInfo(stdPath);
-    if (!info) {
-        return false;  // Shouldn't happen
     }
 
     // The name, its version and its file, so two versions of a plugin can be told apart.
@@ -661,62 +634,16 @@ bool PluginPage::addPlugin(const QString &path, bool showMessages)
         tooltip << QString::fromStdString(info->description.description);
     }
     tooltip << QDir::toNativeSeparators(path);
-
-
-    QListWidgetItem *item = new QListWidgetItem(displayName, pluginListWidget);
-    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-    item->setCheckState(showMessages ? Qt::Checked : Qt::Unchecked);
-    item->setData(Qt::UserRole, path);
-    item->setData(BaseTextRole, displayName);
-    item->setIcon(QIcon(":/icons/plugin.svg"));
     // Qt would show text that looks like HTML as HTML, so plugins' text is escaped
     for (QString &line : tooltip) {
         line = line.toHtmlEscaped();
     }
-    item->setToolTip("<qt>" + tooltip.join("<br>") + "</qt>");
 
-    if (showMessages) {
-        pluginListWidget->setCurrentItem(item);
-    }
-
+    PluginList::Row row = PluginList::Row::of(path, PluginList::State::Loaded, wanted);
+    row.name = displayName;
+    row.toolTip = "<qt>" + tooltip.join("<br>") + "</qt>";
+    plugins.list(row);
     return true;
-}
-
-void PluginPage::addCrashedPlugin(const QString &path, bool checked)
-{
-    for (int i = 0; i < pluginListWidget->count(); ++i) {
-        if (isSamePath(pluginListWidget->item(i)->data(Qt::UserRole).toString(), path)) {
-            return;
-        }
-    }
-
-    QListWidgetItem *item = new QListWidgetItem(tr("%1 (crashed MPQDraft when it was loaded)").arg(QFileInfo(path).fileName()), pluginListWidget);
-    item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
-    item->setData(Qt::UserRole, path);
-    item->setData(WantedRole, checked);
-    item->setData(CrashedRole, true);
-    item->setForeground(Qt::red);
-    item->setIcon(QIcon(":/icons/plugin.svg"));
-    item->setToolTip("<qt>" + (tr("It isn't loaded again unless it's added again.") + "<br>" + QDir::toNativeSeparators(path).toHtmlEscaped()) + "</qt>");
-}
-
-void PluginPage::addMissingPlugin(const QString &path, bool checked)
-{
-    // The page loads its settings each time it's shown
-    for (int i = 0; i < pluginListWidget->count(); ++i) {
-        if (isSamePath(pluginListWidget->item(i)->data(Qt::UserRole).toString(), path)) {
-            pluginListWidget->item(i)->setData(WantedRole, checked);
-            return;
-        }
-    }
-
-    QListWidgetItem *item = new QListWidgetItem(tr("%1 (not found)").arg(QFileInfo(path).fileName()), pluginListWidget);
-    item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
-    item->setData(Qt::UserRole, path);
-    item->setData(WantedRole, checked);
-    item->setForeground(Qt::red);
-    item->setIcon(QIcon(":/icons/plugin.svg"));
-    item->setToolTip("<qt>" + QDir::toNativeSeparators(path).toHtmlEscaped() + "</qt>");
 }
 
 void PluginPage::onBrowseClicked()
@@ -744,7 +671,7 @@ void PluginPage::onBrowseClicked()
 void PluginPage::addPlugins(const QStringList &paths)
 {
     for (const QString &path : paths) {
-        addPlugin(path, true);  // Show messages and tick it
+        addPlugin(path);
     }
 
     saveSettings();
@@ -752,17 +679,19 @@ void PluginPage::addPlugins(const QStringList &paths)
 
 void PluginPage::onRemoveClicked()
 {
-    QList<QListWidgetItem*> selectedItems = pluginListWidget->selectedItems();
+    // From the last, so the rows' numbers stay right
+    QList<int> rows;
+    for (QListWidgetItem *item : pluginListWidget->selectedItems()) {
+        rows << pluginListWidget->row(item);
+    }
+    std::sort(rows.begin(), rows.end(), std::greater<int>());
 
-    for (QListWidgetItem *item : selectedItems) {
-        QString pluginPath = item->data(Qt::UserRole).toString();
-
-        // Delegate removal to PluginManager
+    for (int row : rows) {
+        const QString pluginPath = plugins.at(row).path;
         pluginManager->removePlugin(pluginKey(pluginPath));
         forgetCrash(pluginPath);
-
-        // Remove from list widget
-        delete item;
+        plugins.remove(row);
+        delete pluginListWidget->item(row);
     }
 
     validatePluginSelection();
@@ -779,7 +708,7 @@ void PluginPage::onConfigureClicked()
     }
     QListWidgetItem *currentItem = selectedItems.first();
 
-    QString pluginPath = currentItem->data(Qt::UserRole).toString();
+    const QString pluginPath = pathOf(currentItem);
     const std::string key = pluginKey(pluginPath);
 
     // New-style plugins describe their settings, and MPQDraft shows them
@@ -833,7 +762,7 @@ void PluginPage::onItemSelectionChanged()
     if (selectedCount == 1) {
         // The selected one, which needn't be the current one
         QListWidgetItem *item = pluginListWidget->selectedItems().first();
-        QString pluginPath = item->data(Qt::UserRole).toString();
+        const QString pluginPath = pathOf(item);
         // Only enable if the plugin loaded successfully
         enableConfigure = pluginManager->isPluginLoaded(pluginKey(pluginPath));
     }

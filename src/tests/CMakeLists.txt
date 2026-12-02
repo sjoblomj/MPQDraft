@@ -138,6 +138,9 @@ if(BUILD_GUI)
     # What the GUI remembers between runs
     add_mpqdraft_test(AppSettingsTests tst_appsettings.cpp LIBRARIES mpqdraft_gui)
 
+    # The plugin page's rows, without widgets
+    add_mpqdraft_test(PluginListTests tst_pluginlist.cpp LIBRARIES mpqdraft_gui)
+
     # The dialog for new-style plugins' settings
     add_mpqdraft_test(SettingsDialogTests tst_settingsdialog.cpp LIBRARIES mpqdraft_gui)
 
