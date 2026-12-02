@@ -25,6 +25,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTabWidget>
+#include <QTextEdit>
 #include <QImage>
 #include <QSignalSpy>
 #include "app/gui/patchwizard.h"
@@ -629,6 +630,34 @@ private slots:
 			QCOMPARE(stored.value("SEMPQWizard/Target/customRegExtendedRedir").toBool(), !gameDefault);
 			QCOMPARE(stored.value("SEMPQWizard/Target/customTargetExtendedRedir").toBool(), true);
 		}
+	}
+
+	// --- SEMPQ wizard: progress -----------------------------------------------
+
+	// It's told what it shows, rather than looking for the other pages
+	void theProgressPageShowsWhatItsGiven()
+	{
+		QWizard wizard;
+		SEMPQProgressPage* page = new SEMPQProgressPage(&wizard);
+		page->setSummary([]() {
+			SEMPQSummary summary;
+			summary.pluginNames = QStringList({"Shown.qdp"});
+			summary.hasMPQ = false;
+			summary.outputPath = "C:\\Out\\Mod.exe";
+			return summary;
+		});
+		page->setParamsBuilder([](SEMPQCreationParams&, QString& error) {
+			error = "Not now";
+			return false;
+		});
+		wizard.addPage(page);
+		wizard.restart();
+
+		const QString status = child<QLabel>(*page, "statusLabel")->text();
+		QVERIFY2(status.contains("C:\\Out\\Mod.exe"), qPrintable(status));
+		const QString log = child<QTextEdit>(*page, "progressLog")->toPlainText();
+		QVERIFY2(log.contains("Shown.qdp"), qPrintable(log));
+		QVERIFY2(log.contains("No MPQ"), qPrintable(log));
 	}
 
 	// --- SEMPQ wizard: name ----------------------------------------------------

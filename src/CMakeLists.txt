@@ -321,6 +321,9 @@ if(BUILD_GUI)
         app/gui/mainwindow.cpp
         app/gui/patchwizard.cpp
         app/gui/sempqwizard.cpp
+        app/gui/sempqsettingspage.cpp
+        app/gui/sempqtargetpage.cpp
+        app/gui/sempqprogresspage.cpp
         app/gui/pluginpage.cpp
         app/gui/mpqpage.cpp
         app/gui/pluginsettingsdialog.cpp
