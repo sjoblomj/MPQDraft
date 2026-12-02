@@ -1,0 +1,4 @@
+#patched
+1	Plugin\twith\\tab	Line one\nline two\r
+2		MPQDraft's own
+3	Sample	Opened rez\\stardat.mpq

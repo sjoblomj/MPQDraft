@@ -41,6 +41,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - The README now says which of several MPQs the game takes a file from, how many MPQs and plugins can be used, and which file names MPQDraft can use. The description of old plugins for plugin authors now says what MPQDraft really does with them.
 - GitHub only publishes builds of `main` and of releases. Test builds of the latest code are no longer named as if they were releases, and a release can't be published without its notes.
 - For developers, MPQDraft is always built with Qt 5, even where Qt 6 is installed, as Qt 6 can't make 32-bit programs for Windows. Built with a MinGW other than MXE, it no longer needs MinGW's own DLLs. Everything is built with the same compiler warnings, which fail the build on GitHub, and the tests check that MPQDraft, its patcher and SEMPQs only use Windows' own DLLs and keep the protections Windows offers against attacks.
+- For developers, the parts of MPQDraft that read files from elsewhere, such as plugins, icons and SEMPQs, are now tested with large numbers of damaged and unusual files, on every build on GitHub.
 - For developers, releases are always built with the same recorded set of build tools, which can only be changed on purpose, so a release's files can't change because the tools did.
 
 ### Fixed

@@ -10,6 +10,11 @@ name: Build and test MPQDraft on Linux
 # of what's built here reads files from elsewhere: plugins, their
 # descriptions, icons and the command line. Any report fails its test.
 #
+# Both run the fuzz targets in src/tests/fuzz on their seeds and changed
+# copies of them. A third build fuzzes each with libFuzzer for a few minutes,
+# under both sanitizers. When it finds something, the input is kept as the
+# job's artifact.
+#
 # It's run by windows-build.yml, for every push and pull request, so that a
 # release waits for it.
 
@@ -72,3 +77,36 @@ jobs:
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/src/tests/lsan.supp
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build --output-on-failure
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # libFuzzer is part of Clang's runtime. The fuzz targets need no Qt.
+      - name: Install Clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev
+
+      - name: Build the fuzz targets for libFuzzer
+        run: |
+          cmake -S src -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DBUILD_GUI=OFF -DMPQDRAFT_WARNINGS_AS_ERRORS=ON -DMPQDRAFT_FUZZ=ON -DMPQDRAFT_FUZZ_SECONDS=300 -DMPQDRAFT_SANITIZERS=address,undefined
+          cmake --build build --target MPQDraftFuzzTargets --parallel "$(nproc)"
+
+      - name: Fuzz each target for five minutes
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build -R '^Fuzz' --output-on-failure --parallel "$(nproc)"
+
+      # Put an input in the target's folder in src/tests/fuzz/seeds, so its test keeps it
+      - name: Keep the inputs that failed
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-failures
+          path: build/tests/fuzz/crash-*
+          if-no-files-found: ignore

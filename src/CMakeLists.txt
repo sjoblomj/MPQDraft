@@ -70,6 +70,16 @@ if(MPQDRAFT_SANITIZERS)
     add_link_options(-fsanitize=${MPQDRAFT_SANITIZERS})
 endif()
 
+# Builds the fuzz targets in tests/fuzz for libFuzzer, which needs Clang, and
+# everything they test with the coverage it's guided by
+option(MPQDRAFT_FUZZ "Build the fuzz targets for libFuzzer (Clang only)" OFF)
+if(MPQDRAFT_FUZZ)
+    if(MINGW OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "MPQDRAFT_FUZZ needs Clang, and doesn't work with MinGW")
+    endif()
+    add_compile_options(-fsanitize=fuzzer-no-link)
+endif()
+
 # The compiler's usual warnings and its extra ones, for MPQDraft's own programs,
 # its tests and their plugins, in C as well as C++. They build without any, so a
 # new one stands out. CI makes them errors, so one can't be missed.
@@ -490,4 +500,11 @@ add_custom_target(PluginSDK ALL DEPENDS ${PLUGIN_SDK_ZIP})
 if(QT_VERSION_MAJOR)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# The fuzz targets, which need no Qt, for the readers of files from elsewhere,
+# which are the same everywhere but where Windows does the reading
+if(NOT (WIN32 OR MINGW))
+    enable_testing()
+    add_subdirectory(tests/fuzz)
 endif()

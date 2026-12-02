@@ -289,6 +289,8 @@ CI runs them on Windows, where there's no build tree, with `ctest --test-dir ci`
 
 The kernel tests, **Kernel*Tests**, one for each part of the patcher, run the code that goes into a game's process, by starting a dummy game with a fake `Storm.dll` through the real patcher (see **src/tests/kernel**). If a game gets stuck, most likely on an error dialog, the test kills it after a timeout. Several check how long a game took, so ctest doesn't run two of them at once. A test that expects this shows the dialog for a few seconds if you run the tests on your desktop.
 
+The readers of files from elsewhere, such as plugins' DLLs, icons and SEMPQs' stub data, have fuzz targets in **src/tests/fuzz**, built in native builds, with or without Qt. Each is a test, **Fuzz***, that runs its seeds and a fixed set of changed copies of them; with Clang and `-DMPQDRAFT_FUZZ=ON` they're built for libFuzzer, which CI's `fuzz` job runs for a few minutes each. Its **CMakeLists.txt** says how to fuzz with them.
+
 Some of the tests depend on the system code page, so it's worth running them under several. Wine takes the code page from the locale, for example `LC_ALL=ja_JP.UTF-8` for code page 932. The locale has to be installed for this to work, or Wine misreads non-ASCII file names.
 
 

@@ -1,0 +1,3 @@
+00000001 00000001 helper.dll
+00000010 00000002 data file.txt
+FFFFFFFF 00ABCDEF •\.dll
