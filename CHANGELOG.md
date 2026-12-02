@@ -136,6 +136,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 #### Builds for developers
 - Debug builds now close and delete their log properly, and no longer crash, or write a garbled line, on a very long log line, name or path.
+- Built for Linux, MPQDraft now refuses a plugin or SEMPQ whose file was cut short, as Windows does, rather than taking it to have what was cut off.
 
 ## 2026-09-13
 

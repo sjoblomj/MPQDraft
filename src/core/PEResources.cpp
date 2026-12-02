@@ -86,6 +86,7 @@ namespace
 			std::vector<uint8_t> sections;
 			if (!read(peOffset + 24 + optionalSize, nSections * 40, sections))
 				return false;
+			const uint64_t fileSize = size();
 			for (uint32_t i = 0; i < nSections; i++)
 			{
 				const uint8_t *p = &sections[i * 40];
@@ -94,9 +95,23 @@ namespace
 				section.virtualAddress = read32(p + 12);
 				section.rawSize = read32(p + 16);
 				section.rawOffset = read32(p + 20);
+				// Windows doesn't load a program with a section that goes past the
+				// end of its file, as one that was cut off has
+				if (section.rawSize && (uint64_t)section.rawOffset + section.rawSize > fileSize)
+					return false;
 				m_sections.push_back(section);
 			}
 			return true;
+		}
+
+		// The file's size in bytes, or as large as can be if it can't be told,
+		// as where a long is 32 bits for a file of 2 GB or more
+		uint64_t size()
+		{
+			if (!m_pFile || fseek(m_pFile, 0, SEEK_END) != 0)
+				return UINT64_MAX;
+			const long size = ftell(m_pFile);
+			return size < 0 ? UINT64_MAX : (uint64_t)size;
 		}
 
 		// The file offset of an address in the loaded image, if the file has it
