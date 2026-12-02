@@ -19,21 +19,39 @@ jobs:
   linux:
     uses: ./.github/workflows/linux-build.yml
 
-  # The image is tagged with a hash of its Dockerfile. If the Dockerfile has
-  # just changed, mxe-image.yml has to finish building the new image first.
+  # Releases are built in the image tools/mxe/image names, by its digest, so
+  # the same source is always built in the same image. Forks use it too. This
+  # checks that it's the image built from this Dockerfile, which is tagged with
+  # a hash of it: when the Dockerfile has changed, mxe-image.yml has to finish
+  # building the new image, and its name has to be put in that file. This fails,
+  # naming the image it found, until it is, and likewise when the image has been
+  # built again from the same Dockerfile, which may give other binaries.
   image:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     outputs:
       name: ${{ steps.image.outputs.name }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Name the image
+      - name: Name the image, and check it
         id: image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ hashFiles('tools/mxe/Dockerfile') }}
         run: |
-          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          echo "name=ghcr.io/$owner/mpqdraft-mxe:${{ hashFiles('tools/mxe/Dockerfile') }}" >> "$GITHUB_OUTPUT"
+          recorded=$(tr -d '[:space:]' < tools/mxe/image)
+          repository=${recorded%@*}
+          actual=$(tools/mxe/image-digest.sh "${repository#ghcr.io/}" "$TAG")
+          echo "$repository:$TAG is $repository@$actual"
+          if [ "$repository@$actual" != "$recorded" ]; then
+            echo "::error file=tools/mxe/image::The image for this Dockerfile is $repository@$actual, but tools/mxe/image has $recorded. If the image was built on purpose, put it in that file."
+            exit 1
+          fi
+          echo "name=$recorded" >> "$GITHUB_OUTPUT"
 
   build:
     needs: image

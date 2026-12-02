@@ -3,7 +3,9 @@ name: Build MXE image
 # Builds the image that release builds run in (see tools/mxe/Dockerfile). This
 # takes hours, so it only runs when the Dockerfile changes, or when started by
 # hand. The image is tagged with a hash of the Dockerfile, which is how
-# windows-build.yml finds the matching image.
+# windows-build.yml checks that tools/mxe/image, which builds use, names the
+# image built from the current Dockerfile. This run's summary gives the name to
+# put there.
 
 on:
   push:
@@ -39,8 +41,19 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push the image
+        id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: tools/mxe
           push: true
           tags: ${{ steps.image.outputs.name }}
+
+      # Builds use the image by its digest, from tools/mxe/image
+      - name: Say what to put in tools/mxe/image
+        env:
+          NAME: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          image="${NAME%:*}@$DIGEST"
+          echo "Put this in tools/mxe/image: $image"
+          echo "Built \`$image\`. Put it in \`tools/mxe/image\` for builds to use it." >> "$GITHUB_STEP_SUMMARY"
