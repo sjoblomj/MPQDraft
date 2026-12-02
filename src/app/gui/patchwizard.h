@@ -28,6 +28,10 @@
 
 #include "app/gui/mpqpage.h"
 #include "app/gui/helpers/patchoptionswidget.h"
+#include "app/gui/helpers/rememberapplicationwidget.h"
+#include "core/GameDetection.h"
+#include "core/PatchTarget.h"
+#include <vector>
 
 // Forward declarations
 class PluginPage;
@@ -51,13 +55,16 @@ class TargetSelectionPage : public QWizardPage
     Q_OBJECT
 
 public:
+    // The tabs, in their order
+    enum Tab { DetectedTab, CustomTab };
+
     explicit TargetSelectionPage(QWidget *parent = nullptr);
 
-    QString getTargetPath() const;
-    QString getParameters() const;
-    bool useExtendedRedir() const;
-    int getShuntCount() const;
-    bool useNoSpawning() const;
+    // The program chosen on the current tab, with its options, as the patcher
+    // takes it: found by its path, with a launcher's game as the target, and its
+    // text in the system code page. Returns false if none is chosen, or with
+    // why in problem if its path or parameters can't be in that code page.
+    bool currentTarget(PatchTarget &target, QString &problem) const;
 
     // Forgets a remembered application, as its menu does: a supported game is
     // reset to how MPQDraft has it, and stays selected, and another is removed
@@ -79,25 +86,29 @@ private:
     void addDetectedGamesTab();
     void addCustomExecutableTab();
     void addAdvancedSettings(QWidget *customScrollWidget, QVBoxLayout *customLayout);
-    void addRememberApplication(QWidget *customScrollWidget, QVBoxLayout *customLayout);
+
+    // The selected application on the detected games' tab, if any
+    const ApplicationEntry *currentApplication() const;
+    // The path of the program chosen on the current tab, full, or empty
+    QString currentProgramPath() const;
 
     void validateTargetPath();
-    // Enables "Remember Application"'s Save when what it would save is valid
-    std::function<void()> validateSaveButton;
     void populateInstalledGames();
     void saveSettings();
     void loadSettings();
 
     QTabWidget *tabWidget;
 
-    // Detected Games tab
+    // Detected Games tab, and the applications it lists, row for row
     QListWidget *gameList;
+    std::vector<ApplicationEntry> applications;
 
     // Custom Executable tab
     QLineEdit *customTargetPathEdit;
     PatchOptionsWidget *customOptions;
     QPushButton *customBrowseButton;
     QWidget *advancedWidget;
+    RememberApplicationWidget *rememberApplication;
 };
 
 //=============================================================================

@@ -79,7 +79,7 @@ private:
 		basics.outputPath = inTemp("mod.exe");
 		AppSettings::setSEMPQSettingsPage(basics);
 		AppSettings::SEMPQTargetPage target;
-		target.currentTab = 2;
+		target.currentTab = SEMPQTargetPage::CustomTargetTab;
 		target.customTargetPath = "C:\\Game\\Game.exe";
 		AppSettings::setSEMPQTargetPage(target);
 		QList<QPair<QString, bool>> pluginList;

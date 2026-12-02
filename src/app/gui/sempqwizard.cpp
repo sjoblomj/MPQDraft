@@ -978,8 +978,8 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
 
     settings.parameters = getParameters().toStdString();
 
-    int tabIndex = tabWidget->currentIndex();
-    if (tabIndex == 0) {
+    const Tab tab = currentTab();
+    if (tab == SupportedGamesTab) {
         // Mode 1: Supported Games (Registry-based), with the game's own settings
         settings.mode = SEMPQTargetMode::SupportedGame;
         settings.component = selectedComponent;
@@ -989,7 +989,7 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
             settings.shuntCount = selectedComponent->shuntCount;
         }
 
-    } else if (tabIndex == 1) {
+    } else if (tab == CustomRegistryTab) {
         // Mode 2: Custom Registry
         settings.mode = SEMPQTargetMode::CustomRegistry;
         settings.registryKey     = customRegKeyEdit  ->text().trimmed().toStdString();
@@ -1016,15 +1016,20 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
     return settings;
 }
 
+SEMPQTargetPage::Tab SEMPQTargetPage::currentTab() const
+{
+    return static_cast<Tab>(tabWidget->currentIndex());
+}
+
 QString SEMPQTargetPage::getParameters() const
 {
-    int tabIndex = tabWidget->currentIndex();
-    if (tabIndex == 1) {
-        // Custom Registry tab
+    switch (currentTab()) {
+    case CustomRegistryTab:
         return customRegOptions->parameters();
-    } else if (tabIndex == 2) {
-        // Custom Target tab
+    case CustomTargetTab:
         return customTargetOptions->parameters();
+    case SupportedGamesTab:
+        break;
     }
     // Supported Games tab - no parameters
     return QString();
@@ -1085,7 +1090,7 @@ void SEMPQTargetPage::onCustomRegistryChanged()
 
 void SEMPQTargetPage::onTabChanged(int index)
 {
-    if (index == 1) { // If switching to the Custom Registry tab (index 1)
+    if (index == CustomRegistryTab) {
         clearWhitespaceOnlyFields();
         updateCustomRegistryPlaceholders();
     }
@@ -1126,8 +1131,7 @@ void SEMPQTargetPage::onExtendedRedirChanged(bool checked)
 
     // Only warn about changing a game's own default: on the Custom Registry tab,
     // which is based on the selected game. A custom target has no default to keep.
-    int tabIndex = tabWidget->currentIndex();
-    if (tabIndex != 1 || !selectedComponent) {
+    if (currentTab() != CustomRegistryTab || !selectedComponent) {
         return;
     }
 
@@ -1167,13 +1171,13 @@ void SEMPQTargetPage::onIsFullPathChanged(bool checked)
 
 bool SEMPQTargetPage::isComplete() const
 {
-    int index = tabWidget->currentIndex();
+    const Tab tab = currentTab();
 
-    if (index == 0) {
-        // Tab 0: Supported Games - Must have a game selected
+    if (tab == SupportedGamesTab) {
+        // Must have a game selected
         return selectedComponent != nullptr;
-    } else if (index == 1) {
-        // Tab 1: Custom Registry - Must have all required fields filled
+    } else if (tab == CustomRegistryTab) {
+        // Must have all required fields filled
         bool hasKeyAndValue = !customRegKeyEdit  ->text().trimmed().isEmpty() &&
                               !customRegValueEdit->text().trimmed().isEmpty();
 
@@ -1187,7 +1191,7 @@ bool SEMPQTargetPage::isComplete() const
                    !customRegTargetFileEdit->text().trimmed().isEmpty();
         }
     } else {
-        // Tab 2: Custom Target - Must have a custom path entered
+        // Must have a custom path entered
         return !customPathEdit->text().trimmed().isEmpty();
     }
 }
@@ -1315,12 +1319,12 @@ void SEMPQTargetPage::loadSettings()
         onGameSelectionChanged(gameList->currentItem(), nullptr);
     }
 
-    if (page.currentTab == 1) {        // Custom Registry tab
+    if (currentTab() == CustomRegistryTab) {
         onCustomRegistryChanged();
-    } else if (page.currentTab == 2) { // Custom Target tab
+    } else if (currentTab() == CustomTargetTab) {
         onCustomPathChanged();
     }
-    onTabChanged(page.currentTab);
+    onTabChanged(currentTab());
 
     // Restore the values that follow the selected game AFTER all updates (which overwrite them with defaults).
     // Block signals to avoid triggering the warning dialog

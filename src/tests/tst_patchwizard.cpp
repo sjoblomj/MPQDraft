@@ -60,7 +60,7 @@ private:
 	void enter(const QString& commands, const QStringList& mpqs = {}, const QStringList& plugins = {}, const QString& program = QString()) const
 	{
 		AppSettings::PatchTargetPage target;
-		target.currentTab = 1;
+		target.currentTab = TargetSelectionPage::CustomTab;
 		target.customTargetPath = program.isEmpty() ? besideTests("kernel/full/DummyGame.exe") : program;
 		target.customParameters = commands;
 		target.customExtendedRedir = false;

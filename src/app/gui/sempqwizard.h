@@ -107,6 +107,9 @@ class SEMPQTargetPage : public QWizardPage
     Q_OBJECT
 
 public:
+    // The tabs, in their order: one for each way of finding the program
+    enum Tab { SupportedGamesTab, CustomRegistryTab, CustomTargetTab };
+
     explicit SEMPQTargetPage(QWidget *parent = nullptr);
 
     // Returns all target settings as a single struct
@@ -146,6 +149,7 @@ private:
     const GameComponent* getReferenceComponent() const;
     void saveSettings();
     void loadSettings();
+    Tab currentTab() const;
 
     QTabWidget *tabWidget;
 

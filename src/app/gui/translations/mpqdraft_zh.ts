@@ -802,6 +802,45 @@ File: %1</source>
     </message>
 </context>
 <context>
+    <name>RememberApplicationWidget</name>
+    <message>
+        <source>&amp;Remember Application</source>
+        <translation>记住应用程序(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
+        <translation>保存上述自定义可执行文件配置，使其显示在检测到的游戏列表中。您可以覆盖预配置游戏的设置或添加全新的应用程序。数据将保存到 Windows 注册表中。&lt;br&gt;&lt;br&gt;从下拉列表中选择现有游戏以覆盖其设置，或输入新名称以添加自定义应用程序。</translation>
+    </message>
+    <message>
+        <source>Application Name:</source>
+        <translation>应用程序名称：</translation>
+    </message>
+    <message>
+        <source>Application icon (optional):</source>
+        <translation>应用程序图标（可选）：</translation>
+    </message>
+    <message>
+        <source>Path to icon file</source>
+        <translation>图标文件路径</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Icon...</source>
+        <translation>浏览图标(&amp;I)...</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Select Icon</source>
+        <translation>选择图标</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
+        <translation>图片 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;所有文件 (*.*)</translation>
+    </message>
+</context>
+<context>
     <name>SEMPQCreationWorker</name>
     <message>
         <source>SEMPQ file &apos;%1&apos; created successfully!</source>
@@ -1186,42 +1225,6 @@ File: %1</source>
     <message>
         <source>Path to game executable (e.g., StarCraft.exe)</source>
         <translation>游戏可执行文件路径（例如：StarCraft.exe）</translation>
-    </message>
-    <message>
-        <source>&amp;Remember Application</source>
-        <translation>记住应用程序(&amp;R)</translation>
-    </message>
-    <message>
-        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
-        <translation>保存上述自定义可执行文件配置，使其显示在检测到的游戏列表中。您可以覆盖预配置游戏的设置或添加全新的应用程序。数据将保存到 Windows 注册表中。&lt;br&gt;&lt;br&gt;从下拉列表中选择现有游戏以覆盖其设置，或输入新名称以添加自定义应用程序。</translation>
-    </message>
-    <message>
-        <source>Application Name:</source>
-        <translation>应用程序名称：</translation>
-    </message>
-    <message>
-        <source>Application icon (optional):</source>
-        <translation>应用程序图标（可选）：</translation>
-    </message>
-    <message>
-        <source>Path to icon file</source>
-        <translation>图标文件路径</translation>
-    </message>
-    <message>
-        <source>Browse &amp;Icon...</source>
-        <translation>浏览图标(&amp;I)...</translation>
-    </message>
-    <message>
-        <source>Save</source>
-        <translation>保存</translation>
-    </message>
-    <message>
-        <source>Select Icon</source>
-        <translation>选择图标</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>图片 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;所有文件 (*.*)</translation>
     </message>
     <message>
         <source>Application Saved</source>

@@ -331,6 +331,7 @@ if(BUILD_GUI)
         app/gui/helpers/patchoptionswidget.cpp
         app/gui/helpers/pluginlist.cpp
         app/gui/helpers/qttranslations.cpp
+        app/gui/helpers/rememberapplicationwidget.cpp
         app/gui/helpers/wizardwidgets.cpp
     )
     target_link_libraries(mpqdraft_gui PUBLIC

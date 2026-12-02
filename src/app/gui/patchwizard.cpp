@@ -53,19 +53,6 @@
 #include "app/EmbeddedBinaries.h"
 #include "core/PluginManager.h"
 
-// Stylesheet for invalid input fields
-
-// Data roles for game list items (stored via QListWidgetItem::setData)
-enum GameListDataRole {
-    ExtendedRedirRole = Qt::UserRole,       // bool: use extended redirection
-    ExecutablePathRole,                     // QString: path to executable
-    ShuntCountRole,                         // int: shunt count
-    NoSpawningRole,                         // bool: disable spawning
-    IsOverriddenRole,                       // bool: is from user settings (not auto-detected)
-    ParametersRole,                         // QString: command line parameters
-    IsSupportedGameRole                     // bool: is a supported game (vs custom executable)
-};
-
 //=============================================================================
 // Page 0: Introduction
 //=============================================================================
@@ -211,7 +198,14 @@ void TargetSelectionPage::addCustomExecutableTab()
 
     addAdvancedSettings(customScrollWidget, customLayout);
 
-    addRememberApplication(customScrollWidget, customLayout);
+    rememberApplication = new RememberApplicationWidget(customTargetPathEdit, customOptions, customScrollWidget);
+    connect(rememberApplication, &RememberApplicationWidget::saved, this, [this](const QString &appName) {
+        // Listed with the detected games now
+        populateInstalledGames();
+        QMessageBox::information(this, tr("Application Saved"),
+            tr("'%1' has been saved successfully and added to the Detected Games list.").arg(appName));
+    });
+    customLayout->addWidget(rememberApplication);
 
     customLayout->addStretch();
 
@@ -251,300 +245,6 @@ void TargetSelectionPage::addDetectedGamesTab()
     tabWidget->addTab(detectedGamesTab, tr("Detected &Games"));
 }
 
-// The custom tab's part for saving what's entered as an application in the list
-void TargetSelectionPage::addRememberApplication(QWidget *customScrollWidget, QVBoxLayout *customLayout)
-{
-    // Remember Application - collapsible section
-    QPushButton *rememberAppToggle = new QPushButton(tr("&Remember Application"), customScrollWidget);
-    rememberAppToggle->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
-    rememberAppToggle->setFlat(true);
-    rememberAppToggle->setStyleSheet("QPushButton { text-align: left; font-weight: bold; }");
-    rememberAppToggle->setCursor(Qt::PointingHandCursor);
-    customLayout->addWidget(rememberAppToggle);
-
-    QWidget *rememberAppWidget = new QWidget(customScrollWidget);
-    rememberAppWidget->setVisible(false);  // Hidden by default
-    QVBoxLayout *rememberAppLayout = new QVBoxLayout(rememberAppWidget);
-    rememberAppLayout->setContentsMargins(20, 0, 0, 0);  // Indent the content
-
-    // Connect toggle button
-    connect(rememberAppToggle, &QPushButton::clicked, [rememberAppToggle, rememberAppWidget, customScrollWidget]() {
-        bool isVisible = rememberAppWidget->isVisible();
-        rememberAppWidget->setVisible(!isVisible);
-        rememberAppToggle->setIcon(customScrollWidget->style()->standardIcon(
-            isVisible ? QStyle::SP_ArrowRight : QStyle::SP_ArrowDown));
-    });
-
-    // Information box with icon
-    QWidget *infoWidget = new QWidget(rememberAppWidget);
-    infoWidget->setStyleSheet(
-        "QWidget { "
-        "background-color: #d1ecf1; "
-        "border: 1px solid #17a2b8; "
-        "border-radius: 4px; "
-        "}");
-    QHBoxLayout *infoLayout = new QHBoxLayout(infoWidget);
-    infoLayout->setContentsMargins(10, 10, 10, 10);
-    infoLayout->setSpacing(8);
-
-    // Info icon (save-to-list.svg scaled to 64x64)
-    QLabel *infoIcon = new QLabel(infoWidget);
-    QPixmap infoPixmap(":/icons/save-to-list.svg");
-    infoIcon->setPixmap(infoPixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    infoIcon->setAlignment(Qt::AlignTop);
-    infoIcon->setStyleSheet("QLabel { background-color: transparent; border: none; }");
-    infoIcon->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    infoLayout->addWidget(infoIcon);
-
-    // Info text
-    QLabel *rememberAppLabel = new QLabel(
-            tr("Save the above custom executable configuration to make it appear in the Detected Games list. "
-            "You can override settings for pre-configured games or add entirely new applications. "
-            "The data is saved to the Windows Registry.<br><br>"
-            "Choose an existing game from the dropdown to override its settings, or type a new name to add "
-            "a custom application."), infoWidget);
-    rememberAppLabel->setWordWrap(true);
-    rememberAppLabel->setStyleSheet("QLabel { color: #0c5460; background-color: transparent; border: none; }");
-    infoLayout->addWidget(rememberAppLabel, 1);  // Stretch factor of 1 to take remaining space
-
-    rememberAppLayout->addWidget(infoWidget);
-    rememberAppLayout->addSpacing(10);
-
-    // Horizontal layout for dropdown and image
-    QHBoxLayout *dropdownImageLayout = new QHBoxLayout();
-
-    // Left side: Application Name dropdown
-    QVBoxLayout *dropdownLayout = new QVBoxLayout();
-    QLabel *appNameLabel = new QLabel(tr("Application Name:"), rememberAppWidget);
-    dropdownLayout->addWidget(appNameLabel);
-
-    QComboBox *appNameCombo = new QComboBox(rememberAppWidget);
-    appNameCombo->setObjectName("appNameCombo");
-    appNameCombo->setEditable(true);
-    appNameCombo->setInsertPolicy(QComboBox::NoInsert);
-
-    // Populate with all supported game components
-    for (const auto &game : getSupportedGames()) {
-        for (const auto &component : game.components) {
-            // Display format: "Game Name - Component Name" or just "Game Name" for single component
-            QString displayName = QString::fromStdString(game.gameName);
-            if (game.components.size() != 1) {
-                displayName += " - " + QString::fromStdString(component.componentName);
-            }
-            appNameCombo->addItem(displayName);
-        }
-    }
-
-    dropdownLayout->addWidget(appNameCombo);
-    dropdownImageLayout->addLayout(dropdownLayout);
-
-    dropdownImageLayout->addSpacing(10);
-
-    // Right side: Image label (64x64)
-    QLabel *rememberAppImageLabel = new QLabel(rememberAppWidget);
-    rememberAppImageLabel->setFixedSize(64, 64);
-    rememberAppImageLabel->setAlignment(Qt::AlignCenter);
-    rememberAppImageLabel->setStyleSheet("QLabel { border: 1px solid #ccc; }");
-    dropdownImageLayout->addWidget(rememberAppImageLabel);
-
-    rememberAppLayout->addLayout(dropdownImageLayout);
-
-    rememberAppLayout->addSpacing(10);
-
-    // Icon path input (hidden by default, but takes up space)
-    QLabel *iconPathLabel = new QLabel(tr("Application icon (optional):"), rememberAppWidget);
-    rememberAppLayout->addWidget(iconPathLabel);
-
-    QHBoxLayout *iconPathLayout = new QHBoxLayout();
-    QLineEdit *iconPathEdit = new QLineEdit(rememberAppWidget);
-    iconPathEdit->setPlaceholderText(tr("Path to icon file"));
-    QPushButton *browseIconButton = new QPushButton(tr("Browse &Icon..."), rememberAppWidget);
-    iconPathLayout->addWidget(iconPathEdit);
-    iconPathLayout->addWidget(browseIconButton);
-    rememberAppLayout->addLayout(iconPathLayout);
-
-    // Hide icon controls by default but keep their space in layout
-    iconPathLabel->hide();
-    iconPathEdit->hide();
-    browseIconButton->hide();
-
-    // Set size policy to maintain space when hidden
-    QSizePolicy spLabel = iconPathLabel->sizePolicy();
-    spLabel.setRetainSizeWhenHidden(true);
-    iconPathLabel->setSizePolicy(spLabel);
-
-    QSizePolicy spEdit = iconPathEdit->sizePolicy();
-    spEdit.setRetainSizeWhenHidden(true);
-    iconPathEdit->setSizePolicy(spEdit);
-
-    QSizePolicy spButton = browseIconButton->sizePolicy();
-    spButton.setRetainSizeWhenHidden(true);
-    browseIconButton->setSizePolicy(spButton);
-
-    rememberAppLayout->addSpacing(10);
-
-    // Save button
-    QPushButton *saveAppButton = new QPushButton(tr("Save"), rememberAppWidget);
-    saveAppButton->setObjectName("saveAppButton");
-    saveAppButton->setMinimumHeight(40);
-    saveAppButton->setEnabled(false);  // Start disabled
-    rememberAppLayout->addWidget(saveAppButton);
-
-    // Browse icon button
-    connect(browseIconButton, &QPushButton::clicked, [iconPathEdit, this]() {
-        QString startDir = AppSettings::lastFolder(AppSettings::Folder::RememberedAppIcon);
-
-        QString fileName = QFileDialog::getOpenFileName(
-            this,
-            tr("Select Icon"),
-            startDir,
-            tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)")
-        );
-        if (!fileName.isEmpty()) {
-            iconPathEdit->setText(fileName);
-            AppSettings::setLastFolderOf(AppSettings::Folder::RememberedAppIcon, fileName);
-        }
-    });
-
-    // Validate both executable path and icon path
-    // A member, so that loadSettings can check again once it has restored the path with signals blocked
-    validateSaveButton = [this, iconPathEdit, rememberAppImageLabel, saveAppButton, appNameCombo]() {
-        QString appName = appNameCombo->currentText().trimmed();
-        if (appName.isEmpty()) {
-            saveAppButton->setEnabled(false);
-            return;
-        }
-
-        // The saved entry replaces a supported game's detected one, path
-        // included, so every entry needs an executable
-        QString executablePath = customTargetPathEdit->text().trimmed();
-        QFileInfo execFileInfo(executablePath);
-        bool executableValid = !executablePath.isEmpty() && execFileInfo.exists() && execFileInfo.isFile();
-
-        // Check icon path (only relevant for custom applications)
-        QString iconPath = iconPathEdit->text().trimmed();
-        bool iconValid = true;  // Empty is valid
-        if (!iconPath.isEmpty()) {
-            const QString problem = fileProblem(iconPath);
-            markField(iconPathEdit, problem);
-            if (!problem.isEmpty()) {
-                iconValid = false;
-            } else {
-                // Try to load as image
-                QPixmap pixmap(iconPath);
-                if (!pixmap.isNull()) {
-                    rememberAppImageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                }
-            }
-        } else {
-            markField(iconPathEdit, QString());
-        }
-
-        // Enable save button if the executable and the icon are valid
-        saveAppButton->setEnabled(executableValid && iconValid);
-    };
-
-    connect(iconPathEdit, &QLineEdit::textChanged, validateSaveButton);
-    connect(customTargetPathEdit, &QLineEdit::textChanged, validateSaveButton);
-    connect(appNameCombo, &QComboBox::currentTextChanged, validateSaveButton);
-
-    // Helper lambda to generate the display name for a component
-    auto getDisplayName = [](const SupportedGame &game, const GameComponent &component) -> QString {
-        // Display format: "Game Name - Component Name" or just "Game Name" for single component
-        QString displayName = QString::fromStdString(game.gameName);
-        if (game.components.size() != 1) {
-            displayName += " - " + QString::fromStdString(component.componentName);
-        }
-        return displayName;
-    };
-
-    // Update image and visibility when dropdown changes
-    connect(appNameCombo, &QComboBox::currentTextChanged,
-            [this, getDisplayName, iconPathLabel, iconPathEdit, browseIconButton, rememberAppImageLabel](const QString &text) {
-
-        // Find component by display name and load its icon
-        bool isPreConfigured = false;
-        for (const auto &game : getSupportedGames()) {
-            for (const auto &component : game.components) {
-                if (getDisplayName(game, component) == text) {
-                    QPixmap pixmap(getIconPath(component));
-                    if (!pixmap.isNull()) {
-                        rememberAppImageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                    }
-                    isPreConfigured = true;
-                    break;
-                }
-            }
-            if (isPreConfigured) break;
-        }
-
-        if (isPreConfigured) {
-            // Hide icon controls and clear icon path
-            iconPathLabel->hide();
-            iconPathEdit->hide();
-            browseIconButton->hide();
-            iconPathEdit->setText("");
-        } else {
-            // Show icon controls for custom application
-            iconPathLabel->show();
-            iconPathEdit->show();
-            browseIconButton->show();
-            // Clear the image if no custom icon is set
-            if (iconPathEdit->text().trimmed().isEmpty()) {
-                rememberAppImageLabel->clear();
-            } else {
-                validateSaveButton();
-            }
-        }
-    });
-
-    // Set initial image if there's a default selection
-    if (appNameCombo->count() > 0) {
-        QString initialText = appNameCombo->currentText();
-        for (const auto &game : getSupportedGames()) {
-            for (const auto &component : game.components) {
-                if (getDisplayName(game, component) == initialText) {
-                    QPixmap pixmap(getIconPath(component));
-                    if (!pixmap.isNull()) {
-                        rememberAppImageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                    }
-                    break;
-                }
-            }
-        }
-        // Run initial validation to enable Save button if appropriate
-        validateSaveButton();
-    }
-
-    // Save button action
-    connect(saveAppButton, &QPushButton::clicked, [this, appNameCombo, iconPathEdit]() {
-        QString appName = appNameCombo->currentText().trimmed();
-        if (appName.isEmpty()) {
-            return;
-        }
-
-        // The values from the Custom Executable tab
-        AppSettings::RememberedApplication application;
-        application.name = appName;
-        application.executablePath = QDir::toNativeSeparators(QFileInfo(customTargetPathEdit->text().trimmed()).absoluteFilePath());
-        application.parameters = customOptions->parameters();
-        application.shuntCount = customOptions->shuntCount();
-        application.extendedRedir = customOptions->extendedRedir();
-        application.noSpawning = customOptions->noSpawning();
-        application.iconPath = iconPathEdit->text().trimmed();
-        AppSettings::rememberApplication(application);
-
-        // Refresh the game list to show the new/updated application
-        populateInstalledGames();
-
-        // Show a success message
-        QMessageBox::information(this, tr("Application Saved"),
-            tr("'%1' has been saved successfully and added to the Detected Games list.").arg(appName));
-    });
-
-    customLayout->addWidget(rememberAppWidget);
-}
-
 // The custom tab's advanced settings: parameters, extended redirection, spawning and the shunt count
 void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBoxLayout *customLayout)
 {
@@ -580,30 +280,65 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
 
 bool TargetSelectionPage::isComplete() const
 {
-    int currentTab = tabWidget->currentIndex();
+    const QFileInfo fileInfo(currentProgramPath());
+    return !fileInfo.filePath().isEmpty() && fileInfo.exists() && fileInfo.isFile();
+}
 
-    if (currentTab == 0) {
-        // Detected Games tab - complete if a game is selected and the path is valid
-        QListWidgetItem *current = gameList->currentItem();
-        if (!current) {
-            return false;
-        }
+const ApplicationEntry *TargetSelectionPage::currentApplication() const
+{
+    const int row = gameList->currentRow();
+    return gameList->currentItem() && row >= 0 && row < (int)applications.size() ? &applications[row] : nullptr;
+}
 
-        // Check if the executable path is valid
-        QString executablePath = current->data(ExecutablePathRole).toString();
-        QFileInfo fileInfo(executablePath);
-        return fileInfo.exists() && fileInfo.isFile();
-    } else {
-        // Custom Executable tab - complete if the target path is valid
-        QString targetPath = customTargetPathEdit->text().trimmed();
-        if (targetPath.isEmpty()) {
-            return false;
-        }
-
-        // Check if the file exists and is a valid file
-        QFileInfo fileInfo(targetPath);
-        return fileInfo.exists() && fileInfo.isFile();
+QString TargetSelectionPage::currentProgramPath() const
+{
+    if (tabWidget->currentIndex() == DetectedTab) {
+        const ApplicationEntry *application = currentApplication();
+        return application ? QString::fromStdString(application->data.target.programPath) : QString();
     }
+
+    // A relative path is taken from MPQDraft's own folder, as the tab checks it, and
+    // passed on as a full one, as the game is started in a folder of its own.
+    const QString path = customTargetPathEdit->text().trimmed();
+    return path.isEmpty() ? path : QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
+}
+
+bool TargetSelectionPage::currentTarget(PatchTarget &target, QString &problem) const
+{
+    problem.clear();
+    const QString path = currentProgramPath();
+    if (path.isEmpty()) {
+        return false;
+    }
+
+    QString parameters;
+    uint32_t flags = 0;
+    int shuntCount = 0;
+    if (tabWidget->currentIndex() == DetectedTab) {
+        const PatchTarget &application = currentApplication()->data.target;
+        parameters = QString::fromStdString(application.parameters);
+        flags = application.flags & (MPQD_EXTENDED_REDIR | MPQD_NO_SPAWNING);
+        shuntCount = application.shuntCount;
+    } else {
+        parameters = customOptions->parameters();
+        flags = (customOptions->extendedRedir() ? MPQD_EXTENDED_REDIR : 0) | (customOptions->noSpawning() ? MPQD_NO_SPAWNING : 0);
+        shuntCount = customOptions->shuntCount();
+    }
+
+    std::string program;
+    if (!toAnsiPath(path, program)) {
+        problem = unsupportedTextMessage(path);
+        return false;
+    }
+    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
+    target = patchTargetForPath(program);
+    if (!toAnsiText(parameters, target.parameters)) {
+        problem = unsupportedTextMessage(parameters);
+        return false;
+    }
+    target.flags |= flags;
+    target.shuntCount = shuntCount;
+    return true;
 }
 
 void TargetSelectionPage::initializePage()
@@ -666,97 +401,8 @@ void TargetSelectionPage::loadSettings()
     // Manually trigger validation to update the page's complete state
     // This is necessary because we blocked signals during loading
     validateTargetPath();
-    if (validateSaveButton) {
-        validateSaveButton();
-    }
+    rememberApplication->validate();
     emit completeChanged();
-}
-
-QString TargetSelectionPage::getTargetPath() const
-{
-    int currentTab = tabWidget->currentIndex();
-
-    if (currentTab == 0) {
-        // Detected Games tab - get the path from selected game
-        QListWidgetItem *current = gameList->currentItem();
-        if (current) {
-            return current->data(ExecutablePathRole).toString();
-        }
-        return QString();
-    } else {
-        // Custom Executable tab. A relative path is taken from MPQDraft's own folder, as the tab checks it, and
-        // passed on as a full one, as the game is started in a folder of its own.
-        const QString path = customTargetPathEdit->text().trimmed();
-        return path.isEmpty() ? path : QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
-    }
-}
-
-QString TargetSelectionPage::getParameters() const
-{
-    int currentTab = tabWidget->currentIndex();
-
-    if (currentTab == 0) {
-        // Detected Games tab - get parameters from the selected item
-        QListWidgetItem *currentItem = gameList->currentItem();
-        if (currentItem) {
-            return currentItem->data(ParametersRole).toString();
-        }
-        return QString();
-    } else {
-        // Custom Executable tab
-        return customOptions->parameters();
-    }
-}
-
-bool TargetSelectionPage::useExtendedRedir() const
-{
-    int currentTab = tabWidget->currentIndex();
-
-    if (currentTab == 0) {
-        // Detected Games tab - get from selected game's data
-        QListWidgetItem *current = gameList->currentItem();
-        if (current) {
-            return current->data(ExtendedRedirRole).toBool();
-        }
-        return true;  // Default to true
-    } else {
-        // Custom Executable tab
-        return customOptions->extendedRedir();
-    }
-}
-
-int TargetSelectionPage::getShuntCount() const
-{
-    int currentTab = tabWidget->currentIndex();
-
-    if (currentTab == 0) {
-        // Detected Games tab - get from stored data
-        QListWidgetItem *current = gameList->currentItem();
-        if (current) {
-            return current->data(ShuntCountRole).toInt();
-        }
-        return 0;
-    } else {
-        // Custom Executable tab
-        return customOptions->shuntCount();
-    }
-}
-
-bool TargetSelectionPage::useNoSpawning() const
-{
-    int currentTab = tabWidget->currentIndex();
-
-    if (currentTab == 0) {
-        // Detected Games tab - get from stored data
-        QListWidgetItem *current = gameList->currentItem();
-        if (current) {
-            return current->data(NoSpawningRole).toBool();
-        }
-        return false;
-    } else {
-        // Custom Executable tab
-        return customOptions->noSpawning();
-    }
 }
 
 void TargetSelectionPage::validateTargetPath()
@@ -774,6 +420,7 @@ void TargetSelectionPage::onTargetPathChanged()
 void TargetSelectionPage::populateInstalledGames()
 {
     gameList->clear();
+    applications.clear();
 
     // The applications the user saved, which change or add to the supported games
     std::vector<ApplicationData> overrides;
@@ -789,7 +436,7 @@ void TargetSelectionPage::populateInstalledGames()
     }
 
     // Build merged application list
-    std::vector<ApplicationEntry> applications = buildInstalledApplicationList(overrides);
+    applications = buildInstalledApplicationList(overrides);
 
     // Create UI items for each application
     for (const ApplicationEntry& entry : applications) {
@@ -807,15 +454,6 @@ void TargetSelectionPage::populateInstalledGames()
         if (!applicationIconPath(app).isEmpty()) {
             item->setIcon(QIcon(applicationIconPath(app)));
         }
-
-        // Store data in item
-        item->setData(ExtendedRedirRole, (app.target.flags & MPQD_EXTENDED_REDIR) != 0);
-        item->setData(ExecutablePathRole, QString::fromStdString(app.target.programPath));
-        item->setData(ShuntCountRole, app.target.shuntCount);
-        item->setData(NoSpawningRole, (app.target.flags & MPQD_NO_SPAWNING) != 0);
-        item->setData(IsOverriddenRole, entry.isOverridden);
-        item->setData(ParametersRole, QString::fromStdString(app.target.parameters));
-        item->setData(IsSupportedGameRole, entry.isSupportedGame);
 
         // Color coding and tooltips
         if (pathInvalid) {
@@ -872,14 +510,14 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
         return;
     }
 
-    // Only show the context menu for items from QSettings
-    bool isFromSettings = item->data(IsOverriddenRole).toBool();
-    if (!isFromSettings) {
+    // Only show the context menu for applications the user saved
+    const int row = gameList->row(item);
+    if (row < 0 || row >= (int)applications.size() || !applications[row].isOverridden) {
         return;
     }
 
-    QString appName = item->text();
-    bool isSupportedGame = item->data(IsSupportedGameRole).toBool();
+    const QString appName = item->text();
+    const bool isSupportedGame = applications[row].isSupportedGame;
 
     // Create context menu
     QMenu contextMenu(this);
@@ -978,10 +616,11 @@ PatchWizard::PatchWizard(QWidget *parent)
     // The plugins are told what they'll be used with when the user presses Launch
     pluginPage->setReadinessInput([this]() {
         PluginManager::ReadinessInput input;
-        std::string program;
-        if (toAnsiPath(targetPage->getTargetPath(), program)) {
-            // As startPatch will patch it: a launcher's game, beside it
-            input.setTarget(patchTargetForPath(program));
+        // As startPatch will patch it: a launcher's game, beside it
+        PatchTarget target;
+        QString problem;
+        if (targetPage->currentTarget(target, problem)) {
+            input.setTarget(target);
         }
         // Higher up in the list takes priority, and the plugins get the lowest first
         const QStringList mpqs = mpqPage->getSelectedMPQs();
@@ -1075,21 +714,25 @@ QString PatchWizard::waitForGame()
 bool PatchWizard::startPatch()
 {
     // Get data from pages
-    QString targetPath = targetPage->getTargetPath();
-    QString parameters = targetPage->getParameters();
-    bool extendedRedir = targetPage->useExtendedRedir();
-    int shuntCount     = targetPage->getShuntCount();
-    bool noSpawning    = targetPage->useNoSpawning();
+    PatchTarget target;
+    QString problem;
+    if (!targetPage->currentTarget(target, problem))
+    {
+        // The page can't be gone on from without a program
+        if (!problem.isEmpty())
+            QMessageBox::critical(this, tr("Error"), problem);
+        return false;
+    }
     QStringList mpqs   = mpqPage   ->getSelectedMPQs();
     std::vector<std::string> plugins = pluginPage->getSelectedPluginPaths();
 
     // Print all user choices to console
     qDebug() << "=== Patch Configuration ===";
-    qDebug() << "Target:"         << targetPath;
-    qDebug() << "Parameters:"     << (parameters.isEmpty() ? "(none)" : parameters);
-    qDebug() << "Extended Redir:" << (extendedRedir ? "Yes" : "No");
-    qDebug() << "No Spawning:"    << (noSpawning    ? "Yes" : "No");
-    qDebug() << "Shunt Count:"    << shuntCount;
+    qDebug() << "Target:"         << fromAnsi(target.programPath);
+    qDebug() << "Parameters:"     << (target.parameters.empty() ? QString("(none)") : fromAnsi(target.parameters));
+    qDebug() << "Extended Redir:" << ((target.flags & MPQD_EXTENDED_REDIR) ? "Yes" : "No");
+    qDebug() << "No Spawning:"    << ((target.flags & MPQD_NO_SPAWNING) ? "Yes" : "No");
+    qDebug() << "Shunt Count:"    << target.shuntCount;
     qDebug() << "MPQs:"           << mpqs;
     for (const std::string& plugin : plugins) { qDebug() << "Plugin:" << fromAnsi(plugin); }
     qDebug() << "===========================";
@@ -1120,25 +763,6 @@ bool PatchWizard::startPatch()
         }
         mpqPaths.push_back(mpqPath);
     }
-
-    std::string programPath;
-    if (!toAnsiPath(targetPath, programPath))
-    {
-        QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(targetPath));
-        return false;
-    }
-    // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
-    PatchTarget target = patchTargetForPath(programPath);
-    if (!toAnsiText(parameters, target.parameters))
-    {
-        QMessageBox::critical(this, tr("Error"), unsupportedTextMessage(parameters));
-        return false;
-    }
-    if (extendedRedir)
-        target.flags |= MPQD_EXTENDED_REDIR;
-    if (noSpawning)
-        target.flags |= MPQD_NO_SPAWNING;
-    target.shuntCount = shuntCount;
 
     // A copy of the patcher DLL that's only for this patch, which the launcher frees and deletes:
     // on the way out if the game can't be started, or else once the game has ended

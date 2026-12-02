@@ -802,6 +802,45 @@ Fil: %1</translation>
     </message>
 </context>
 <context>
+    <name>RememberApplicationWidget</name>
+    <message>
+        <source>&amp;Remember Application</source>
+        <translation>&amp;Kom ihåg programmet</translation>
+    </message>
+    <message>
+        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
+        <translation>Spara inställningarna ovan för att få programmet att dyka upp i listan över hittade spel. Du kan skriva över inställningar för förkonfigurerade spel eller lägga till helt nya. Datan sparas i Windows-registret.&lt;br&gt;&lt;br&gt;Välj ett befintligt spel för att ändra dess inställningar, eller skriv ett nytt namn för att lägga till en egen applikation.</translation>
+    </message>
+    <message>
+        <source>Application Name:</source>
+        <translation>Programnamn:</translation>
+    </message>
+    <message>
+        <source>Application icon (optional):</source>
+        <translation>Programikon (valfritt):</translation>
+    </message>
+    <message>
+        <source>Path to icon file</source>
+        <translation>Sökväg till ikonfil</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Icon...</source>
+        <translation>Bläddra efter &amp;ikon...</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Select Icon</source>
+        <translation>Välj ikon</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
+        <translation>Bilder (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;Alla filer (*.*)</translation>
+    </message>
+</context>
+<context>
     <name>SEMPQCreationWorker</name>
     <message>
         <source>SEMPQ file &apos;%1&apos; created successfully!</source>
@@ -1188,42 +1227,6 @@ Fil: %1</translation>
     <message>
         <source>Path to game executable (e.g., StarCraft.exe)</source>
         <translation>Sökväg till spelets .exe-fil (t.ex. StarCraft.exe)</translation>
-    </message>
-    <message>
-        <source>&amp;Remember Application</source>
-        <translation>&amp;Kom ihåg programmet</translation>
-    </message>
-    <message>
-        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
-        <translation>Spara inställningarna ovan för att få programmet att dyka upp i listan över hittade spel. Du kan skriva över inställningar för förkonfigurerade spel eller lägga till helt nya. Datan sparas i Windows-registret.&lt;br&gt;&lt;br&gt;Välj ett befintligt spel för att ändra dess inställningar, eller skriv ett nytt namn för att lägga till en egen applikation.</translation>
-    </message>
-    <message>
-        <source>Application Name:</source>
-        <translation>Programnamn:</translation>
-    </message>
-    <message>
-        <source>Application icon (optional):</source>
-        <translation>Programikon (valfritt):</translation>
-    </message>
-    <message>
-        <source>Path to icon file</source>
-        <translation>Sökväg till ikonfil</translation>
-    </message>
-    <message>
-        <source>Browse &amp;Icon...</source>
-        <translation>Bläddra efter &amp;ikon...</translation>
-    </message>
-    <message>
-        <source>Save</source>
-        <translation>Spara</translation>
-    </message>
-    <message>
-        <source>Select Icon</source>
-        <translation>Välj ikon</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>Bilder (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;Alla filer (*.*)</translation>
     </message>
     <message>
         <source>Application Saved</source>

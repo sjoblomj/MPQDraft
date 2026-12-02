@@ -36,6 +36,8 @@
 #include "app/gui/helpers/highdpi.h"
 #include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/helpers/patchoptionswidget.h"
+#include "app/gui/helpers/rememberapplicationwidget.h"
+#include "core/PatcherFlags.h"
 #include <QCheckBox>
 #include <QLabel>
 #include <QWizard>
@@ -253,7 +255,7 @@ private slots:
 		QVERIFY(file.open(QIODevice::WriteOnly));
 		file.close();
 		AppSettings::PatchTargetPage saved;
-		saved.currentTab = 1;
+		saved.currentTab = TargetSelectionPage::CustomTab;
 		saved.customTargetPath = exe;
 		AppSettings::setPatchTargetPage(saved);
 
@@ -288,11 +290,138 @@ private slots:
 		QVERIFY(QDir::setCurrent(tempDir.path()));
 
 		TargetSelectionPage page;
-		page.findChild<QTabWidget*>()->setCurrentIndex(1);
+		page.findChild<QTabWidget*>()->setCurrentIndex(TargetSelectionPage::CustomTab);
 		child<QLineEdit>(page, "customTargetPathEdit")->setText("Relative.exe");
-		const QString target = page.getTargetPath();
+		PatchTarget target;
+		QString problem;
+		const bool chosen = page.currentTarget(target, problem);
 		QDir::setCurrent(current);
-		QCOMPARE(target, QDir::toNativeSeparators(exe));
+		QVERIFY(chosen);
+		QCOMPARE(QString::fromStdString(target.programPath), QDir::toNativeSeparators(exe));
+	}
+
+	// --- Patch wizard: what's patched ------------------------------------------
+
+	void theTargetIsTheSelectedApplication()
+	{
+		const QString exe = QDir::toNativeSeparators(tempDir.filePath("Selected.exe"));
+		QFile file(exe);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
+		AppSettings::RememberedApplication application;
+		application.name = "Selected Game";
+		application.executablePath = exe;
+		application.parameters = "-window";
+		application.shuntCount = 2;
+		application.extendedRedir = false;
+		application.noSpawning = true;
+		AppSettings::rememberApplication(application);
+
+		TargetSelectionPage page;
+		page.findChild<QTabWidget*>()->setCurrentIndex(TargetSelectionPage::DetectedTab);
+		select(child<QListWidget>(page, "gameList"), "Selected Game");
+		PatchTarget target;
+		QString problem;
+		QVERIFY(page.currentTarget(target, problem));
+		QCOMPARE(QString::fromStdString(target.programPath), exe);
+		QCOMPARE(target.parameters, std::string("-window"));
+		QCOMPARE(target.shuntCount, 2);
+		QCOMPARE(target.flags, (uint32_t)MPQD_NO_SPAWNING);
+	}
+
+	void theTargetIsTheCustomTabs()
+	{
+		const QString exe = QDir::toNativeSeparators(tempDir.filePath("Custom.exe"));
+		TargetSelectionPage page;
+		page.findChild<QTabWidget*>()->setCurrentIndex(TargetSelectionPage::CustomTab);
+		child<QLineEdit>(page, "customTargetPathEdit")->setText(exe);
+		PatchOptionsWidget* options = child<PatchOptionsWidget>(page, "customOptions");
+		options->setParameters("-fast");
+		options->setShuntCount(1);
+		options->setExtendedRedir(true);
+		options->setNoSpawning(false);
+		PatchTarget target;
+		QString problem;
+		QVERIFY(page.currentTarget(target, problem));
+		QCOMPARE(QString::fromStdString(target.programPath), exe);
+		QCOMPARE(target.parameters, std::string("-fast"));
+		QCOMPARE(target.shuntCount, 1);
+		QCOMPARE(target.flags, (uint32_t)MPQD_EXTENDED_REDIR);
+	}
+
+	void withNothingChosenThereIsNoTarget()
+	{
+		TargetSelectionPage page;
+		PatchTarget target;
+		QString problem;
+		page.findChild<QTabWidget*>()->setCurrentIndex(TargetSelectionPage::DetectedTab);
+		child<QListWidget>(page, "gameList")->setCurrentItem(nullptr);
+		QVERIFY(!page.currentTarget(target, problem));
+		QVERIFY(problem.isEmpty());
+		page.findChild<QTabWidget*>()->setCurrentIndex(TargetSelectionPage::CustomTab);
+		child<QLineEdit>(page, "customTargetPathEdit")->setText("  ");
+		QVERIFY(!page.currentTarget(target, problem));
+		QVERIFY(problem.isEmpty());
+	}
+
+	// --- Remembering an application, without the page ------------------------
+
+	void rememberingKeepsTheProgramAndItsOptions()
+	{
+		const QString exe = QDir::toNativeSeparators(tempDir.filePath("Kept.exe"));
+		QFile file(exe);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
+
+		QLineEdit path;
+		PatchOptionsWidget options;
+		RememberApplicationWidget remember(&path, &options);
+		path.setText(exe);
+		options.setParameters("-kept");
+		options.setShuntCount(3);
+		options.setExtendedRedir(false);
+		options.setNoSpawning(true);
+		remember.setApplicationName("Kept Game");
+		QVERIFY(remember.canSave());
+
+		QSignalSpy saved(&remember, &RememberApplicationWidget::saved);
+		QVERIFY(remember.save());
+		QCOMPARE(saved.count(), 1);
+		QCOMPARE(saved[0][0].toString(), QString("Kept Game"));
+
+		bool found = false;
+		for (const AppSettings::RememberedApplication& application : AppSettings::rememberedApplications())
+		{
+			if (application.name != "Kept Game")
+				continue;
+			found = true;
+			QCOMPARE(application.executablePath, exe);
+			QCOMPARE(application.parameters, QString("-kept"));
+			QCOMPARE(application.shuntCount, 3);
+			QVERIFY(!application.extendedRedir);
+			QVERIFY(application.noSpawning);
+		}
+		QVERIFY(found);
+	}
+
+	void rememberingNeedsANameAndAProgram()
+	{
+		const QString exe = QDir::toNativeSeparators(tempDir.filePath("Named.exe"));
+		QFile file(exe);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.close();
+
+		QLineEdit path;
+		PatchOptionsWidget options;
+		RememberApplicationWidget remember(&path, &options);
+		remember.setApplicationName("  ");
+		path.setText(exe);
+		QVERIFY(!remember.canSave());
+		QVERIFY(!remember.save());
+		remember.setApplicationName("Named Game");
+		QVERIFY(remember.canSave());
+		path.setText(tempDir.filePath("Missing.exe"));
+		QVERIFY(!remember.canSave());
 	}
 
 	// A slash or backslash in the name used to store the application under groups of its own
@@ -466,7 +595,7 @@ private slots:
 	void fileNamesArentGivenWhenTheRegistryHasTheFullPath()
 	{
 		SEMPQTargetPage page;
-		page.findChild<QTabWidget*>()->setCurrentIndex(1);
+		page.findChild<QTabWidget*>()->setCurrentIndex(SEMPQTargetPage::CustomRegistryTab);
 		child<QLineEdit>(page, "customRegExeEdit")->setText("StarCraft.exe");
 		child<QLineEdit>(page, "customRegTargetFileEdit")->setText("StarCraft.exe");
 		child<QCheckBox>(page, "customRegIsFullPathCheckbox")->setChecked(true);
@@ -542,7 +671,7 @@ private slots:
 	void aCustomTargetOfOnlySpacesIsNotEnough()
 	{
 		SEMPQTargetPage page;
-		child<QTabWidget>(page, "tabWidget")->setCurrentIndex(2);
+		child<QTabWidget>(page, "tabWidget")->setCurrentIndex(SEMPQTargetPage::CustomTargetTab);
 		child<QLineEdit>(page, "customPathEdit")->setText("   ");
 		QVERIFY(!page.isComplete());
 	}

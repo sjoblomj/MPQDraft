@@ -802,6 +802,45 @@ File: %1</source>
     </message>
 </context>
 <context>
+    <name>RememberApplicationWidget</name>
+    <message>
+        <source>&amp;Remember Application</source>
+        <translation>애플리케이션 기억(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
+        <translation>위의 사용자 지정 실행 파일 설정을 저장하여 감지된 게임 리스트에 표시되도록 합니다. 미리 설정된 게임의 설정을 덮어쓰거나 완전히 새로운 애플리케이션을 추가할 수 있습니다. 데이터는 Windows 레지스트리에 저장됩니다.&lt;br&gt;&lt;br&gt;드롭다운에서 기존 게임을 선택하여 설정을 덮어쓰거나, 새 이름을 입력하여 사용자 지정 애플리케이션을 추가하십시오.</translation>
+    </message>
+    <message>
+        <source>Application Name:</source>
+        <translation>애플리케이션 이름:</translation>
+    </message>
+    <message>
+        <source>Application icon (optional):</source>
+        <translation>애플리케이션 아이콘 (선택 사항):</translation>
+    </message>
+    <message>
+        <source>Path to icon file</source>
+        <translation>아이콘 파일 경로</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Icon...</source>
+        <translation>아이콘 찾아보기(&amp;I)...</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
+    </message>
+    <message>
+        <source>Select Icon</source>
+        <translation>아이콘 선택</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
+        <translation>이미지 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;모든 파일 (*.*)</translation>
+    </message>
+</context>
+<context>
     <name>SEMPQCreationWorker</name>
     <message>
         <source>SEMPQ file &apos;%1&apos; created successfully!</source>
@@ -1186,42 +1225,6 @@ File: %1</source>
     <message>
         <source>Path to game executable (e.g., StarCraft.exe)</source>
         <translation>게임 실행 파일 경로 (예: StarCraft.exe)</translation>
-    </message>
-    <message>
-        <source>&amp;Remember Application</source>
-        <translation>애플리케이션 기억(&amp;R)</translation>
-    </message>
-    <message>
-        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
-        <translation>위의 사용자 지정 실행 파일 설정을 저장하여 감지된 게임 리스트에 표시되도록 합니다. 미리 설정된 게임의 설정을 덮어쓰거나 완전히 새로운 애플리케이션을 추가할 수 있습니다. 데이터는 Windows 레지스트리에 저장됩니다.&lt;br&gt;&lt;br&gt;드롭다운에서 기존 게임을 선택하여 설정을 덮어쓰거나, 새 이름을 입력하여 사용자 지정 애플리케이션을 추가하십시오.</translation>
-    </message>
-    <message>
-        <source>Application Name:</source>
-        <translation>애플리케이션 이름:</translation>
-    </message>
-    <message>
-        <source>Application icon (optional):</source>
-        <translation>애플리케이션 아이콘 (선택 사항):</translation>
-    </message>
-    <message>
-        <source>Path to icon file</source>
-        <translation>아이콘 파일 경로</translation>
-    </message>
-    <message>
-        <source>Browse &amp;Icon...</source>
-        <translation>아이콘 찾아보기(&amp;I)...</translation>
-    </message>
-    <message>
-        <source>Save</source>
-        <translation>저장</translation>
-    </message>
-    <message>
-        <source>Select Icon</source>
-        <translation>아이콘 선택</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>이미지 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;모든 파일 (*.*)</translation>
     </message>
     <message>
         <source>Application Saved</source>
