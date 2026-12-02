@@ -84,6 +84,15 @@ PluginPage::PluginPage(Mode mode, QWidget *parent)
     settingsSummary->setWordWrap(true);
     settingsSummary->hide();
     mainLayout->addWidget(settingsSummary);
+
+    // The SEMPQ wizard makes the SEMPQ once the user goes on from here, which
+    // can't be gone back from. The patch wizard starts the game.
+    if (mode == Mode::SEMPQ) {
+        setCommitPage(true);
+        setButtonText(QWizard::CommitButton, tr("Create &SEMPQ"));
+    } else {
+        setButtonText(QWizard::FinishButton, tr("&Launch"));
+    }
 }
 
 PluginPage::~PluginPage()
@@ -287,16 +296,6 @@ void PluginPage::initializePage()
         filesToAdd.clear();
     }
 
-    // Set the button text based on which wizard is using this page
-    if (mode == Mode::SEMPQ) {
-        // SEMPQ Wizard - this is NOT the last page (the progress page follows),
-        // so change Next button to "Create SEMPQ"
-        wizard()->setButtonText(QWizard::NextButton, tr("Create &SEMPQ"));
-    } else {
-        // Patch Wizard - this IS the last page, so change Finish button to "Launch"
-        wizard()->setButtonText(QWizard::FinishButton, tr("&Launch"));
-    }
-
     // The game may have changed since the page was last shown
     updateCompatibility();
 
@@ -304,20 +303,6 @@ void PluginPage::initializePage()
     validatePluginSelection();
 
     QWizardPage::initializePage();
-}
-
-void PluginPage::cleanupPage()
-{
-    // Reset button text to default when leaving the page
-    if (mode == Mode::SEMPQ) {
-        // Reset Next button to default "Next >"
-        wizard()->setButtonText(QWizard::NextButton, tr("&Next >"));
-    } else {
-        // Reset Finish button to default "Finish"
-        wizard()->setButtonText(QWizard::FinishButton, tr("&Finish"));
-    }
-
-    QWizardPage::cleanupPage();
 }
 
 void PluginPage::saveSettings()

@@ -601,14 +601,6 @@
         <translation>Inställningar: %1</translation>
     </message>
     <message>
-        <source>&amp;Next &gt;</source>
-        <translation>&amp;Nästa &gt;</translation>
-    </message>
-    <message>
-        <source>&amp;Finish</source>
-        <translation>&amp;Slutför</translation>
-    </message>
-    <message>
         <source>error</source>
         <translation>fel</translation>
     </message>

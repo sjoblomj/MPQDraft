@@ -177,6 +177,15 @@ private slots:
 		QVERIFY(readFile(inTemp("mod.exe")).endsWith(mpqContents()));
 	}
 
+	// Once the SEMPQ is being made, the pages before can't be gone back to
+	void theSEMPQCantBeGoneBackFrom()
+	{
+		enter(writeFile("mod.mpq", mpqContents()));
+		SEMPQWizard wizard;
+		QVERIFY(runToTheEnd(wizard));
+		QVERIFY(!wizard.button(QWizard::BackButton)->isEnabled());
+	}
+
 	// Windows wouldn't run the SEMPQ under such a name
 	void theSettingsPageWontGoOnWithAnOutputThatDoesNotEndInExe_data()
 	{

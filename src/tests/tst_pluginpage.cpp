@@ -115,13 +115,31 @@ private slots:
 	{
 		QFETCH(QString, title);
 		Wizard w(PluginPage::Mode::Patch, title);
-		QCOMPARE(w.wizard.buttonText(QWizard::FinishButton), QString("&Launch"));
+		QCOMPARE(w.wizard.button(QWizard::FinishButton)->text(), QString("&Launch"));
 	}
 
+	// Making the SEMPQ can't be gone back from, so the page is a commit page
 	void theSEMPQWizardCreatesInEveryLanguage()
 	{
 		Wizard w(PluginPage::Mode::SEMPQ, QString::fromUtf8("MPQDraft \xE8\xA1\xA5\xE4\xB8\x81"));
-		QCOMPARE(w.wizard.buttonText(QWizard::NextButton), QString("Create &SEMPQ"));
+		QVERIFY(w.page->isCommitPage());
+		QCOMPARE(w.page->buttonText(QWizard::CommitButton), QString("Create &SEMPQ"));
+	}
+
+	// The wizard's own buttons used to be changed, and put back when the page was left
+	void thePageLeavesTheWizardsButtonsAsTheyAre()
+	{
+		for (PluginPage::Mode mode : {PluginPage::Mode::Patch, PluginPage::Mode::SEMPQ})
+		{
+			QWizard wizard;
+			const QString next = wizard.buttonText(QWizard::NextButton);
+			const QString finish = wizard.buttonText(QWizard::FinishButton);
+			PluginPage* page = new PluginPage(mode, &wizard);
+			wizard.addPage(page);
+			wizard.restart();
+			QCOMPARE(wizard.buttonText(QWizard::NextButton), next);
+			QCOMPARE(wizard.buttonText(QWizard::FinishButton), finish);
+		}
 	}
 
 	// Each wizard keeps its own list of plugins

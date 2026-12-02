@@ -601,14 +601,6 @@
         <translation>설정: %1</translation>
     </message>
     <message>
-        <source>&amp;Next &gt;</source>
-        <translation>다음(&amp;N) &gt;</translation>
-    </message>
-    <message>
-        <source>&amp;Finish</source>
-        <translation>마침(&amp;F)</translation>
-    </message>
-    <message>
         <source>error</source>
         <translation>오류</translation>
     </message>

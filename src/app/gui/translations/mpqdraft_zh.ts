@@ -601,14 +601,6 @@
         <translation>设置：%1</translation>
     </message>
     <message>
-        <source>&amp;Next &gt;</source>
-        <translation>下一步(&amp;N) &gt;</translation>
-    </message>
-    <message>
-        <source>&amp;Finish</source>
-        <translation>完成(&amp;F)</translation>
-    </message>
-    <message>
         <source>error</source>
         <translation>错误</translation>
     </message>

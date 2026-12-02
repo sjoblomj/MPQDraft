@@ -1534,11 +1534,6 @@ void SEMPQProgressPage::initializePage()
     // Initialize the progress log with all steps in the "not started" state
     rebuildProgressLog(0);
 
-    // Hide the Back button by setting button layout to only show Cancel and Finish
-    QList<QWizard::WizardButton> layout;
-    layout << QWizard::Stretch << QWizard::CancelButton;
-    wizard()->setButtonLayout(layout);
-
     // Set the icon based on user input and get the output path
     SEMPQWizard *sempqWizard = qobject_cast<SEMPQWizard*>(wizard());
     if (sempqWizard) {

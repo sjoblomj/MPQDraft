@@ -64,7 +64,6 @@ public:
     // a SEMPQ without an MPQ
     void setPluginRequired(std::function<bool()> required) { pluginRequired = required; }
     void initializePage() override;
-    void cleanupPage() override;
 
 private slots:
     void onBrowseClicked();
