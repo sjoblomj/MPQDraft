@@ -66,14 +66,17 @@ static BOOL WINAPI InitializePlugin(const MPQDRAFTSERVER2 *lpServer)
 }
 
 // The helper, beside the plugin, so that it's packed into SEMPQs
-static BOOL WINAPI GetModules(MPQDRAFTMODULE2 *lpModules, DWORD nCapacity, LPDWORD lpnModules)
+static BOOL WINAPI GetModules(const MPQDRAFTCALL2 *lpCall, MPQDRAFTMODULE2 *lpModules, DWORD nCapacity, LPDWORD lpnModules)
 {
 	char *lpszSlash;
 	*lpnModules = 1;
 	if (!lpModules)
 		return TRUE;
 	if (nCapacity < 1)
+	{
+		lpCall->Report(lpCall, MPQDRAFT_REPORT_ERROR, "No room for the helper");
 		return FALSE;
+	}
 	lpModules[0].dwModuleID = 1;
 	GetModuleFileNameA(hThisModule, lpModules[0].szFileName, sizeof(lpModules[0].szFileName));
 	lpszSlash = strrchr(lpModules[0].szFileName, '\\');

@@ -32,10 +32,11 @@
 // MPQDRAFT_TEST_CANT_PATCH gives it a CanPatchExecutable, which returns FALSE,
 // or with the value "ask", TRUE. Otherwise it's left out. It reports the
 // program it's asked about as "canpatch.program=<file name>", and the process
-// as "canpatch.pid=<ID>". After it has refused, GetErrorMessage gives "Wrong
-// game version" rather than "No file chosen". MPQDRAFT_TEST_NO_MESSAGE leaves
-// out GetErrorMessage, and MPQDRAFT_TEST_MESSAGE_NOT_UTF8 has it give text that
-// isn't UTF-8.
+// as "canpatch.pid=<ID>". It always reports the warning "Partly tested", and
+// when it refuses, the error "Wrong game version". When GetModules gets too
+// little room, it reports the error "No file chosen". MPQDRAFT_TEST_NO_MESSAGE
+// leaves out those errors, and MPQDRAFT_TEST_MESSAGE_NOT_UTF8 has them give
+// text that isn't UTF-8.
 //
 // CheckReady reports what it's told, as "ready.<what>=<value>"; see
 // checkReady2, and its settings as "ready.settings=<name>=<value>|...".
@@ -101,7 +102,14 @@ std::string settingList(const MPQDRAFTSETTING2* lpSettings, DWORD nSettings, DWO
 // The host from GetMPQDraftPlugin2, which stays valid while the plugin is loaded
 static const MPQDRAFTHOST2* g_lpHost = NULL;
 
-static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDWORD lpnModules)
+// Reports why a call fails, as MPQDRAFT_TEST_NO_MESSAGE and MPQDRAFT_TEST_MESSAGE_NOT_UTF8 say
+static void reportFailure(const MPQDRAFTCALL2* lpCall, const char* lpszReason)
+{
+	if (!isSet("MPQDRAFT_TEST_NO_MESSAGE"))
+		lpCall->Report(lpCall, MPQDRAFT_REPORT_ERROR, isSet("MPQDRAFT_TEST_MESSAGE_NOT_UTF8") ? "No file \xe9" : lpszReason);
+}
+
+static BOOL WINAPI getModules2(const MPQDRAFTCALL2* lpCall, MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDWORD lpnModules)
 {
 	reportModulesThread();
 
@@ -119,7 +127,10 @@ static BOOL WINAPI getModules2(MPQDRAFTMODULE2* lpModules, DWORD nCapacity, LPDW
 	if (!lpModules)
 		return TRUE;
 	if (count > nCapacity)
+	{
+		reportFailure(lpCall, "No file chosen");
 		return FALSE;
+	}
 
 	const bool bUnterminated = isSet("MPQDRAFT_TEST_UNTERMINATED");
 	for (DWORD i = 0; i < count; i++)
@@ -241,24 +252,18 @@ static BOOL WINAPI prepareGame2(const MPQDRAFTLAUNCH2* lpLaunch)
 	return strcmp(szWhat, "fail") && strcmp(szWhat, "silentfail");
 }
 
-// Whether CanPatchExecutable was the last to fail
-static bool g_bRefusedProgram = false;
-
-static BOOL WINAPI getErrorMessage2(LPSTR lpszMessage, DWORD nBufferSize)
-{
-	snprintf(lpszMessage, nBufferSize, isSet("MPQDRAFT_TEST_MESSAGE_NOT_UTF8") ? "No file \xe9" : g_bRefusedProgram ? "Wrong game version" : "No file chosen");
-	return TRUE;
-}
-
-static BOOL WINAPI cantPatch2(LPCSTR lpszEXEFileName)
+static BOOL WINAPI cantPatch2(const MPQDRAFTCALL2* lpCall, LPCSTR lpszEXEFileName)
 {
 	report(("canpatch.program=" + std::string(lpszEXEFileName ? fileNameOf(lpszEXEFileName) : "(null)")).c_str());
 	report(("canpatch.pid=" + std::to_string(GetCurrentProcessId())).c_str());
 
 	char szWhat[32] = "";
 	GetEnvironmentVariableA("MPQDRAFT_TEST_CANT_PATCH", szWhat, sizeof(szWhat));
-	g_bRefusedProgram = strcmp(szWhat, "ask") != 0;
-	return !g_bRefusedProgram;
+	lpCall->Report(lpCall, MPQDRAFT_REPORT_WARNING, "Partly tested");
+	if (!strcmp(szWhat, "ask"))
+		return TRUE;
+	reportFailure(lpCall, "Wrong game version");
+	return FALSE;
 }
 
 // The optional functions are left out, to check that MPQDraft copes
@@ -269,7 +274,6 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	getModules2,
 	initializePlugin2,
 	NULL,	// OnGameExit
-	getErrorMessage2,
 	NULL,	// OnMPQChange
 	NULL,	// OnGameWindow
 	NULL,	// PrepareGame
@@ -300,7 +304,6 @@ extern "C" BOOL WINAPI TestPlugin2Entry(const MPQDRAFTHOST2* lpHost, const MPQDR
 	g_plugin2.InitializePlugin = isSet("MPQDRAFT_TEST_NO_INIT") ? NULL : initializePlugin2;
 	g_plugin2.CheckReady = isSet("MPQDRAFT_TEST_NO_CHECK") ? NULL : checkReady2;
 	g_plugin2.CanPatchExecutable = isSet("MPQDRAFT_TEST_CANT_PATCH") ? cantPatch2 : NULL;
-	g_plugin2.GetErrorMessage = isSet("MPQDRAFT_TEST_NO_MESSAGE") ? NULL : getErrorMessage2;
 	g_plugin2.PrepareGame = isSet("MPQDRAFT_TEST_PREPARE") ? prepareGame2 : NULL;
 	addGameCallbacks(g_plugin2);
 

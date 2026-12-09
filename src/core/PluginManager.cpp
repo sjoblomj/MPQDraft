@@ -173,11 +173,11 @@ int PluginManagerDetail::getAuxiliaryModuleCount(PluginInfo *info) {
 // Helper function to get auxiliary modules for a plugin
 // Appends the modules to the provided vector. A plugin that gives inconsistent
 // counts is treated as failing.
-static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules) {
+static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &reason) {
     if (!ensureLoaded(info)) {
         return false;
     }
-    return info->pPlugin->GetModules(modules);
+    return info->pPlugin->GetModules(modules, reason);
 }
 
 PluginInfo::~PluginInfo() {
@@ -206,14 +206,11 @@ bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRA
     found[0].bExecute = 1;
     strncpy(found[0].szModuleFileName, info->strFileName.c_str(), MPQDRAFT_MAX_PATH - 1);
 
-    if (!getAuxiliaryModules(info, found)) {
+    std::string reason;
+    if (!getAuxiliaryModules(info, found, reason)) {
         error = CoreMessage(CoreMessageCode::PluginFilesFailed);
-        // Only the plugin's own failure has its reason; one it gave earlier would be wrong here
-        if (info->pPlugin && info->pPlugin->PluginFailedGettingModules()) {
-            const std::string message = info->pPlugin->GetErrorMessage();
-            if (!message.empty()) {
-                error.details.push_back(IsValidUtf8(message) ? CoreMessage::plain(message) : CoreMessage(CoreMessageCode::PluginMessageNotUtf8));
-            }
+        if (!reason.empty()) {
+            error.details.push_back(IsValidUtf8(reason) ? CoreMessage::plain(reason) : CoreMessage(CoreMessageCode::PluginMessageNotUtf8));
         }
         return false;
     }

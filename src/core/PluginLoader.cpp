@@ -20,8 +20,51 @@ typedef BOOL (WINAPI *GetMPQDraftPlugin2Ptr)(IN const MPQDRAFTHOST2 *lpHost, OUT
 // Room for any name a plugin gives, which is cut off if longer
 static const DWORD NAME_BUFFER_SIZE = 256;
 
-// Room for any error message a plugin gives, which is cut off if longer
-static const DWORD MESSAGE_BUFFER_SIZE = 1024;
+std::string CutPluginMessage(LPCSTR lpszMessage, size_t nMaxBytes)
+{
+	size_t length = 0;
+	while (length < nMaxBytes && lpszMessage[length])
+		length++;
+	// The bytes that go on with a letter are 10xxxxxx, and a letter has at most three of them
+	for (int i = 0; i < 3 && length > 0 && ((unsigned char)lpszMessage[length] & 0xC0) == 0x80; i++)
+		length--;
+	return std::string(lpszMessage, length);
+}
+
+// A call of a new-style plugin's that it can say why it fails in, with the errors
+// it reported. The context is the first member, so Report can find the rest.
+struct PLUGINCALL
+{
+	MPQDRAFTCALL2 call;
+	std::string errors;
+};
+
+// The call under way, so Report only accepts the context it belongs to, and not
+// one a plugin kept from an earlier call
+static PLUGINCALL *lpActiveCall = NULL;
+
+static void WINAPI ReportInCall(const MPQDRAFTCALL2 *lpCall, DWORD dwSeverity, LPCSTR lpszMessage)
+{
+	if (!lpActiveCall || lpCall != &lpActiveCall->call || !lpszMessage || dwSeverity != MPQDRAFT_REPORT_ERROR)
+		return;
+	lpActiveCall->errors += (lpActiveCall->errors.empty() ? "" : "\n") + CutPluginMessage(lpszMessage);
+}
+
+// Makes a call the one under way for as long as it exists
+class CActiveCall
+{
+public:
+	CActiveCall(PLUGINCALL &call) : m_lpPrevious(lpActiveCall)
+	{
+		call.call.cbSize = sizeof(call.call);
+		call.call.Report = ReportInCall;
+		lpActiveCall = &call;
+	}
+	~CActiveCall() { lpActiveCall = m_lpPrevious; }
+
+private:
+	PLUGINCALL *m_lpPrevious;
+};
 
 /////////////////////////////////////////////////////////////////////////////
 // Old style
@@ -52,8 +95,9 @@ public:
 
 	virtual bool IsNewStyle() const { return false; }
 
-	virtual bool CanPatchExecutable(const std::string &exePath)
+	virtual bool CanPatchExecutable(const std::string &exePath, std::string &reason)
 	{
+		reason.clear();
 		return m_pPlugin->CanPatchExecutable(exePath.c_str()) ? true : false;
 	}
 
@@ -76,8 +120,9 @@ public:
 		return m_pPlugin->GetModules(NULL, &nModules) ? nModules : 0;
 	}
 
-	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules)
+	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &reason)
 	{
+		reason.clear();
 		// A plugin that can't say how many it has would be missing its files in the game
 		DWORD nPromised = 0;
 		if (!m_pPlugin->GetModules(NULL, &nPromised))
@@ -105,11 +150,6 @@ public:
 			modules.push_back(buffer[i]);
 		}
 		return true;
-	}
-
-	virtual std::string GetErrorMessage()
-	{
-		return std::string();
 	}
 
 	virtual bool Initialize()
@@ -165,9 +205,17 @@ public:
 
 	// Functions the plugin left out behave as the plugin interface describes
 
-	virtual bool CanPatchExecutable(const std::string &exePath)
+	virtual bool CanPatchExecutable(const std::string &exePath, std::string &reason)
 	{
-		return !m_plugin.CanPatchExecutable || m_plugin.CanPatchExecutable(ansiToUtf8(exePath).c_str());
+		reason.clear();
+		if (!m_plugin.CanPatchExecutable)
+			return true;
+		PLUGINCALL call;
+		CActiveCall active(call);
+		if (m_plugin.CanPatchExecutable(&call.call, ansiToUtf8(exePath).c_str()))
+			return true;
+		reason = call.errors;
+		return false;
 	}
 
 	// New-style plugins will describe their settings as data instead
@@ -185,21 +233,29 @@ public:
 	virtual DWORD CountModules()
 	{
 		DWORD nModules = 0;
-		return m_plugin.GetModules && m_plugin.GetModules(NULL, 0, &nModules) ? nModules : 0;
+		PLUGINCALL call;
+		CActiveCall active(call);
+		return m_plugin.GetModules && m_plugin.GetModules(&call.call, NULL, 0, &nModules) ? nModules : 0;
 	}
 
-	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules)
+	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &reason)
 	{
+		reason.clear();
 		if (!m_plugin.GetModules)
 			return true;
 
 		std::vector<MPQDRAFTMODULE2> buffer(MAX_AUXILIARY_MODULES);
 		DWORD nModules = 0;
-		m_bPluginFailed = true;
-		if (!m_plugin.GetModules(buffer.data(), (DWORD)buffer.size(), &nModules))
-			return false;
+		{
+			PLUGINCALL call;
+			CActiveCall active(call);
+			if (!m_plugin.GetModules(&call.call, buffer.data(), (DWORD)buffer.size(), &nModules))
+			{
+				reason = call.errors;
+				return false;
+			}
+		}
 		// What follows is MPQDraft refusing what the plugin gave
-		m_bPluginFailed = false;
 		if (nModules > buffer.size())
 			return false;
 
@@ -225,38 +281,6 @@ public:
 
 		modules.insert(modules.end(), converted.begin(), converted.end());
 		return true;
-	}
-
-	virtual bool PluginFailedGettingModules() const
-	{
-		return m_bPluginFailed;
-	}
-
-	virtual std::string GetErrorMessage()
-	{
-		char szMessage[MESSAGE_BUFFER_SIZE] = "";
-		if (!m_plugin.GetErrorMessage || !m_plugin.GetErrorMessage(szMessage, sizeof(szMessage)))
-			return std::string();
-
-		// Cut before a letter that doesn't fit, rather than in the middle of it. The bytes that go on with a letter are 10xxxxxx, and a letter has at most three of them.
-		size_t length = sizeof(szMessage) - 1;
-		szMessage[length] = '\0';
-		length = strlen(szMessage);
-		if (length == sizeof(szMessage) - 1)
-		{
-			size_t start = length;
-			for (int i = 0; i < 3 && start > 0 && ((unsigned char)szMessage[start - 1] & 0xC0) == 0x80; i++)
-				start--;
-			// The letter that starts there needs more bytes than are left
-			if (start > 0 && ((unsigned char)szMessage[start - 1] & 0xC0) == 0xC0)
-			{
-				const unsigned char lead = (unsigned char)szMessage[start - 1];
-				const size_t needed = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
-				if (length - (start - 1) < needed)
-					length = start - 1;
-			}
-		}
-		return std::string(szMessage, length);
 	}
 
 	virtual bool Initialize()
@@ -301,8 +325,6 @@ private:
 	// A copy, so a plugin can't change its functions after being checked
 	const MPQDRAFTPLUGIN2 m_plugin;
 	const MPQDRAFTSERVER2 *m_lpServer2;
-	// Whether the last GetModules that failed did so in the plugin, rather than in MPQDraft
-	bool m_bPluginFailed = true;
 };
 
 // What new-style plugins are told about MPQDraft. One for the process, as PluginLoader.h says.

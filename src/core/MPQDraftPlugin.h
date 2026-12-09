@@ -185,6 +185,7 @@ typedef struct MPQDRAFTREADINESS2 MPQDRAFTREADINESS2;
 typedef struct MPQDRAFTSETTING2 MPQDRAFTSETTING2;
 typedef struct MPQDRAFTMPQINFO2 MPQDRAFTMPQINFO2;
 typedef struct MPQDRAFTLAUNCH2 MPQDRAFTLAUNCH2;
+typedef struct MPQDRAFTCALL2 MPQDRAFTCALL2;
 
 // The maximum length of a plugin module's filename. INCLUDES final NULL.
 #define MPQDRAFT_MAX_PATH 264
@@ -573,19 +574,17 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	process, so nothing the plugin keeps in memory in one is seen by the
 	other.
 
-	In MPQDraft, GetMPQDraftPlugin2, CanPatchExecutable, CheckReady,
-	GetModules and GetErrorMessage are called on MPQDraft's main thread,
-	one at a time, and the plugin may be asked several times. MPQDraft may
-	load a plugin without calling anything but GetMPQDraftPlugin2, and may
-	unload it at any time when none of its functions is running.
+	In MPQDraft, GetMPQDraftPlugin2, CanPatchExecutable, CheckReady and
+	GetModules are called on MPQDraft's main thread, one at a time, and the
+	plugin may be asked several times. MPQDraft may load a plugin without
+	calling anything but GetMPQDraftPlugin2, and may unload it at any time
+	when none of its functions is running.
 
 	Each time the game is about to be started, CanPatchExecutable and then
 	PrepareGame are called in the program that starts it, before the game's
 	process exists. In MPQDraft that's after CheckReady, and on its main
-	thread too. A SEMPQ loads its
-	plugins only for these calls, with GetMPQDraftPlugin2 first, and
-	GetErrorMessage if CanPatchExecutable returns FALSE, and nothing else is
-	called in it.
+	thread too. A SEMPQ loads its plugins only for these calls, with
+	GetMPQDraftPlugin2 first, and nothing else is called in it.
 
 	In the game, MPQDraft calls, in order:
 	  1. GetMPQDraftPlugin2, then InitializePlugin, on the game's main
@@ -1362,6 +1361,31 @@ struct MPQDRAFTLAUNCH2
 #define MPQDRAFTLAUNCH2_SIZE_V1 (offsetof(MPQDRAFTLAUNCH2, Report) + sizeof(void *))
 
 /*
+	MPQDRAFTCALL2
+	What MPQDRAFTPLUGIN2::CanPatchExecutable and GetModules are given, for
+	the plugin to say why it returns FALSE. Only valid during the call.
+*/
+struct MPQDRAFTCALL2
+{
+	// cbSize: The size of this structure, as MPQDraft knows it. Check it
+	// before using a member added after the first version.
+	DWORD cbSize;
+
+	// Report: Says why the call fails, in a message in UTF-8, such as
+	// "AxeGraft Patcher only works with StarCraft 1.16.1". The errors
+	// reported in a call that returns FALSE are shown to the user, in the
+	// wizards, on the command line and when a SEMPQ starts the game. For
+	// now, MPQDraft ignores warnings and information, and errors reported in
+	// a call that returns TRUE. A call that returns FALSE without
+	// reporting an error gets a message of MPQDraft's own.
+	//   lpCall [in] - The structure the plugin was given
+	void (WINAPI *Report)(const MPQDRAFTCALL2 *lpCall, DWORD dwSeverity, LPCSTR lpszMessage);
+};
+
+// The size of the first version of MPQDRAFTCALL2
+#define MPQDRAFTCALL2_SIZE_V1 (offsetof(MPQDRAFTCALL2, Report) + sizeof(void *))
+
+/*
 	MPQDRAFTPLUGIN2
 	A new-style plugin's functions. Functions marked optional may be NULL.
 	MPQDraft refuses a plugin whose cbSize is smaller than
@@ -1374,20 +1398,19 @@ struct MPQDRAFTPLUGIN2
 	// cbSize: The size of this structure, as the plugin knows it
 	DWORD cbSize;
 
-	// CanPatchExecutable: Optional. As IMPQDraftPlugin::CanPatchExecutable.
+	// CanPatchExecutable: Optional. As IMPQDraftPlugin::CanPatchExecutable,
+	// except that the plugin says why it returns FALSE with lpCall->Report.
 	// If NULL, the plugin is offered for every game.
 	// It's also called each time the game is about to be started, in the
 	// program that starts it, with the game's program as it will be in
 	// MPQDRAFTSERVER2::lpszTargetPath. So it's asked about the copy of the
 	// game a SEMPQ's player has, which may be another version than the one
 	// the SEMPQ's author had, and which the wizard wasn't asked about. If
-	// any plugin returns FALSE then, the game isn't started, no plugin's
-	// PrepareGame is called, and the user is shown what the plugin's
-	// GetErrorMessage gives, or else told that the plugin can't be used
-	// with that program and version. So a plugin that's only for some
-	// versions of a game should say so here, and say which in
-	// GetErrorMessage. Old-style plugins aren't asked then.
-	BOOL (WINAPI *CanPatchExecutable)(LPCSTR lpszEXEFileName);
+	// any plugin returns FALSE then, the game isn't started, and no plugin's
+	// PrepareGame is called. So a plugin that's only for some versions of a
+	// game should say so here, and report which as an error. Old-style
+	// plugins aren't asked then.
+	BOOL (WINAPI *CanPatchExecutable)(const MPQDRAFTCALL2 *lpCall, LPCSTR lpszEXEFileName);
 
 	// CheckReady: Optional. Called when the user is about to start the game
 	// or make a SEMPQ, in MPQDraft itself, to check that the plugin can be
@@ -1414,12 +1437,13 @@ struct MPQDRAFTPLUGIN2
 	//   they don't fit
 	// Returns TRUE when lpModules is NULL, as GetOpenMPQs does. Otherwise
 	// returns FALSE if the plugin has more modules than nCapacity, without
-	// writing more than nCapacity entries, and the plugin may then give the
-	// reason in GetErrorMessage. It may be asked how many at any time, such
+	// writing more than nCapacity entries, or if it can't give its modules,
+	// having reported why with lpCall->Report. It may be asked how many at
+	// any time, such
 	// as each time the user changes which plugins are selected. MPQDraft
 	// refuses the modules if any has the ID 0, or a file name that doesn't end
 	// within its array.
-	BOOL (WINAPI *GetModules)(MPQDRAFTMODULE2 *lpModules, DWORD nCapacity, LPDWORD lpnModules);
+	BOOL (WINAPI *GetModules)(const MPQDRAFTCALL2 *lpCall, MPQDRAFTMODULE2 *lpModules, DWORD nCapacity, LPDWORD lpnModules);
 
 	// InitializePlugin: As IMPQDraftPlugin::InitializePlugin, except that it
 	// gets an MPQDRAFTSERVER2. Returning FALSE stops the game. MPQDraft then
@@ -1448,13 +1472,6 @@ struct MPQDRAFTPLUGIN2
 	//     must happen.
 	//   - The game exits right after, so don't wait for other threads.
 	void (WINAPI *OnGameExit)(void);
-
-	// GetErrorMessage: Optional. Called after another of the plugin's
-	// functions returns FALSE, such as GetModules, to get a message for
-	// the user about why. Writes the message to lpszMessage, which has room
-	// for nBufferSize chars including the final NULL, and returns TRUE.
-	// Returns FALSE if there's nothing to say.
-	BOOL (WINAPI *GetErrorMessage)(LPSTR lpszMessage, DWORD nBufferSize);
 
 	// OnMPQChange: Optional. Called in the game when one of the MPQs
 	// MPQDRAFTSERVER2::GetOpenMPQs lists opens or closes, so the plugin
@@ -1570,7 +1587,8 @@ MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
 MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 80);
-MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 40);
+MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
+MPQDRAFT_CHECK(MPQDraftCheckCall2, MPQDRAFTCALL2_SIZE_V1 == 8);
 MPQDRAFT_CHECK(MPQDraftCheckLaunch2, MPQDRAFTLAUNCH2_SIZE_V1 == 56);
 #endif
 

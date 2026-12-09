@@ -59,7 +59,7 @@ void PluginList::setWanted(int i, bool wanted)
 	rows[i].wanted = wanted;
 }
 
-void PluginList::setCompatible(int i, bool compatible, const QString &reason)
+void PluginList::setCompatible(int i, bool compatible, const QString &reason, const QString &refusal)
 {
 	Row &row = rows[i];
 	if (row.state != State::Loaded && row.state != State::Incompatible) {
@@ -67,6 +67,7 @@ void PluginList::setCompatible(int i, bool compatible, const QString &reason)
 	}
 	row.state = compatible ? State::Loaded : State::Incompatible;
 	row.reason = compatible ? QString() : reason;
+	row.refusal = compatible ? QString() : refusal;
 }
 
 QStringList PluginList::tickedPaths() const

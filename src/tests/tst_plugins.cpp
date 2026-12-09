@@ -143,6 +143,7 @@ private slots:
 		qunsetenv("MPQDRAFT_TEST_SAME_MODULE_FILES");
 		qunsetenv("MPQDRAFT_TEST_FIRST_MODULE_ID");
 		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		qunsetenv("MPQDRAFT_TEST_NO_MESSAGE");
 		qunsetenv("MPQDRAFT_TEST_TEXT");
 		qunsetenv("MPQDRAFT_TEST_NOT_READY");
 		qunsetenv("MPQDRAFT_TEST_WARN");
@@ -720,14 +721,15 @@ private slots:
 		QCOMPARE((int)MPQDRAFTMPQINFO2_SIZE_V1, 16 + MPQDRAFT_MAX_PATH_UTF8);
 		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, dwPatchIndex), 12);
 		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, szFileName), 16);
-		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 40);
+		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 36);
+		QCOMPARE((int)MPQDRAFTCALL2_SIZE_V1, 8);
 		QCOMPARE((int)MPQDRAFTLAUNCH2_SIZE_V1, 56);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnMPQChange), 28);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnGameWindow), 32);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnMPQChange), 24);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnGameWindow), 28);
 		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
 		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 16);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, GetErrorMessage), 24);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnGameExit), 20);
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, CheckReady), 8);
 		QCOMPARE((int)sizeof(MPQDRAFTPLUGININFO2), 12);
 		QCOMPARE((int)MPQDRAFTREADINESS2_SIZE_V1, 56);
@@ -1170,6 +1172,49 @@ private slots:
 		QVERIFY(!result.compatible);
 		QVERIFY(result.refusesProgram);
 		QVERIFY(compatibility(pluginPath(), "starcraft").compatible);
+	}
+
+	// AxeGraft Patcher's users were told it can't be used, but not that it was the version
+	void aPluginSaysWhyItRefusesTheProgram()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		const PluginManager::Compatibility result = compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe", true);
+		QVERIFY(result.refusesProgram);
+		QCOMPARE(QString::fromStdString(result.refusal.text()), QString("Wrong game version"));
+	}
+
+	// Only errors say why, so the warning it reports along with it isn't the reason
+	void onlyErrorsAreAReasonForRefusing()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		const PluginManager::Compatibility result = compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe", true);
+		QVERIFY2(!QString::fromStdString(result.refusal.text()).contains("Partly tested"), result.refusal.text().c_str());
+	}
+
+	void aPluginThatRefusesWithoutSayingWhyHasNoReason()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		qputenv("MPQDRAFT_TEST_NO_MESSAGE", "1");
+		const PluginManager::Compatibility result = compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe", true);
+		QVERIFY(result.refusesProgram);
+		QVERIFY(result.refusal.empty());
+	}
+
+	void aReasonForRefusingThatIsNotUTF8IsNotShown()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		qputenv("MPQDRAFT_TEST_MESSAGE_NOT_UTF8", "1");
+		const PluginManager::Compatibility result = compatibility(newStylePluginPath(), "starcraft", "C:\\Games\\StarCraft.exe", true);
+		QCOMPARE(result.refusal.code, CoreMessageCode::PluginMessageNotUtf8);
+	}
+
+	// Old-style plugins can't say why
+	void anOldStylePluginsRefusalHasNoReason()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		const PluginManager::Compatibility result = compatibility(pluginPath(), "starcraft", "C:\\Games\\StarCraft.exe");
+		QVERIFY(result.refusesProgram);
+		QVERIFY(result.refusal.empty());
 	}
 
 	void newStylePluginsArentRunOnlyToCheck()

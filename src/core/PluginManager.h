@@ -294,6 +294,8 @@ public:
         std::vector<std::string> otherGames;
         // Whether the plugin's CanPatchExecutable refused the program
         bool refusesProgram = false;
+        // Why, as the plugin said, or empty if it didn't
+        CoreMessage refusal;
     };
 
     /*	checkCompatibility

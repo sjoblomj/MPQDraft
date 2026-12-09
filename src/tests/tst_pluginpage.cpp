@@ -285,6 +285,9 @@ private slots:
 		QCOMPARE(item->checkState(), Qt::Unchecked);
 		QVERIFY(!(item->flags() & Qt::ItemIsUserCheckable));
 		QVERIFY2(shownMessage.contains("Test plugin 2"), qPrintable(shownMessage));
+		// The plugin's own reason, which used to be shown only by SEMPQs
+		QVERIFY2(shownMessage.contains("Wrong game version"), qPrintable(shownMessage));
+		QVERIFY2(item->toolTip().contains("Wrong game version"), qPrintable(item->toolTip()));
 	}
 
 	// Players may have another version of the game, which may not be installed here

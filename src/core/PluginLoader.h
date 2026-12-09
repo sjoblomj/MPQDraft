@@ -41,7 +41,10 @@ public:
 	const std::string &GetName() const { return m_name; }
 	void SetName(const std::string &name) { m_name = name; }
 
-	virtual bool CanPatchExecutable(const std::string &exePath) = 0;
+	// Whether the plugin can be used with the program. If not, reason gets the
+	// errors the plugin reported as it refused, or is left empty if it gave
+	// none. See CPlugin's reasons, below.
+	virtual bool CanPatchExecutable(const std::string &exePath, std::string &reason) = 0;
 	virtual bool Configure(HWND hParentWnd) = 0;
 	// Asks the plugin whether it's ready, as MPQDRAFTPLUGIN2::CheckReady.
 	// Problems are reported through lpContext.
@@ -54,19 +57,15 @@ public:
 
 	// Gets the plugin's data files, not counting the plugin itself, with their
 	// component IDs set. Fails if the plugin gives more than MPQDraft can take,
-	// or contradicts itself.
-	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules) = 0;
-
-	// After GetModules has failed, whether the plugin's own GetModules did,
-	// rather than MPQDraft refusing what it gave. Only then is the plugin asked
-	// why, as it would otherwise give a reason left from an earlier failure.
-	virtual bool PluginFailedGettingModules() const { return true; }
-
-	// After another function fails, the plugin's explanation, or an empty
-	// string if it gives none, cut at a whole letter if it's too long. It's
-	// meant to be UTF-8, which the caller checks. Old-style plugins never give
-	// one.
-	virtual std::string GetErrorMessage() = 0;
+	// or contradicts itself. If the plugin's own GetModules failed, reason gets
+	// the errors it reported, as for CanPatchExecutable. If MPQDraft refused
+	// what the plugin gave, it's left empty.
+	//
+	// The reasons are the errors a new-style plugin reports with
+	// MPQDRAFTCALL2::Report in a call that fails, one to a line, each cut at a
+	// whole letter if it's too long. They're meant to be UTF-8, which the caller
+	// checks. Old-style plugins never give one.
+	virtual bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &reason) = 0;
 
 	// Only in the game
 	virtual bool Initialize() = 0;
@@ -101,6 +100,13 @@ protected:
 	DWORD m_dwID;
 	std::string m_name;
 };
+
+// The longest message a plugin may report, in bytes
+static const size_t MAX_PLUGIN_MESSAGE = 4096;
+
+// A message a plugin reported, cut off at nMaxBytes if it's longer, before a
+// letter that doesn't fit rather than in the middle of it
+std::string CutPluginMessage(LPCSTR lpszMessage, size_t nMaxBytes = MAX_PLUGIN_MESSAGE);
 
 // MPQDraft's version, as new-style plugins are told it, as YYYYMMDD
 DWORD GetMPQDraftVersion();

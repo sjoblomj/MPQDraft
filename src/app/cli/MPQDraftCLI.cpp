@@ -224,7 +224,12 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		for (const std::string& game : compatibility.otherGames)
 			games += (games.empty() ? "" : ", ") + game;
 		if (compatibility.refusesProgram)
+		{
 			cliPrint("ERROR: Plugin '%s' can't be used with %s.\n", pluginName.c_str(), readiness.targetPath.c_str());
+			// In the plugin's own words, such as which versions it's for
+			if (!compatibility.refusal.empty())
+				cliPrint("       %s\n", utf8ToAnsiLossy(compatibility.refusal.text()).c_str());
+		}
 		else
 			cliPrint("ERROR: Plugin '%s' is only for %s.\n", pluginName.c_str(), games.c_str());
 	}

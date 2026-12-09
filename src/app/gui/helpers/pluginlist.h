@@ -36,8 +36,10 @@ public:
 		// For one that loaded: its name, version and file, and its tooltip
 		QString name;
 		QString toolTip;
-		// For one that can't be used with what the wizard is set to: why
+		// For one that can't be used with what the wizard is set to: why, and
+		// the plugin's own words on it, if it gave any
 		QString reason;
+		QString refusal;
 
 		static Row of(const QString &path, State state, bool wanted)
 		{
@@ -74,7 +76,7 @@ public:
 	// Whether a plugin that loaded can be used with what the wizard is set to.
 	// One that can't isn't ticked, but stays wanted, for when it can be again.
 	// Rows of plugins that didn't load are left as they are.
-	void setCompatible(int i, bool compatible, const QString &reason = QString());
+	void setCompatible(int i, bool compatible, const QString &reason = QString(), const QString &refusal = QString());
 
 	// The paths of the ticked plugins, as listed
 	QStringList tickedPaths() const;

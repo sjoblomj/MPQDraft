@@ -152,11 +152,11 @@ static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpsz
 	for (size_t i = 0; i < plugins.size(); i++)
 	{
 		CPlugin *pPlugin = plugins[i].pPlugin;
-		if (!pPlugin || pPlugin->CanPatchExecutable(lpszTargetPath))
+		std::string reason;
+		if (!pPlugin || pPlugin->CanPatchExecutable(lpszTargetPath, reason))
 			continue;
 
 		// Its own reason, if it gives one in UTF-8
-		std::string reason = pPlugin->GetErrorMessage();
 		if (!IsValidUtf8(reason))
 			reason.clear();
 		QDebugWriteEntry("PrepareGame : CanPatchExecutable refused \"%s\"", lpszTargetPath);

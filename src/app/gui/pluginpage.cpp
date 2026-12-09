@@ -159,6 +159,12 @@ static void noteLoading(const QString &path)
     AppSettings::setLoadingPlugin(path);
 }
 
+// A plugin's text, shown as it is rather than as HTML, a line for each of its lines
+static QString plainHtml(const QString &text)
+{
+    return text.toHtmlEscaped().replace('\n', "<br>");
+}
+
 // PluginManager identifies plugins by the ANSI path it loaded them from. A path
 // that can't be converted never loads, so its key simply won't be found.
 static std::string pluginKey(const QString &path)
@@ -357,8 +363,13 @@ bool PluginPage::validatePage()
         for (const std::string &path : ticked) {
             if (std::find(selected.begin(), selected.end(), path) == selected.end()) {
                 const PluginInfo *info = pluginManager->getPluginInfo(path);
-                refused += QString("<li>%1</li>").arg((info && !info->strPluginName.empty()
-                    ? QString::fromStdString(info->strPluginName) : fromAnsi(path)).toHtmlEscaped());
+                const QString name = (info && !info->strPluginName.empty()
+                    ? QString::fromStdString(info->strPluginName) : fromAnsi(path)).toHtmlEscaped();
+                // With the plugin's own reason, such as the versions it's for
+                const int row = plugins.find(fromAnsi(path));
+                const QString refusal = row >= 0 ? plugins.at(row).refusal : QString();
+                refused += refusal.isEmpty() ? QString("<li>%1</li>").arg(name)
+                    : QString("<li><b>%1</b>: %2</li>").arg(name, plainHtml(refusal));
             }
         }
         validatePluginSelection();
@@ -476,7 +487,8 @@ void PluginPage::updateCompatibility(bool askPlugins)
             games << QString::fromStdString(game);
         }
         plugins.setCompatible(i, compatibility.compatible, compatibility.refusesProgram
-            ? tr("can't be used with this program") : tr("only for %1").arg(games.join(", ")));
+            ? tr("can't be used with this program") : tr("only for %1").arg(games.join(", ")),
+            coreMessageText(compatibility.refusal));
     }
     drawList();
 }
@@ -526,7 +538,10 @@ void PluginPage::drawList()
         case PluginList::State::Incompatible:
             // Still selectable, so it can be removed
             item->setText(tr("%1 - %2", "A plugin, and why it can't be used").arg(row.name, row.reason));
-            item->setToolTip(row.toolTip);
+            // The plugin's own reason first, before its description
+            item->setToolTip(row.refusal.isEmpty() ? row.toolTip
+                : "<qt><b>" + plainHtml(row.refusal) + "</b><br>"
+                  + (row.toolTip.startsWith("<qt>") ? row.toolTip.mid(4) : row.toolTip.toHtmlEscaped() + "</qt>"));
             item->setCheckState(Qt::Unchecked);
             item->setForeground(palette().brush(QPalette::Disabled, QPalette::Text));
             break;

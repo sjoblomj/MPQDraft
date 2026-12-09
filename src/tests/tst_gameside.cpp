@@ -112,12 +112,11 @@ public:
 	bool bToldUnderLock = false;
 
 	bool IsNewStyle() const override { return true; }
-	bool CanPatchExecutable(const std::string &) override { return true; }
+	bool CanPatchExecutable(const std::string &, std::string &) override { return true; }
 	bool Configure(HWND) override { return false; }
 	void CheckReady(const MPQDRAFTREADINESS2 *) override {}
 	DWORD CountModules() override { return 0; }
-	bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &) override { return true; }
-	std::string GetErrorMessage() override { return std::string(); }
+	bool GetModules(std::vector<MPQDRAFTPLUGINMODULE> &, std::string &) override { return true; }
 	bool Initialize() override { return true; }
 	void OnGameExit() override {}
 	void OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ) override

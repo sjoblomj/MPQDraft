@@ -120,7 +120,7 @@ In the game:
 - **`InitializePlugin` mustn't wait for the game.** The game can't start until it returns. Use `OnMPQChange` or `OnGameWindow` for later.
 - **A hook is called from any thread, until the process ends.** It can't be removed, and the plugin is never unloaded from the game. `OnGameExit` mustn't free what a hook uses.
 - **A hook mustn't wait for a thread that uses the server.** A hook on a function Storm calls, such as `CreateFileA`, may run while MPQDraft holds the lock it keeps the MPQs with, so waiting there for another thread in `ReadMPQFile` hangs the game. `GetProcAddress` can't be hooked; hook the function the game looks up instead.
-- **To stop the game, report an error and return FALSE** from `InitializePlugin` or `PrepareGame`. MPQDraft shows the error, so the plugin needn't show a window of its own.
+- **To stop the game, report an error and return FALSE** from `InitializePlugin` or `PrepareGame`. MPQDraft shows the error, so the plugin needn't show a window of its own. The same goes for refusing a program in `CanPatchExecutable`, and for `GetModules`: they're given an `MPQDRAFTCALL2` to report why with. Say which versions the plugin is for, as "can't be used" alone doesn't tell the user what to do.
 - **Don't keep files beside the plugin.** In a SEMPQ, the plugin and its data files are unpacked to a temporary folder, which is deleted when the game ends. What should be kept belongs under the user's application data folder.
 - **A SEMPQ's player isn't its author.** `CheckReady` runs where the SEMPQ is made. What only the player's computer can tell, such as the game's version, is checked in `CanPatchExecutable`, `PrepareGame` or `InitializePlugin`.
 

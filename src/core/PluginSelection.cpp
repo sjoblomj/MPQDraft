@@ -41,23 +41,11 @@ struct ReadinessCall {
 // taken for the next plugin's.
 static const ReadinessCall *activeReadinessCall = nullptr;
 
-// The longest message a plugin may report, in bytes; longer ones are cut off
-static const size_t MAX_READINESS_MESSAGE = 4096;
-
 static void WINAPI reportReadiness(const MPQDRAFTREADINESS2 *lpContext, DWORD dwSeverity, LPCSTR lpszMessage) {
     if (!activeReadinessCall || lpContext != &activeReadinessCall->context || !lpszMessage) {
         return;
     }
-    size_t length = 0;
-    while (length < MAX_READINESS_MESSAGE && lpszMessage[length]) {
-        length++;
-    }
-    // Cut off before a letter that doesn't fit, rather than in the middle of it. The bytes
-    // that go on with a letter are 10xxxxxx, and a letter has at most three of them.
-    for (int i = 0; i < 3 && length > 0 && ((unsigned char)lpszMessage[length] & 0xC0) == 0x80; i++) {
-        length--;
-    }
-    std::string text(lpszMessage, length);
+    const std::string text = CutPluginMessage(lpszMessage);
     if (!IsValidUtf8(text)) {
         activeReadinessCall->messages->push_back({activeReadinessCall->pluginName, dwSeverity != MPQDRAFT_REPORT_WARNING,
             CoreMessage(CoreMessageCode::PluginMessageNotUtf8)});
@@ -220,10 +208,14 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
             return result;
         }
     }
+    std::string reason;
     if (!program.empty() && (info->pPlugin || loadIfNeeded) && ensureLoaded(info)
-        && !info->pPlugin->CanPatchExecutable(program)) {
+        && !info->pPlugin->CanPatchExecutable(program, reason)) {
         result.compatible = false;
         result.refusesProgram = true;
+        if (!reason.empty()) {
+            result.refusal = IsValidUtf8(reason) ? CoreMessage::plain(reason) : CoreMessage(CoreMessageCode::PluginMessageNotUtf8);
+        }
     }
     return result;
 }
