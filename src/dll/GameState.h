@@ -442,7 +442,7 @@ void ApplyPluginHooks();
 void ReportPluginCrash(IN DWORD iPlugin, IN LPCSTR lpszCall, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext);
 EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, IN void *lpFrame, IN CONTEXT *lpContext, IN void * /*lpDispatcherContext*/);
 void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules, IN DWORD dwWhere, OUT std::vector<PLUGINTEXT> &texts);
-void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, OUT PLUGINSETTINGS &found);
+void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, IN const std::string &targetPath, OUT PLUGINSETTINGS &found);
 BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin);
 BOOL WINAPI PatchCreateProcessA(
   LPCSTR lpApplicationName,				 // name of executable module

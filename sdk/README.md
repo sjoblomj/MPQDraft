@@ -69,7 +69,7 @@ The ID tells the plugin apart from all others, so choose your own, and keep it b
 
 ### Settings
 
-A plugin declares its settings in the description, and MPQDraft shows them, checks them, remembers them and passes them on, also in SEMPQs. A setting is a file, a line of text, a yes or no, or a choice. The plugin never shows a window for them. See "PLUGIN SETTINGS" in the header, and `GetSetting` in the sample.
+A plugin declares its settings in the description, and MPQDraft shows them, checks them, remembers them and passes them on, also in SEMPQs. A setting is a file to read, which MPQDraft packs into SEMPQs, a file to write, such as a log, a line of text, a yes or no, or a choice. The plugin never shows a window for them. See "PLUGIN SETTINGS" in the header, and `GetSetting` in the sample.
 
 ### Translations
 

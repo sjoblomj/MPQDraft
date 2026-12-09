@@ -57,6 +57,8 @@ QString coreMessageTemplate(CoreMessageCode code)
     case CoreMessageCode::SettingNotYesOrNo: return CoreMessages::tr("'%1' must be yes or no, not '%2'.");
     case CoreMessageCode::SettingNotAChoice: return CoreMessages::tr("'%1' must be one of %2, not '%3'.");
     case CoreMessageCode::SettingNotOneLine: return CoreMessages::tr("'%1' must be on one line.");
+    case CoreMessageCode::SettingOutputFolderMissing: return CoreMessages::tr("'%1': there's no folder %2 to write the file in.");
+    case CoreMessageCode::SettingOutputFolderInSEMPQ: return CoreMessages::tr("'%1' is in a folder, %2, which players' computers may not have. A file name alone is in the game's folder.");
     case CoreMessageCode::SettingNotUtf8: return CoreMessages::tr("'%1' isn't valid UTF-8 text.");
     case CoreMessageCode::SettingNeedsValue: return CoreMessages::tr("'%1' needs a value.");
     case CoreMessageCode::SettingFileNotFullPath: return CoreMessages::tr("'%1': the file's path, %2, isn't a full path.");

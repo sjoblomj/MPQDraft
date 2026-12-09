@@ -171,6 +171,14 @@
         <translation>&apos;%1&apos;: 파일은 %2 파일이어야 합니다.</translation>
     </message>
     <message>
+        <source>&apos;%1&apos;: there&apos;s no folder %2 to write the file in.</source>
+        <translation>&apos;%1&apos;: 파일을 쓸 폴더 %2이(가) 없습니다.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; is in a folder, %2, which players&apos; computers may not have. A file name alone is in the game&apos;s folder.</source>
+        <translation>&apos;%1&apos;은(는) 플레이어의 컴퓨터에 없을 수도 있는 폴더 %2에 있습니다. 폴더 없이 파일 이름만 쓰면 게임 폴더에 있게 됩니다.</translation>
+    </message>
+    <message>
         <source>The SEMPQ can&apos;t be saved over its MPQ: %1</source>
         <translation>SEMPQ를 자신의 MPQ 위에 저장할 수 없습니다: %1</translation>
     </message>

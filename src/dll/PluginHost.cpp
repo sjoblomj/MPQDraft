@@ -224,8 +224,8 @@ static std::string ReadWholeFile(IN LPCSTR lpszPath)
 	return text;
 }
 
-// Finds the values of a plugin's settings from the modules MPQDraft gave it, as PluginSettings.h describes. Settings without one get their defaults.
-void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, OUT PLUGINSETTINGS &found)
+// Finds the values of a plugin's settings from the modules MPQDraft gave it, as PluginSettings.h describes. Settings without one get their defaults. A file the plugin writes is in the folder of the game's program, targetPath, in UTF-8, unless it's a full path.
+void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN const std::vector<PluginSetting> &declared, IN const std::string &targetPath, OUT PLUGINSETTINGS &found)
 {
 	char szFileName[MPQDRAFT_MAX_PATH] = "";
 	std::map<std::string, std::string> given;
@@ -243,6 +243,8 @@ void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN con
 		}
 		else if (given.count(declared[i].name))
 			value = given[declared[i].name];
+		if (declared[i].type == PluginSetting::Output)
+			value = ResolveOutputSetting(value, targetPath);
 		found.values.push_back(std::make_pair(declared[i].name, value));
 	}
 
@@ -335,7 +337,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.cbPluginInfo = sizeof(MPQDRAFTPLUGININFO2);
 			lpServer2->server.lpPlugins = g_plugins.pluginInfos.empty() ? NULL : &g_plugins.pluginInfos[0];
 			PLUGINSETTINGS &settings = g_plugins.PluginSettings2[g_plugins.nNumPlugins];
-			FindPluginSettings(g_plugins.PluginServer, lpModules[iCurAuxModule].dwComponentID, g_plugins.pluginTexts[g_plugins.nNumPlugins].settings, settings);
+			FindPluginSettings(g_plugins.PluginServer, lpModules[iCurAuxModule].dwComponentID, g_plugins.pluginTexts[g_plugins.nNumPlugins].settings, g_plugins.targetPath, settings);
 			lpServer2->server.nSettings = (DWORD)settings.settings.size();
 			lpServer2->server.cbSetting = sizeof(MPQDRAFTSETTING2);
 			lpServer2->server.lpSettings = settings.settings.empty() ? NULL : &settings.settings[0];

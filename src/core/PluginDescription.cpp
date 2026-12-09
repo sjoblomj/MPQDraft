@@ -281,6 +281,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 		else if (value == "text") setting.type = PluginSetting::Text;
 		else if (value == "bool") setting.type = PluginSetting::Bool;
 		else if (value == "choice") setting.type = PluginSetting::Choice;
+		else if (value == "output") setting.type = PluginSetting::Output;
 		else
 		{
 			error = where + " has the type '" + value + "', which this version of MPQDraft doesn't know.";
@@ -355,9 +356,9 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 		error = where + " has no 'label'.";
 		return false;
 	}
-	if (!setting.extensions.empty() && setting.type != PluginSetting::File)
+	if (!setting.extensions.empty() && setting.type != PluginSetting::File && setting.type != PluginSetting::Output)
 	{
-		error = where + " has 'extensions', which only file settings can have.";
+		error = where + " has 'extensions', which only file and output settings can have.";
 		return false;
 	}
 	if (!setting.choices.empty() && setting.type != PluginSetting::Choice)
@@ -382,8 +383,9 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 			error = where + " is yes or no, which always has a value, so it can't have 'required'.";
 			return false;
 		}
-		bool bDefault = false;
-		if (seen.count("default") && !parseYesNo(setting.defaultValue, bDefault))
+		// Also as the plugin is given it, "1" or "0"
+		bool bDefault = setting.defaultValue == "1";
+		if (seen.count("default") && setting.defaultValue != "1" && setting.defaultValue != "0" && !parseYesNo(setting.defaultValue, bDefault))
 		{
 			error = where + " gives 'default' as '" + setting.defaultValue + "', rather than 'yes' or 'no'.";
 			return false;
@@ -409,6 +411,7 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 		break;
 	}
 	case PluginSetting::Text:
+	case PluginSetting::Output:
 		break;
 	}
 	return true;

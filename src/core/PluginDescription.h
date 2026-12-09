@@ -51,7 +51,7 @@ struct PluginSettingChoice
 // A setting a plugin declares in its description, which MPQDraft shows the user
 struct PluginSetting
 {
-	enum Type { File, Text, Bool, Choice };
+	enum Type { File, Text, Bool, Choice, Output };
 
 	std::string name;           // Lower-case letters, digits and '_', starting with a letter
 	Type type = Text;
@@ -60,7 +60,7 @@ struct PluginSetting
 	bool required = false;      // Never for Bool
 	std::string defaultValue;   // "1" or "0" for Bool, which always has one. Empty if none, and always for File.
 	std::vector<PluginSettingChoice> choices;  // For Choice, in order
-	std::vector<std::string> extensions;       // For File, such as "mpq". Empty for any file.
+	std::vector<std::string> extensions;       // For File and Output, such as "mpq". Empty for any file.
 	PluginTranslations labels, descriptions;
 };
 

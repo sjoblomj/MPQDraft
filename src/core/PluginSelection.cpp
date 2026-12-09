@@ -104,6 +104,32 @@ bool PluginManager::checkReadiness(const ReadinessInput &input, std::vector<Read
         if (!resolveSettings(input.plugins[i], given == input.settings.end() ? SettingValues() : given->second, settingValues, messages)) {
             continue;
         }
+        // A file the plugin writes is in the game's folder, unless it's a SEMPQ's, which is
+        // for the players' folders. Its folder must be there, and players' computers may
+        // not have one named.
+        bool bOutputUsable = true;
+        for (size_t iSetting = 0; iSetting < settingValues.size() && iSetting < info->description.settings.size(); iSetting++) {
+            const PluginSetting &setting = info->description.settings[iSetting];
+            std::string &value = settingValues[iSetting].second;
+            if (setting.type != PluginSetting::Output || !OutputSettingHasFolder(value)) {
+                value = setting.type == PluginSetting::Output && !input.forSEMPQ ? ResolveOutputSetting(value, targetPath) : value;
+                continue;
+            }
+            if (input.forSEMPQ) {
+                messages.push_back({info->strPluginName, false, CoreMessage(CoreMessageCode::SettingOutputFolderInSEMPQ, {setting.label, value})});
+                continue;
+            }
+            value = ResolveOutputSetting(value, targetPath);
+            const std::string folder = value.substr(0, value.find_last_of("\\/"));
+            if (!folder.empty() && !folderExistsUtf8(folder)) {
+                messages.push_back({info->strPluginName, true, CoreMessage(CoreMessageCode::SettingOutputFolderMissing, {setting.label, folder})});
+                bOutputUsable = false;
+            }
+        }
+        if (!bOutputUsable) {
+            continue;
+        }
+
         std::vector<MPQDRAFTSETTING2> settings;
         for (const auto &value : settingValues) {
             settings.push_back({value.first.c_str(), value.second.c_str()});

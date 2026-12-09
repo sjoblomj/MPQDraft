@@ -36,3 +36,22 @@ std::map<std::string, std::string> ParseSettingValues(const std::string &text)
 	}
 	return values;
 }
+
+bool OutputSettingHasFolder(const std::string &value)
+{
+	return value.find_first_of("\\/:") != std::string::npos;
+}
+
+// A full path: with a drive, as C:\ or C:, or from the root of one, as \folder or \\server
+static bool IsFullOutputPath(const std::string &value)
+{
+	return (value.size() >= 2 && value[1] == ':') || (!value.empty() && (value[0] == '\\' || value[0] == '/'));
+}
+
+std::string ResolveOutputSetting(const std::string &value, const std::string &targetPath)
+{
+	const size_t slash = targetPath.find_last_of("\\/");
+	if (value.empty() || IsFullOutputPath(value) || slash == std::string::npos)
+		return value;
+	return targetPath.substr(0, slash + 1) + value;
+}

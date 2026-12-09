@@ -44,7 +44,10 @@ PluginSettingsDialog::PluginSettingsDialog(const QString &pluginName, const std:
         QWidget *editor = nullptr;
         QWidget *row = nullptr;
         switch (setting.type) {
-        case PluginSetting::File: {
+        case PluginSetting::File:
+        case PluginSetting::Output: {
+            // A file the plugin writes may not be there yet, and may be in the game's folder, by its name alone
+            const bool output = setting.type == PluginSetting::Output;
             QLineEdit *edit = new QLineEdit(QDir::toNativeSeparators(value), this);
             QPushButton *browse = new QPushButton(tr("Browse..."), this);
             QStringList patterns;
@@ -53,9 +56,11 @@ PluginSettingsDialog::PluginSettingsDialog(const QString &pluginName, const std:
             }
             const QString filter = patterns.isEmpty() ? tr("All Files (*.*)")
                 : tr("%1 (%2)").arg(QString::fromStdString(setting.label), patterns.join(' '));
-            connect(browse, &QPushButton::clicked, this, [this, edit, filter]() {
+            connect(browse, &QPushButton::clicked, this, [this, edit, filter, output]() {
                 const QString start = edit->text().isEmpty() ? QString() : QFileInfo(edit->text()).absolutePath();
-                const QString file = QFileDialog::getOpenFileName(this, tr("Choose a File"), start, filter);
+                const QString file = output
+                    ? QFileDialog::getSaveFileName(this, tr("Choose a File"), start, filter, nullptr, QFileDialog::DontConfirmOverwrite)
+                    : QFileDialog::getOpenFileName(this, tr("Choose a File"), start, filter);
                 if (!file.isEmpty()) {
                     edit->setText(QDir::toNativeSeparators(file));
                 }
@@ -131,6 +136,9 @@ PluginManager::SettingValues PluginSettingsDialog::values() const
         }
         case PluginSetting::Text:
             value = static_cast<QLineEdit *>(editors[i])->text();
+            break;
+        case PluginSetting::Output:
+            value = static_cast<QLineEdit *>(editors[i])->text().trimmed();
             break;
         case PluginSetting::Bool:
             value = static_cast<QCheckBox *>(editors[i])->isChecked() ? "1" : "0";

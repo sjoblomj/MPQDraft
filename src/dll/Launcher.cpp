@@ -173,7 +173,7 @@ static BOOL PrepareGame(IN const MPQDRAFTPATCHCONTEXT *lpContext, IN LPCSTR lpsz
 		const DWORD iModule = plugins[i].iModule;
 		const PLUGINTEXT &text = texts[plugins[i].iText];
 		PLUGINSETTINGS settings;
-		FindPluginSettings(server, lpModules[iModule].dwComponentID, text.settings, settings);
+		FindPluginSettings(server, lpModules[iModule].dwComponentID, text.settings, target, settings);
 
 		LAUNCHENTRY entry;
 		memset(&entry.launch, 0, sizeof(entry.launch));

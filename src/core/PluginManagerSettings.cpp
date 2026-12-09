@@ -30,6 +30,8 @@ using namespace PluginManagerDetail;
 
 // Checks a file setting's value, which isn't empty. Returns an empty string if
 // it's fine, or else what's wrong.
+static CoreMessage checkSettingExtension(const PluginSetting &setting, const std::string &value);
+
 static CoreMessage checkSettingFile(const PluginSetting &setting, const std::string &value) {
     const std::string &where = setting.label;
     if (isRelativePathUtf8(value)) {
@@ -43,6 +45,12 @@ static CoreMessage checkSettingFile(const PluginSetting &setting, const std::str
     if (!utf8ToAnsi(value, ansi)) {
         return CoreMessage(CoreMessageCode::SettingFileNameUnusable, {where, value});
     }
+    return checkSettingExtension(setting, value);
+}
+
+// Whether a file setting's value has one of the extensions the setting allows
+static CoreMessage checkSettingExtension(const PluginSetting &setting, const std::string &value) {
+    const std::string &where = setting.label;
     if (setting.extensions.empty()) {
         return CoreMessage();
     }
@@ -255,10 +263,16 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
             }
             break;
         case PluginSetting::Text:
+        case PluginSetting::Output:
             if (text.find_first_of("\r\n") != std::string::npos) {
                 fail(CoreMessage(CoreMessageCode::SettingNotOneLine, {setting.label}));
             } else if (!IsValidUtf8(text)) {
                 fail(CoreMessage(CoreMessageCode::SettingNotUtf8, {setting.label}));
+            } else if (setting.type == PluginSetting::Output && !text.empty()) {
+                const CoreMessage problem = checkSettingExtension(setting, text);
+                if (!problem.empty()) {
+                    fail(problem);
+                }
             }
             break;
         case PluginSetting::File:

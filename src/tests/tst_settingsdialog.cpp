@@ -28,7 +28,8 @@ private:
 			"[setting player]\ntype=text\nlabel=Player\ndefault=Raynor\n"
 			"[setting fast]\ntype=bool\nlabel=Fast\n"
 			"[setting quality]\ntype=choice\nlabel=Quality\nchoice.low=Low\nchoice.high=High\ndefault=high\n"
-			"[setting colour]\ntype=choice\nlabel=Colour\nchoice.red=Red\n", 99999999, description, error))
+			"[setting colour]\ntype=choice\nlabel=Colour\nchoice.red=Red\n"
+			"[setting log]\ntype=output\nlabel=Log\ndefault=a.log\n", 99999999, description, error))
 			qFatal("%s", error.c_str());
 		return description.settings;
 	}
@@ -64,6 +65,15 @@ private slots:
 		PluginSettingsDialog dialog("A", settings(), {{"mod_file", "mods/mod.mpq"}}, nullptr);
 		QCOMPARE(QString::fromStdString(dialog.values().at("mod_file")),
 			QDir::toNativeSeparators(QDir::current().absoluteFilePath("mods/mod.mpq")));
+	}
+
+	// A name without a folder is in the game's folder, which the dialog doesn't know
+	void anOutputFileIsKeptAsGiven()
+	{
+		PluginSettingsDialog dialog("A", settings(), {}, nullptr);
+		QCOMPARE(QString::fromStdString(dialog.values().at("log")), QString("a.log"));
+		PluginSettingsDialog given("A", settings(), {{"log", " logs\\b.log "}}, nullptr);
+		QCOMPARE(QString::fromStdString(given.values().at("log")), QString("logs\\b.log"));
 	}
 
 	void valuesAreShownAsTheUserKnowsThem()

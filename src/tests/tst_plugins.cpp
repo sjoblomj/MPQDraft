@@ -1370,6 +1370,110 @@ private slots:
 		QVERIFY(!settingsToldWith({{"mod_file", existingFile(dir, "MOD.SCX").toStdString()}}).startsWith("("));
 	}
 
+	// --- Output settings, a file the plugin writes ---------------------------
+
+	static std::string relatedPluginPath()
+	{
+		return pluginPath("TestPluginRelated.dll");
+	}
+
+	// Asks TestPluginRelated if it's ready with its output setting at this value, for this program
+	static QString outputToldWith(const std::string& value, const std::string& program, bool bSEMPQ,
+		bool* lpbReady, std::vector<PluginManager::ReadinessMessage>* lpMessages)
+	{
+		Report report;
+		PluginManager manager;
+		CoreMessage errorMessage;
+		if (!manager.addPlugin(relatedPluginPath(), errorMessage))
+			qFatal("Could not add the plugin: %s", errorMessage.text().c_str());
+		PluginManager::ReadinessInput input = readinessFor({relatedPluginPath()});
+		input.targetPath = program;
+		input.forSEMPQ = bSEMPQ;
+		input.settings[relatedPluginPath()] = {{"log", value}};
+		*lpbReady = manager.checkReadiness(input, *lpMessages);
+		return report.value("ready.settings");
+	}
+
+	void anOutputFileWithoutAFolderIsInTheGamesFolder()
+	{
+		QCOMPARE(QString::fromStdString(ResolveOutputSetting("a.log", "C:\\Games\\StarCraft.exe")), QString("C:\\Games\\a.log"));
+		QCOMPARE(QString::fromStdString(ResolveOutputSetting("logs\\a.log", "C:\\Games\\StarCraft.exe")), QString("C:\\Games\\logs\\a.log"));
+		QCOMPARE(QString::fromStdString(ResolveOutputSetting("D:\\a.log", "C:\\Games\\StarCraft.exe")), QString("D:\\a.log"));
+		QCOMPARE(QString::fromStdString(ResolveOutputSetting("\\\\server\\a.log", "C:\\Games\\StarCraft.exe")), QString("\\\\server\\a.log"));
+		QCOMPARE(QString::fromStdString(ResolveOutputSetting("", "C:\\Games\\StarCraft.exe")), QString(""));
+		// Where the game isn't known, it's as given
+		QCOMPARE(QString::fromStdString(ResolveOutputSetting("a.log", "")), QString("a.log"));
+	}
+
+	void aPluginIsToldItsOutputFileInTheGamesFolder()
+	{
+		QTemporaryDir dir;
+		const QString game = QDir::toNativeSeparators(dir.filePath("Game.exe"));
+		bool bReady = false;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QCOMPARE(outputToldWith("related.log", game.toStdString(), false, &bReady, &messages),
+			"log=" + QDir::toNativeSeparators(dir.filePath("related.log")));
+		QVERIFY(bReady);
+		QVERIFY(messages.empty());
+	}
+
+	// Rather than in the game, after it has started
+	void anOutputFilesFolderMustExist()
+	{
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		outputToldWith("C:\\No such folder\\related.log", "C:\\Games\\Game.exe", false, &bReady, &messages);
+		QVERIFY(!bReady);
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY2(QString::fromStdString(messages[0].text.text()).contains("Log"), messages[0].text.text().c_str());
+		QVERIFY2(QString::fromStdString(messages[0].text.text()).contains("No such folder"), messages[0].text.text().c_str());
+	}
+
+	void anOutputFileMustHaveOneOfTheExtensionsGiven()
+	{
+		bool bReady = true;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		outputToldWith("related.txt", "C:\\Games\\Game.exe", false, &bReady, &messages);
+		QVERIFY(!bReady);
+		QVERIFY2(QString::fromStdString(messages.at(0).text.text()).contains(".log"), messages.at(0).text.text().c_str());
+	}
+
+	// Players' computers may not have the folder, which MpqFileLister warned of itself
+	void aSEMPQsOutputFileWithAFolderIsWarnedOf()
+	{
+		bool bReady = false;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QCOMPARE(outputToldWith("C:\\Logs\\related.log", "", true, &bReady, &messages), QString("log=C:\\Logs\\related.log"));
+		QVERIFY(bReady);
+		QCOMPARE((int)messages.size(), 1);
+		QVERIFY(!messages[0].error);
+		QVERIFY2(QString::fromStdString(messages[0].text.text()).contains("Log"), messages[0].text.text().c_str());
+	}
+
+	// The game's folder is the player's, so it's given as it is
+	void aSEMPQsOutputFileWithoutAFolderIsAsGiven()
+	{
+		bool bReady = false;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QCOMPARE(outputToldWith("related.log", "C:\\Games\\Game.exe", true, &bReady, &messages), QString("log=related.log"));
+		QVERIFY(bReady);
+		QVERIFY(messages.empty());
+	}
+
+	// It's written, not read, so it isn't packed into SEMPQs
+	void anOutputFileIsntAModule()
+	{
+		QTemporaryDir temp;
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(relatedPluginPath(), errorMessage));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QVERIFY2(manager.getSettingModules(relatedPluginPath(), {{"log", "related.log"}},
+			QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage), errorMessage.text().c_str());
+		QCOMPARE((int)modules.size(), 1);
+		QCOMPARE(readFile(modules[0].szModuleFileName), QString("log=related.log\n"));
+	}
+
 	void aRequiredSettingNeedsAValue()
 	{
 		bool bReady = true;

@@ -796,6 +796,18 @@ private slots:
 		QCOMPARE(run.value("game.settings"), QString("mod_file=|player=Raynor|fast=0|quality=high"));
 	}
 
+	// A file a plugin writes, given without a folder, is in the game's folder
+	void anOutputSettingInTheGameIsInTheGamesFolder()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
+			{besideTests("TestPlugin2.dll"), besideTests("TestPluginRelated.dll")});
+		QVERIFY(run.bFinished);
+		const QStringList settings = run.report.values("game.settings");
+		QVERIFY2(settings.size() == 2, qPrintable(settings.join(" / ")));
+		QVERIFY2(settings.filter("log=").size() == 1 && settings.filter("log=").first().endsWith("\\full\\related.log")
+			&& QDir::isAbsolutePath(settings.filter("log=").first().mid(4)), qPrintable(settings.join(" / ")));
+	}
+
 	// A plugin may ship a DLL of its own beside it, which the game's folder doesn't have
 	void aPluginsOwnDLLsAreFoundBesideIt()
 	{

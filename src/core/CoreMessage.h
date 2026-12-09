@@ -67,6 +67,8 @@
 	X(SettingFileMissing, "'%1': there's no file %2.") \
 	X(SettingFileNameUnusable, "'%1': the file %2 has a name that can't be used with this computer's language settings.") \
 	X(SettingFileWrongType, "'%1': the file must be a %2 file.") \
+	X(SettingOutputFolderMissing, "'%1': there's no folder %2 to write the file in.") \
+	X(SettingOutputFolderInSEMPQ, "'%1' is in a folder, %2, which players' computers may not have. A file name alone is in the game's folder.") \
 	/* SEMPQs */ \
 	X(SEMPQOverItsMPQ, "The SEMPQ can't be saved over its MPQ: %1") \
 	X(SEMPQOverItsIcon, "The SEMPQ can't be saved over its icon: %1") \

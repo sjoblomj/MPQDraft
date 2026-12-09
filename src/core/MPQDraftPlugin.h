@@ -813,16 +813,23 @@ MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlu
 	  - text: A line of text.
 	  - bool: Yes or no.
 	  - choice: One of the choices the plugin gives.
+	  - output: A file the plugin writes, such as a log, which needn't
+	    exist yet. A file name alone, or a path that isn't a full path, is
+	    in the folder of the game's program. MPQDraft checks, before the
+	    game starts, that a folder it names exists, and warns of one when a
+	    SEMPQ is made, as players' computers may not have it. It isn't
+	    packed into SEMPQs.
 	label: Required. Shown to the user.
 	description: Optional, shown to the user as help.
 	required: "yes" if the user must give a value, or "no", which is the
 	default. Not for bool settings, which always have a value.
 	default: Optional. The value the setting starts with: the text for text
-	settings, "yes" or "no" for bool settings, which are otherwise "no",
-	and the name of one of the choices for choice settings. Not for file
-	settings.
-	extensions: For file settings only. The extensions of the files the user
-	may choose, without the '.', separated by commas. Without it, any file.
+	and output settings, "yes" or "no" for bool settings, which are
+	otherwise "no", or "1" or "0", as the plugin is given them, and the name
+	of one of the choices for choice settings. Not for file settings.
+	extensions: For file and output settings only. The extensions of the
+	files the user may choose, without the '.', separated by commas.
+	Without it, any file.
 	choice.<name>: For choice settings, which need at least one. The label
 	of a choice, shown to the user, in the order given. The name is what
 	the plugin is given, and follows the rules of setting names.
@@ -1254,8 +1261,11 @@ struct MPQDRAFTPLUGININFO2
 	value depends on the setting's type:
 	  - file: The file's full path, or "" if none was chosen
 	  - text: The text, on one line, which may be ""
-	  - bool: "1" for yes, or "0" for no
+	  - bool: "1" for yes, or "0" for no, not "yes" or "no"
 	  - choice: The name of the chosen choice, or "" if none was chosen
+	  - output: The file's full path, in the game's folder unless one was
+	    given, or "" if none was chosen. In CheckReady when a SEMPQ is
+	    made, it's as given, as the game's folder is the players'.
 	A required setting is never "". MPQDraft checks the values before the
 	plugin is told them: that files exist and have one of the extensions
 	given, and that choices are among those given.

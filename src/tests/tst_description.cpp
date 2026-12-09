@@ -210,6 +210,30 @@ private slots:
 		QVERIFY(!setting.required);
 	}
 
+	// A file the plugin writes, such as a log, which ThunderGraft and
+	// MpqFileLister had to make a text setting
+	void anOutputSettingIsRead()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n[setting log]\ntype=output\nlabel=Log\ndefault=example.log\nextensions=log,txt\n", description, error), error.c_str());
+		const PluginSetting &setting = description.settings.at(0);
+		QCOMPARE(setting.type, PluginSetting::Output);
+		QCOMPARE(QString::fromStdString(setting.defaultValue), QString("example.log"));
+		QCOMPARE((int)setting.extensions.size(), 2);
+	}
+
+	// As plugins get it, which was easy to write by mistake
+	void aYesNoDefaultCanBeGivenAsPluginsGetIt()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n[setting fast]\ntype=bool\nlabel=Fast\ndefault=1\n", description, error), error.c_str());
+		QCOMPARE(QString::fromStdString(description.settings.at(0).defaultValue), QString("1"));
+		QVERIFY2(parse("id=a\nname=Example\n[setting fast]\ntype=bool\nlabel=Fast\ndefault=0\n", description, error), error.c_str());
+		QCOMPARE(QString::fromStdString(description.settings.at(0).defaultValue), QString("0"));
+	}
+
 	// Plugins are given "1" or "0"
 	void aYesNoSettingIsRead()
 	{

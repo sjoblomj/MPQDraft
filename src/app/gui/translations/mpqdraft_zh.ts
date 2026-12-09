@@ -171,6 +171,14 @@
         <translation>“%1”：文件必须是 %2 文件。</translation>
     </message>
     <message>
+        <source>&apos;%1&apos;: there&apos;s no folder %2 to write the file in.</source>
+        <translation>“%1”：没有用于写入文件的文件夹 %2。</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; is in a folder, %2, which players&apos; computers may not have. A file name alone is in the game&apos;s folder.</source>
+        <translation>“%1”位于文件夹 %2 中，玩家的电脑上可能没有该文件夹。只写文件名时，文件位于游戏的文件夹中。</translation>
+    </message>
+    <message>
         <source>The SEMPQ can&apos;t be saved over its MPQ: %1</source>
         <translation>不能用 SEMPQ 覆盖它自己的 MPQ：%1</translation>
     </message>

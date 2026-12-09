@@ -171,6 +171,14 @@
         <translation>&apos;%1&apos;: filen måste vara en %2-fil.</translation>
     </message>
     <message>
+        <source>&apos;%1&apos;: there&apos;s no folder %2 to write the file in.</source>
+        <translation>&apos;%1&apos;: det finns ingen mapp %2 att skriva filen i.</translation>
+    </message>
+    <message>
+        <source>&apos;%1&apos; is in a folder, %2, which players&apos; computers may not have. A file name alone is in the game&apos;s folder.</source>
+        <translation>&apos;%1&apos; ligger i en mapp, %2, som spelarnas datorer kanske inte har. Ett filnamn utan mapp ligger i spelets mapp.</translation>
+    </message>
+    <message>
         <source>The SEMPQ can&apos;t be saved over its MPQ: %1</source>
         <translation>SEMPQ:n kan inte sparas över sin egen MPQ: %1</translation>
     </message>

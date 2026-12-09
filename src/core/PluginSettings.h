@@ -39,4 +39,13 @@ std::string FormatSettingValues(const std::vector<std::pair<std::string, std::st
 // Reads the values module's text. Lines without a '=' are skipped.
 std::map<std::string, std::string> ParseSettingValues(const std::string &text);
 
+// Whether an output setting's value names a folder, rather than being a file
+// name alone
+bool OutputSettingHasFolder(const std::string &value);
+
+// Where an output setting's file is: a value that isn't a full path is in the
+// folder of the game's program, targetPath. Both are in UTF-8. Without a
+// targetPath, or a value, the value is as given.
+std::string ResolveOutputSetting(const std::string &value, const std::string &targetPath);
+
 #endif // PLUGINSETTINGS_H
