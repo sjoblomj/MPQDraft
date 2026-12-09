@@ -545,6 +545,18 @@
 
 %1</translation>
     </message>
+    <message>
+        <source>The plugins warned of this in the game:
+
+%1</source>
+        <translation>插件在游戏中发出了以下警告：
+
+%1</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>插件警告</translation>
+    </message>
 </context>
 <context>
     <name>PluginPage</name>

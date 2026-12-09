@@ -96,12 +96,13 @@ std::vector<GameReport> readGameReports(const std::string& path)
 	return parseGameReports(readGameReportFile(path));
 }
 
-std::string describeGameErrors(const std::vector<GameReport>& reports)
+// The reports of one severity, one on each line as "<plugin's name>: <message>"
+static std::string describeReports(const std::vector<GameReport>& reports, unsigned int severity)
 {
 	std::string description;
 	for (size_t i = 0; i < reports.size(); i++)
 	{
-		if (reports[i].severity != MPQDRAFT_REPORT_ERROR)
+		if (reports[i].severity != severity)
 			continue;
 		if (!description.empty())
 			description += "\n";
@@ -110,6 +111,11 @@ std::string describeGameErrors(const std::vector<GameReport>& reports)
 		description += reports[i].message;
 	}
 	return description;
+}
+
+std::string describeGameErrors(const std::vector<GameReport>& reports)
+{
+	return describeReports(reports, MPQDRAFT_REPORT_ERROR);
 }
 
 std::string describeOwnErrors(const std::vector<GameReport>& reports)
@@ -136,6 +142,17 @@ std::string describePluginErrors(const std::vector<GameReport>& reports)
 			plugins.push_back(reports[i]);
 	}
 	return describeGameErrors(plugins);
+}
+
+std::string describePluginWarnings(const std::vector<GameReport>& reports)
+{
+	std::vector<GameReport> plugins;
+	for (size_t i = 0; i < reports.size(); i++)
+	{
+		if (!reports[i].plugin.empty())
+			plugins.push_back(reports[i]);
+	}
+	return describeReports(plugins, MPQDRAFT_REPORT_WARNING);
 }
 
 const char* const GAME_NOTE_PATCHED = "#patched";

@@ -57,6 +57,9 @@ std::string describeGameErrors(const std::vector<GameReport>& reports);
 std::string describeOwnErrors(const std::vector<GameReport>& reports);
 std::string describePluginErrors(const std::vector<GameReport>& reports);
 
+// The plugins' warnings, as describeGameErrors gives errors, or an empty string
+std::string describePluginWarnings(const std::vector<GameReport>& reports);
+
 // Besides reports, the patcher notes in the file how the patch went, on lines
 // that aren't reports, which parseGameReports skips:
 //   "#patched"  The game was patched: the process the MPQs and plugins are for

@@ -389,13 +389,18 @@ void MainWindow::openPatchWizard(const DroppedFiles &files)
     wizard.exec();
 
     // If the wizard started a game, MPQDraft stays out of the way, with nothing on screen, until it has ended
-    const QString problem = wizard.waitForGame();
+    QString warnings;
+    const QString problem = wizard.waitForGame(&warnings);
 
     // Show main window again after wizard closes
     this->show();
 
+    // The plugins' warnings, such as parts of a mod they skipped, which the command line prints too
+    const QString warned = PatchWizard::tr("The plugins warned of this in the game:\n\n%1").arg(warnings);
     if (!problem.isEmpty()) {
-        QMessageBox::critical(this, PatchWizard::tr("Error"), problem);
+        QMessageBox::critical(this, PatchWizard::tr("Error"), warnings.isEmpty() ? problem : problem + "\n\n" + warned);
+    } else if (!warnings.isEmpty()) {
+        QMessageBox::warning(this, PatchWizard::tr("Plugin Warnings"), warned);
     }
 }
 

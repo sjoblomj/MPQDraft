@@ -182,6 +182,16 @@ private slots:
 		QCOMPARE(describePluginErrors({reports[0], reports[4]}), std::string());
 	}
 
+	// For the wizard, which used to show none of them, and only the plugins', as
+	// MPQDraft's own warnings are for its log
+	void thePluginsWarningsAreDescribedOnTheirOwn()
+	{
+		const std::vector<GameReport> reports = {{MPQDRAFT_REPORT_WARNING, "A", "Old version"}, {MPQDRAFT_REPORT_ERROR, "A", "Broken"},
+			{MPQDRAFT_REPORT_WARNING, "", "Careful"}, {MPQDRAFT_REPORT_INFO, "B", "Started"}, {MPQDRAFT_REPORT_WARNING, "B", "Skipped\ntwo"}};
+		QCOMPARE(describePluginWarnings(reports), std::string("A: Old version\nB: Skipped\ntwo"));
+		QCOMPARE(describePluginWarnings({reports[1], reports[2], reports[3]}), std::string());
+	}
+
 	// The patcher's notes on how the patch went are in the file too, and aren't reports
 	void thePatchersNotesAreNotReports()
 	{

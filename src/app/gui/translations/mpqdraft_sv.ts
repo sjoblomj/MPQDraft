@@ -545,6 +545,18 @@
 
 %1</translation>
     </message>
+    <message>
+        <source>The plugins warned of this in the game:
+
+%1</source>
+        <translation>Insticksmodulerna varnade för detta i spelet:
+
+%1</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>Varningar från insticksmoduler</translation>
+    </message>
 </context>
 <context>
     <name>PluginPage</name>

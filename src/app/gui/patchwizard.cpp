@@ -686,9 +686,12 @@ void PatchWizard::accept()
     QDialog::done(QDialog::Accepted);
 }
 
-QString PatchWizard::waitForGame()
+QString PatchWizard::waitForGame(QString *warnings)
 {
     QString problem;
+    if (warnings) {
+        warnings->clear();
+    }
     if (!runningGame) {
         return problem;
     }
@@ -703,8 +706,11 @@ QString PatchWizard::waitForGame()
     }
     game->waiter->wait();
 
-    // Why the patch failed, if it did, is among what was reported
+    // Why the patch failed, if it did, is among what was reported, and so are the plugins' warnings
     problem = describePatchProblem(game->launcher);
+    if (warnings) {
+        *warnings = QString::fromUtf8(describePluginWarnings(game->launcher.reports()).c_str());
+    }
     if (!problem.isEmpty()) {
         qDebug("Problems in the game: %s", qPrintable(problem));
     }

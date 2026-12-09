@@ -545,6 +545,18 @@
 
 %1</translation>
     </message>
+    <message>
+        <source>The plugins warned of this in the game:
+
+%1</source>
+        <translation>플러그인이 게임에서 다음을 경고했습니다:
+
+%1</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>플러그인 경고</translation>
+    </message>
 </context>
 <context>
     <name>PluginPage</name>

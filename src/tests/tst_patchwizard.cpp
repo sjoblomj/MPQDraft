@@ -270,9 +270,14 @@ private slots:
 		PatchWizard wizard;
 		QVERIFY(goToTheLastPage(wizard));
 		wizard.accept();
-		const QString problem = wizard.waitForGame();
+		QString warnings;
+		const QString problem = wizard.waitForGame(&warnings);
 		QVERIFY2(problem.contains("Missing file"), qPrintable(problem));
 		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+		// Its warnings too, which used to be seen only on the command line
+		QVERIFY2(warnings.contains("Old version"), qPrintable(warnings));
+		QVERIFY2(!warnings.contains("Started"), qPrintable(warnings));
+		QVERIFY2(!problem.contains("Old version"), qPrintable(problem));
 	}
 
 	// The wizard's copy of the patcher DLL, one for each game started, is deleted once the game has ended

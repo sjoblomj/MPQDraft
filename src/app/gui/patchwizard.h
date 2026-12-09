@@ -133,8 +133,9 @@ public:
     // If the wizard has started a game, waits until it has ended, with
     // MPQDraft's windows free to respond meanwhile. Returns what the user
     // should be told went wrong in the game, or nothing. Returns at once, with
-    // nothing, if no game is running.
-    QString waitForGame();
+    // nothing, if no game is running. warnings, if given, gets the warnings
+    // the plugins reported in the game, which aren't problems, or nothing.
+    QString waitForGame(QString *warnings = nullptr);
 
 private:
     PatchIntroPage *introPage;
