@@ -82,7 +82,7 @@ struct OPENMPQ
 struct MPQNOTICE
 {
 	DWORD dwThreadID;
-	DWORD dwChange;		// MPQDRAFT_MPQ_OPENED or MPQDRAFT_MPQ_CLOSED
+	DWORD dwChange;		// MPQDRAFT_MPQ_OPENED, MPQDRAFT_MPQ_CLOSING or MPQDRAFT_MPQ_CLOSED
 	OPENMPQ mpq;
 	DWORD dwPatchIndex;
 };
@@ -431,7 +431,7 @@ BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileNa
 BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN DWORD nArchivePriority, DWORD dwUnused, OUT HANDLE *lphChildArchive);
 void ShowPatchMPQError();
 BOOL LoadPatchMPQs();
-void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName);
+void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN const OPENMPQ &mpq, IN DWORD dwPatchIndex);
 BOOL WINAPI Server2GetOpenMPQs(IN const MPQDRAFTSERVER2 *lpServer, OUT MPQDRAFTMPQINFO2 *lpMPQs, IN DWORD cbMPQInfo, IN DWORD nMaxMPQs, OUT LPDWORD lpnMPQs);
 BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwMPQID, IN LPCSTR lpszFileName, OUT LPVOID lpBuffer, IN DWORD nBufferSize, OUT LPDWORD lpnFileSize);
 BOOL UnloadPatchMPQs();

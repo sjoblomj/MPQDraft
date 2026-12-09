@@ -1206,6 +1206,11 @@ struct MPQDRAFTMPQINFO2
 	// lowest priority, in the order given to CheckReady. Otherwise
 	// MPQDRAFT_NOT_A_PATCH_MPQ.
 	DWORD dwPatchIndex;
+	// hMPQ: Storm's handle for it, which the game uses, and which Storm's
+	// SFileGetFileArchive gives for a file read from it. So a plugin can
+	// tell which MPQ a file the game opened came from. Only valid while
+	// it's open. Plugins read it through ReadMPQFile, not with this.
+	HANDLE hMPQ;
 	// szFileName: What it was opened by: the path of a patch MPQ or one
 	// opened from a file or path, or the name inside another MPQ of one
 	// opened from there. Ends with a NULL within the array.
@@ -1495,11 +1500,16 @@ struct MPQDRAFTPLUGIN2
 	// OnMPQChange: Optional. Called in the game when one of the MPQs
 	// MPQDRAFTSERVER2::GetOpenMPQs lists opens or closes, so the plugin
 	// doesn't have to hook Storm itself.
-	//   dwChange [in] - MPQDRAFT_MPQ_OPENED or MPQDRAFT_MPQ_CLOSED
+	//   dwChange [in] - MPQDRAFT_MPQ_OPENED, MPQDRAFT_MPQ_CLOSING or
+	//   MPQDRAFT_MPQ_CLOSED
 	//   lpMPQ [in] - The MPQ, as GetOpenMPQs would give it. Only valid
 	//   during the call. Its ID is the one GetOpenMPQs gives while it's open.
-	// It's called after the MPQ has opened, when GetOpenMPQs lists it and
-	// ReadMPQFile can read it, or after it has closed, when neither can.
+	// It's called with MPQDRAFT_MPQ_OPENED after the MPQ has opened, when
+	// GetOpenMPQs lists it and ReadMPQFile can read it. When it closes,
+	// it's called with MPQDRAFT_MPQ_CLOSING before, when it can still be
+	// read, so the plugin can stop using what it read from it, and with
+	// MPQDRAFT_MPQ_CLOSED after, when it can't. If Storm then fails to close
+	// it, MPQDRAFT_MPQ_CLOSED isn't called, and it stays open.
 	//   - It's called on the thread that opened or closed the MPQ, mostly
 	//     one of the game's, which waits until every plugin has returned,
 	//     so be quick. Several threads may call it at once. MPQDraft holds
@@ -1508,15 +1518,17 @@ struct MPQDRAFTPLUGIN2
 	//     start, as GetOpenMPQs already lists them in InitializePlugin, nor
 	//     for MPQs that close as the game exits.
 	//   - When the game closes the last of its own MPQs, the patch MPQs
-	//     close too, and are told of after it. When the game opens one
-	//     again, the patch MPQs open first, and are told of before it.
+	//     close too, after it, and are told of after it, both as closing
+	//     and as closed. When the game opens one again, the patch MPQs
+	//     open first, and are told of before it.
 	//   - If the plugin opens or closes an MPQ through Storm here, it's
 	//     called again, for that MPQ, before the first call returns. The
 	//     other plugins are told of it once each has been told of the
 	//     first, so each is told of the changes in the order they happened.
 	//   - If a hook opens or closes an MPQ while MPQDraft holds its lock,
 	//     as in a hook on a function Storm calls, it's called once MPQDraft
-	//     has released it, after the hook has returned.
+	//     has released it, after the hook has returned. An MPQ closed so
+	//     has closed by the time the plugin is told it's closing.
 	// The plugins are called in the order they're loaded.
 	void (WINAPI *OnMPQChange)(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ);
 
@@ -1590,6 +1602,7 @@ struct MPQDRAFTPLUGIN2
 // What happened to an MPQ, for MPQDRAFTPLUGIN2::OnMPQChange
 #define MPQDRAFT_MPQ_OPENED 1
 #define MPQDRAFT_MPQ_CLOSED 2
+#define MPQDRAFT_MPQ_CLOSING 3
 
 // The size of the first version of MPQDRAFTPLUGIN2. Later versions only add
 // members after PrepareGame. A plugin built for the first version sets
@@ -1600,7 +1613,7 @@ struct MPQDRAFTPLUGIN2
 // with function pointers are only checked there.
 MPQDRAFT_CHECK(MPQDraftCheckHost2, MPQDRAFTHOST2_SIZE_V1 == 28);
 MPQDRAFT_CHECK(MPQDraftCheckModule2, sizeof(MPQDRAFTMODULE2) == 4 + MPQDRAFT_MAX_PATH_UTF8);
-MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + MPQDRAFT_MAX_PATH_UTF8);
+MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + sizeof(HANDLE) + MPQDRAFT_MAX_PATH_UTF8);
 #if defined(_WIN32) && !defined(_WIN64)
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);

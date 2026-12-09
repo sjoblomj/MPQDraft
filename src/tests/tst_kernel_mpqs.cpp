@@ -585,7 +585,8 @@ private slots:
 		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "open:" + other, "close"}, writeMod());
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.mpqchanges"),
-			QString("opened:file:1000:base.mpq:-=from-base|opened:file:1000:other.mpq:-=from-other|closed:file:1000:other.mpq:-=invalid"));
+			QString("opened:file:1000:base.mpq:-=from-base|opened:file:1000:other.mpq:-=from-other"
+				"|closing:file:1000:other.mpq:-=from-other|closed:file:1000:other.mpq:-=invalid"));
 	}
 
 	void thePatchMPQsClosingWithTheGamesLastAreToldAfterIt()
@@ -593,7 +594,8 @@ private slots:
 		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "close"}, writeMod());
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.mpqchanges"),
-			QString("opened:file:1000:base.mpq:-=from-base|closed:file:1000:base.mpq:-=invalid|closed:patch:10000:mod.mpq:0=invalid"));
+			QString("opened:file:1000:base.mpq:-=from-base|closing:file:1000:base.mpq:-=from-base|closing:patch:10000:mod.mpq:0=from-mod"
+				"|closed:file:1000:base.mpq:-=invalid|closed:patch:10000:mod.mpq:0=invalid"));
 	}
 
 	// The patch MPQs close in the reverse of the order they opened in
@@ -619,7 +621,8 @@ private slots:
 		const GameRun run = runWatchingMPQs({"open:" + writeBaseArchive(), "close", "open:" + writeBaseArchive()}, writeMod());
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.mpqchanges"),
-			QString("opened:file:1000:base.mpq:-=from-base|closed:file:1000:base.mpq:-=invalid|closed:patch:10000:mod.mpq:0=invalid"
+			QString("opened:file:1000:base.mpq:-=from-base|closing:file:1000:base.mpq:-=from-base|closing:patch:10000:mod.mpq:0=from-mod"
+				"|closed:file:1000:base.mpq:-=invalid|closed:patch:10000:mod.mpq:0=invalid"
 				"|opened:patch:10000:mod.mpq:0=from-mod|opened:file:1000:base.mpq:-=from-base"));
 	}
 

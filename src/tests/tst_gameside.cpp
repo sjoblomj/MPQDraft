@@ -110,6 +110,9 @@ class NoticePlugin : public CPlugin
 public:
 	QStringList notices;
 	bool bToldUnderLock = false;
+	// The handles it was given, and whether Storm still had each open when it was told
+	std::vector<HANDLE> handles;
+	std::vector<bool> stillOpen;
 
 	bool IsNewStyle() const override { return true; }
 	bool CanPatchExecutable(const std::string &, std::string &) override { return true; }
@@ -121,7 +124,10 @@ public:
 	void OnGameExit() override {}
 	void OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ) override
 	{
-		notices << QString("%1 %2").arg(dwChange == MPQDRAFT_MPQ_OPENED ? "opened" : "closed", QString::fromUtf8(lpMPQ->szFileName));
+		notices << QString("%1 %2").arg(dwChange == MPQDRAFT_MPQ_OPENED ? "opened" : dwChange == MPQDRAFT_MPQ_CLOSING ? "closing" : "closed",
+			QString::fromUtf8(lpMPQ->szFileName));
+		handles.push_back(lpMPQ->hMPQ);
+		stillOpen.push_back(openArchives.count(lpMPQ->hMPQ) != 0);
 		if (holdsDataLock())
 			bToldUnderLock = true;
 	}
@@ -435,12 +441,78 @@ private slots:
 		QVERIFY(plugin.notices.isEmpty());
 		LeaveCriticalSection(&g_csDataLock);
 
-		// The next of MPQDraft's hooks on this thread to release the lock tells it
+		// The next of MPQDraft's hooks on this thread to release the lock tells it,
+		// that it was closing too, though it has closed by then
 		QVERIFY(PatchCloseArchive(hMPQ));
 		g_plugins.nNumPlugins = 0;
 		g_plugins.pPlugins[0] = NULL;
-		QCOMPARE(plugin.notices, QStringList({"closed C:\\Plugin\\inner.mpq", "closed C:\\Game\\StarDat.mpq"}));
+		QCOMPARE(plugin.notices, QStringList({"closing C:\\Plugin\\inner.mpq", "closed C:\\Plugin\\inner.mpq",
+			"closing C:\\Game\\StarDat.mpq", "closed C:\\Game\\StarDat.mpq"}));
 		QVERIFY(!plugin.bToldUnderLock);
+	}
+
+	// ThunderGraft had to stop the music it read from an MPQ before the MPQ
+	// closed, and so hooked Storm itself
+	void aPluginIsToldBeforeAnMPQClosesWhileItIsStillOpen()
+	{
+		NoticePlugin plugin;
+		g_plugins.pPlugins[0] = &plugin;
+		g_plugins.nNumPlugins = 1;
+		g_mpqs.bTellMPQChanges = TRUE;
+
+		HANDLE hFirst, hSecond;
+		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hFirst));
+		QVERIFY(PatchOpenArchive("C:\\Game\\BrooDat.mpq", 2000, 0, &hSecond));
+		plugin.notices.clear();
+		plugin.stillOpen.clear();
+		QVERIFY(PatchCloseArchive(hSecond));
+		g_plugins.nNumPlugins = 0;
+		g_plugins.pPlugins[0] = NULL;
+
+		QCOMPARE(plugin.notices, QStringList({"closing C:\\Game\\BrooDat.mpq", "closed C:\\Game\\BrooDat.mpq"}));
+		QCOMPARE(plugin.stillOpen, std::vector<bool>({true, false}));
+		QVERIFY(!plugin.bToldUnderLock);
+	}
+
+	// They close with the game's last, after it, so they're told of after it, both times
+	void thePatchMPQsAreToldOfClosingAfterTheGamesLast()
+	{
+		setPatchMPQs({"C:\\Mod\\low.mpq", "C:\\Mod\\high.mpq"});
+		NoticePlugin plugin;
+		g_plugins.pPlugins[0] = &plugin;
+		g_plugins.nNumPlugins = 1;
+		g_mpqs.bTellMPQChanges = TRUE;
+
+		HANDLE hMPQ;
+		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hMPQ));
+		plugin.notices.clear();
+		QVERIFY(PatchCloseArchive(hMPQ));
+		g_plugins.nNumPlugins = 0;
+		g_plugins.pPlugins[0] = NULL;
+
+		QCOMPARE(plugin.notices, QStringList({
+			"closing C:\\Game\\StarDat.mpq", "closing C:\\Mod\\high.mpq", "closing C:\\Mod\\low.mpq",
+			"closed C:\\Game\\StarDat.mpq", "closed C:\\Mod\\high.mpq", "closed C:\\Mod\\low.mpq"}));
+	}
+
+	// So a plugin can tell which MPQ a file came from, with SFileGetFileArchive
+	void aPluginIsGivenStormsHandleForAnMPQ()
+	{
+		NoticePlugin plugin;
+		g_plugins.pPlugins[0] = &plugin;
+		g_plugins.nNumPlugins = 1;
+		g_mpqs.bTellMPQChanges = TRUE;
+
+		HANDLE hMPQ;
+		QVERIFY(PatchOpenArchive("C:\\Game\\StarDat.mpq", 1000, 0, &hMPQ));
+		g_plugins.nNumPlugins = 0;
+		g_plugins.pPlugins[0] = NULL;
+		QCOMPARE(plugin.handles, std::vector<HANDLE>({hMPQ}));
+
+		MPQDRAFTMPQINFO2 info;
+		DWORD nMPQs = 0;
+		QVERIFY(Server2GetOpenMPQs(&g_plugins.PluginServers2[0].server, &info, sizeof(info), 1, &nMPQs));
+		QCOMPARE(info.hMPQ, hMPQ);
 	}
 
 	// A plugin that opens an MPQ as it's told of another is told of it before

@@ -67,7 +67,7 @@
 // MPQDRAFT_TEST_MPQ_CHANGES gives it an OnMPQChange, which reads the file it
 // names from the MPQ, and reports every change so far as
 // "plugin.mpqchanges=<change>:<kind>:<priority>:<mpq>:<patch index>=<contents>|...",
-// as for MPQDRAFT_TEST_OPEN_MPQS, with the change "opened" or "closed", and the
+// as for MPQDRAFT_TEST_OPEN_MPQS, with the change "opened", "closing" or "closed", and the
 // contents "invalid" if the MPQ can't be read.
 //
 // MPQDRAFT_TEST_WINDOW gives it an OnGameWindow, which reports
@@ -297,7 +297,7 @@ static void WINAPI onMPQChange2(DWORD dwChange, const MPQDRAFTMPQINFO2* lpMPQ)
 
 	static const char* const kinds[] = {"(unknown)", "patch", "file", "inmpq", "path"};
 	g_mpqChanges += std::string(g_mpqChanges.empty() ? "" : "|")
-		+ (dwChange == MPQDRAFT_MPQ_OPENED ? "opened" : dwChange == MPQDRAFT_MPQ_CLOSED ? "closed" : "(unknown)")
+		+ (dwChange == MPQDRAFT_MPQ_OPENED ? "opened" : dwChange == MPQDRAFT_MPQ_CLOSING ? "closing" : dwChange == MPQDRAFT_MPQ_CLOSED ? "closed" : "(unknown)")
 		+ ":" + (lpMPQ->dwKind <= 4 ? kinds[lpMPQ->dwKind] : kinds[0]) + ":" + std::to_string(lpMPQ->dwPriority) + ":" + fileNameOf(lpMPQ->szFileName)
 		+ ":" + (lpMPQ->dwPatchIndex == MPQDRAFT_NOT_A_PATCH_MPQ ? std::string("-") : std::to_string(lpMPQ->dwPatchIndex))
 		+ "=" + contents;

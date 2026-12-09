@@ -175,11 +175,12 @@ static BOOL WINAPI InitializePlugin(const MPQDRAFTSERVER2 *lpMPQDraftServer)
 
 /*
 	Called in the game each time an MPQ opens or closes, on the thread that
-	did it, which waits for this to return. Optional.
+	did it, which waits for this to return. Optional. It's also told before
+	an MPQ closes, which this plugin has no use for.
 */
 static void WINAPI OnMPQChange(DWORD dwChange, const MPQDRAFTMPQINFO2 *lpMPQ)
 {
-	if (LogMPQs)
+	if (LogMPQs && dwChange != MPQDRAFT_MPQ_CLOSING)
 		ReportNamed(MPQDRAFT_REPORT_INFO, dwChange == MPQDRAFT_MPQ_OPENED ? "MPQ opened" : "MPQ closed", lpMPQ->szFileName);
 }
 

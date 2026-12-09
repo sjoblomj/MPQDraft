@@ -95,7 +95,7 @@ In the game:
 | Function | When | What for |
 | --- | --- | --- |
 | `InitializePlugin` | Before any of the game's own code has run | Reading the settings, hooking functions, changing the game |
-| `OnMPQChange` | Each time an MPQ opens or closes | Waiting for one of the game's files |
+| `OnMPQChange` | Each time an MPQ opens or closes, and before it closes | Waiting for one of the game's files, and letting go of one in time |
 | `OnGameWindow` | When the game's first window is shown | What `InitializePlugin` is too early for |
 | `OnGameExit` | When the game exits normally | Saving and summing up |
 

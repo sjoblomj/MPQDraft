@@ -52,6 +52,27 @@ static void AddHostMPQ(IN HANDLE hMPQ, IN DWORD dwKind, IN DWORD dwPriority, IN 
 	NoteMPQChange(MPQDRAFT_MPQ_OPENED, mpq, MPQDRAFT_NOT_A_PATCH_MPQ);
 }
 
+static OPENMPQ DescribePatchMPQ(IN DWORD dwIndex);
+
+// Notes that the host is about to close an MPQ, and if it's the host's last, that ours are too, after it. Call with g_csDataLock held.
+static void NoteHostMPQClosing(IN HANDLE hMPQ)
+{
+	RequireDataLock("NoteHostMPQClosing");
+	std::vector<OPENMPQ>::iterator it = g_mpqs.hostMPQs.begin();
+	while (it != g_mpqs.hostMPQs.end() && it->hMPQ != hMPQ)
+		++it;
+	if (it == g_mpqs.hostMPQs.end())
+		return;
+
+	NoteMPQChange(MPQDRAFT_MPQ_CLOSING, *it, MPQDRAFT_NOT_A_PATCH_MPQ);
+	if (g_mpqs.hostMPQs.size() == 1 && g_mpqs.bMPQsLoaded)
+	{
+		// In the order UnloadPatchMPQs closes them
+		for (DWORD dwCurMPQ = g_mpqs.nOpenPatchMPQs; dwCurMPQ-- > 0; )
+			NoteMPQChange(MPQDRAFT_MPQ_CLOSING, DescribePatchMPQ(dwCurMPQ), dwCurMPQ);
+	}
+}
+
 // Notes that the host closed an MPQ, and unloads ours if it was the host's last. Call with g_csDataLock held.
 static void RemoveHostMPQ(IN HANDLE hMPQ)
 {
@@ -94,7 +115,7 @@ static void TellPlugin(IN DWORD iPlugin, IN const MPQNOTICE &notice)
 	RequireNoDataLock("TellPlugin");
 	const OPENMPQ &mpq = notice.mpq;
 	MPQDRAFTMPQINFO2 info;
-	WriteMPQInfo((BYTE *)&info, sizeof(info), mpq.dwMPQID, mpq.dwKind, mpq.dwPriority, notice.dwPatchIndex, mpq.fileName);
+	WriteMPQInfo((BYTE *)&info, sizeof(info), mpq, notice.dwPatchIndex);
 	CPluginCall call(iPlugin, "OnMPQChange");
 	g_plugins.pPlugins[iPlugin]->OnMPQChange(notice.dwChange, &info);
 }
@@ -240,6 +261,13 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 {
 	QDebugWriteEntry("PatchCloseArchive(%p)", hMPQ);
+
+	// The plugins are told first, while they can still read it
+	{
+		CDataLock closing;
+		NoteHostMPQClosing(hMPQ);
+	}
+	TellMPQChanges();
 
 	// Closed under the lock, so a plugin can't be reading from it through the server meanwhile
 	CDataLock lock;
@@ -421,14 +449,16 @@ static DWORD ReadFileFromMPQ(IN HANDLE hMPQ, IN LPCSTR lpszFileName, OUT LPVOID 
 // Every open MPQ, for new-style plugins. They hold g_csDataLock while using an MPQ, so it can't close meanwhile: PatchCloseArchive and PatchExitProcess close MPQs under it.
 
 // Writes an open MPQ in the form plugins are given it, to cbMPQInfo bytes at lpInfo
-void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN DWORD dwMPQID, IN DWORD dwKind, IN DWORD dwPriority, IN DWORD dwPatchIndex, IN const std::string &fileName)
+void WriteMPQInfo(OUT BYTE *lpInfo, IN DWORD cbMPQInfo, IN const OPENMPQ &mpq, IN DWORD dwPatchIndex)
 {
 	memset(lpInfo, 0, cbMPQInfo);
 	MPQDRAFTMPQINFO2 *lpMPQ = (MPQDRAFTMPQINFO2 *)lpInfo;
-	lpMPQ->dwMPQID = dwMPQID;
-	lpMPQ->dwKind = dwKind;
-	lpMPQ->dwPriority = dwPriority;
+	lpMPQ->dwMPQID = mpq.dwMPQID;
+	lpMPQ->dwKind = mpq.dwKind;
+	lpMPQ->dwPriority = mpq.dwPriority;
 	lpMPQ->dwPatchIndex = dwPatchIndex;
+	lpMPQ->hMPQ = mpq.hMPQ;
+	const std::string &fileName = mpq.fileName;
 
 	// Names come from the system code page, so they fit unless the game opened one by a name longer than any path. Such a name is cut short, without splitting a character.
 	size_t nLength = fileName.length();
@@ -478,7 +508,7 @@ BOOL WINAPI Server2GetOpenMPQs(IN const MPQDRAFTSERVER2 *lpServer, OUT MPQDRAFTM
 		{
 			const OPENMPQ *lpMPQ = order[i];
 			const DWORD dwPatchIndex = lpMPQ->dwKind == MPQDRAFT_MPQ_PATCH ? (DWORD)(lpMPQ - &patchMPQs[0]) : MPQDRAFT_NOT_A_PATCH_MPQ;
-			WriteMPQInfo((BYTE *)lpMPQs + i * cbMPQInfo, cbMPQInfo, lpMPQ->dwMPQID, lpMPQ->dwKind, lpMPQ->dwPriority, dwPatchIndex, lpMPQ->fileName);
+			WriteMPQInfo((BYTE *)lpMPQs + i * cbMPQInfo, cbMPQInfo, *lpMPQ, dwPatchIndex);
 		}
 	}
 
