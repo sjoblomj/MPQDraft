@@ -224,6 +224,24 @@ private slots:
 		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPluginC.dll"))->strPluginName), QString::fromUtf8("C test plugin \xC3\xA9"));
 	}
 
+	// A plugin in C++ with both interfaces, exported as the SDK's guide says.
+	// Old versions of MPQDraft only look for GetMPQDraftPlugin under its plain
+	// name. The header used to declare it as C++, so its definition had a C++
+	// name, which the .def file couldn't export.
+	void aPluginWithBothInterfacesExportsTheOldOneUnderItsPlainName()
+	{
+		HMODULE hPlugin = LoadLibraryA(pluginPath("TestPluginBoth.dll").c_str());
+		QVERIFY(hPlugin);
+		QVERIFY(GetProcAddress(hPlugin, "GetMPQDraftPlugin"));
+		QVERIFY(HasNewStyleEntryPoint(hPlugin));
+		FreeLibrary(hPlugin);
+
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY2(manager.addPlugin(pluginPath("TestPluginBoth.dll"), errorMessage), errorMessage.text().c_str());
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath("TestPluginBoth.dll"))->idText()), QString("org.mpqdraft.both"));
+	}
+
 	// --- Descriptions -------------------------------------------------------
 
 	void newStylePluginsTakeTheirNameAndIDFromTheirDescription()

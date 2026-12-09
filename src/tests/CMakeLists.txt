@@ -297,6 +297,13 @@ set_target_properties(TestPluginC PROPERTIES PREFIX "")
 target_link_libraries(TestPluginC PRIVATE mpqdraft_headers)
 add_plugin_description(TestPluginC testpluginc.ini)
 
+# A plugin in C++ with both interfaces, exported as the plugin SDK's guide says,
+# and built as a plugin author would, without --enable-stdcall-fixup
+add_library(TestPluginBoth SHARED testpluginboth.cpp testpluginboth.def)
+set_target_properties(TestPluginBoth PROPERTIES PREFIX "")
+target_link_libraries(TestPluginBoth PRIVATE mpqdraft_headers)
+add_plugin_description(TestPluginBoth testpluginboth.ini)
+
 # The plugin SDK's sample plugin, built from the files plugin authors get, with
 # its own .rc file, which finds the description beside it
 set(SDK_SAMPLE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/sample)
@@ -413,10 +420,10 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/stormae
     # Under a name without the version, so the tests can run its command line
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraft> $<TARGET_FILE_DIR:KernelPluginsTests>/MPQDraft.exe
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelPluginsTests>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginRelated> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:TestPluginBoth> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelPluginsTests>
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/helped
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelPluginsTests>/helped
-    DEPENDS TestHelper TestPluginHelped TestPluginStorm MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE ${KERNEL_TESTS}
+    DEPENDS TestHelper TestPluginHelped TestPluginStorm MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginRelated TestPluginC TestPluginBoth SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE ${KERNEL_TESTS}
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)
 

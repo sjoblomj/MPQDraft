@@ -1,0 +1,3 @@
+LIBRARY TestPluginBoth
+EXPORTS
+    GetMPQDraftPlugin=GetMPQDraftPlugin@4

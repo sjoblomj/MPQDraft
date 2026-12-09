@@ -285,9 +285,10 @@ struct IMPQDraftServer
 
 	The primary gateway between the MPQDraft patching kernel and the plugin.
 	This interface must be fully implimented by every old-style MPQDraft
-	plugin. New-style plugins use MPQDRAFTPLUGIN2 instead. MPQDraft will obtain this interface when it calls
-	GetMPQDraftPlugin. It will then store the interface in its plugin
-	database, and use it in all subsequent calls to the plugin.
+	plugin. New-style plugins use MPQDRAFTPLUGIN2 instead. MPQDraft will
+	obtain this interface when it calls GetMPQDraftPlugin. It will then
+	store the interface in its plugin database, and use it in all subsequent
+	calls to the plugin.
 
 	NOTE: The specifications for this interface are based on the recommended
 	responses. In some places it may be legal to slightly depart from the
@@ -518,6 +519,16 @@ struct IMPQDraftPlugin
 	Exported by name from the plugin DLL. Called by MPQDraft to obtain the
 	IMPQDraftPlugin interface of the plugin.
 
+	It's declared here as C, not C++, so a definition with or without
+	extern "C" has the same name. Older versions of MPQDraft only find it
+	under its plain name, "GetMPQDraftPlugin", while compilers name a C
+	function with WINAPI "GetMPQDraftPlugin@4" or "_GetMPQDraftPlugin@4".
+	So it's exported with a .def file, which has, under EXPORTS:
+	  GetMPQDraftPlugin=GetMPQDraftPlugin@4    (MinGW)
+	  GetMPQDraftPlugin                        (Visual C++)
+	A plugin that has GetMPQDraftPlugin2 too leaves that out of the .def
+	file, as its declaration exports it.
+
 	Returns TRUE on success, and FALSE on failure.
 
 	Parameters:
@@ -530,7 +541,7 @@ struct IMPQDraftPlugin
 		to instantiate an IMPQDraftPlugin for each call. A single global
 		IMPQDraftPlugin is sufficient.
 */
-BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
+MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 
 #endif // #ifdef __cplusplus
 
@@ -556,11 +567,11 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	to also work with old versions. MPQDraft then uses GetMPQDraftPlugin2.
 
 	The functions mean the same as their counterparts in IMPQDraftPlugin and
-	IMPQDraftServer, except where described below. All text, including
-	names and file names, is in UTF-8 rather than the system code page.
-	MPQDraft refuses file names that the system code page can't represent,
-	as the games can't open them. Configure is left out on purpose: new-style plugins will describe their settings as data, and
-	MPQDraft will draw them.
+	IMPQDraftServer, except where described below. All text, including names
+	and file names, is in UTF-8 rather than the system code page. MPQDraft
+	refuses file names that the system code page can't represent, as the
+	games can't open them. Configure is left out on purpose: new-style
+	plugins describe their settings as data, and MPQDraft draws them.
 
 	New-style plugins don't choose a plugin ID, so they have no Identify.
 	MPQDraft numbers the plugins itself, and gives each plugin its own
@@ -634,11 +645,11 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	a certain way, can tell from MPQDRAFTSERVER2's nProcessDepth,
 	nEarlierGameProcesses and lpszParentPath.
 
-	MPQDraft only follows processes started with CreateProcessA. One
-	started another way, such as with CreateProcessW or ShellExecute, isn't
-	followed, so the plugins aren't loaded in it, nor in what it starts. When MPQDraft is set not to follow processes at
-	all, the plugins are loaded in the one it starts, whichever program
-	that is.
+	MPQDraft only follows processes started with CreateProcessA. One started
+	another way, such as with CreateProcessW or ShellExecute, isn't
+	followed, so the plugins aren't loaded in it, nor in what it starts.
+	When MPQDraft is set not to follow processes at all, the plugins are
+	loaded in the one it starts, whichever program that is.
 
 	If a plugin crashes in the game during GetMPQDraftPlugin2 or one of the
 	calls above, that is, an exception such as an access violation leaves
@@ -708,7 +719,11 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	it, the plugin is for any game. MPQDraft won't use the plugin with
 	another game it knows, and shows it greyed out in the wizards. Reign of
 	Chaos and The Frozen Throne share War3.exe, so when it's War3.exe that
-	is patched, a plugin for either can be used.
+	is patched, a plugin for either can be used. Unless the user chooses
+	the game from MPQDraft's list, it's guessed from the program's file
+	name, and other programs may have the same name as a game's, such as
+	Game.exe, which is Diablo II's. A plugin that only works with some
+	programs or versions refuses the others in CanPatchExecutable.
 
 	mpqdraft: Optional. The oldest version of MPQDraft the plugin works with,
 	as YYYYMMDD. Older versions refuse the plugin without running it, and
@@ -802,9 +817,10 @@ BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlugin);
 	description: Optional, shown to the user as help.
 	required: "yes" if the user must give a value, or "no", which is the
 	default. Not for bool settings, which always have a value.
-	default: Optional. The value the setting starts with: "yes" or "no" for
-	bool settings, which are otherwise "no", and the name of one of the
-	choices for choice settings. Not for file settings.
+	default: Optional. The value the setting starts with: the text for text
+	settings, "yes" or "no" for bool settings, which are otherwise "no",
+	and the name of one of the choices for choice settings. Not for file
+	settings.
 	extensions: For file settings only. The extensions of the files the user
 	may choose, without the '.', separated by commas. Without it, any file.
 	choice.<name>: For choice settings, which need at least one. The label
@@ -1203,8 +1219,8 @@ struct MPQDRAFTMPQINFO2
 /*
 	MPQDRAFTPLUGININFO2
 	One of the plugins selected along with a plugin, in
-	MPQDRAFTREADINESS2::lpPlugins and MPQDRAFTSERVER2::lpPlugins. Text is UTF-8, and never NULL: what isn't
-	known is an empty string.
+	MPQDRAFTREADINESS2::lpPlugins and MPQDRAFTSERVER2::lpPlugins. Text is
+	UTF-8, and never NULL: what isn't known is an empty string.
 */
 struct MPQDRAFTPLUGININFO2
 {
@@ -1471,6 +1487,9 @@ struct MPQDRAFTPLUGIN2
 	//     bypasses MPQDraft's hook, so don't rely on it for anything that
 	//     must happen.
 	//   - The game exits right after, so don't wait for other threads.
+	// So a log is best written out line by line, flushing each, rather than
+	// closed here: a hook may still write to it, and it's kept if the game
+	// crashes.
 	void (WINAPI *OnGameExit)(void);
 
 	// OnMPQChange: Optional. Called in the game when one of the MPQs
@@ -1598,11 +1617,12 @@ MPQDRAFT_CHECK(MPQDraftCheckLaunch2, MPQDRAFTLAUNCH2_SIZE_V1 == 56);
 	Exported by name from a new-style plugin's DLL. It's declared here as C,
 	not C++, and with __declspec(dllexport), so defining it exports it, and
 	no .def file is needed. A definition may repeat __declspec(dllexport) or
-	leave it out, as this declaration comes first, which Visual C++ needs. MPQDraft finds it under its plain name, and also as compilers
-	name a C function with WINAPI: "GetMPQDraftPlugin2@8" for MinGW and
-	"_GetMPQDraftPlugin2@8" for Visual C++. Called by MPQDraft to obtain the plugin's
-	functions, both in MPQDraft itself and in the game. It's called before
-	any of the plugin's other functions.
+	leave it out, as this declaration comes first, which Visual C++ needs.
+	MPQDraft finds it under its plain name, and also as compilers name a C
+	function with WINAPI: "GetMPQDraftPlugin2@8" for MinGW and
+	"_GetMPQDraftPlugin2@8" for Visual C++. Called by MPQDraft to obtain the
+	plugin's functions, both in MPQDraft itself and in the game. It's called
+	before any of the plugin's other functions.
 
 	Returns TRUE on success, and FALSE on failure.
 
