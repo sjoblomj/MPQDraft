@@ -68,6 +68,10 @@ struct PluginInfo
     // Deletes the plugin and frees its DLL
     ~PluginInfo();
 
+    // The ID the user knows the plugin by: a new-style plugin's, from its
+    // description, or an old-style plugin's number, in hexadecimal
+    std::string idText() const;
+
     PluginInfo(const PluginInfo&) = delete;
     PluginInfo& operator=(const PluginInfo&) = delete;
 };

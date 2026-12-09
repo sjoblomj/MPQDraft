@@ -192,9 +192,9 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		std::string pluginName;
 		pluginName = utf8ToAnsiLossy(pluginInfo->strPluginName);
 
-		cliPrint("Loaded plugin: %s (ID: 0x%08X, Name: %s)\n",
+		cliPrint("Loaded plugin: %s (ID: %s, Name: %s)\n",
 			pluginPath.c_str(),
-			pluginInfo->dwPluginID,
+			utf8ToAnsiLossy(pluginInfo->idText()).c_str(),
 			pluginName.c_str());
 
 	}
@@ -238,11 +238,10 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	bool bNotReady = false;
 	for (const PluginManager::ReadinessMessage& message : prepared.messages)
 	{
-		// Letters the console's code page lacks become question marks
-		std::string pluginName, text;
-		pluginName = utf8ToAnsiLossy(message.pluginName);
-		text = utf8ToAnsiLossy(message.text.text());
-		cliPrint("%s: Plugin '%s': %s\n", message.error ? "ERROR" : "WARNING", pluginName.c_str(), text.c_str());
+		// As the game's reports are, so a script finds a plugin's warnings the same way in both.
+		// Letters the console's code page lacks become question marks.
+		const GameReport report = { message.error ? (unsigned int)MPQDRAFT_REPORT_ERROR : (unsigned int)MPQDRAFT_REPORT_WARNING, message.pluginName, message.text.text() };
+		cliPrint("%s\n", utf8ToAnsiLossy(formatGameReportLine(report)).c_str());
 		bNotReady = bNotReady || message.error;
 	}
 	if (bNotReady)

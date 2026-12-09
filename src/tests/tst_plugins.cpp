@@ -1158,6 +1158,24 @@ private slots:
 		QVERIFY(compatibility(pluginPath("TestPluginDiablo.dll"), "").compatible);
 	}
 
+	// The command line showed a number MPQDraft made up for new-style plugins,
+	// which --plugin-option and other plugins' descriptions don't take
+	void aNewStylePluginIsKnownByTheIDInItsDescription()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(newStylePluginPath())->idText()), QString("org.mpqdraft.test2"));
+	}
+
+	void anOldStylePluginIsKnownByItsNumber()
+	{
+		PluginManager manager;
+		CoreMessage errorMessage;
+		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
+		QCOMPARE(QString::fromStdString(manager.getPluginInfo(pluginPath())->idText()), QString("0x54455354"));
+	}
+
 	void pluginsWithoutGamesAreForAny()
 	{
 		QVERIFY(compatibility(newStylePluginPath(), "starcraft").compatible);

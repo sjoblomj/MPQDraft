@@ -21,6 +21,7 @@ using namespace PluginManagerDetail;
 #include <fstream>
 #include "core/PatcherLimits.h"  // For MAX_MPQDRAFT_PLUGINS, MAX_AUXILIARY_MODULES
 #include <cstring>
+#include <cstdio>
 #include "core/PluginLoader.h"
 #include "core/TextEncoding.h"
 
@@ -183,6 +184,15 @@ static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODU
 PluginInfo::~PluginInfo() {
     delete pPlugin;
     freeLibrary(hDLLModule);
+}
+
+std::string PluginInfo::idText() const {
+    if (!description.id.empty()) {
+        return description.id;
+    }
+    char number[16];
+    snprintf(number, sizeof(number), "0x%08X", (unsigned int)dwPluginID);
+    return number;
 }
 
 bool PluginManager::getPluginModules(const std::string &path, std::vector<MPQDRAFTPLUGINMODULE> &modules, CoreMessage &error) {
