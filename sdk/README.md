@@ -110,6 +110,7 @@ In the game:
 - `GetOpenMPQs` and `ReadMPQFile` list the MPQs open in the game, and read a file from one of them.
 - `Report` tells the user of an error, or logs a warning or other message.
 - `HookFunction` has the game call a function of the plugin's in place of one a DLL exports, working together with MPQDraft's own hooks and other plugins'.
+- `FindModule` finds a DLL by the name `HookFunction` takes, so `"Storm.dll"` finds the game's Storm whatever its file is called, for calling its functions.
 - `ProvideInterface` and `GetPluginInterface` let plugins use each other.
 - `nProcessDepth` and the members after it tell whether a launcher started the game, and whether the game has started itself again.
 

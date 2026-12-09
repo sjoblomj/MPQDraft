@@ -114,6 +114,13 @@ static void reportGameContext(const MPQDRAFTSERVER2* lpServer)
 	report(szProcess);
 	report(("game.parent=" + std::string(fileNameOf(lpServer->lpszParentPath))).c_str());
 
+	// The Storm the plugin would call, by the name HookFunction takes for it
+	char szStorm[MAX_PATH] = "(none)";
+	HMODULE hStorm = lpServer->FindModule(lpServer, "Storm.dll");
+	if (hStorm)
+		GetModuleFileNameA(hStorm, szStorm, sizeof(szStorm));
+	report(("game.storm=" + std::string(fileNameOf(szStorm))).c_str());
+
 	report(("game.plugins=" + pluginList(lpServer->lpPlugins, lpServer->nPlugins, lpServer->cbPluginInfo)).c_str());
 	report(("game.settings=" + settingList(lpServer->lpSettings, lpServer->nSettings, lpServer->cbSetting, true)).c_str());
 }

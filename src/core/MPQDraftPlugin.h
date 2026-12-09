@@ -1097,6 +1097,19 @@ struct MPQDRAFTSERVER2
 	//   ERROR_NOT_SUPPORTED - The function is GetProcAddress
 	BOOL (WINAPI *HookFunction)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszModule, LPCSTR lpszFunction, FARPROC pfnHook, FARPROC *lppfnOriginal);
 
+	// FindModule: Finds the DLL that HookFunction hooks in by the same name,
+	// for the plugin to call functions of it that it doesn't hook. So
+	// "Storm.dll" gives Storm by whichever name the game has it, such as
+	// StormAE.dll, which GetModuleHandle("Storm.dll") doesn't find.
+	// GetProcAddress on it gives the functions as the game calls them,
+	// through the hooks on them. It can be called from any thread.
+	//   lpszModule [in] - As for HookFunction
+	// Returns the DLL, or NULL on failure, with GetLastError giving:
+	//   ERROR_INVALID_PARAMETER - lpszModule is NULL, or the server isn't
+	//   the plugin's
+	//   ERROR_MOD_NOT_FOUND - The DLL isn't loaded
+	HMODULE (WINAPI *FindModule)(const MPQDRAFTSERVER2 *lpServer, LPCSTR lpszModule);
+
 	/*
 		Interfaces, which let plugins use each other. A plugin provides
 		something of its own for the others, mostly a structure of function
@@ -1618,7 +1631,7 @@ MPQDRAFT_CHECK(MPQDraftCheckMPQInfo2, MPQDRAFTMPQINFO2_SIZE_V1 == 16 + sizeof(HA
 MPQDRAFT_CHECK(MPQDraftCheckPluginInfo2, sizeof(MPQDRAFTPLUGININFO2) == 12);
 MPQDRAFT_CHECK(MPQDraftCheckReadiness2, MPQDRAFTREADINESS2_SIZE_V1 == 56);
 MPQDRAFT_CHECK(MPQDraftCheckSetting2, sizeof(MPQDRAFTSETTING2) == 8);
-MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 80);
+MPQDRAFT_CHECK(MPQDraftCheckServer2, MPQDRAFTSERVER2_SIZE_V1 == 84);
 MPQDRAFT_CHECK(MPQDraftCheckPlugin2, MPQDRAFTPLUGIN2_SIZE_V1 == 36);
 MPQDRAFT_CHECK(MPQDraftCheckCall2, MPQDRAFTCALL2_SIZE_V1 == 8);
 MPQDRAFT_CHECK(MPQDraftCheckLaunch2, MPQDRAFTLAUNCH2_SIZE_V1 == 56);

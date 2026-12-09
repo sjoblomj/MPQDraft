@@ -157,6 +157,28 @@ static BOOL IsGetProcAddress(IN FARPROC pfn)
 	return FALSE;
 }
 
+// The DLL a plugin names, as HookFunction and FindModule take it, or NULL if it isn't loaded
+static HMODULE FindNamedModule(IN LPCSTR lpszModule)
+{
+	HMODULE hModule = GetModuleHandleA(lpszModule);
+	// "Storm.dll" names Storm by whichever name the game has it, as plugins can't tell which MPQDraft found
+	for (DWORD iName = 0; !hModule && !lstrcmpiA(lpszModule, "Storm.dll") && lpszStormNames[iName]; iName++)
+		hModule = GetModuleHandleA(lpszStormNames[iName]);
+	return hModule;
+}
+
+HMODULE WINAPI Server2FindModule(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule)
+{
+	if (!FindServer2(lpServer) || !lpszModule)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return NULL;
+	}
+	HMODULE hModule = FindNamedModule(lpszModule);
+	SetLastError(hModule ? ERROR_SUCCESS : ERROR_MOD_NOT_FOUND);
+	return hModule;
+}
+
 BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN FARPROC pfnHook, OUT FARPROC *lppfnOriginal)
 {
 	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
@@ -166,10 +188,7 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 		return FALSE;
 	}
 
-	HMODULE hExporter = GetModuleHandleA(lpszModule);
-	// "Storm.dll" names Storm by whichever name the game has it, as plugins can't tell which MPQDraft found
-	for (DWORD iName = 0; !hExporter && !lstrcmpiA(lpszModule, "Storm.dll") && lpszStormNames[iName]; iName++)
-		hExporter = GetModuleHandleA(lpszStormNames[iName]);
+	HMODULE hExporter = FindNamedModule(lpszModule);
 	if (!hExporter)
 	{
 		SetLastError(ERROR_MOD_NOT_FOUND);

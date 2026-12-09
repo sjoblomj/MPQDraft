@@ -322,6 +322,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.ReadMPQFile = Server2ReadMPQFile;
 			lpServer2->server.Report = Server2Report;
 			lpServer2->server.HookFunction = Server2HookFunction;
+			lpServer2->server.FindModule = Server2FindModule;
 			lpServer2->server.ProvideInterface = Server2ProvideInterface;
 			lpServer2->server.GetPluginInterface = Server2GetPluginInterface;
 			lpServer2->server.lpszGame = g_plugins.gameName.c_str();

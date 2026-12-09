@@ -479,6 +479,7 @@ void AddOwnHooks(IN OUT IMPORTHOOKLIST &list, IN BOOL bWindowsOnly);
 // Our hook on the real function, if it's on, or NULL: in import tables and from GetProcAddress, or at the bottom of a plugin's chain
 FARPROC FindOwnHook(IN FARPROC pfnReal, IN BOOL bForPluginChain);
 BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule, IN LPCSTR lpszFunction, IN FARPROC pfnHook, OUT FARPROC *lppfnOriginal);
+HMODULE WINAPI Server2FindModule(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszModule);
 void WriteReportTo(IN LPCSTR lpszFile, IN const GameReport &report);
 void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverity, IN LPCSTR lpszMessage);
 

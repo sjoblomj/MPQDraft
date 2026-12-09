@@ -304,6 +304,22 @@ private slots:
 		QCOMPARE(run.value("plugin.mpqchanges"), QString("opened:file:1000:base.mpq:-=from-base"));
 	}
 
+	// MpqFileLister could hook StormAE.dll as "Storm.dll", but not find it to
+	// call its functions, so it couldn't tell which MPQ a file came from
+	void aPluginFindsStormAEByTheNameStorm()
+	{
+		const GameRun run = runGame("stormae", {"open:" + writeBaseArchive(), "exit"}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("game.storm"), QString("StormAE.dll"));
+	}
+
+	void aPluginFindsStorm()
+	{
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.value("game.storm"), QString("Storm.dll"));
+	}
+
 	// The patch MPQs are loaded again as the game opens an MPQ, and the plugins are
 	// told before the hook returns, which used to change the error code of an open that failed
 	void theGamesErrorCodeIsKeptWhenThePluginsAreToldOfThePatchMPQs()
