@@ -535,6 +535,7 @@ protected slots:
 		qunsetenv("MPQDRAFT_TEST_PREPARE_FILE");
 		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
 		qunsetenv("MPQDRAFT_TEST_NO_MESSAGE");
+		qunsetenv("MPQDRAFT_SEMPQ_MESSAGES");
 		host = NULL;
 		language.clear();
 		reportFile.clear();

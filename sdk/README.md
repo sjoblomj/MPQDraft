@@ -56,6 +56,12 @@ A game that starts itself again loads the plugins again in each of its processes
 
 The plugin also appears in MPQDraft's wizards, once it's added to the plugin list there. Its settings are behind the Configure button.
 
+To test the player's side, make a SEMPQ with the plugin and run it with the environment variable `MPQDRAFT_SEMPQ_MESSAGES` set to a file. The SEMPQ then writes each message it would show to that file, such as why a plugin refused the player's version of the game, instead of showing it, so nothing has to close the window. The file is emptied as the SEMPQ starts, and the exit code is 0 if the game was patched and 1 if not, as for `patch`:
+```
+set MPQDRAFT_SEMPQ_MESSAGES=C:\Tests\messages.txt
+start /wait MyMod.exe
+```
+
 All of this works with Wine too.
 
 ## How a plugin is made up

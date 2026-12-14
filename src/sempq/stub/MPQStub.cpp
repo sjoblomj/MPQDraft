@@ -279,17 +279,54 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	}
 }
 
-// Shows why the patch failed, from what was reported, which is in UTF-8, under the SEMPQ's name, which is in the system code page
+/*
+	For plugin authors' tests of the player's side, MPQDRAFT_SEMPQ_MESSAGES names a file that the SEMPQ writes each message to that it would otherwise show, so that nothing has to close a message box. The file is emptied as the SEMPQ starts, so it only has this run's messages, and is UTF-8, with Windows line ends and an empty line after each message. Whether the game was patched is in the exit code, as without it. If the file can't be written, the messages are shown.
+*/
+static std::string g_messageFile;
+
+static void StartMessageFile()
+{
+	char szFile[MAX_PATH + 1];
+	const DWORD nFile = GetEnvironmentVariableA("MPQDRAFT_SEMPQ_MESSAGES", szFile, sizeof(szFile));
+	if (!nFile || nFile >= sizeof(szFile))
+		return;
+
+	FILE *pFile = fopen(szFile, "wb");
+	if (pFile && fclose(pFile) == 0)
+		g_messageFile = szFile;
+}
+
+// Shows a message, in UTF-8, under a title in the system code page, or writes it to the file MPQDRAFT_SEMPQ_MESSAGES names
+static void ShowMessage(IN const std::string &message, IN LPCSTR lpszTitle, IN UINT uType)
+{
+	FILE *pFile = g_messageFile.empty() ? NULL : fopen(g_messageFile.c_str(), "ab");
+	if (pFile)
+	{
+		std::string text;
+		for (size_t i = 0; i < message.size(); i++)
+		{
+			if (message[i] == '\n' && (i == 0 || message[i - 1] != '\r'))
+				text += '\r';
+			text += message[i];
+		}
+		text += "\r\n\r\n";
+		const bool bWritten = fwrite(text.data(), 1, text.size(), pFile) == text.size();
+		if (fclose(pFile) == 0 && bWritten)
+			return;
+	}
+
+	std::wstring text(message.size() + 1, L'\0'), title(strlen(lpszTitle) + 1, L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, message.c_str(), -1, &text[0], (int)text.size());
+	MultiByteToWideChar(CP_ACP, 0, lpszTitle, -1, &title[0], (int)title.size());
+	MessageBoxW(NULL, text.c_str(), title.c_str(), MB_OK | uType);
+}
+
+// Shows why the patch failed, from what was reported, under the SEMPQ's name
 static void ShowPatchProblem(IN const GameLauncher &launcher, IN LPCSTR lpszTitle)
 {
 	const std::string problem = describeLaunchProblem(launcher.outcome(), launcher.reports());
-	if (problem.empty())
-		return;
-
-	std::wstring text(problem.size() + 1, L'\0'), title(strlen(lpszTitle) + 1, L'\0');
-	MultiByteToWideChar(CP_UTF8, 0, problem.c_str(), -1, &text[0], (int)text.size());
-	MultiByteToWideChar(CP_ACP, 0, lpszTitle, -1, &title[0], (int)title.size());
-	MessageBoxW(NULL, text.c_str(), title.c_str(), MB_OK | MB_ICONEXCLAMATION);
+	if (!problem.empty())
+		ShowMessage(problem, lpszTitle, MB_ICONEXCLAMATION);
 }
 
 int APIENTRY WinMain(HINSTANCE /*hInstance*/,
@@ -298,6 +335,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
                      int       /*nCmdShow*/)
 {
 	QResourceInitialize();
+	StartMessageFile();
 	// Such as the patcher DLL, if a program the game started was still running when an earlier run ended
 	DeleteLeftoverTemporaryFiles();
 
@@ -305,16 +343,14 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	StubSettings settings;
 	if (!FindStubData(settings))
 	{
-		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
-			"Self-Executing MPQ", MB_OK | MB_ICONSTOP);
+		ShowMessage("Unable to perform the patch. This SEMPQ is corrupted.", "Self-Executing MPQ", MB_ICONSTOP);
 
 		return 1;
 	}
 
 	// Get the myriad of paths we're going to need to do this
 	char szMPQPath[MAX_PATH + 1], szDLLPath[MAX_PATH + 1], 
-		szTargetPath[MAX_PATH + 1], szSpawnPath[MAX_PATH + 1],
-		szMessage[MAX_PATH + 1];
+		szTargetPath[MAX_PATH + 1], szSpawnPath[MAX_PATH + 1];
 
 	// Get the name of the SEMPQ, which the patcher can only open by a path in the system code page that fits
 	const DWORD nMPQPath = GetModuleFileNameA(NULL, szMPQPath, MAX_PATH + 1);
@@ -325,8 +361,8 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	if (!nMPQPath || nMPQPath > MAX_PATH || !nWidePath || nWidePath > MAX_PATH
 		|| !WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, szWidePath, -1, szCheck, sizeof(szCheck), NULL, &bUsedDefault) || bUsedDefault)
 	{
-		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ's path is too long, or has letters that this version of Windows can't use in it. Move or rename it, and try again.",
-			settings.name.c_str(), MB_OK | MB_ICONSTOP);
+		ShowMessage("Unable to perform the patch. This SEMPQ's path is too long, or has letters that this version of Windows can't use in it. Move or rename it, and try again.",
+			settings.name.c_str(), MB_ICONSTOP);
 		return 1;
 	}
 
@@ -334,8 +370,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	// Find the patch target and its paths
 	if (!LocatePatchTarget(settings, szSpawnPath, szTargetPath))
 	{
-		sprintf(szMessage, "Unable to locate the target to patch.");
-		MessageBoxA(NULL, szMessage, settings.name.c_str(), MB_OK | MB_ICONSTOP);
+		ShowMessage("Unable to locate the target to patch.", settings.name.c_str(), MB_ICONSTOP);
 
 		return 1;
 	}
@@ -396,8 +431,7 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 
 	if (bCorrupted)
 	{
-		MessageBoxA(NULL, "Unable to perform the patch. This SEMPQ is corrupted.", 
-			settings.name.c_str(), MB_OK | MB_ICONEXCLAMATION);
+		ShowMessage("Unable to perform the patch. This SEMPQ is corrupted.", settings.name.c_str(), MB_ICONEXCLAMATION);
 		return 1;
 	}
 

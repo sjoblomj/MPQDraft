@@ -140,6 +140,8 @@ MPQDraft.exe
 
 What the user is told, such as why a patch failed, is shown as always; the log is for developers.
 
+For plugin authors' tests, `MPQDRAFT_SEMPQ_MESSAGES` set to a file makes a SEMPQ write each message it would show to that file instead, in UTF-8, with an empty line after each. The file is emptied as the SEMPQ starts. Whether the game was patched is in the SEMPQ's exit code, 0 or 1.
+
 ### CLI Plugin Configuration
 New-style plugins declare their settings, which are given with `--plugin-option name=value`, once for each setting. With several plugins that have a setting by that name, write `id:name=value`, with the plugin's ID. A yes or no setting takes `yes` or `no`, a choice the name of the choice, and a file its path.
 

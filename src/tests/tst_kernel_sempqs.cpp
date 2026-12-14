@@ -37,6 +37,55 @@ private slots:
 		QCOMPARE(run.dwExitCode, (DWORD)1);
 	}
 
+	// AxeGraft's tests read the SEMPQ's message from Wine's debug channel, and
+	// ended it with a timeout, as nothing could close its message box
+	void aSEMPQWritesWhatItWouldShowToTheFileItsToldOf()
+	{
+		qputenv("MPQDRAFT_TEST_PREPARE", "silentfail");
+		qputenv("MPQDRAFT_SEMPQ_MESSAGES", inTemp("messages.txt").toLocal8Bit());
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()}, {module(0x51440001, 0, besideTests("TestPlugin2.dll"), TRUE)});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.sempqMessage, QString());
+		QCOMPARE(run.dwExitCode, (DWORD)1);
+
+		QFile file(inTemp("messages.txt"));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const QString messages = QString::fromUtf8(file.readAll());
+		QVERIFY2(messages.contains("Stopped the game"), qPrintable(messages));
+		QVERIFY2(messages.endsWith("\r\n\r\n"), qPrintable(messages));
+	}
+
+	// So a script can tell this run's messages from an earlier one's
+	void aSEMPQThatPatchesTheGameLeavesTheFileEmpty()
+	{
+		QFile earlier(inTemp("messages.txt"));
+		QVERIFY(earlier.open(QIODevice::WriteOnly));
+		earlier.write("From an earlier run\r\n");
+		earlier.close();
+
+		qputenv("MPQDRAFT_SEMPQ_MESSAGES", inTemp("messages.txt").toLocal8Bit());
+		const GameRun run = runSEMPQ({"open:" + writeBaseArchive()});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.dwExitCode, (DWORD)0);
+		QVERIFY(QFile::exists(inTemp("messages.txt")));
+		QCOMPARE(QFileInfo(inTemp("messages.txt")).size(), 0);
+	}
+
+	// Also for what the SEMPQ finds wrong before it starts the game
+	void aSEMPQWritesThatItCantFindItsProgram()
+	{
+		adjustSEMPQ = [](SEMPQCreationParams& params) { params.target.programPath = "Z:\\nowhere\\Missing.exe"; };
+		qputenv("MPQDRAFT_SEMPQ_MESSAGES", inTemp("messages.txt").toLocal8Bit());
+		const GameRun run = runSEMPQ({});
+		QVERIFY(!run.bHung);
+		QCOMPARE(run.sempqMessage, QString());
+		QCOMPARE(run.dwExitCode, (DWORD)1);
+
+		QFile file(inTemp("messages.txt"));
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		QCOMPARE(QString::fromUtf8(file.readAll()), QString("Unable to locate the target to patch.\r\n\r\n"));
+	}
+
 	void aSEMPQAppliesItsMPQWithLongParameters_data()
 	{
 		QTest::addColumn<int>("length");
