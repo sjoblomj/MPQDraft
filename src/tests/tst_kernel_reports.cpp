@@ -163,6 +163,70 @@ private slots:
 		QCOMPARE(parsed[2].message, report.message);
 	}
 
+	// Which of the game's processes made a report is kept, and a report from
+	// before the game started, which has none, is written as it always was
+	void aReportsProcessSurvivesBeingWrittenAndRead()
+	{
+		GameReport report = {MPQDRAFT_REPORT_INFO, "A", "Started"};
+		QCOMPARE(formatGameReport(report), std::string("3\tA\tStarted\n"));
+		report.process = 2;
+		const std::vector<GameReport> parsed = parseGameReports(formatGameReport(report) + "3\tB\tBefore\n");
+		QCOMPARE((int)parsed.size(), 2);
+		QCOMPARE(parsed[0].process, 2u);
+		QCOMPARE(parsed[0].message, std::string("Started"));
+		QCOMPARE(parsed[1].process, 0u);
+		QCOMPARE(parsed[1].message, std::string("Before"));
+	}
+
+	// MpqFileLister's messages from a game that started itself again were
+	// printed twice, mixed, with nothing to tell which process each came from
+	void reportsNameTheirProcessOnlyWhenTheGameStartedItselfAgain()
+	{
+		GameReport first = {MPQDRAFT_REPORT_INFO, "A", "Logging"};
+		first.process = 1;
+		GameReport second = first;
+		second.process = 2;
+		second.message = "Two\nlines";
+		const GameReport before = {MPQDRAFT_REPORT_WARNING, "A", "Before"};
+		GameReport own = {MPQDRAFT_REPORT_ERROR, "", "Own"};
+		own.process = 2;
+
+		QCOMPARE(formatGameReportLines({before, first}), std::vector<std::string>({"[warning] A: Before", "[info] A: Logging"}));
+		QCOMPARE(formatGameReportLines({before, first, second, own}), std::vector<std::string>({"[warning] A: Before",
+			"[info] A (process 1): Logging", "[info] A (process 2): Two\n    lines", "[error] Own"}));
+		// Also when only a later process reported
+		QCOMPARE(formatGameReportLines({second}), std::vector<std::string>({"[info] A (process 2): Two\n    lines"}));
+	}
+
+	// And so in the log the command line writes
+	void theReportLogNamesTheProcessesWhenThereAreSeveral()
+	{
+		GameReport first = {MPQDRAFT_REPORT_INFO, "A", "One"};
+		first.process = 1;
+		GameReport second = first;
+		second.process = 2;
+		const QString path = inTemp("plugin-log.txt");
+		QVERIFY(writeGameReportLog(path.toLocal8Bit().toStdString(), {first, second}));
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		QCOMPARE(file.readAll(), QByteArray("[info] A (process 1): One\r\n[info] A (process 2): One\r\n"));
+	}
+
+	void eachOfTheGamesProcessesReportsUnderItsOwnNumber()
+	{
+		qputenv("MPQDRAFT_TEST_REPORTS", "1");
+		const std::string reportFile = inTemp("game-reports.txt").toLocal8Bit().toStdString();
+		setReportFile(reportFile.c_str());
+		const GameRun run = runGame("full", {"spawn", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, 0, 8000);
+		QVERIFY(run.bFinished);
+
+		QMap<unsigned int, int> perProcess;
+		for (const GameReport& report : readGameReports(reportFile))
+			perProcess[report.process]++;
+		QCOMPARE(perProcess.keys(), QList<unsigned int>({1, 2}));
+		QCOMPARE(perProcess[1], perProcess[2]);
+	}
+
 	void onlyErrorsAreDescribedToTheUser()
 	{
 		const std::vector<GameReport> reports = {{MPQDRAFT_REPORT_INFO, "A", "Started"}, {MPQDRAFT_REPORT_ERROR, "A", "Broken"},

@@ -23,6 +23,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	describeOwnErrors(reports);
 	describePluginErrors(reports);
 	judgeGameReports(text);
+	FUZZ_CHECK(formatGameReportLines(reports).size() == reports.size());
 
 	// Each report read is read the same once written again
 	for (const GameReport &report : reports)
@@ -31,7 +32,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			|| report.severity == MPQDRAFT_REPORT_INFO);
 		const std::vector<GameReport> again = parseGameReports(formatGameReport(report));
 		FUZZ_CHECK(again.size() == 1);
-		FUZZ_CHECK(again[0].severity == report.severity && again[0].plugin == report.plugin && again[0].message == report.message);
+		FUZZ_CHECK(again[0].severity == report.severity && again[0].plugin == report.plugin && again[0].message == report.message
+			&& again[0].process == report.process);
 	}
 	return 0;
 }

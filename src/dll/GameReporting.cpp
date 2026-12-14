@@ -30,9 +30,12 @@ void WriteReportTo(IN LPCSTR lpszFile, IN const GameReport &report)
 	WriteLineTo(lpszFile, formatGameReport(report));
 }
 
+// Writes a report made in the game, under the number of the game's process it was made in
 static void WriteGameReport(IN const GameReport &report)
 {
-	WriteReportTo(g_patch.szReportFile, report);
+	GameReport inProcess = report;
+	inProcess.process = g_patch.nEarlierTargets + 1;
+	WriteReportTo(g_patch.szReportFile, inProcess);
 }
 
 /*

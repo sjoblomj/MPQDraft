@@ -277,10 +277,11 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	// Every report, as the command line is also how plugins are tested. Why MPQDraft couldn't
 	// start or patch the game is among them.
 	const std::vector<GameReport>& reports = launcher.reports();
-	for (size_t i = 0; i < reports.size(); i++)
+	const std::vector<std::string> lines = formatGameReportLines(reports);
+	for (size_t i = 0; i < lines.size(); i++)
 	{
 		// Reports are UTF-8
-		cliPrint("%s\n", utf8ToAnsiLossy(formatGameReportLine(reports[i])).c_str());
+		cliPrint("%s\n", utf8ToAnsiLossy(lines[i]).c_str());
 	}
 
 	// The same lines, kept for a plugin's author to read afterwards

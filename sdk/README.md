@@ -52,6 +52,8 @@ Options for trying plugins:
 - `--wait-for-debugger` makes the game wait for a debugger; see below.
 - `--mpq mod.mpq` adds a mod's MPQ, and `--plugin` can be given several times.
 
+A game that starts itself again loads the plugins again in each of its processes. The reports then say which process they came from, as in `[info] File log (sample plugin) (process 2): ...`.
+
 The plugin also appears in MPQDraft's wizards, once it's added to the plugin list there. Its settings are behind the Configure button.
 
 All of this works with Wine too.

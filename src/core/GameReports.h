@@ -21,7 +21,8 @@
 // Each line is "<severity>\t<plugin's name>\t<message>", in UTF-8, where the
 // severity is the number of one of MPQDRAFT_REPORT_*. In the name and the
 // message, a backslash, tab, line feed and carriage return are written as
-// "\\", "\t", "\n" and "\r".
+// "\\", "\t", "\n" and "\r". A report made in the game has its process
+// after the message, as "\t<process>".
 
 #ifndef GAMEREPORTS_H
 #define GAMEREPORTS_H
@@ -34,6 +35,10 @@ struct GameReport
 	unsigned int severity;	// MPQDRAFT_REPORT_ERROR, MPQDRAFT_REPORT_WARNING or MPQDRAFT_REPORT_INFO
 	std::string plugin;		// The plugin's name, in UTF-8
 	std::string message;	// In UTF-8
+	// Which of the game's processes made it: 1 for the first that was
+	// patched, 2 for the next, when the game starts itself again, and so on.
+	// 0 if it wasn't made in the game, such as before the game started.
+	unsigned int process = 0;
 };
 
 // The line a report is written as, ending with a line feed. A severity that
@@ -91,8 +96,14 @@ const char* gameReportSeverityName(unsigned int severity);
 // lines of a message after its first are indented by four spaces.
 std::string formatGameReportLine(const GameReport& report);
 
-// Writes the reports to a file, by its path in the system code page, each as
-// formatGameReportLine gives it, in UTF-8 with Windows line ends. The file is
+// The reports as the command line prints them, each as formatGameReportLine
+// gives it. When one was made in a later process of the game, which has
+// started itself again, those made in the game name their process after the
+// plugin's name, as "[info] <plugin's name> (process 2): <message>".
+std::vector<std::string> formatGameReportLines(const std::vector<GameReport>& reports);
+
+// Writes the reports to a file, by its path in the system code page, as
+// formatGameReportLines gives them, in UTF-8 with Windows line ends. The file is
 // replaced, also when there are no reports. Returns false if it can't be
 // written.
 bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& reports);

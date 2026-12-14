@@ -61,7 +61,14 @@ std::string formatGameReport(const GameReport& report)
 {
 	char szSeverity[16];
 	snprintf(szSeverity, sizeof(szSeverity), "%u", knownSeverity(report.severity));
-	return std::string(szSeverity) + "\t" + escape(report.plugin) + "\t" + escape(report.message) + "\n";
+	std::string line = std::string(szSeverity) + "\t" + escape(report.plugin) + "\t" + escape(report.message);
+	if (report.process)
+	{
+		char szProcess[16];
+		snprintf(szProcess, sizeof(szProcess), "\t%u", report.process);
+		line += szProcess;
+	}
+	return line + "\n";
 }
 
 std::vector<GameReport> parseGameReports(const std::string& text)
@@ -85,7 +92,11 @@ std::vector<GameReport> parseGameReports(const std::string& text)
 		GameReport report;
 		report.severity = knownSeverity((unsigned int)strtoul(line.substr(0, first).c_str(), NULL, 10));
 		report.plugin = unescape(line.substr(first + 1, second - first - 1));
-		report.message = unescape(line.substr(second + 1));
+		// The process, if any, is after the message, which has no tab of its own
+		const size_t third = line.find('\t', second + 1);
+		report.message = unescape(line.substr(second + 1, third == std::string::npos ? third : third - second - 1));
+		if (third != std::string::npos)
+			report.process = (unsigned int)strtoul(line.substr(third + 1).c_str(), NULL, 10);
 		reports.push_back(report);
 	}
 	return reports;
@@ -217,11 +228,21 @@ const char* gameReportSeverityName(unsigned int severity)
 	}
 }
 
-std::string formatGameReportLine(const GameReport& report)
+// As formatGameReportLine, naming the report's process if it's from the game and bProcess is set
+static std::string formatReportLine(const GameReport& report, bool bProcess)
 {
 	std::string line = std::string("[") + gameReportSeverityName(report.severity) + "] ";
 	if (!report.plugin.empty())
-		line += report.plugin + ": ";
+	{
+		line += report.plugin;
+		if (bProcess && report.process)
+		{
+			char szProcess[32];
+			snprintf(szProcess, sizeof(szProcess), " (process %u)", report.process);
+			line += szProcess;
+		}
+		line += ": ";
+	}
 
 	// Line ends of either kind, and none at the very end
 	std::string message = report.message;
@@ -238,6 +259,23 @@ std::string formatGameReportLine(const GameReport& report)
 	return line;
 }
 
+std::string formatGameReportLine(const GameReport& report)
+{
+	return formatReportLine(report, false);
+}
+
+std::vector<std::string> formatGameReportLines(const std::vector<GameReport>& reports)
+{
+	bool bSeveral = false;
+	for (size_t i = 0; i < reports.size(); i++)
+		bSeveral = bSeveral || reports[i].process > 1;
+
+	std::vector<std::string> lines;
+	for (size_t i = 0; i < reports.size(); i++)
+		lines.push_back(formatReportLine(reports[i], bSeveral));
+	return lines;
+}
+
 bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& reports)
 {
 	FILE* pFile = fopen(path.c_str(), "wb");
@@ -245,11 +283,12 @@ bool writeGameReportLog(const std::string& path, const std::vector<GameReport>& 
 		return false;
 
 	bool bWritten = true;
-	for (size_t i = 0; i < reports.size(); i++)
+	const std::vector<std::string> lines = formatGameReportLines(reports);
+	for (size_t i = 0; i < lines.size(); i++)
 	{
 		// Windows line ends, so that Notepad shows the lines of a report on lines of their own
 		std::string line;
-		const std::string text = formatGameReportLine(reports[i]) + "\n";
+		const std::string text = lines[i] + "\n";
 		for (size_t j = 0; j < text.size(); j++)
 			line += text[j] == '\n' ? std::string("\r\n") : std::string(1, text[j]);
 		bWritten = bWritten && fwrite(line.data(), 1, line.size(), pFile) == line.size();
