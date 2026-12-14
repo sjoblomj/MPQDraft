@@ -1296,8 +1296,7 @@ struct MPQDRAFTSETTING2
 	check what's in them should do so in the game, in InitializePlugin,
 	where the patch MPQs are open and it can read them through the game's
 	own Storm.dll, or one by one with MPQDRAFTSERVER2::ReadMPQFile, and
-	stop the game with its own message if something is wrong. A later
-	version of this structure may add a way to read them here.
+	stop the game with its own message if something is wrong.
 */
 struct MPQDRAFTREADINESS2
 {
