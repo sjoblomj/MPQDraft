@@ -146,6 +146,8 @@
 // Stub types for non-Windows builds, the same size as Windows' own
 #include <stdint.h>
 typedef void* HWND;
+typedef void* HANDLE;
+typedef void* HMODULE;
 typedef int32_t BOOL;
 typedef uint32_t DWORD;
 typedef char* LPSTR;
