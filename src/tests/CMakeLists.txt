@@ -158,6 +158,7 @@ if(BUILD_GUI)
 
     # The wizards' pages, driven through their widgets
     add_mpqdraft_test(GuiTests tst_gui.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
+    import_image_plugins(GuiTests)
     set_target_properties(GuiTests PROPERTIES AUTORCC ON)
 endif()
 

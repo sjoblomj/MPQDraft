@@ -91,13 +91,7 @@ AppSettings::QuickLaunch QuickLaunchDialog::quickLaunch() const
 void QuickLaunchDialog::validate()
 {
     const AppSettings::QuickLaunch entered = quickLaunch();
-    QString problem;
-    if (!entered.iconPath.isEmpty()) {
-        problem = fileProblem(entered.iconPath);
-        if (problem.isEmpty() && iconFileImage(entered.iconPath, ICON_SIZE).isNull()) {
-            problem = tr("The file isn't an image MPQDraft can show");
-        }
-    }
+    const QString problem = entered.iconPath.isEmpty() ? QString() : iconFileProblem(entered.iconPath);
     markField(iconEdit, problem);
     iconLabel->setPixmap(quickLaunchIcon(entered).pixmap(ICON_SIZE, ICON_SIZE));
     saveButton->setEnabled(!entered.name.isEmpty() && problem.isEmpty());
@@ -109,7 +103,7 @@ void QuickLaunchDialog::onBrowseClicked()
         this,
         tr("Select Icon"),
         AppSettings::lastFolder(AppSettings::Folder::QuickLaunchIcon),
-        tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)")
+        iconFilesFilter()
     );
     if (!fileName.isEmpty()) {
         iconEdit->setText(fileName);

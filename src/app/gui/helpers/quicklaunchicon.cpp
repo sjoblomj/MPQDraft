@@ -13,17 +13,10 @@
 #endif
 
 #include "app/gui/helpers/quicklaunchicon.h"
+#include "app/gui/helpers/wizardwidgets.h"
 #include <QDir>
 #include <QFileIconProvider>
 #include <QFileInfo>
-
-QPixmap iconFileImage(const QString &path, int size)
-{
-    if (path.isEmpty() || !QFileInfo(path).isFile()) {
-        return QPixmap();
-    }
-    return QIcon(path).pixmap(size, size);
-}
 
 // Null if the program has no icon, for which Windows would give the one it shows for any program
 static QIcon programIcon(const QString &path)

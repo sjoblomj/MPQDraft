@@ -19,6 +19,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include "tests/testsettings.h"
 #include <QSpinBox>
@@ -27,6 +28,7 @@
 #include <QTabWidget>
 #include <QTextEdit>
 #include <QImage>
+#include <QImageReader>
 #include <QSignalSpy>
 #include "app/gui/patchwizard.h"
 #include "app/gui/sempqwizard.h"
@@ -279,6 +281,37 @@ private slots:
 		name->setCurrentText("My Game");
 		path->setText("");
 		QVERIFY(!save->isEnabled());
+	}
+
+	// It used to be saved, and the application listed with an empty icon
+	void anApplicationsIconHasToBeAnImage()
+	{
+		const QString folder = createFolder("appicon");
+		TargetSelectionPage page;
+		child<QComboBox>(page, "appNameCombo")->setCurrentText("My Game");
+		child<QLineEdit>(page, "customTargetPathEdit")->setText(createFileIn(folder, "Game.exe"));
+		QPushButton* save = child<QPushButton>(page, "saveAppButton");
+		QLineEdit* icon = child<QLineEdit>(page, "appIconEdit");
+		QLabel* preview = child<QLabel>(page, "appIconPreview");
+		QVERIFY(save->isEnabled());
+
+		QImage image(64, 64, QImage::Format_RGB32);
+		image.fill(Qt::red);
+		const QString png = folder + "/icon.png";
+		QVERIFY(image.save(png));
+		icon->setText(png);
+		QVERIFY(save->isEnabled());
+		QCOMPARE(icon->toolTip(), QString());
+		QCOMPARE(preview->grab().toImage().pixelColor(preview->rect().center()), QColor(Qt::red));
+
+		// The last icon isn't left beside one that can't be used
+		icon->setText(createFileIn(folder, "notanimage.png"));
+		QVERIFY(!save->isEnabled());
+		QCOMPARE(icon->toolTip(), QString("The file isn't an image MPQDraft can show"));
+		QVERIFY(preview->grab().toImage().pixelColor(preview->rect().center()) != QColor(Qt::red));
+
+		icon->clear();
+		QVERIFY(save->isEnabled());
 	}
 
 	// The chosen game's icon is already shown beside the name
@@ -1331,6 +1364,20 @@ private slots:
 		QCOMPARE(fileProblem(createFileIn(folder, "a.mpq")), QString());
 		QCOMPARE(fileProblem(folder), QString("Path is not a file"));
 		QCOMPARE(fileProblem(folder + "/missing.mpq"), QString("File does not exist"));
+	}
+
+	// On Windows, this test has only the Qt image plugins MPQDraft has. JPEGs and
+	// GIFs used to be offered, which MPQDraft can't read.
+	void everyImageOfferedAsAnIconCanBeRead()
+	{
+		const QString images = iconFilesFilter().section(";;", 0, 0);
+		QRegularExpressionMatchIterator types = QRegularExpression("\\*\\.(\\w+)").globalMatch(images);
+		QVERIFY(types.hasNext());
+		while (types.hasNext())
+		{
+			const QString type = types.next().captured(1);
+			QVERIFY2(QImageReader::supportedImageFormats().contains(type.toLatin1()), qPrintable(type));
+		}
 	}
 
 	// The sidebar's image sits in a grey frame, with room around it

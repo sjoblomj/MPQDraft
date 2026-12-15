@@ -162,6 +162,7 @@ RememberApplicationWidget::RememberApplicationWidget(QLineEdit *programPath, Pat
     imageLabel = new QLabel(content);
     imageLabel->setFixedSize(64, 64);
     imageLabel->setAlignment(Qt::AlignCenter);
+    imageLabel->setObjectName("appIconPreview");
     imageLabel->setStyleSheet("QLabel { border: 1px solid #ccc; }");
     nameImageLayout->addWidget(imageLabel);
 
@@ -174,6 +175,7 @@ RememberApplicationWidget::RememberApplicationWidget(QLineEdit *programPath, Pat
 
     QHBoxLayout *iconPathLayout = new QHBoxLayout();
     iconPathEdit = new QLineEdit(content);
+    iconPathEdit->setObjectName("appIconEdit");
     iconPathEdit->setPlaceholderText(tr("Path to icon file"));
     browseIconButton = new QPushButton(tr("Browse &Icon..."), content);
     iconPathLayout->addWidget(iconPathEdit);
@@ -222,16 +224,18 @@ bool RememberApplicationWidget::canSave() const
     const QString iconPath = iconPathEdit->text().trimmed();
     return !applicationName().isEmpty()
         && !programPath->text().trimmed().isEmpty() && program.exists() && program.isFile()
-        && (iconPath.isEmpty() || fileProblem(iconPath).isEmpty());
+        && (iconPath.isEmpty() || iconFileProblem(iconPath).isEmpty());
 }
 
 void RememberApplicationWidget::validate()
 {
     // The icon, which only an application that isn't a supported game has
     const QString iconPath = iconPathEdit->text().trimmed();
-    const QString problem = iconPath.isEmpty() ? QString() : fileProblem(iconPath);
+    const QString problem = iconPath.isEmpty() ? QString() : iconFileProblem(iconPath);
     markField(iconPathEdit, problem);
-    if (!iconPath.isEmpty() && problem.isEmpty()) {
+    if (!problem.isEmpty()) {
+        imageLabel->clear();
+    } else if (!iconPath.isEmpty()) {
         const QPixmap pixmap(iconPath);
         if (!pixmap.isNull()) {
             imageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
@@ -273,7 +277,7 @@ void RememberApplicationWidget::onBrowseIconClicked()
         this,
         tr("Select Icon"),
         AppSettings::lastFolder(AppSettings::Folder::RememberedAppIcon),
-        tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)")
+        iconFilesFilter()
     );
     if (!fileName.isEmpty()) {
         iconPathEdit->setText(fileName);

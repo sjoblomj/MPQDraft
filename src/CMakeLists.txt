@@ -324,6 +324,19 @@ function(configure_mpqdraft_program target)
 endfunction()
 
 if(BUILD_GUI)
+    # A static Qt links in every image format plugin it has, and each brings
+    # libraries with it, whose licenses then have to come with the exe
+    # (THIRD-PARTY-NOTICES.txt). MPQDraft's own images are .ico, .svg and .png,
+    # which Qt reads without a plugin. BinaryTests checks what's in the exe, and
+    # GuiTests, with the same plugins, that the icons users can pick are readable.
+    function(import_image_plugins target)
+        if(QT_VERSION_MAJOR EQUAL 6)
+            qt_import_plugins(${target} INCLUDE_BY_TYPE imageformats Qt6::QICOPlugin Qt6::QSvgPlugin)
+        else()
+            qt5_import_plugins(${target} INCLUDE_BY_TYPE imageformats Qt5::QICOPlugin Qt5::QSvgPlugin)
+        endif()
+    endfunction()
+
     # The wizards, their pages and helpers, without the GUI's main. The
     # program's images are a resource file of its own, as Qt's resources in a
     # static library aren't linked into a program that doesn't name them.
@@ -443,15 +456,7 @@ if(BUILD_GUI)
     # Install translation files
     install(FILES ${QM_FILES} DESTINATION translations)
 
-    # A static Qt links in every image format plugin it has, and each brings
-    # libraries with it, whose licenses then have to come with the exe
-    # (THIRD-PARTY-NOTICES.txt). MPQDraft's own images are .ico, .svg and .png,
-    # which Qt reads without a plugin. BinaryTests checks what's in the exe.
-    if(QT_VERSION_MAJOR EQUAL 6)
-        qt_import_plugins(MPQDraft INCLUDE_BY_TYPE imageformats Qt6::QICOPlugin Qt6::QSvgPlugin)
-    else()
-        qt5_import_plugins(MPQDraft INCLUDE_BY_TYPE imageformats Qt5::QICOPlugin Qt5::QSvgPlugin)
-    endif()
+    import_image_plugins(MPQDraft)
 
     if(NOT (WIN32 OR MINGW))
         set_target_properties(MPQDraft PROPERTIES OUTPUT_NAME "MPQDraft-${MPQDRAFT_VERSION}")

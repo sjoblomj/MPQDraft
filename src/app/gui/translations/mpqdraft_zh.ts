@@ -832,16 +832,8 @@ File: %1</source>
         <translation>浏览图标(&amp;I)...</translation>
     </message>
     <message>
-        <source>The file isn&apos;t an image MPQDraft can show</source>
-        <translation>该文件不是 MPQDraft 可以显示的图片</translation>
-    </message>
-    <message>
         <source>Select Icon</source>
         <translation>选择图标</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>图片 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;所有文件 (*.*)</translation>
     </message>
     <message>
         <source>Replace Quick Launch</source>
@@ -932,10 +924,6 @@ File: %1</source>
     <message>
         <source>Select Icon</source>
         <translation>选择图标</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>图片 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;所有文件 (*.*)</translation>
     </message>
 </context>
 <context>
@@ -1374,6 +1362,14 @@ File: %1</source>
     <message>
         <source>Path is not a file</source>
         <translation>需指定路径，而非文件</translation>
+    </message>
+    <message>
+        <source>The file isn&apos;t an image MPQDraft can show</source>
+        <translation>该文件不是 MPQDraft 可以显示的图片</translation>
+    </message>
+    <message>
+        <source>Images (%1);;All Files (*.*)</source>
+        <translation>图片 (%1);;所有文件 (*.*)</translation>
     </message>
 </context>
 </TS>

@@ -12,11 +12,7 @@
 #define QUICKLAUNCHICON_H
 
 #include <QIcon>
-#include <QPixmap>
 #include "app/gui/helpers/appsettings.h"
-
-// The image in the file, at this size at most, or a null one if it has none
-QPixmap iconFileImage(const QString &path, int size);
 
 // The icon the user gave it, or else its game's, or else the one in its program's
 // file, which only Windows can read, or else StarDraft's. One whose file is gone,

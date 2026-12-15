@@ -11,6 +11,7 @@
 #include <QColor>
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
@@ -45,6 +46,30 @@ QString fileProblem(const QString &path)
         return QCoreApplication::translate("WizardWidgets", "Path is not a file");
     }
     return QString();
+}
+
+QPixmap iconFileImage(const QString &path, int size)
+{
+    if (path.isEmpty() || !QFileInfo(path).isFile()) {
+        return QPixmap();
+    }
+    return QIcon(path).pixmap(size, size);
+}
+
+QString iconFileProblem(const QString &path)
+{
+    const QString problem = fileProblem(path);
+    if (problem.isEmpty() && iconFileImage(path, 64).isNull()) {
+        return QCoreApplication::translate("WizardWidgets", "The file isn't an image MPQDraft can show");
+    }
+    return problem;
+}
+
+QString iconFilesFilter()
+{
+    // The types aren't part of the text, so that no translation can have others
+    return QCoreApplication::translate("WizardWidgets", "Images (%1);;All Files (*.*)")
+        .arg("*.png *.bmp *.svg *.ico");
 }
 
 QPixmap framedSidebarPixmap(const QPixmap &image, int verticalMargin)

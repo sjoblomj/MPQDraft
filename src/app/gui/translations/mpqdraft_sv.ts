@@ -832,16 +832,8 @@ Fil: %1</translation>
         <translation>Bläddra efter &amp;ikon...</translation>
     </message>
     <message>
-        <source>The file isn&apos;t an image MPQDraft can show</source>
-        <translation>Filen är inte en bild som MPQDraft kan visa</translation>
-    </message>
-    <message>
         <source>Select Icon</source>
         <translation>Välj ikon</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>Bilder (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;Alla filer (*.*)</translation>
     </message>
     <message>
         <source>Replace Quick Launch</source>
@@ -932,10 +924,6 @@ Fil: %1</translation>
     <message>
         <source>Select Icon</source>
         <translation>Välj ikon</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>Bilder (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;Alla filer (*.*)</translation>
     </message>
 </context>
 <context>
@@ -1376,6 +1364,14 @@ Fil: %1</translation>
     <message>
         <source>Path is not a file</source>
         <translation>Sökvägen är inte en fil</translation>
+    </message>
+    <message>
+        <source>The file isn&apos;t an image MPQDraft can show</source>
+        <translation>Filen är inte en bild som MPQDraft kan visa</translation>
+    </message>
+    <message>
+        <source>Images (%1);;All Files (*.*)</source>
+        <translation>Bilder (%1);;Alla filer (*.*)</translation>
     </message>
 </context>
 </TS>

@@ -832,16 +832,8 @@ File: %1</source>
         <translation>아이콘 찾아보기(&amp;I)...</translation>
     </message>
     <message>
-        <source>The file isn&apos;t an image MPQDraft can show</source>
-        <translation>MPQDraft에서 표시할 수 있는 이미지 파일이 아닙니다</translation>
-    </message>
-    <message>
         <source>Select Icon</source>
         <translation>아이콘 선택</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>이미지 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;모든 파일 (*.*)</translation>
     </message>
     <message>
         <source>Replace Quick Launch</source>
@@ -932,10 +924,6 @@ File: %1</source>
     <message>
         <source>Select Icon</source>
         <translation>아이콘 선택</translation>
-    </message>
-    <message>
-        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
-        <translation>이미지 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;모든 파일 (*.*)</translation>
     </message>
 </context>
 <context>
@@ -1374,6 +1362,14 @@ File: %1</source>
     <message>
         <source>Path is not a file</source>
         <translation>경로가 파일이 아닙니다</translation>
+    </message>
+    <message>
+        <source>The file isn&apos;t an image MPQDraft can show</source>
+        <translation>MPQDraft에서 표시할 수 있는 이미지 파일이 아닙니다</translation>
+    </message>
+    <message>
+        <source>Images (%1);;All Files (*.*)</source>
+        <translation>이미지 (%1);;모든 파일 (*.*)</translation>
     </message>
 </context>
 </TS>
