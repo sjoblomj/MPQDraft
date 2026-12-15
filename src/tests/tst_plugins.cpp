@@ -1212,7 +1212,7 @@ private slots:
 		QVERIFY(compatibility(pluginPath(), "starcraft").compatible);
 	}
 
-	// AxeGraft Patcher's users were told it can't be used, but not that it was the version
+	// Users were told a plugin can't be used, but not why (such as the game being the wrong version)
 	void aPluginSaysWhyItRefusesTheProgram()
 	{
 		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
