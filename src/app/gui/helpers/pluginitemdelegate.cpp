@@ -31,9 +31,9 @@ static QRect textRectOf(const QStyleOptionViewItem &option)
 	return styleOf(option)->subElementRect(QStyle::SE_ItemViewItemText, &option, option.widget).adjusted(margin, 0, -margin, 0);
 }
 
-// Lays the text out in lines of at most the width, the start of it in bold.
-// Returns the height.
-static int layOut(QTextLayout &layout, int boldLength, int width, Qt::LayoutDirection direction)
+// Lays an item's text out in lines of at most the width, with its bold part,
+// and its red one if showRed is set. Returns the height.
+static int layOut(QTextLayout &layout, const QModelIndex &index, int width, Qt::LayoutDirection direction, bool showRed)
 {
 	QTextOption textOption;
 	textOption.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
@@ -42,9 +42,17 @@ static int layOut(QTextLayout &layout, int boldLength, int width, Qt::LayoutDire
 
 	QTextLayout::FormatRange bold;
 	bold.start = 0;
-	bold.length = boldLength;
+	bold.length = index.data(PluginItemDelegate::BoldLengthRole).toInt();
 	bold.format.setFontWeight(QFont::Bold);
-	layout.setFormats({bold});
+	QVector<QTextLayout::FormatRange> formats = {bold};
+	if (showRed) {
+		QTextLayout::FormatRange red;
+		red.start = index.data(PluginItemDelegate::RedStartRole).toInt();
+		red.length = index.data(PluginItemDelegate::RedLengthRole).toInt();
+		red.format.setForeground(Qt::red);
+		formats << red;
+	}
+	layout.setFormats(formats);
 
 	qreal height = 0;
 	layout.beginLayout();
@@ -69,11 +77,12 @@ void PluginItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
 	item.text.clear();
 	styleOf(item)->drawControl(QStyle::CE_ItemViewItem, &item, painter, item.widget);
 
-	const int height = layOut(layout, index.data(BoldLengthRole).toInt(), textRect.width(), item.direction);
 	const QPalette::ColorGroup group = !(item.state & QStyle::State_Enabled) ? QPalette::Disabled
 		: item.state & QStyle::State_Active ? QPalette::Normal : QPalette::Inactive;
 	// Windows' own style marks selected items in a light colour, and keeps the text's
 	const bool highlighted = (item.state & QStyle::State_Selected) && !styleOf(item)->inherits("QWindowsVistaStyle");
+	// Red is hard to read on a dark highlight
+	const int height = layOut(layout, index, textRect.width(), item.direction, !highlighted);
 
 	painter->save();
 	painter->setClipRect(textRect, Qt::IntersectClip);
@@ -94,6 +103,6 @@ QSize PluginItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QMo
 	const QRect textRect = textRectOf(item);
 
 	QTextLayout layout(item.text, item.font);
-	const int height = layOut(layout, index.data(BoldLengthRole).toInt(), textRect.width(), item.direction);
+	const int height = layOut(layout, index, textRect.width(), item.direction, false);
 	return QSize(item.decorationSize.width(), std::max(height, item.decorationSize.height()) + 2 * VERTICAL_MARGIN);
 }

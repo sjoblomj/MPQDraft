@@ -112,7 +112,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Pictures and icons are no longer tiny next to the text on high-resolution screens.
 
 #### Plugins
-- Plugins that can't be used with the chosen game are greyed out, with the reason, as the original MPQDraft did by hiding them. A plugin can say which games it's for, or refuse a game's program when asked. The command line refuses such plugins.
+- Plugins that can't be used with the chosen game are greyed out, with the reason in red, as the original MPQDraft did by hiding them. A plugin can say which games it's for, or refuse a game's program when asked. The command line refuses such plugins.
 - The plugin list shows each plugin's version and file name again, so two versions of a plugin can be told apart.
 - On the plugin page, removing a plugin now updates whether the wizard can go on, Configure opens the plugin that's selected, rather than another one that was clicked last, and a plugin that couldn't be added is refused again, with its reason, when it's added again, rather than seeming to have been added.
 - Plugins that come with DLLs of their own, beside them, now load, rather than failing because Windows looked for those DLLs in the game's folder. This works in SEMPQs too, where plugins' files now keep their names.

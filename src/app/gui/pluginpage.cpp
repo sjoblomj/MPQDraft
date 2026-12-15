@@ -531,6 +531,7 @@ void PluginPage::drawList()
         const QString nativePath = QDir::toNativeSeparators(row.path).toHtmlEscaped();
         item->setData(Qt::UserRole, row.path);
         item->setData(PluginItemDelegate::BoldLengthRole, row.name.length());
+        item->setData(PluginItemDelegate::RedLengthRole, 0);
         item->setIcon(row.oldStyle ? oldStyleIcon : icon);
         item->setToolTip("<qt>" + nativePath + "</qt>");
         item->setFlags(row.isTickable() ? item->flags() | Qt::ItemIsUserCheckable : item->flags() & ~Qt::ItemIsUserCheckable);
@@ -542,9 +543,12 @@ void PluginPage::drawList()
             item->setText(withDetails(row.heading, row));
             item->setCheckState(row.wanted ? Qt::Checked : Qt::Unchecked);
             break;
-        case PluginList::State::Incompatible:
-            // Still selectable, so it can be removed
-            item->setText(withDetails(tr("%1 - %2", "A plugin, and why it can't be used").arg(row.heading, row.reason), row));
+        case PluginList::State::Incompatible: {
+            // Still selectable, so it can be removed. All of it is grey but the reason, which is red.
+            const QString heading = tr("%1 - %2", "A plugin, and why it can't be used").arg(row.heading, row.reason);
+            item->setText(withDetails(heading, row));
+            item->setData(PluginItemDelegate::RedStartRole, heading.lastIndexOf(row.reason));
+            item->setData(PluginItemDelegate::RedLengthRole, row.reason.length());
             // With the plugin's own reason
             if (!row.refusal.isEmpty()) {
                 item->setToolTip("<qt><b>" + plainHtml(row.refusal) + "</b><br>" + nativePath + "</qt>");
@@ -552,6 +556,7 @@ void PluginPage::drawList()
             item->setCheckState(Qt::Unchecked);
             item->setForeground(palette().brush(QPalette::Disabled, QPalette::Text));
             break;
+        }
         case PluginList::State::Failed:
             item->setText(tr("%1 (failed to load)").arg(fileName));
             item->setForeground(Qt::red);

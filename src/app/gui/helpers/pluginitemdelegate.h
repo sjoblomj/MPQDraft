@@ -7,8 +7,8 @@
 */
 
 // Draws the plugin page's rows: text of several lines, wrapped to the list's
-// width, with the plugin's name at its start in bold. Qt's own delegate can't
-// draw only a part of the text in bold.
+// width, with the plugin's name at its start in bold, and why it can't be used
+// in red. Qt's own delegate draws all of the text alike.
 
 #ifndef PLUGINITEMDELEGATE_H
 #define PLUGINITEMDELEGATE_H
@@ -22,6 +22,9 @@ class PluginItemDelegate : public QStyledItemDelegate
 public:
 	// How many characters at the start of an item's text are bold
 	static const int BoldLengthRole = Qt::UserRole + 1;
+	// Where the part of an item's text that's red starts, and its length, or 0 for none
+	static const int RedStartRole = Qt::UserRole + 2;
+	static const int RedLengthRole = Qt::UserRole + 3;
 
 	using QStyledItemDelegate::QStyledItemDelegate;
 

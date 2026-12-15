@@ -279,6 +279,45 @@ private slots:
 		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 2);
 	}
 
+	// Whether any of an item's text is drawn in red
+	static bool hasRedText(QListWidget* list, int row)
+	{
+		const QImage image = list->viewport()->grab(list->visualItemRect(list->item(row))).toImage();
+		for (int y = 0; y < image.height(); ++y)
+			for (int x = 0; x < image.width(); ++x)
+			{
+				const QColor colour = image.pixelColor(x, y);
+				if (colour.red() > 200 && colour.green() < 80 && colour.blue() < 80)
+					return true;
+			}
+		return false;
+	}
+
+	// Only the reason is, not the plugin's name
+	void whyAPluginCantBeUsedIsInRed()
+	{
+		rememberPlugins({"TestPluginDiablo.dll", "TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		std::string game = "starcraft";
+		w.page->setReadinessInput([&game]() { PluginManager::ReadinessInput input; input.game = game; return input; });
+		w.page->initializePage();
+		w.wizard.resize(1200, 900);
+		w.wizard.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w.wizard));
+
+		const QListWidgetItem* diablo = list(w)->item(0);
+		const int start = diablo->data(PluginItemDelegate::RedStartRole).toInt();
+		const int length = diablo->data(PluginItemDelegate::RedLengthRole).toInt();
+		QCOMPARE(diablo->text().mid(start, length), QString("only for Diablo II"));
+		QVERIFY(hasRedText(list(w), 0));
+		QVERIFY(!hasRedText(list(w), 1));
+
+		game = "d2";
+		w.page->initializePage();
+		QCOMPARE(diablo->data(PluginItemDelegate::RedLengthRole).toInt(), 0);
+		QVERIFY(!hasRedText(list(w), 0));
+	}
+
 	void selectedPluginsAreGivenInTheOrderListed()
 	{
 		rememberPlugins({"TestPluginOutput.dll", "TestPlugin.dll", "TestPlugin2.dll"});
