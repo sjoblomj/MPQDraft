@@ -251,8 +251,8 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
         return input;
     });
 
-    // Set the minimum size
-    setMinimumSize(900, 600);
+    // Wide rather than tall, and as tall as the patch wizard opens
+    setMinimumSize(900, 540);
 }
 
 void SEMPQWizard::accept()

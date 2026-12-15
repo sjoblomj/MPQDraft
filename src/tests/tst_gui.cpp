@@ -1228,12 +1228,25 @@ private slots:
 	}
 
 	// After a drop that ends as a move, the view deletes what's selected
-	// Wide screens have more room across than down, so the patch wizard is wide
-	void patchWizardOpensWiderThanTall()
+	// Wide screens have more room across than down, so the wizards are wide
+	void theWizardsOpenWiderThanTall()
 	{
-		PatchWizard wizard;
-		wizard.show();
-		QVERIFY(wizard.width() >= wizard.height() * 3 / 2);
+		PatchWizard patchWizard;
+		patchWizard.show();
+		QVERIFY(patchWizard.width() >= patchWizard.height() * 3 / 2);
+
+		SEMPQWizard sempqWizard;
+		sempqWizard.show();
+		QVERIFY(sempqWizard.width() >= sempqWizard.height() * 3 / 2);
+	}
+
+	void theWizardsOpenEquallyTall()
+	{
+		PatchWizard patchWizard;
+		patchWizard.show();
+		SEMPQWizard sempqWizard;
+		sempqWizard.show();
+		QCOMPARE(sempqWizard.height(), patchWizard.height());
 	}
 
 	// Each option's "?" explains it in its tooltip

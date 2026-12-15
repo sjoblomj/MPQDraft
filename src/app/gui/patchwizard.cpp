@@ -663,7 +663,7 @@ PatchWizard::PatchWizard(QWidget *parent)
     // Wide rather than tall, which suits wide screens and the intro text.
     // The side image sets the lowest height.
     setMinimumSize(600, 475);
-    resize(820, 480);
+    resize(820, 540);
 }
 
 // A game the wizard has started, and what has to be kept until it has ended
