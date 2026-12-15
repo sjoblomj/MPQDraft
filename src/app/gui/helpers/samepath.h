@@ -9,7 +9,9 @@
 // samepath.h - Whether two paths name the same file
 //
 // Qt's file dialogs give paths with forward slashes, while dropped files and
-// the command line give backslashes. Windows also ignores case in paths.
+// the command line give backslashes. Windows also ignores case in paths. The
+// paths are compared as Windows does on every system, so that the GUI behaves
+// the same when built on Linux, where Qt leaves backslashes as they are.
 
 #ifndef SAMEPATH_H
 #define SAMEPATH_H
@@ -19,8 +21,10 @@
 
 inline bool isSamePath(const QString &a, const QString &b)
 {
-    return QDir::cleanPath(QDir::fromNativeSeparators(a))
-        .compare(QDir::cleanPath(QDir::fromNativeSeparators(b)), Qt::CaseInsensitive) == 0;
+    const auto cleaned = [](const QString &path) {
+        return QDir::cleanPath(QDir::fromNativeSeparators(path).replace('\\', '/'));
+    };
+    return cleaned(a).compare(cleaned(b), Qt::CaseInsensitive) == 0;
 }
 
 #endif // SAMEPATH_H
