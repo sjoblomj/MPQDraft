@@ -527,9 +527,6 @@ protected slots:
 		qunsetenv("MPQDRAFT_TEST_CRASH");
 		qunsetenv("MPQDRAFT_TEST_HOOK");
 		qunsetenv("MPQDRAFT_TEST_HOOK_RENAME");
-		qunsetenv("MPQDRAFT_TEST_INTERFACE");
-		qunsetenv("MPQDRAFT_TEST_INTERFACE_FROM");
-		qunsetenv("MPQDRAFT_TEST_INTERFACE_VERSION");
 		qunsetenv("MPQDRAFT_TEST_CRASH_ONLY");
 		qunsetenv("MPQDRAFT_TEST_PREPARE");
 		qunsetenv("MPQDRAFT_TEST_PREPARE_FILE");
@@ -915,22 +912,6 @@ protected:
 		QStringList calls = run.report.values("hook.call");
 		std::reverse(calls.begin(), calls.end());
 		return calls;
-	}
-	// --- Interfaces plugins provide for each other ----------------------------
-
-	// Runs the game with plugins that provide interfaces, if lpszWhat says so,
-	// and ask for the one that the plugin with the ID lpszFrom provides
-	GameRun runWithInterfaces(const char* lpszWhat, const char* lpszFrom, const QStringList& plugins, int version = 1)
-	{
-		if (lpszWhat)
-			qputenv("MPQDRAFT_TEST_INTERFACE", lpszWhat);
-		if (lpszFrom)
-			qputenv("MPQDRAFT_TEST_INTERFACE_FROM", lpszFrom);
-		qputenv("MPQDRAFT_TEST_INTERFACE_VERSION", QByteArray::number(version));
-		QStringList paths;
-		for (const QString& plugin : plugins)
-			paths << besideTests(plugin);
-		return runGame("full", {"open:" + writeBaseArchive(), "exit"}, {}, paths, 0, 8000);
 	}
 	// --- Reports from plugins in the game -----------------------------------
 

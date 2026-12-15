@@ -136,7 +136,7 @@ struct PLUGINCALLFRAME
 };
 
 // What new-style plugins are told they're used with, through their servers. Set up by DescribeGame, then constant. The strings mustn't move once pointed to.
-// Never freed, like hostMPQs, as a plugin's hook can still read them, or call Report or GetPluginInterface, after this DLL is unloaded.
+// Never freed, like hostMPQs, as a plugin's hook can still read them, or call Report, after this DLL is unloaded.
 struct PLUGINTEXT
 {
 	std::string id, name, version;
@@ -275,9 +275,8 @@ struct OPENMPQS
 extern OPENMPQS &g_mpqs;
 
 // The plugins loaded in the game. Set up by LoadPlugins, then constant. Never
-// freed, as a plugin's hook can still read the texts, or call Report or
-// GetPluginInterface, after this DLL is unloaded, and plugins are given
-// pointers to the settings.
+// freed, as a plugin's hook can still read the texts, or call Report, after
+// this DLL is unloaded, and plugins are given pointers to the settings.
 struct LOADEDPLUGINS
 {
 	// What old-style plugins get, which knows every module
@@ -352,9 +351,9 @@ extern CRASHREPORT g_crashReport;
 	                  LoadLibrary, GetModuleHandle, GetProcAddress and listing
 	                  the modules. Our LoadLibrary hooks may be called with it
 	                  held, by a DllMain, and take g_csDataLock under it.
-	  g_csDataLock    Guards OPENMPQS, the plugins' interfaces, and Storm being
-	                  found late. Storm's own locks come after it, as our Storm
-	                  hooks call Storm with it held.
+	  g_csDataLock    Guards OPENMPQS, and Storm being found late. Storm's own
+	                  locks come after it, as our Storm hooks call Storm with
+	                  it held.
 
 	So nothing that may wait for the loader lock is called with g_csDataLock
 	held, and the plugins aren't called by us with it either: TellMPQChanges

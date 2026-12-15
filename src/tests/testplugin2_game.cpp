@@ -258,7 +258,6 @@ void startInGame(const MPQDRAFTSERVER2* lpServer)
 		report(("plugin.prepared=" + std::string(szContents, nRead)).c_str());
 	}
 	makeHooks();
-	useInterfaces();
 	if (isSet("MPQDRAFT_TEST_REPORTS"))
 	{
 		if (lpServer && lpServer->cbSize >= MPQDRAFTSERVER2_SIZE_V1 && lpServer->Report)
@@ -331,7 +330,6 @@ static void WINAPI onGameExit2()
 	char szArchive[MAX_PATH] = "";
 	if (GetEnvironmentVariableA("MPQDRAFT_TEST_EXIT_ARCHIVE", szArchive, sizeof(szArchive)))
 		report(openAndCloseThroughStorm(szArchive) ? "plugin.gameexit.archive=1" : "plugin.gameexit.archive=0");
-	askForInterface("interface.exit");
 	reportOpenMPQs("plugin.gameexit");
 	if (isSet("MPQDRAFT_TEST_REPORTS") && g_lpServer && g_lpServer->Report)
 		g_lpServer->Report(g_lpServer, MPQDRAFT_REPORT_INFO, "Exiting");
@@ -345,7 +343,7 @@ static void WINAPI onGameExit2()
 
 void addGameCallbacks(MPQDRAFTPLUGIN2& plugin)
 {
-	plugin.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") || isSet("MPQDRAFT_TEST_INTERFACE_FROM") ? onGameExit2 : NULL;
+	plugin.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") ? onGameExit2 : NULL;
 	plugin.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") || crashesIn("mpq") || hooks("onmpq") ? onMPQChange2 : NULL;
 	plugin.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") || crashesIn("window") ? onGameWindow2 : NULL;
 }

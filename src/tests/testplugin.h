@@ -21,8 +21,7 @@
 //                              the open MPQs, and being told of MPQs, windows
 //                              and the game exiting
 //   testplugin2_hooks.cpp      Hooks made through the server
-//   testplugin2_interfaces.cpp Interfaces plugins provide for each other
-//   testplugin2_nogame.cpp     In place of the last three, for the new-style
+//   testplugin2_nogame.cpp     In place of the last two, for the new-style
 //                              plugins that the tests never run in a game
 //
 // When it's initialized in a game, every plugin adds "plugin.initialized=1" to
@@ -95,8 +94,3 @@ extern const MPQDRAFTSERVER2* g_lpServer;
 bool hooks(const char* lpszWhat);
 void makeHooks();
 void makeOpenFileHook();
-
-// --- testplugin2_interfaces.cpp ----------------------------------------------
-
-void useInterfaces();
-void askForInterface(const char* lpszKey);

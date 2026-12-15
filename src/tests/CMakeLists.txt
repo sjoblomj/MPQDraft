@@ -266,7 +266,7 @@ endfunction()
 # give, and TestPluginDiablo is for Diablo II only.
 set(TEST_PLUGIN_OLD_SOURCES testplugin_common.cpp testplugin_old.cpp)
 set(TEST_PLUGIN_SETUP_SOURCES testplugin_common.cpp testplugin2.cpp testplugin2_nogame.cpp)
-set(TEST_PLUGIN_GAME_SOURCES testplugin_common.cpp testplugin2.cpp testplugin2_game.cpp testplugin2_hooks.cpp testplugin2_interfaces.cpp)
+set(TEST_PLUGIN_GAME_SOURCES testplugin_common.cpp testplugin2.cpp testplugin2_game.cpp testplugin2_hooks.cpp)
 function(add_test_plugin name def kind)
     add_library(${name} SHARED ${TEST_PLUGIN_${kind}_SOURCES} testplugin.h ${def})
     set_target_properties(${name} PROPERTIES PREFIX "")

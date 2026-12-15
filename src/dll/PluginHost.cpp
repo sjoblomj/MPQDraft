@@ -6,8 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// PluginHost.cpp : Loading the plugins in the game, their servers, the interfaces they provide
-// each other, and their settings
+// PluginHost.cpp : Loading the plugins in the game, their servers, and their settings
 
 #include "dll/GameState.h"
 
@@ -112,101 +111,6 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 
 	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", g_plugins.gameName.c_str(), g_plugins.gameVersion.c_str(), (int)g_plugins.pluginInfos.size());
 }
-
-/*
-	The interfaces plugins provide for each other, with MPQDRAFTSERVER2::ProvideInterface, and get with GetPluginInterface. We only keep the pointers, by the plugin's place in the list and the version it gave.
-
-	As with the hooks, a plugin's list only grows, and an entry is complete before the count that covers it is raised, so it's read without a lock: a plugin may ask from one of its hooks, which may be called under the loader lock. g_csDataLock is only held while an interface is added.
-*/
-#define MAX_PLUGIN_INTERFACES 32
-
-struct PLUGININTERFACE
-{
-	DWORD dwVersion;
-	void *lpInterface;
-};
-
-struct PLUGININTERFACES
-{
-	PLUGININTERFACE interfaces[MAX_PLUGIN_INTERFACES];
-	volatile LONG nInterfaces;
-};
-
-static PLUGININTERFACES pluginInterfaces[MAX_MPQDRAFT_PLUGINS];
-
-// The interface a plugin has provided in that version, or NULL
-static void *FindPluginInterface(IN const PLUGININTERFACES &provided, IN DWORD dwVersion)
-{
-	const LONG nInterfaces = provided.nInterfaces;
-	for (LONG i = 0; i < nInterfaces; i++)
-	{
-		if (provided.interfaces[i].dwVersion == dwVersion)
-			return provided.interfaces[i].lpInterface;
-	}
-	return NULL;
-}
-
-static BOOL WINAPI Server2ProvideInterface(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwVersion, IN void *lpInterface)
-{
-	const PLUGINSERVER2ENTRY *lpEntry = FindServer2(lpServer);
-	if (!lpEntry || !lpInterface)
-	{
-		SetLastError(ERROR_INVALID_PARAMETER);
-		return FALSE;
-	}
-
-	// The servers are in the order of the plugins
-	const DWORD iPlugin = (DWORD)(lpEntry - g_plugins.PluginServers2);
-	PLUGININTERFACES &provided = pluginInterfaces[iPlugin];
-	DWORD dwError = ERROR_SUCCESS;
-
-	CDataLock lock;
-
-	if (FindPluginInterface(provided, dwVersion))
-		dwError = ERROR_ALREADY_EXISTS;
-	else if (provided.nInterfaces >= MAX_PLUGIN_INTERFACES)
-		dwError = ERROR_NOT_ENOUGH_MEMORY;
-	else
-	{
-		PLUGININTERFACE &added = provided.interfaces[provided.nInterfaces];
-		added.dwVersion = dwVersion;
-		added.lpInterface = lpInterface;
-		// Only now can it be found
-		InterlockedIncrement(&provided.nInterfaces);
-	}
-
-	lock.Release();
-
-	QDebugWriteEntry("Server2ProvideInterface : Plugin slot %lu, version %lu, interface %p, error %lu", iPlugin, dwVersion, lpInterface, dwError);
-
-	SetLastError(dwError);
-	return dwError == ERROR_SUCCESS;
-}
-
-static void *WINAPI Server2GetPluginInterface(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lpszPluginID, IN DWORD dwVersion)
-{
-	if (!FindServer2(lpServer) || !lpszPluginID)
-	{
-		SetLastError(ERROR_INVALID_PARAMETER);
-		return NULL;
-	}
-
-	// Old-style plugins have no ID here, and no server to provide anything with
-	for (size_t iPlugin = 0; iPlugin < g_plugins.pluginTexts.size() && iPlugin < MAX_MPQDRAFT_PLUGINS; iPlugin++)
-	{
-		if (g_plugins.pluginTexts[iPlugin].id.empty() || g_plugins.pluginTexts[iPlugin].id != lpszPluginID)
-			continue;
-
-		void *lpInterface = FindPluginInterface(pluginInterfaces[iPlugin], dwVersion);
-		if (!lpInterface)
-			SetLastError(ERROR_NOT_FOUND);
-		return lpInterface;
-	}
-
-	SetLastError(ERROR_MOD_NOT_FOUND);
-	return NULL;
-}
-
 
 // Reads a whole file, or returns an empty string
 static std::string ReadWholeFile(IN LPCSTR lpszPath)
@@ -325,8 +229,6 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 			lpServer2->server.Report = Server2Report;
 			lpServer2->server.HookFunction = Server2HookFunction;
 			lpServer2->server.FindModule = Server2FindModule;
-			lpServer2->server.ProvideInterface = Server2ProvideInterface;
-			lpServer2->server.GetPluginInterface = Server2GetPluginInterface;
 			lpServer2->server.lpszGame = g_plugins.gameName.c_str();
 			lpServer2->server.lpszTargetPath = g_plugins.targetPath.c_str();
 			lpServer2->server.lpszGameVersion = g_plugins.gameVersion.c_str();
