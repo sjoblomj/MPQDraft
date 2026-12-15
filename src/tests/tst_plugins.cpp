@@ -296,7 +296,6 @@ private slots:
 
 		qputenv("MPQDRAFT_TEST_ON_EXIT", "1");
 		qputenv("MPQDRAFT_TEST_MPQ_CHANGES", "patch.txt");
-		qputenv("MPQDRAFT_TEST_WINDOW", "1");
 		HMODULE hPlugin = LoadLibraryA(pluginPath(plugin).c_str());
 		QVERIFY(hPlugin);
 		typedef BOOL (WINAPI *EntryPtr)(const MPQDRAFTHOST2*, const MPQDRAFTPLUGIN2**);
@@ -307,18 +306,15 @@ private slots:
 		const bool bEntered = pfnEntry && pfnEntry(NULL, &lpPlugin) && lpPlugin;
 		const bool bHasExit = bEntered && lpPlugin->OnGameExit;
 		const bool bHasMPQChange = bEntered && lpPlugin->OnMPQChange;
-		const bool bHasWindow = bEntered && lpPlugin->OnGameWindow;
 		const bool bHasInit = bEntered && lpPlugin->InitializePlugin;
 		FreeLibrary(hPlugin);
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_MPQ_CHANGES");
-		qunsetenv("MPQDRAFT_TEST_WINDOW");
 
 		QVERIFY(bEntered);
 		QVERIFY(bHasInit);
 		QCOMPARE(bHasExit, inGames);
 		QCOMPARE(bHasMPQChange, inGames);
-		QCOMPARE(bHasWindow, inGames);
 	}
 
 	// --- Loading only when needed --------------------------------------------
@@ -670,11 +666,11 @@ private slots:
 		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, dwPatchIndex), 12);
 		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, hMPQ), 16);
 		QCOMPARE((int)offsetof(MPQDRAFTMPQINFO2, szFileName), 20);
-		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 36);
+		QCOMPARE((int)MPQDRAFTPLUGIN2_SIZE_V1, 32);
 		QCOMPARE((int)MPQDRAFTCALL2_SIZE_V1, 8);
 		QCOMPARE((int)MPQDRAFTLAUNCH2_SIZE_V1, 56);
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnMPQChange), 24);
-		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, OnGameWindow), 28);
+		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, PrepareGame), 28);
 		QCOMPARE((int)sizeof(MPQDRAFTMODULE2), 4 + MPQDRAFT_MAX_PATH_UTF8);
 		QCOMPARE((int)MPQDRAFT_MAX_PATH_UTF8, 1024);
 		QCOMPARE((int)offsetof(MPQDRAFTPLUGIN2, InitializePlugin), 16);

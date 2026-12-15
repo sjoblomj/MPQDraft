@@ -22,7 +22,7 @@
 // MPQDRAFT_TEST_CRASH makes the plugin write to memory it can't, in the call
 // it names: "entry" for GetMPQDraftPlugin or GetMPQDraftPlugin2, "init" for
 // InitializePlugin, and for the new-style plugin, which then has the function,
-// "mpq" for OnMPQChange, "window" for OnGameWindow and "exit" for OnGameExit.
+// "mpq" for OnMPQChange and "exit" for OnGameExit.
 // "handled" makes InitializePlugin cause an exception that's handled inside the
 // call, by IsBadReadPtr, and report "plugin.handled=1" after it. "thread"
 // makes InitializePlugin start a thread of the plugin's own, which crashes.
@@ -31,8 +31,6 @@
 //
 // When it's initialized in a game, either plugin:
 //   - reports "plugin.initialized=1"
-//   - with MPQDRAFT_TEST_INIT_WINDOW, shows a window of its own, reporting
-//     "plugin.init.window=1" if it's visible
 //   - with MPQDRAFT_TEST_INIT_READ, reads patch.txt through Storm, and reports
 //     "plugin.init.read=<contents>", or "(none)" if it can't
 //   - with MPQDRAFT_TEST_INIT_ARCHIVE, opens the archive it names through
@@ -200,11 +198,6 @@ BOOL initialize()
 	{
 		IsBadReadPtr(NULL, 1);
 		report("plugin.handled=1");
-	}
-	if (isSet("MPQDRAFT_TEST_INIT_WINDOW"))
-	{
-		const HWND hWnd = CreateWindowExA(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "STATIC", "plugin", WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, NULL, NULL, NULL, NULL);
-		report(hWnd && IsWindowVisible(hWnd) ? "plugin.init.window=1" : "plugin.init.window=0");
 	}
 	if (isSet("MPQDRAFT_TEST_INIT_READ"))
 	{

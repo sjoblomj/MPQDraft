@@ -6,25 +6,12 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// WindowsHooks.cpp : Windows' hooks: the processes the game starts, its windows, the DLLs it
-// loads, the functions it looks up, and its exit
+// WindowsHooks.cpp : Windows' hooks: the processes the game starts, the DLLs it loads, the
+// functions it looks up, and its exit
 
 #include "dll/GameState.h"
 
 HMODULE hKernel32 = NULL;	// Constant
-
-// The User32 functions that show windows, which are hooked to tell new-style plugins of the game's first window
-typedef HWND (WINAPI *CreateWindowExAPtr)(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam);
-typedef HWND (WINAPI *CreateWindowExWPtr)(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam);
-typedef BOOL (WINAPI *ShowWindowPtr)(HWND hWnd, int nCmdShow);
-
-// Whether they're hooked: only if a plugin asks to be told of the window, so nothing changes for games run without such a plugin. Set once every plugin has loaded, so before any of the game's code runs, then constant.
-BOOL bWatchWindows = FALSE;
-HMODULE hUser32 = NULL;	// Constant
-// The functions' true addresses, as they are in import tables
-FARPROC fnCreateWindowExA = NULL, fnCreateWindowExW = NULL, fnShowWindow = NULL;	// Constant
-// Set once the plugins have been told of the game's first window, or it's too late to: the game is exiting
-static LONG nGameWindowTold = 0;
 
 // Patch function which hooks the CreateProcessA call. This is necessary because we will usually want to inject the MPQDraft DLL into the child process as well.
 BOOL WINAPI PatchCreateProcessA(
@@ -66,70 +53,6 @@ BOOL WINAPI PatchCreateProcessA(
 	return bRetVal;
 }
 
-// Tells new-style plugins of the game's first window: the first top-level window of this process that's visible after one of the functions we hook has created or shown it. Once, even if several threads show windows. Call without g_csDataLock held, so plugins can use the server.
-static void NoteWindowShown(IN HWND hWnd)
-{
-	RequireNoDataLock("NoteWindowShown");
-
-	// Our hooks can be in place without any plugin wanting to be told, if a plugin hooks the same functions, and then already while the plugins load
-	if (!bWatchWindows || nGameWindowTold || !hWnd)
-		return;
-
-	// Child windows are inside another window, and message-only windows aren't shown at all
-	if (!IsWindowVisible(hWnd) || GetAncestor(hWnd, GA_PARENT) != GetDesktopWindow())
-		return;
-
-	// A game can show another program's window
-	DWORD dwProcessID = 0;
-	GetWindowThreadProcessId(hWnd, &dwProcessID);
-	if (dwProcessID != GetCurrentProcessId())
-		return;
-
-	if (InterlockedExchange(&nGameWindowTold, 1))
-		return;
-
-	QDebugWriteEntry("NoteWindowShown : The game's first window is %p", hWnd);
-	for (DWORD iCurPlugin = 0; iCurPlugin < g_plugins.nNumPlugins; iCurPlugin++)
-	{
-		CPluginCall call(iCurPlugin, "OnGameWindow");
-		g_plugins.pPlugins[iCurPlugin]->OnGameWindow(hWnd);
-	}
-}
-
-// The hooks of the functions that show windows. They change nothing for the game: the window has been created or shown by the time we look at it, and the error code is left as the real function set it, as what we call afterwards may change it.
-HWND WINAPI PatchCreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam)
-{
-	HWND hWnd = CreateWindowExA(dwExStyle, lpClassName, lpWindowName, dwStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
-	const DWORD dwError = GetLastError();
-
-	NoteWindowShown(hWnd);
-
-	SetLastError(dwError);
-	return hWnd;
-}
-
-HWND WINAPI PatchCreateWindowExW(DWORD dwExStyle, LPCWSTR lpClassName, LPCWSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam)
-{
-	HWND hWnd = CreateWindowExW(dwExStyle, lpClassName, lpWindowName, dwStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
-	const DWORD dwError = GetLastError();
-
-	NoteWindowShown(hWnd);
-
-	SetLastError(dwError);
-	return hWnd;
-}
-
-BOOL WINAPI PatchShowWindow(HWND hWnd, int nCmdShow)
-{
-	BOOL bRetVal = ShowWindow(hWnd, nCmdShow);
-	const DWORD dwError = GetLastError();
-
-	NoteWindowShown(hWnd);
-
-	SetLastError(dwError);
-	return bRetVal;
-}
-
 void AddImportHook(IN OUT IMPORTHOOKLIST &list, IN HMODULE hExportModule, IN LPCSTR lpszName, IN FARPROC pfnOldFunction, IN FARPROC pfnNewFunction)
 {
 	assert(list.nHooks < MAX_IMPORT_HOOKS);
@@ -160,62 +83,12 @@ void PatchImportHooks(IN HMODULE hModule, IN OUT IMPORTHOOKLIST &list, IN LPCSTR
 		QDebugWriteEntry("%s : %s patched %lu times", lpszCaller, list.lpszNames[i], list.hooks[i].nPatched);
 }
 
-// Hooks the functions that show windows, in a module and the modules it imports
-static void PatchWindowFunctions(IN HMODULE hModule)
-{
-	IMPORTHOOKLIST list = {};
-	AddOwnHooks(list, TRUE);
-	PatchImportHooks(hModule, list, "PatchWindowFunctions");
-}
-
-// Starts watching for the game's first window, if a plugin asks to be told of it. Called once every plugin has loaded, so that a window a plugin shows while it starts isn't taken for the game's. The plugins' own DLLs aren't hooked, only the game's and those loaded from now on, as it's the game's window we're after.
-// Finds the functions that show windows. Returns FALSE if the game doesn't have User32 loaded.
-BOOL FindWindowFunctions()
-{
-	if (fnCreateWindowExA && fnCreateWindowExW && fnShowWindow)
-		return TRUE;
-
-	HMODULE hFound = GetModuleHandleA("User32.dll");
-	if (!hFound)
-		return FALSE;
-
-	FARPROC fnA = GetProcAddress(hFound, "CreateWindowExA"), fnW = GetProcAddress(hFound, "CreateWindowExW"), fnShow = GetProcAddress(hFound, "ShowWindow");
-	QDebugWriteEntry("FindWindowFunctions : User32 at %p, functions at %p, %p, %p", hFound, fnA, fnW, fnShow);
-	if (!fnA || !fnW || !fnShow)
-		return FALSE;
-
-	fnCreateWindowExA = fnA;
-	fnCreateWindowExW = fnW;
-	fnShowWindow = fnShow;
-	hUser32 = hFound;
-	return TRUE;
-}
-
-void WatchForGameWindow()
-{
-	BOOL bWanted = FALSE;
-	for (DWORD iCurPlugin = 0; iCurPlugin < g_plugins.nNumPlugins; iCurPlugin++)
-		bWanted = bWanted || g_plugins.pPlugins[iCurPlugin]->WantsGameWindow();
-	if (!bWanted)
-		return;
-
-	if (!FindWindowFunctions())
-		return;
-
-	bWatchWindows = TRUE;
-	PatchWindowFunctions(GetModuleHandleA(NULL));
-	// Where a plugin has hooked them, our hooks are below the plugin's already
-}
-
 // Tells new-style plugins that the game is exiting, once, even if several threads call ExitProcess. Old-style plugins are never told, as TerminatePlugin was meant to unload a plugin, which isn't safe (see below), and some plugins, such as ThunderGraft, don't survive it.
 static void NotifyPluginsOfGameExit()
 {
 	static LONG nNotified = 0;
 	if (InterlockedExchange(&nNotified, 1))
 		return;
-
-	// A window shown from now on isn't told of
-	InterlockedExchange(&nGameWindowTold, 1);
 
 	// In the opposite order they were loaded, as plugins loaded later may depend on earlier ones
 	for (long iCurPlugin = (long)g_plugins.nNumPlugins - 1; iCurPlugin >= 0; iCurPlugin--)
@@ -420,6 +293,6 @@ FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 	}
 
 	// One of ours, found as the real one was, by name or ordinal. Only the hooks that are on: Storm's while we watch it, and so on, as with the import tables.
-	FARPROC pfnOwn = FindOwnHook(pfnReal, FALSE);
+	FARPROC pfnOwn = FindOwnHook(pfnReal);
 	return pfnOwn ? pfnOwn : pfnReal;
 }

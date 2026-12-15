@@ -131,8 +131,6 @@ public:
 		if (holdsDataLock())
 			bToldUnderLock = true;
 	}
-	bool WantsGameWindow() const override { return false; }
-	void OnGameWindow(HWND) override {}
 	bool HasPrepareGame() const override { return false; }
 	bool PrepareGame(const MPQDRAFTLAUNCH2 *) override { return true; }
 };

@@ -69,12 +69,6 @@
 // "plugin.mpqchanges=<change>:<kind>:<priority>:<mpq>:<patch index>=<contents>|...",
 // as for MPQDRAFT_TEST_OPEN_MPQS, with the change "opened", "closing" or "closed", and the
 // contents "invalid" if the MPQ can't be read.
-//
-// MPQDRAFT_TEST_WINDOW gives it an OnGameWindow, which reports
-// "plugin.window=<title>:visible", or ":hidden" if the window isn't visible,
-// "plugin.window.thread=main" if it's called on the thread that
-// InitializePlugin was, or "other", and "plugin.window.mpqs=<count>", the
-// number of open MPQs the server gives then.
 
 #include <stdio.h>
 #include <string.h>
@@ -310,19 +304,6 @@ static void WINAPI onMPQChange2(DWORD dwChange, const MPQDRAFTMPQINFO2* lpMPQ)
 	report(("plugin.mpqchanges=" + g_mpqChanges).c_str());
 }
 
-static void WINAPI onGameWindow2(HWND hWnd)
-{
-	crashIfAskedIn("window");
-	char szTitle[64] = "";
-	GetWindowTextA(hWnd, szTitle, sizeof(szTitle));
-	report(("plugin.window=" + std::string(szTitle) + (IsWindowVisible(hWnd) ? ":visible" : ":hidden")).c_str());
-	report(GetCurrentThreadId() == g_dwInitThreadID ? "plugin.window.thread=main" : "plugin.window.thread=other");
-
-	DWORD nMPQs = 0;
-	report(("plugin.window.mpqs=" + (g_lpServer && g_lpServer->GetOpenMPQs(g_lpServer, NULL, sizeof(MPQDRAFTMPQINFO2), 0, &nMPQs)
-		? std::to_string(nMPQs) : readError())).c_str());
-}
-
 static void WINAPI onGameExit2()
 {
 	crashIfAskedIn("exit");
@@ -345,5 +326,4 @@ void addGameCallbacks(MPQDRAFTPLUGIN2& plugin)
 {
 	plugin.OnGameExit = isSet("MPQDRAFT_TEST_ON_EXIT") || crashesIn("exit") ? onGameExit2 : NULL;
 	plugin.OnMPQChange = isSet("MPQDRAFT_TEST_MPQ_CHANGES") || crashesIn("mpq") || hooks("onmpq") ? onMPQChange2 : NULL;
-	plugin.OnGameWindow = isSet("MPQDRAFT_TEST_WINDOW") || crashesIn("window") ? onGameWindow2 : NULL;
 }

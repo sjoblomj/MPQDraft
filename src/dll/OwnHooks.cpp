@@ -32,7 +32,6 @@ struct OWNHOOK
 
 #define KERNEL32_HOOK(name, kind) { #name, &hKernel32, []() { return g_kernel.name; }, FunctionCast<FARPROC>(Patch##name), kind }
 #define STORM_HOOK(name, kind) { "SFile" #name, &g_storm.hStormDLL, []() { return FunctionCast<FARPROC>(g_storm.SFile##name); }, FunctionCast<FARPROC>(Patch##name), kind }
-#define USER32_HOOK(name) { #name, &hUser32, []() { return fn##name; }, FunctionCast<FARPROC>(Patch##name), OWNHOOK_WINDOWS }
 
 static const OWNHOOK ownHooks[] =
 {
@@ -55,17 +54,12 @@ static const OWNHOOK ownHooks[] =
 	STORM_HOOK(OpenFileEx, OWNHOOK_REDIRECT),
 	STORM_HOOK(LoadFileEx, OWNHOOK_REDIRECT),
 	STORM_HOOK(LoadFileEx2, OWNHOOK_REDIRECT),
-
-	// The functions that show windows, to tell plugins of the game's first
-	USER32_HOOK(CreateWindowExA),
-	USER32_HOOK(CreateWindowExW),
-	USER32_HOOK(ShowWindow),
 };
 
 static_assert(sizeof(ownHooks) / sizeof(ownHooks[0]) <= MAX_IMPORT_HOOKS, "An IMPORTHOOKLIST has to have room for every hook");
 
-// Whether the hooks of a kind are on. A plugin's chain always goes through our hooks on the functions that show windows, which do nothing until a plugin wants the game's window, as a plugin may hook them before that's known.
-static BOOL IsOn(IN OWNHOOKKIND kind, IN BOOL bForPluginChain)
+// Whether the hooks of a kind are on.
+static BOOL IsOn(IN OWNHOOKKIND kind)
 {
 	switch (kind)
 	{
@@ -77,8 +71,6 @@ static BOOL IsOn(IN OWNHOOKKIND kind, IN BOOL bForPluginChain)
 			return g_storm.bWatchStorm;
 		case OWNHOOK_REDIRECT:
 			return g_storm.bWatchStorm && g_patch.bRedirectReads;
-		case OWNHOOK_WINDOWS:
-			return bForPluginChain ? FindWindowFunctions() : bWatchWindows;
 	}
 	return FALSE;
 }
@@ -101,24 +93,24 @@ BOOL FindKernelFunctions()
 		&& g_kernel.GetProcAddress && g_kernel.ExitProcess && g_kernel.CreateProcessA;
 }
 
-void AddOwnHooks(IN OUT IMPORTHOOKLIST &list, IN BOOL bWindowsOnly)
+void AddOwnHooks(IN OUT IMPORTHOOKLIST &list)
 {
 	for (const OWNHOOK &hook : ownHooks)
 	{
-		if ((!bWindowsOnly || hook.kind == OWNHOOK_WINDOWS) && IsOn(hook.kind, FALSE))
+		if (IsOn(hook.kind))
 			// One the process hasn't got is left out
 			AddImportHook(list, *hook.lphExporter, hook.lpszName, hook.pfnReal(), hook.pfnHook);
 	}
 }
 
-FARPROC FindOwnHook(IN FARPROC pfnReal, IN BOOL bForPluginChain)
+FARPROC FindOwnHook(IN FARPROC pfnReal)
 {
 	if (!pfnReal)
 		return NULL;
 
 	for (const OWNHOOK &hook : ownHooks)
 	{
-		if (IsOn(hook.kind, bForPluginChain) && hook.pfnReal() == pfnReal)
+		if (IsOn(hook.kind) && hook.pfnReal() == pfnReal)
 			return hook.pfnHook;
 	}
 	return NULL;

@@ -21,5 +21,4 @@ void addGameCallbacks(MPQDRAFTPLUGIN2& plugin)
 {
 	plugin.OnGameExit = NULL;
 	plugin.OnMPQChange = NULL;
-	plugin.OnGameWindow = NULL;
 }

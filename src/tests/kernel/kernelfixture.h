@@ -521,8 +521,6 @@ protected slots:
 		qunsetenv("MPQDRAFT_TEST_EXIT_ARCHIVE");
 		qunsetenv("MPQDRAFT_TEST_OPEN_MPQS");
 		qunsetenv("MPQDRAFT_TEST_MPQ_CHANGES");
-		qunsetenv("MPQDRAFT_TEST_WINDOW");
-		qunsetenv("MPQDRAFT_TEST_INIT_WINDOW");
 		qunsetenv("MPQDRAFT_TEST_REPORTS");
 		qunsetenv("MPQDRAFT_TEST_CRASH");
 		qunsetenv("MPQDRAFT_TEST_HOOK");
@@ -833,14 +831,6 @@ protected:
 		QStringList withExit = commands;
 		withExit << "exit";
 		return runGame("full", withExit, mpqs, {besideTests("TestPlugin2.dll")});
-	}
-	// --- Being told of the game's first window ------------------------------
-
-	// Runs the game with a plugin that's told of the game's first window
-	GameRun runWatchingWindows(const QStringList& commands, const QStringList& mpqs = {})
-	{
-		qputenv("MPQDRAFT_TEST_WINDOW", "1");
-		return runGame("full", commands, mpqs, {besideTests("TestPlugin2.dll")});
 	}
 	// --- Plugins that crash in the game --------------------------------------
 

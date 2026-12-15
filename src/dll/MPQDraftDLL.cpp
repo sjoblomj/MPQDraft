@@ -237,8 +237,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 			return FALSE;
 		}
-
-		WatchForGameWindow();
 	}
 
 	// Whoever started the game is told that it got this far, rather than left to guess from how long the game ran. MPQs that wait for Storm aren't loaded yet, so that's told when they are.
@@ -457,9 +455,9 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	if (!FindKernelFunctions())
 		return FALSE;
 
-	// Kernel32's are always patched, whether or not this process gets MPQs and plugins, e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain. All of them go in in one pass over the modules, as each pass reads every import table of every module in the process. A DLL loaded after the plugins may be the one that shows the game's window, so those functions are patched too once a plugin wants it.
+	// Kernel32's are always patched, whether or not this process gets MPQs and plugins, e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain. All of them go in in one pass over the modules, as each pass reads every import table of every module in the process.
 	IMPORTHOOKLIST list = {};
-	AddOwnHooks(list, FALSE);
+	AddOwnHooks(list);
 
 	PatchImportHooks(hModule, list, "PatchModuleFunctions");
 

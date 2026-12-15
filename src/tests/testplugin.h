@@ -18,8 +18,8 @@
 //   testplugin2.cpp            The new-style plugin outside the game: its
 //                              entry, CheckReady, PrepareGame and the like
 //   testplugin2_game.cpp       The new-style plugin in the game: its server,
-//                              the open MPQs, and being told of MPQs, windows
-//                              and the game exiting
+//                              the open MPQs, and being told of MPQs and the
+//                              game exiting
 //   testplugin2_hooks.cpp      Hooks made through the server
 //   testplugin2_nogame.cpp     In place of the last two, for the new-style
 //                              plugins that the tests never run in a game

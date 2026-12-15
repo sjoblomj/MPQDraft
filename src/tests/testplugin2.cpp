@@ -275,7 +275,6 @@ static MPQDRAFTPLUGIN2 g_plugin2 = {
 	initializePlugin2,
 	NULL,	// OnGameExit
 	NULL,	// OnMPQChange
-	NULL,	// OnGameWindow
 	NULL,	// PrepareGame
 };
 

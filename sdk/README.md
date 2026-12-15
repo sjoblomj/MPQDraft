@@ -104,7 +104,6 @@ In the game:
 | --- | --- | --- |
 | `InitializePlugin` | Before any of the game's own code has run | Reading the settings, hooking functions, changing the game |
 | `OnMPQChange` | Each time an MPQ opens or closes, and before it closes | Waiting for one of the game's files, and letting go of one in time |
-| `OnGameWindow` | When the game's first window is shown | What `InitializePlugin` is too early for |
 | `OnGameExit` | When the game exits normally | Saving and summing up |
 
 "WHEN AND WHERE NEW-STYLE PLUGINS ARE CALLED" in the header says which thread each is called on, and what's allowed there.
@@ -125,7 +124,7 @@ In the game:
 
 - **Check `cbSize` before using what was added later.** Every structure starts with its size. A plugin that uses a member added after the first version checks that the structure it was given is large enough. The plugin's own structure says how much of it the plugin knows.
 - **Text is UTF-8.** File names too. The game's own functions, such as Storm's, take the system code page, so a name from one is converted, through UTF-16 with `MultiByteToWideChar(CP_ACP, ...)` and `WideCharToMultiByte(CP_UTF8, ...)`, before it's reported or compared with a setting. The sample shows how. A text setting can hold letters the system code page lacks, unlike a file setting, which MPQDraft checks. A plugin that puts one beside the game's own text, such as in a file name or a format for a log of them, can warn about letters that don't convert in `CheckReady`, with `WideCharToMultiByte`'s `lpUsedDefaultChar`.
-- **`InitializePlugin` mustn't wait for the game.** The game can't start until it returns. Use `OnMPQChange` or `OnGameWindow` for later.
+- **`InitializePlugin` mustn't wait for the game.** The game can't start until it returns. For later, use `OnMPQChange`, or hook a function the game calls then, such as `CreateWindowExA` or `ShowWindow`, with `HookFunction`.
 - **A hook is called from any thread, until the process ends.** It can't be removed, and the plugin is never unloaded from the game. `OnGameExit` mustn't free what a hook uses. A log the plugin keeps is best flushed after each line rather than closed in `OnGameExit`, which also keeps it if the game crashes.
 - **A hook mustn't wait for a thread that uses the server.** A hook on a function Storm calls, such as `CreateFileA`, may run while MPQDraft holds the lock it keeps the MPQs with, so waiting there for another thread in `ReadMPQFile` hangs the game. `GetProcAddress` can't be hooked; hook the function the game looks up instead.
 - **To stop the game, report an error and return FALSE** from `InitializePlugin` or `PrepareGame`. MPQDraft shows the error, so the plugin needn't show a window of its own. The same goes for refusing a program in `CanPatchExecutable`, and for `GetModules`: they're given an `MPQDRAFTCALL2` to report why with. Say which versions the plugin is for, as "can't be used" alone doesn't tell the user what to do.

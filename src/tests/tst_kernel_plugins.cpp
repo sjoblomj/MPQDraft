@@ -873,15 +873,6 @@ private slots:
 		QVERIFY(isCrashReport(reports, "Test plugin 2", "OnMPQChange", "TestPlugin2.dll"));
 	}
 
-	void aPluginThatCrashesWhenTheWindowIsShownIsNamed()
-	{
-		GameRun run;
-		const QStringList reports = runWithACrash("window", {"windowvisible:main"}, {"TestPlugin2.dll"}, &run);
-		QVERIFY(!run.bHung);
-		QVERIFY(!run.bFinished);
-		QVERIFY(isCrashReport(reports, "Test plugin 2", "OnGameWindow", "TestPlugin2.dll"));
-	}
-
 	void aPluginThatCrashesAsTheGameExitsIsNamed()
 	{
 		GameRun run;

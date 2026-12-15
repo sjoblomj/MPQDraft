@@ -6,7 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// tst_kernel_hooks.cpp : The functions MPQDraft and plugins hook: windows, GetProcAddress, exit
+// tst_kernel_hooks.cpp : The functions MPQDraft and plugins hook: GetProcAddress, exit
 
 #include "tests/kernel/kernelfixture.h"
 
@@ -72,131 +72,6 @@ private slots:
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "exit"}, {mod}, {besideTests("TestPlugin2.dll")});
 		QVERIFY(!run.bHung);
 		QCOMPARE(run.value("plugin.gameexit.read"), QString("from-mod"));
-	}
-
-
-	void aPluginIsToldOfAWindowThatIsVisibleWhenItIsCreated()
-	{
-		const GameRun run = runWatchingWindows({"windowvisible:main"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("windowvisible"), QString("1"));
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	void aPluginIsToldOfAWindowCreatedWithCreateWindowExW()
-	{
-		const GameRun run = runWatchingWindows({"windowwide:main"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("windowwide"), QString("1"));
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	void aPluginIsToldOfAHiddenWindowWhenItIsShown()
-	{
-		const GameRun run = runWatchingWindows({"window:main", "show"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("show"), QString("1"));
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	void aPluginIsNotToldOfAWindowThatStaysHidden()
-	{
-		const GameRun run = runWatchingWindows({"window:main"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("window"), QString("1"));
-		QVERIFY(!run.report.contains("plugin.window"));
-	}
-
-	void aPluginIsOnlyToldOfTheFirstWindow()
-	{
-		const GameRun run = runWatchingWindows({"windowvisible:first", "windowvisible:second", "window:third", "show"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.report.count("plugin.window"), 1);
-		QCOMPARE(run.value("plugin.window"), QString("first:visible"));
-	}
-
-	// Such as a helper window that's never shown
-	void aHiddenWindowBeforeTheFirstOneShownIsPassedOver()
-	{
-		const GameRun run = runWatchingWindows({"window:helper", "windowvisible:main"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	// The parent is shown in a way MPQDraft doesn't see, so its child is the
-	// first visible window MPQDraft sees, and a message-only window the next
-	void childAndMessageOnlyWindowsAreNotTheGamesWindow()
-	{
-		const GameRun run = runWatchingWindows({"window:parent", "showunseen", "windowchild:child", "windowmessage:message", "windowvisible:main"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("showunseen"), QString("1"));
-		QCOMPARE(run.value("windowchild"), QString("1"));
-		QCOMPARE(run.value("windowmessage"), QString("1"));
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	void aPluginIsToldOfAWindowCreatedThroughGetProcAddress()
-	{
-		const GameRun run = runWatchingWindows({"windowvia:main"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("windowvia"), QString("1"));
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	void aPluginIsToldOfAWindowShownThroughGetProcAddress()
-	{
-		const GameRun run = runWatchingWindows({"window:main", "showvia"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("showvia"), QString("1"));
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	// The game's code hasn't run yet, so it can't be the game's
-	void aWindowAPluginShowsWhileStartingIsNotTheGamesWindow()
-	{
-		qputenv("MPQDRAFT_TEST_INIT_WINDOW", "1");
-		const GameRun run = runWatchingWindows({"windowvisible:main"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.init.window"), QString("1"));
-		QCOMPARE(run.report.count("plugin.window"), 1);
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	// On the thread that showed the window, with no lock held, so the server
-	// can be used
-	void aPluginCanUseTheServerWhenToldOfTheWindow()
-	{
-		const GameRun run = runWatchingWindows({"open:" + writeBaseArchive(), "windowvisible:main"}, writeMod());
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.window.thread"), QString("main"));
-		QCOMPARE(run.value("plugin.window.mpqs"), QString("2"));
-	}
-
-	// The game may check why. The code is compared with what the game gets
-	// without MPQDraft watching, as Wine's differs from Windows'.
-	void aWindowThatCouldNotBeCreatedKeepsItsErrorCode()
-	{
-		const GameRun unwatched = runGame("full", {"windowbad"}, {}, {besideTests("TestPlugin2.dll")});
-		QVERIFY(unwatched.bFinished);
-		QVERIFY(unwatched.value("windowbad") != QString("created"));
-		QVERIFY(unwatched.value("windowbad") != QString("0"));
-		QFile::remove(inTemp("report.txt"));
-
-		const GameRun run = runWatchingWindows({"windowbad"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("windowbad"), unwatched.value("windowbad"));
-		QVERIFY(!run.report.contains("plugin.window"));
-	}
-
-	void aGameWithWindowsRunsWithPluginsThatAreNotToldOfThem()
-	{
-		const GameRun run = runGame("full", {"window:main", "show", "windowvisible:second", "windowwide:third"}, {},
-			{besideTests("TestPlugin.dll"), besideTests("TestPlugin2.dll")});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("show"), QString("1"));
-		QCOMPARE(run.value("windowvisible"), QString("1"));
-		QCOMPARE(run.value("windowwide"), QString("1"));
-		QVERIFY(!run.report.contains("plugin.window"));
 	}
 
 
@@ -325,38 +200,19 @@ private slots:
 		QCOMPARE(run.value("plugin.gameexit"), QString("1"));
 	}
 
-	void aHookOnCreateWindowLeavesPluginsToldOfTheWindow()
+	// Such as to act once the game shows its first window
+	void aPluginCanHookTheGamesWindows()
 	{
-		qputenv("MPQDRAFT_TEST_WINDOW", "1");
 		GameRun run = runWithHooks("window", {"windowvisible:main"});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("plugin.hook.window"), QString("1"));
 		QCOMPARE(run.value("hook.window"), QString("main"));
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
+		QCOMPARE(run.value("windowvisible"), QString("1"));
 
 		run = runWithHooks("window", {"windowvia:other"});
 		QVERIFY(run.bFinished);
 		QCOMPARE(run.value("hook.window"), QString("other"));
-		QCOMPARE(run.value("plugin.window"), QString("other:visible"));
-	}
-
-	// A window a plugin shows while the plugins load isn't the game's, also
-	// when it goes through another plugin's hook
-	void aHookedWindowShownWhilePluginsLoadIsNotTheGames()
-	{
-		qputenv("MPQDRAFT_TEST_WINDOW", "1");
-		qputenv("MPQDRAFT_TEST_INIT_WINDOW", "1");
-		const GameRun run = runWithHooks("window", {"windowvisible:main"}, {"TestPlugin2.dll", "TestPlugin.dll"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("plugin.window"), QString("main:visible"));
-	}
-
-	void aHookWithoutAnyWindowPluginChangesNothing()
-	{
-		const GameRun run = runWithHooks("window", {"windowvisible:main", "window:second", "show"});
-		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("hook.window"), QString("second"));
-		QCOMPARE(run.value("show"), QString("1"));
+		QCOMPARE(run.value("windowvia"), QString("1"));
 	}
 
 	void hooksThatCannotBeMadeAreRefused()

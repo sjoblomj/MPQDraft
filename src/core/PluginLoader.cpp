@@ -166,15 +166,6 @@ public:
 	{
 	}
 
-	virtual bool WantsGameWindow() const
-	{
-		return false;
-	}
-
-	virtual void OnGameWindow(HWND)
-	{
-	}
-
 	virtual bool HasPrepareGame() const
 	{
 		return false;
@@ -298,17 +289,6 @@ public:
 	{
 		if (m_plugin.OnMPQChange)
 			m_plugin.OnMPQChange(dwChange, lpMPQ);
-	}
-
-	virtual bool WantsGameWindow() const
-	{
-		return m_plugin.OnGameWindow != NULL;
-	}
-
-	virtual void OnGameWindow(HWND hWnd)
-	{
-		if (m_plugin.OnGameWindow)
-			m_plugin.OnGameWindow(hWnd);
 	}
 
 	virtual bool HasPrepareGame() const

@@ -244,7 +244,7 @@ BOOL WINAPI Server2HookFunction(IN const MPQDRAFTSERVER2 *lpServer, IN LPCSTR lp
 			lpFunction = &g_hooks.hookedFunctions[g_hooks.nHookedFunctions];
 			lpFunction->hExporter = hExporter;
 			lpFunction->pfnReal = pfnReal;
-			FARPROC pfnOwn = FindOwnHook(pfnReal, TRUE);
+			FARPROC pfnOwn = FindOwnHook(pfnReal);
 			lpFunction->pfnBase = pfnOwn ? pfnOwn : pfnReal;
 			lpFunction->nHooks = 0;
 		}
