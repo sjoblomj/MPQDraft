@@ -19,10 +19,6 @@
         <translation>操作已被用户取消</translation>
     </message>
     <message>
-        <source>Plugins can only be used on Windows.</source>
-        <translation>插件只能在 Windows 上使用。</translation>
-    </message>
-    <message>
         <source>SEMPQ creation is only supported on Windows</source>
         <translation>只能在 Windows 上创建 SEMPQ</translation>
     </message>
@@ -371,7 +367,7 @@
     </message>
     <message>
         <source>You have MPQ files in the list, but none are selected (checked). Do you want to proceed without any MPQ files?</source>
-        <translation>未加载列表中的 MPQ 文件，是否继续？</translation>
+        <translation>列表中有 MPQ 文件，但均未勾选。是否在不使用任何 MPQ 文件的情况下继续？</translation>
     </message>
     <message>
         <source>File does not exist</source>
@@ -445,7 +441,7 @@
     </message>
     <message>
         <source>&lt;p&gt;Follow these steps to patch a game executable with custom MPQ archives (allowing you to change game assets), and plugins (allowing you to change game behavior).&lt;/p&gt;&lt;p&gt;&lt;b&gt;What are MPQs?&lt;/b&gt;&lt;br&gt;MPQs are archives containing game data such as graphics, sounds and other resources. They were used extensively by Blizzard Entertainment, but also Sierra OnLine&apos;s Lords of Magic.&lt;/p&gt;&lt;p&gt;&lt;b&gt;What is MPQDraft?&lt;/b&gt;&lt;br&gt;MPQDraft allows you to modify games by loading custom MPQ files and plugins without permanently modifying the game installation.&lt;/p&gt;&lt;p&gt;&lt;b&gt;What you can do:&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Load custom graphics, sounds, and other game data from MPQ files provided by you.&lt;/li&gt;&lt;li&gt;Enable plugins that add new features or modify game behavior.&lt;/li&gt;&lt;li&gt;Launch the game with your modifications applied temporarily.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;b&gt;How it works:&lt;/b&gt;&lt;br&gt;MPQDraft intercepts the game&apos;s file access and redirects it to your custom MPQ files, allowing you to run modifications without altering the original game files.&lt;/p&gt;&lt;p&gt;Click &lt;b&gt;Next&lt;/b&gt; to begin selecting your target game and MPQ files.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;按照以下步骤使用自定义 MPQ 文件（可更改游戏资源）和插件（可更改游戏行为）来制作游戏可执行文件。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 MPQ？&lt;/b&gt;&lt;br&gt;MPQ 是包含游戏数据（如图形、声音和其他资源）的归档文件。暴雪娱乐（Blizzard Entertainment）早期广泛使用了该格式，Sierra OnLine 的《魔法大帝》（Lords of Magic）也使用了该格式。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 MPQDraft？&lt;/b&gt;&lt;br&gt;MPQDraft 允许您通过加载自定义 MPQ 文件和插件来临时影响游戏，而无需修改游戏文件本身。&lt;/p&gt;&lt;p&gt;&lt;b&gt;您可以：&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;从您提供的 MPQ 文件中加载自定义图形、声音和其他游戏数据。&lt;/li&gt;&lt;li&gt;启用添加新功能或修改游戏行为的插件。&lt;/li&gt;&lt;li&gt;应用临时修改以启动游戏。&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;b&gt;工作原理：&lt;/b&gt;&lt;br&gt;MPQDraft 拦截游戏文件访问并将其重定向到您的自定义 MPQ 文件，使您可以在不更改原始游戏文件的情况下运行修改。&lt;/p&gt;&lt;p&gt;单击&lt;b&gt;下一步&lt;/b&gt;开始选择目标游戏和 MPQ 文件。&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;按照以下步骤使用自定义 MPQ 文件（可更改游戏资源）和插件（可更改游戏行为）来为游戏可执行文件打补丁。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 MPQ？&lt;/b&gt;&lt;br&gt;MPQ 是包含游戏数据（如图形、声音和其他资源）的归档文件。暴雪娱乐（Blizzard Entertainment）早期广泛使用了该格式，Sierra OnLine 的《魔法大帝》（Lords of Magic）也使用了该格式。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 MPQDraft？&lt;/b&gt;&lt;br&gt;MPQDraft 允许您通过加载自定义 MPQ 文件和插件来临时影响游戏，而无需修改游戏文件本身。&lt;/p&gt;&lt;p&gt;&lt;b&gt;您可以：&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;从您提供的 MPQ 文件中加载自定义图形、声音和其他游戏数据。&lt;/li&gt;&lt;li&gt;启用添加新功能或修改游戏行为的插件。&lt;/li&gt;&lt;li&gt;应用临时修改以启动游戏。&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;b&gt;工作原理：&lt;/b&gt;&lt;br&gt;MPQDraft 拦截游戏文件访问并将其重定向到您的自定义 MPQ 文件，使您可以在不更改原始游戏文件的情况下运行修改。&lt;/p&gt;&lt;p&gt;单击&lt;b&gt;下一步&lt;/b&gt;开始选择目标游戏和 MPQ 文件。&lt;/p&gt;</translation>
     </message>
 </context>
 <context>
@@ -494,14 +490,6 @@
         <source>%1: No</source>
         <translation>%1: 否</translation>
     </message>
-    <message>
-        <source>%1: Yes</source>
-        <translation>%1: 是</translation>
-    </message>
-    <message>
-        <source>%1: No</source>
-        <translation>%1: 否</translation>
-    </message>
 </context>
 <context>
     <name>PatchWizard</name>
@@ -515,15 +503,7 @@
     </message>
     <message>
         <source>Failed to extract patcher DLL</source>
-        <translation>程序 DLL 提取失败</translation>
-    </message>
-    <message>
-        <source>Failed to load patcher DLL: %1</source>
-        <translation>程序 DLL 加载失败：%1</translation>
-    </message>
-    <message>
-        <source>Failed to get MPQDraftPatcher function</source>
-        <translation>MPQDraftPatcher 获取函数失败</translation>
+        <translation>补丁程序 DLL 提取失败</translation>
     </message>
     <message>
         <source>MPQDraftPatcher failed</source>
@@ -666,7 +646,7 @@
 %1
 
 %2</source>
-        <translation>从以下位置插件加载失败：
+        <translation>从以下位置加载插件失败：
 %1
 
 %2</translation>
@@ -684,26 +664,6 @@
     <message>
         <source>By %1</source>
         <translation>作者：%1</translation>
-    </message>
-    <message>
-        <source>Plugin Loading Not Available</source>
-        <translation>插件加载不可用</translation>
-    </message>
-    <message>
-        <source>Plugin loading is only available on Windows.
-
-The plugin will be added to the list, but cannot be configured or validated.
-
-File: %1</source>
-        <translation>插件加载仅在 Windows 上可用。
-
-插件将被添加到列表中，但无法进行配置或验证。
-
-文件：%1</translation>
-    </message>
-    <message>
-        <source> (not loaded)</source>
-        <translation>（未加载）</translation>
     </message>
     <message>
         <source>%1 (not found)</source>
@@ -724,14 +684,6 @@ File: %1</source>
     <message>
         <source>Failed to configure the plugin.</source>
         <translation>配置插件失败。</translation>
-    </message>
-    <message>
-        <source>Not Available</source>
-        <translation>不可用</translation>
-    </message>
-    <message>
-        <source>Plugin configuration is only available on Windows.</source>
-        <translation>插件配置仅在 Windows 上可用。</translation>
     </message>
     <message>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
@@ -760,6 +712,14 @@ File: %1</source>
     <message>
         <source>These plugins can&apos;t be used with this program:</source>
         <translation>以下插件无法用于此程序：</translation>
+    </message>
+    <message>
+        <source>The plugins can&apos;t be used as things are.</source>
+        <translation>插件在当前情况下无法使用。</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>错误</translation>
     </message>
 </context>
 <context>
@@ -945,7 +905,7 @@ File: %1</source>
     </message>
     <message>
         <source>&lt;p&gt;Follow these steps to create a Self-Executing MPQ (SEMPQ) file.&lt;/p&gt;&lt;p&gt;&lt;b&gt;What are MPQs?&lt;/b&gt;&lt;br&gt;MPQs are archives containing game data such as graphics, sounds and other resources. They were used extensively by Blizzard Entertainment, but also Sierra OnLine&apos;s Lords of Magic.&lt;/p&gt;&lt;p&gt;&lt;b&gt;What is a SEMPQ?&lt;/b&gt;&lt;br&gt;A SEMPQ is a standalone executable that can contain an MPQ archive and/or plugins. When run, it automatically patches and launches a game with the embedded modifications. The user does not need to have MPQDraft installed to run a SEMPQ.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Benefits of SEMPQ files:&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Easy distribution - share a single .exe file with others.&lt;/li&gt;&lt;li&gt;No installation required - recipients just run the file.&lt;/li&gt;&lt;li&gt;Automatic patching - the game is patched and launched in one step.&lt;/li&gt;&lt;li&gt;Self-contained - includes all necessary MPQ data and/or plugins.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Click &lt;b&gt;Next&lt;/b&gt; to configure your SEMPQ file.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;按照以下步骤创建自执行 MPQ（SEMPQ）文件。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 MPQ？&lt;/b&gt;&lt;br&gt;MPQ 是包含游戏数据（如图形、声音和其他资源）的文件。暴雪娱乐（Blizzard Entertainment）在其广泛使用了该格式，Sierra OnLine 的《魔法大帝》（Lords of Magic）也使用了该格式。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 SEMPQ？&lt;/b&gt;&lt;br&gt;SEMPQ 是一个独立的可执行文件，可以包含 MPQ 与/或 插件。运行时，它会自动使用嵌入的修改补丁并启动游戏。用户无需安装 MPQDraft 即可运行 SEMPQ。&lt;/p&gt;&lt;p&gt;&lt;b&gt;SEMPQ 文件的优势：&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;易于分发 — 与他人共享一个 .exe 文件即可。&lt;/li&gt;&lt;li&gt;无需安装 — 接收者只需运行文件即可。&lt;/li&gt;&lt;li&gt;自动补丁 — 游戏补丁和启动一步完成。&lt;/li&gt;&lt;li&gt;自包含 — 包含所有必要的 MPQ 数据 与/或 插件。&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;单击&lt;b&gt;下一步&lt;/b&gt;配置您的 SEMPQ 文件。&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;按照以下步骤创建自执行 MPQ（SEMPQ）文件。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 MPQ？&lt;/b&gt;&lt;br&gt;MPQ 是包含游戏数据（如图形、声音和其他资源）的文件。暴雪娱乐（Blizzard Entertainment）早期广泛使用了该格式，Sierra OnLine 的《魔法大帝》（Lords of Magic）也使用了该格式。&lt;/p&gt;&lt;p&gt;&lt;b&gt;什么是 SEMPQ？&lt;/b&gt;&lt;br&gt;SEMPQ 是一个独立的可执行文件，可以包含 MPQ 与/或 插件。运行时，它会自动使用嵌入的修改补丁并启动游戏。用户无需安装 MPQDraft 即可运行 SEMPQ。&lt;/p&gt;&lt;p&gt;&lt;b&gt;SEMPQ 文件的优势：&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;易于分发 — 与他人共享一个 .exe 文件即可。&lt;/li&gt;&lt;li&gt;无需安装 — 接收者只需运行文件即可。&lt;/li&gt;&lt;li&gt;自动补丁 — 游戏补丁和启动一步完成。&lt;/li&gt;&lt;li&gt;自包含 — 包含所有必要的 MPQ 数据 与/或 插件。&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;单击&lt;b&gt;下一步&lt;/b&gt;配置您的 SEMPQ 文件。&lt;/p&gt;</translation>
     </message>
 </context>
 <context>
@@ -965,10 +925,6 @@ File: %1</source>
     <message>
         <source>Writing to file: %1</source>
         <translation>正在写入文件：%1</translation>
-    </message>
-    <message>
-        <source>Cancelling operation...</source>
-        <translation>正在取消操作...</translation>
     </message>
     <message>
         <source>Writing Executable Code</source>
@@ -1065,7 +1021,7 @@ File: %1</source>
     </message>
     <message>
         <source>Path is not a file</source>
-        <translation>需指定路径，而非文件</translation>
+        <translation>该路径不是文件</translation>
     </message>
     <message>
         <source>Select MPQ File</source>
@@ -1361,7 +1317,7 @@ File: %1</source>
     </message>
     <message>
         <source>Path is not a file</source>
-        <translation>需指定路径，而非文件</translation>
+        <translation>该路径不是文件</translation>
     </message>
     <message>
         <source>The file isn&apos;t an image MPQDraft can show</source>

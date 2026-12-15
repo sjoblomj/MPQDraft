@@ -19,10 +19,6 @@
         <translation>Åtgärden avbröts av användaren</translation>
     </message>
     <message>
-        <source>Plugins can only be used on Windows.</source>
-        <translation>Insticksmoduler kan bara användas i Windows.</translation>
-    </message>
-    <message>
         <source>SEMPQ creation is only supported on Windows</source>
         <translation>SEMPQs kan bara skapas i Windows</translation>
     </message>
@@ -180,7 +176,7 @@
     </message>
     <message>
         <source>Output path is empty</source>
-        <translation>Utdatabanan är tom</translation>
+        <translation>Sökvägen för SEMPQ-filen är tom</translation>
     </message>
     <message>
         <source>SEMPQ name is empty</source>
@@ -351,7 +347,7 @@
     </message>
     <message>
         <source>Add &amp;Folder...</source>
-        <translation>Lägg till &amp;mapp...</translation>
+        <translation>Lägg till m&amp;app...</translation>
     </message>
     <message>
         <source>&amp;Remove</source>
@@ -363,7 +359,7 @@
     </message>
     <message>
         <source>Move &amp;Down</source>
-        <translation>Flytta &amp;ned</translation>
+        <translation>Flytta ne&amp;d</translation>
     </message>
     <message>
         <source>No MPQs Selected</source>
@@ -494,14 +490,6 @@
         <source>%1: No</source>
         <translation>%1: Nej</translation>
     </message>
-    <message>
-        <source>%1: Yes</source>
-        <translation>%1: Ja</translation>
-    </message>
-    <message>
-        <source>%1: No</source>
-        <translation>%1: Nej</translation>
-    </message>
 </context>
 <context>
     <name>PatchWizard</name>
@@ -518,14 +506,6 @@
         <translation>Misslyckades med att extrahera patcher-DLL</translation>
     </message>
     <message>
-        <source>Failed to load patcher DLL: %1</source>
-        <translation>Misslyckades med att ladda patcher-DLL: %1</translation>
-    </message>
-    <message>
-        <source>Failed to get MPQDraftPatcher function</source>
-        <translation>Misslyckades med att hämta MPQDraftPatcher-funktionen</translation>
-    </message>
-    <message>
         <source>MPQDraftPatcher failed</source>
         <translation>MPQDraftPatcher misslyckades</translation>
     </message>
@@ -533,7 +513,7 @@
         <source>A plugin reported a problem in the game:
 
 %1</source>
-        <translation>Ett insticksprogram rapporterade ett problem i spelet:
+        <translation>En insticksmodul rapporterade ett problem i spelet:
 
 %1</translation>
     </message>
@@ -686,26 +666,6 @@
         <translation>Av %1</translation>
     </message>
     <message>
-        <source>Plugin Loading Not Available</source>
-        <translation>Laddning av insticksmodul ej tillgänglig</translation>
-    </message>
-    <message>
-        <source>Plugin loading is only available on Windows.
-
-The plugin will be added to the list, but cannot be configured or validated.
-
-File: %1</source>
-        <translation>Laddning av insticksmoduler är endast tillgängligt på Windows.
-
-Modulen kommer att läggas till i listan, men kan inte konfigureras eller valideras.
-
-Fil: %1</translation>
-    </message>
-    <message>
-        <source> (not loaded)</source>
-        <translation> (ej laddad)</translation>
-    </message>
-    <message>
         <source>%1 (not found)</source>
         <translation>%1 (hittades inte)</translation>
     </message>
@@ -724,14 +684,6 @@ Fil: %1</translation>
     <message>
         <source>Failed to configure the plugin.</source>
         <translation>Misslyckades med att konfigurera insticksmodulen.</translation>
-    </message>
-    <message>
-        <source>Not Available</source>
-        <translation>Ej tillgängligt</translation>
-    </message>
-    <message>
-        <source>Plugin configuration is only available on Windows.</source>
-        <translation>Konfiguration av insticksmoduler är endast tillgängligt på Windows.</translation>
     </message>
     <message>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
@@ -760,6 +712,14 @@ Fil: %1</translation>
     <message>
         <source>These plugins can&apos;t be used with this program:</source>
         <translation>De här insticksmodulerna kan inte användas med det här programmet:</translation>
+    </message>
+    <message>
+        <source>The plugins can&apos;t be used as things are.</source>
+        <translation>Insticksmodulerna kan inte användas som det ser ut nu.</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Fel</translation>
     </message>
 </context>
 <context>
@@ -945,8 +905,7 @@ Fil: %1</translation>
     </message>
     <message>
         <source>&lt;p&gt;Follow these steps to create a Self-Executing MPQ (SEMPQ) file.&lt;/p&gt;&lt;p&gt;&lt;b&gt;What are MPQs?&lt;/b&gt;&lt;br&gt;MPQs are archives containing game data such as graphics, sounds and other resources. They were used extensively by Blizzard Entertainment, but also Sierra OnLine&apos;s Lords of Magic.&lt;/p&gt;&lt;p&gt;&lt;b&gt;What is a SEMPQ?&lt;/b&gt;&lt;br&gt;A SEMPQ is a standalone executable that can contain an MPQ archive and/or plugins. When run, it automatically patches and launches a game with the embedded modifications. The user does not need to have MPQDraft installed to run a SEMPQ.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Benefits of SEMPQ files:&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Easy distribution - share a single .exe file with others.&lt;/li&gt;&lt;li&gt;No installation required - recipients just run the file.&lt;/li&gt;&lt;li&gt;Automatic patching - the game is patched and launched in one step.&lt;/li&gt;&lt;li&gt;Self-contained - includes all necessary MPQ data and/or plugins.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Click &lt;b&gt;Next&lt;/b&gt; to configure your SEMPQ file.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Följ dessa steg för att skapa en själv-exekverande MPQ-fil (SEMPQ).&lt;/p&gt;&lt;p&gt;&lt;b&gt;Vad är MPQ-filer
-?&lt;/b&gt;&lt;br&gt;MPQ är arkivfiler som innehåller speldata såsom grafik, ljud och andra resurser. De användes i flera spel från Blizzard Entertainment, men även i Sierra OnLines Lords of Magic.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Vad är en SEMPQ?&lt;/b&gt;&lt;br&gt;En SEMPQ är en fristående körbar fil som kan innehålla ett MPQ-arkiv och/eller insticksmoduler. När den körs patchas och startas spelet automatiskt med de inbyggda modifikationerna. Användaren behöver inte ha MPQDraft installerat för att köra en SEMPQ.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Fördelar med SEMPQ-filer:&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Enkel distribution - dela en enda .exe-fil med andra.&lt;/li&gt;&lt;li&gt;Ingen installation krävs - mottagaren kör bara filen.&lt;/li&gt;&lt;li&gt;Automatisk patchning - spelet patchas och startas i ett enda steg.&lt;/li&gt;&lt;li&gt;Självgående - innehåller all nödvändig MPQ-data och/eller insticksmoduler.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Klicka på &lt;b&gt;Nästa&lt;/b&gt; för att konfigurera din SEMPQ-fil.&lt;/p&gt;</translation>
+        <translation>&lt;p&gt;Följ dessa steg för att skapa en själv-exekverande MPQ-fil (SEMPQ).&lt;/p&gt;&lt;p&gt;&lt;b&gt;Vad är MPQ-filer?&lt;/b&gt;&lt;br&gt;MPQ är arkivfiler som innehåller speldata såsom grafik, ljud och andra resurser. De användes i flera spel från Blizzard Entertainment, men även i Sierra OnLines Lords of Magic.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Vad är en SEMPQ?&lt;/b&gt;&lt;br&gt;En SEMPQ är en fristående körbar fil som kan innehålla ett MPQ-arkiv och/eller insticksmoduler. När den körs patchas och startas spelet automatiskt med de inbyggda modifikationerna. Användaren behöver inte ha MPQDraft installerat för att köra en SEMPQ.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Fördelar med SEMPQ-filer:&lt;/b&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Enkel distribution - dela en enda .exe-fil med andra.&lt;/li&gt;&lt;li&gt;Ingen installation krävs - mottagaren kör bara filen.&lt;/li&gt;&lt;li&gt;Automatisk patchning - spelet patchas och startas i ett enda steg.&lt;/li&gt;&lt;li&gt;Självgående - innehåller all nödvändig MPQ-data och/eller insticksmoduler.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Klicka på &lt;b&gt;Nästa&lt;/b&gt; för att konfigurera din SEMPQ-fil.&lt;/p&gt;</translation>
     </message>
 </context>
 <context>
@@ -966,10 +925,6 @@ Fil: %1</translation>
     <message>
         <source>Writing to file: %1</source>
         <translation>Skriver till fil: %1</translation>
-    </message>
-    <message>
-        <source>Cancelling operation...</source>
-        <translation>Avbryter åtgärd...</translation>
     </message>
     <message>
         <source>Writing Executable Code</source>
@@ -1103,7 +1058,7 @@ Fil: %1</translation>
     </message>
     <message>
         <source>Output path is empty</source>
-        <translation>Utdatabanan är tom</translation>
+        <translation>Sökvägen för SEMPQ-filen är tom</translation>
     </message>
     <message>
         <source>Path contains illegal character: &apos;%1&apos;</source>
@@ -1292,7 +1247,7 @@ Fil: %1</translation>
     </message>
     <message>
         <source>Advanced &amp;Settings</source>
-        <translation>Avancerade &amp;inställningar</translation>
+        <translation>&amp;Avancerade inställningar</translation>
     </message>
     <message>
         <source>Executables (*.exe);;All Files (*.*)</source>

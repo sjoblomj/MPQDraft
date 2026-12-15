@@ -129,8 +129,17 @@ if(BUILD_GUI)
         qt5_add_resources(TEST_QT_TRANSLATIONS_RCC ${QT_TRANSLATIONS_QRC})
         qt5_add_resources(TEST_TRANSLATIONS_RCC ${TRANSLATIONS_QRC})
     endif()
-    add_mpqdraft_test(TranslationTests tst_translations.cpp translationlanguages.h ${TEST_QT_TRANSLATIONS_RCC} ${TEST_TRANSLATIONS_RCC} LIBRARIES mpqdraft_gui)
+    add_mpqdraft_test(TranslationTests tst_translations.cpp translationlanguages.h ../app/gui/resources/mpqdraft.qrc ${TEST_QT_TRANSLATIONS_RCC} ${TEST_TRANSLATIONS_RCC} LIBRARIES mpqdraft_gui)
+    set_target_properties(TranslationTests PROPERTIES AUTORCC ON)
     add_dependencies(TranslationTests MPQDraft)
+
+    # That every text is translated. Not one of CI's tests on Windows, as it
+    # needs lupdate and the source tree.
+    add_test(NAME TranslationsComplete COMMAND ${CMAKE_COMMAND}
+        -DLUPDATE=$<TARGET_FILE:Qt${QT_VERSION_MAJOR}::lupdate>
+        -DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/../app/gui
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/translations
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckTranslations.cmake)
 
     add_mpqdraft_test(CoreMessageTests tst_coremessages.cpp translationlanguages.h ${TEST_TRANSLATIONS_RCC} LIBRARIES mpqdraft_gui)
     add_dependencies(CoreMessageTests MPQDraft)

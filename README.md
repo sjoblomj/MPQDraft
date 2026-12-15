@@ -326,6 +326,8 @@ If you change the source strings in the code, you need to run `lupdate` for each
 
 If you update the translations themselves but not the source strings in the code, you just build the program with `cmake --build build` -- this automatically updates the translation files.
 
+The tests fail if a text isn't translated in every language, or if two buttons or tabs on a wizard's page have the same shortcut key (the letter after `&`) in some language.
+
 
 ## Credits and License
 - [Justin Olbrantz (Quantam), creator of MPQDraft](http://qstuff.blogspot.com/2010/01/bibliography-programming.html).

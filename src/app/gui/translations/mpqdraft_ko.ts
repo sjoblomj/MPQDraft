@@ -19,10 +19,6 @@
         <translation>사용자가 작업을 취소했습니다</translation>
     </message>
     <message>
-        <source>Plugins can only be used on Windows.</source>
-        <translation>플러그인은 Windows에서만 사용할 수 있습니다.</translation>
-    </message>
-    <message>
         <source>SEMPQ creation is only supported on Windows</source>
         <translation>SEMPQ는 Windows에서만 만들 수 있습니다</translation>
     </message>
@@ -494,14 +490,6 @@
         <source>%1: No</source>
         <translation>%1: 아니요</translation>
     </message>
-    <message>
-        <source>%1: Yes</source>
-        <translation>%1: 예</translation>
-    </message>
-    <message>
-        <source>%1: No</source>
-        <translation>%1: 아니요</translation>
-    </message>
 </context>
 <context>
     <name>PatchWizard</name>
@@ -516,14 +504,6 @@
     <message>
         <source>Failed to extract patcher DLL</source>
         <translation>패처 DLL 추출 실패</translation>
-    </message>
-    <message>
-        <source>Failed to load patcher DLL: %1</source>
-        <translation>패처 DLL 로드 실패: %1</translation>
-    </message>
-    <message>
-        <source>Failed to get MPQDraftPatcher function</source>
-        <translation>MPQDraftPatcher 함수 가져오기 실패</translation>
     </message>
     <message>
         <source>MPQDraftPatcher failed</source>
@@ -686,26 +666,6 @@
         <translation>제작자: %1</translation>
     </message>
     <message>
-        <source>Plugin Loading Not Available</source>
-        <translation>플러그인 로드 사용 불가</translation>
-    </message>
-    <message>
-        <source>Plugin loading is only available on Windows.
-
-The plugin will be added to the list, but cannot be configured or validated.
-
-File: %1</source>
-        <translation>플러그인 로드는 Windows에서만 사용할 수 있습니다.
-
-플러그인이 리스트에 추가되지만, 설정이나 유효성 검사를 할 수 없습니다.
-
-파일: %1</translation>
-    </message>
-    <message>
-        <source> (not loaded)</source>
-        <translation> (로드되지 않음)</translation>
-    </message>
-    <message>
         <source>%1 (not found)</source>
         <translation>%1 (찾을 수 없음)</translation>
     </message>
@@ -724,14 +684,6 @@ File: %1</source>
     <message>
         <source>Failed to configure the plugin.</source>
         <translation>플러그인 설정에 실패했습니다.</translation>
-    </message>
-    <message>
-        <source>Not Available</source>
-        <translation>사용 불가</translation>
-    </message>
-    <message>
-        <source>Plugin configuration is only available on Windows.</source>
-        <translation>플러그인 설정은 Windows에서만 사용할 수 있습니다.</translation>
     </message>
     <message>
         <source>No MPQ specified. At least one MPQ or one plugin must be selected.</source>
@@ -760,6 +712,14 @@ File: %1</source>
     <message>
         <source>These plugins can&apos;t be used with this program:</source>
         <translation>다음 플러그인은 이 프로그램에서 사용할 수 없습니다:</translation>
+    </message>
+    <message>
+        <source>The plugins can&apos;t be used as things are.</source>
+        <translation>현재 상태로는 플러그인을 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>오류</translation>
     </message>
 </context>
 <context>
@@ -965,10 +925,6 @@ File: %1</source>
     <message>
         <source>Writing to file: %1</source>
         <translation>파일에 쓰는 중: %1</translation>
-    </message>
-    <message>
-        <source>Cancelling operation...</source>
-        <translation>작업 취소 중...</translation>
     </message>
     <message>
         <source>Writing Executable Code</source>
