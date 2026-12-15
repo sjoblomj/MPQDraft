@@ -95,8 +95,8 @@ namespace
 				section.virtualAddress = read32(p + 12);
 				section.rawSize = read32(p + 16);
 				section.rawOffset = read32(p + 20);
-				// Windows doesn't load a program with a section that goes past the
-				// end of its file, as one that was cut off has
+				// A program that was cut off has a section that goes past the end of
+				// its file. Windows doesn't run one, though it may load it as data.
 				if (section.rawSize && (uint64_t)section.rawOffset + section.rawSize > fileSize)
 					return false;
 				m_sections.push_back(section);
@@ -232,6 +232,11 @@ namespace
 
 		std::vector<uint8_t> m_data;
 	};
+}
+
+bool isWholeProgram(const std::string &path)
+{
+	return PEFile(path).open();
 }
 
 bool findPEResource(const std::string &path, const PEResourceId &type, const PEResourceId &name,

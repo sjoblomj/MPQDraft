@@ -9,6 +9,7 @@
 // System_win.cpp : System.h with Windows
 
 #include "core/System.h"
+#include "core/PEResources.h"
 #include "common/QResource.h"
 #include "core/TextEncoding.h"
 #include "common/FunctionCast.h"
@@ -184,6 +185,14 @@ bool readLibraryResource(const std::string &path, const char *lpszName, unsigned
 	if (!hModule)
 	{
 		error = GetLastError();
+		return false;
+	}
+
+	// Windows also loads a file that was cut off, as data, and would read past its end
+	if (!isWholeProgram(path))
+	{
+		FreeLibrary(hModule);
+		error = ERROR_BAD_EXE_FORMAT;
 		return false;
 	}
 

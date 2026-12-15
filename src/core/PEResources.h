@@ -11,9 +11,10 @@
 // sections and its resource directory. Nothing in the file is run.
 //
 // Windows does this itself with LoadLibraryEx and FindResource, which
-// System_win.cpp uses, so on Windows it's exactly what Windows does. This is
-// for System_other.cpp, so plugins' descriptions, programs' versions and
-// SEMPQs can be read elsewhere too. The tests check that the two agree.
+// System_win.cpp uses, so on Windows it's exactly what Windows does, apart
+// from isWholeProgram, which Windows doesn't check. The rest is for
+// System_other.cpp, so plugins' descriptions, programs' versions and SEMPQs
+// can be read elsewhere too. The tests check that the two agree.
 
 #ifndef PERESOURCES_H
 #define PERESOURCES_H
@@ -40,6 +41,11 @@ struct PEResourceLocation
 	uint32_t fileOffset = 0;
 	uint32_t size = 0;
 };
+
+// Whether the file is a program or DLL that has all of its sections, and so
+// wasn't cut off within them. LoadLibraryEx takes one that was when it's only
+// loaded as data, and its resources are then read past the end of the file.
+bool isWholeProgram(const std::string &path);
 
 // Finds the resource in the file, whose path is in the system code page. Of
 // several languages, the neutral one is taken, or else the lowest-numbered.

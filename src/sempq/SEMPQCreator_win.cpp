@@ -13,6 +13,7 @@
 #include "core/System.h"
 #include "core/CodePageText.h"
 #include "core/PathText.h"
+#include "core/PEResources.h"
 #include "core/MPQDraftPlugin.h"
 #include "sempq/SEMPQData.h"
 #include "core/PatcherFlags.h"
@@ -167,6 +168,10 @@ static std::string libraryPath(const std::string& path)
 
 bool isSEMPQFile(const std::string& path)
 {
+	// Windows also loads a file that was cut off, as data
+	if (!isWholeProgram(path))
+		return false;
+
 	// Loaded for its resources only, so nothing in it is run. As an image, only the program at the start of the file is mapped, and not the MPQ after it, however large that is.
 	HMODULE hFile = LoadLibraryExA(libraryPath(path).c_str(), NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE);
 	if (!hFile)

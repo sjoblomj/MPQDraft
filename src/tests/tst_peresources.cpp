@@ -204,9 +204,10 @@ private slots:
 	}
 
 	// Cut off where the resources' data is, though their directory is whole and
-	// says the file has them. Windows doesn't load a program whose sections go
+	// says the file has them. Windows doesn't run a program whose sections go
 	// past the end of its file, so it isn't a program, and in particular not a
-	// SEMPQ. Found by fuzzing.
+	// SEMPQ. LoadLibraryEx still loads it as data on Windows, though not in Wine,
+	// so MPQDraft has to check. Found by fuzzing.
 	void aProgramCutOffInItsResourcesCantBeRead()
 	{
 		QByteArray pe = makeTestPE({{"BIN", "STUBDATA", QByteArray(STUBDATASIZE, 'x')}, {RCDATA, PLUGIN_DESCRIPTION_RESOURCE, DESCRIPTION}});
@@ -215,6 +216,8 @@ private slots:
 		TestPE::put32(pe, 0x44 + 20 + 96 + 8 * 2 + 4, data - 0x200);	// The resource directory's size
 		const std::string path = write("cut.exe", pe.left(data));
 
+		QVERIFY(isWholeProgram(write("whole.exe", pe)));
+		QVERIFY(!isWholeProgram(path));
 		bool found = true;
 		PEResourceLocation location;
 		QVERIFY(!findPEResource(path, "BIN", "STUBDATA", found, location));
@@ -224,6 +227,8 @@ private slots:
 		unsigned long error = 0;
 		QVERIFY(!readPEResource(path, RCDATA, PLUGIN_DESCRIPTION_RESOURCE, 1024, found, text));
 		QVERIFY(!readLibraryResource(path, PLUGIN_DESCRIPTION_RESOURCE, RCDATA, 1024, found, text, error));
+		QVERIFY(!found);
+		QVERIFY(error != 0);
 	}
 
 	// --- What's read from resources -----------------------------------------
