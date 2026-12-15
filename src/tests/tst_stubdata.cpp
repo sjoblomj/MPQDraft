@@ -220,6 +220,22 @@ private slots:
 		QVERIFY(!unpackStubData(data.data(), data.size(), unpacked));
 	}
 
+	// Strings that share their text, so there's more of it than a stub has room
+	// for, which packStubData never writes. Found by fuzzing.
+	void moreTextThanAStubHoldsIsRefused()
+	{
+		StubSettings settings;
+		settings.parameters = std::string(200, 'x');
+		std::vector<unsigned char> data;
+		QVERIFY(packStubData(settings, data));
+		StubSettings unpacked;
+		for (size_t field : {48, 52, 60})
+			putDword(data, field, dwordAt(data, 76));
+		QVERIFY(unpackStubData(data.data(), data.size(), unpacked));	// Four times 201 bytes fit
+		putDword(data, 64, dwordAt(data, 76));
+		QVERIFY(!unpackStubData(data.data(), data.size(), unpacked));	// Five don't
+	}
+
 	// The stub's resource is larger than what was written over it; only what was is read
 	void onlyTheSizeWrittenIsRead()
 	{

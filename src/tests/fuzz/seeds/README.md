@@ -15,7 +15,9 @@ they're what MPQDraft makes:
   cut off where its resources' data is, though their directory is whole,
   which the fuzz job found was taken as having them.
 - `stubdata/`: `packStubData`, for a SEMPQ that finds its game by the
-  registry, and one that finds it by a folder.
+  registry, and one that finds it by a folder. `shared-text.bin` was made by
+  hand, after what the fuzz job found: its strings are all the same text, which
+  counted for each is more than a stub has room for.
 - `modulenames/names.txt`: `FormatModuleNames`, in code page 932, with a name
   whose letter has a backslash as its second byte.
 - `gamereports/`: `formatGameReport` and `formatGameNote`.

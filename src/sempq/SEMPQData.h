@@ -67,7 +67,8 @@ size_t stubTextSize(const StubSettings& settings);
 bool packStubData(const StubSettings& settings, std::vector<unsigned char>& data);
 
 // The settings from what packStubData wrote, of which size bytes are there. False
-// if they're damaged, rather than reading outside them.
+// if they're damaged, rather than reading outside them, or if their text is more
+// than a stub has room for, as when several strings share theirs.
 bool unpackStubData(const void* data, size_t size, StubSettings& settings);
 
 #endif

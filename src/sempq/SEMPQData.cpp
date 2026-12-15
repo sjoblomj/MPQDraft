@@ -116,6 +116,9 @@ bool unpackStubData(const void* lpvData, size_t size, StubSettings& settings)
 			return false;
 		unpacked.*stringFields[i] = lpszText;
 	}
+	// Strings that share their text can come to more than packStubData writes
+	if (stubTextSize(unpacked) > SEMPQ_STRINGS_ROOM)
+		return false;
 
 	unpacked.useRegistry = dwordAt(lpTarget) != 0;
 	unpacked.valueIsFileName = dwordAt(lpTarget + 12) != 0;
