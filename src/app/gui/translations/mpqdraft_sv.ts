@@ -549,6 +549,10 @@
         <source>Plugin Warnings</source>
         <translation>Varningar från insticksmoduler</translation>
     </message>
+    <message>
+        <source>Add to &amp;Quick Launch...</source>
+        <translation>Lägg till i s&amp;nabbstart...</translation>
+    </message>
 </context>
 <context>
     <name>PluginPage</name>
@@ -753,6 +757,10 @@ Fil: %1</translation>
         <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
         <translation>Den laddas inte igen om den inte läggs till igen.</translation>
     </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program:</source>
+        <translation>De här insticksmodulerna kan inte användas med det här programmet:</translation>
+    </message>
 </context>
 <context>
     <name>PluginSettingsDialog</name>
@@ -795,6 +803,100 @@ Fil: %1</translation>
     <message>
         <source>Settings Not Valid</source>
         <translation>Ogiltiga inställningar</translation>
+    </message>
+</context>
+<context>
+    <name>QuickLaunchDialog</name>
+    <message>
+        <source>Add to Quick Launch</source>
+        <translation>Lägg till i snabbstart</translation>
+    </message>
+    <message>
+        <source>Saves the game, MPQs and plugins you&apos;ve chosen, so you can launch them again from the wizard&apos;s first page.</source>
+        <translation>Sparar spelet, MPQ-filerna och insticksmodulerna du har valt, så att du kan starta dem igen från guidens första sida.</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Namn:</translation>
+    </message>
+    <message>
+        <source>Icon (optional):</source>
+        <translation>Ikon (valfritt):</translation>
+    </message>
+    <message>
+        <source>The mod&apos;s icon</source>
+        <translation>Moddens ikon</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Icon...</source>
+        <translation>Bläddra efter &amp;ikon...</translation>
+    </message>
+    <message>
+        <source>The file isn&apos;t an image MPQDraft can show</source>
+        <translation>Filen är inte en bild som MPQDraft kan visa</translation>
+    </message>
+    <message>
+        <source>Select Icon</source>
+        <translation>Välj ikon</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
+        <translation>Bilder (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;Alla filer (*.*)</translation>
+    </message>
+    <message>
+        <source>Replace Quick Launch</source>
+        <translation>Ersätt snabbstart</translation>
+    </message>
+    <message>
+        <source>There&apos;s already a quick launch named &quot;%1&quot;. Do you want to replace it?</source>
+        <translation>Det finns redan en snabbstart med namnet &quot;%1&quot;. Vill du ersätta den?</translation>
+    </message>
+</context>
+<context>
+    <name>QuickLaunchWidget</name>
+    <message>
+        <source>A shortcut for starting your saved mods again, without going through the wizard.</source>
+        <translation>En genväg för att starta dina sparade moddar igen, utan att gå igenom guiden.</translation>
+    </message>
+    <message>
+        <source>Quick Launch</source>
+        <translation>Snabbstart</translation>
+    </message>
+    <message>
+        <source>&amp;Launch</source>
+        <translation>&amp;Starta</translation>
+    </message>
+    <message>
+        <source>&amp;Remove</source>
+        <translation>&amp;Ta bort</translation>
+    </message>
+    <message>
+        <source>%1 (not found)</source>
+        <translation>%1 (hittades inte)</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Inga</translation>
+    </message>
+    <message>
+        <source>Game:</source>
+        <translation>Spel:</translation>
+    </message>
+    <message>
+        <source>MPQs:</source>
+        <translation>MPQ-filer:</translation>
+    </message>
+    <message>
+        <source>Plugins:</source>
+        <translation>Insticksmoduler:</translation>
+    </message>
+    <message>
+        <source>Remove Quick Launch</source>
+        <translation>Ta bort snabbstart</translation>
+    </message>
+    <message>
+        <source>Do you want to remove &quot;%1&quot;? Its game, MPQs and plugins are kept.</source>
+        <translation>Vill du ta bort &quot;%1&quot;? Spelet, MPQ-filerna och insticksmodulerna finns kvar.</translation>
     </message>
 </context>
 <context>

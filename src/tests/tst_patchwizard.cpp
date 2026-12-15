@@ -20,12 +20,16 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSettings>
 #include "tests/testsettings.h"
 #include <QTemporaryDir>
 #include <QTimer>
 #include "app/gui/patchwizard.h"
+#include "app/gui/helpers/quicklaunchicon.h"
+#include "app/gui/quicklaunchdialog.h"
 
 class PatchWizardTests : public QObject
 {
@@ -107,6 +111,38 @@ private:
 			}
 		}
 		return values;
+	}
+
+	// A quick launch of the dummy game with these commands, MPQs, the first with the highest priority, and plugins
+	static AppSettings::QuickLaunch quickLaunch(const QString& commands, const QStringList& mpqs = {}, const QStringList& plugins = {})
+	{
+		AppSettings::QuickLaunch launch;
+		launch.name = "Mod";
+		launch.program.name = "Dummy";
+		launch.program.executablePath = besideTests("kernel/full/DummyGame.exe");
+		launch.program.parameters = commands;
+		launch.program.extendedRedir = false;
+		launch.mpqs = mpqs;
+		for (const QString& plugin : plugins)
+		{
+			AppSettings::PluginEntry entry;
+			entry.path = besideTests(plugin);
+			launch.plugins << entry;
+		}
+		return launch;
+	}
+
+	static void showFirstPage(PatchWizard& wizard)
+	{
+		wizard.setAttribute(Qt::WA_DontShowOnScreen);
+		wizard.show();
+	}
+
+	static void clickQuickLaunch(PatchWizard& wizard)
+	{
+		QPushButton* button = wizard.findChild<QPushButton*>("quickLaunchButton");
+		QVERIFY(button && button->isEnabled());
+		button->click();
 	}
 
 	// Whether the game has started on its commands and not yet got to their end
@@ -418,6 +454,135 @@ private slots:
 		QVERIFY(wizard.isVisible());
 		QCOMPARE(wizard.result(), (int)QDialog::Rejected);
 		QCOMPARE(wizard.waitForGame(), QString());
+	}
+
+	// With what it was saved with, in the same order, and nothing of what the pages remember, which stays as it was
+	void aQuickLaunchStartsTheGameFromTheFirstPage()
+	{
+		const QString base = writeArchive("base.mpq", "from-base");
+		const QString remembered = writeArchive("remembered.mpq", "from-remembered");
+		enter("nothing", {remembered}, {"TestPluginDiablo.dll"});
+		AppSettings::saveQuickLaunch(quickLaunch("cwd open:" + base + " read:patch.txt",
+			{writeArchive("high.mpq", "from-high"), writeArchive("low.mpq", "from-low")}, {"TestPlugin2.dll"}));
+
+		PatchWizard wizard;
+		showFirstPage(wizard);
+		clickQuickLaunch(wizard);
+		QCOMPARE(wizard.result(), (int)QDialog::Accepted);
+		QCOMPARE(wizard.waitForGame(), QString());
+
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+		QCOMPARE(reported("read.patch.txt"), QStringList({"from-high"}));
+		QCOMPARE(reported("plugin.initialized").size(), 1);
+		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+
+		QCOMPARE(AppSettings::patchTargetPage().customParameters, QString("nothing"));
+		QCOMPARE(AppSettings::mpqPage().mpqs.size(), 1);
+		QCOMPARE(AppSettings::mpqPage().mpqs[0].path, remembered);
+		const QList<AppSettings::PluginEntry> plugins = AppSettings::pluginPage(AppSettings::Wizard::Patch).plugins;
+		QCOMPARE(plugins.size(), 1);
+		QCOMPARE(plugins[0].path, besideTests("TestPluginDiablo.dll"));
+	}
+
+	// What's chosen on the pages, saved on the last one, and launched back on the first, with the plugins loaded by both
+	void whatTheLastPageAddsCanBeLaunchedOnTheFirst()
+	{
+		const QString base = writeArchive("base.mpq", "from-base");
+		enter("cwd open:" + base + " read:patch.txt", {writeArchive("high.mpq", "from-high"), writeArchive("low.mpq", "from-low")}, {"TestPlugin2.dll"});
+		PatchWizard wizard;
+		QVERIFY(goToTheLastPage(wizard));
+		QTimer::singleShot(0, &wizard, [&wizard]() {
+			QuickLaunchDialog* dialog = wizard.findChild<QuickLaunchDialog*>();
+			if (!dialog)
+				return;
+			dialog->findChild<QLineEdit*>("quickLaunchNameEdit")->setText("Saved");
+			dialog->accept();
+		});
+		wizard.button(QWizard::CustomButton1)->click();
+		QCOMPARE(AppSettings::quickLaunches().size(), 1);
+		QCOMPARE(AppSettings::quickLaunches()[0].name, QString("Saved"));
+
+		wizard.restart();
+		clickQuickLaunch(wizard);
+		QCOMPARE(wizard.result(), (int)QDialog::Accepted);
+		QCOMPARE(wizard.waitForGame(), QString());
+		QCOMPARE(reported("read.patch.txt"), QStringList({"from-high"}));
+		QCOMPARE(reported("plugin.initialized").size(), 1);
+		QVERIFY2(messagesShown.isEmpty(), qPrintable(messagesShown.join(" | ")));
+	}
+
+	void aQuickLaunchAsksThePluginsWhetherTheyAreReady()
+	{
+		qputenv("MPQDRAFT_TEST_NOT_READY", "1");
+		AppSettings::saveQuickLaunch(quickLaunch("cwd", {}, {"TestPlugin2.dll"}));
+		PatchWizard wizard;
+		showFirstPage(wizard);
+		clickQuickLaunch(wizard);
+		QCOMPARE(wizard.waitForGame(), QString());
+		QVERIFY(reported("cwd").isEmpty());
+		QCOMPARE(messagesShown.size(), 1);
+		QVERIFY2(messagesShown.first().contains("No file chosen"), qPrintable(messagesShown.first()));
+		QVERIFY(wizard.isVisible());
+
+		// And it can be tried again
+		qunsetenv("MPQDRAFT_TEST_NOT_READY");
+		clickQuickLaunch(wizard);
+		QCOMPARE(wizard.result(), (int)QDialog::Accepted);
+		QCOMPARE(wizard.waitForGame(), QString());
+		QCOMPARE(reported("finished"), QStringList({"1"}));
+	}
+
+	// The game isn't started without a plugin it was saved with
+	void aQuickLaunchNeedsAllItsPlugins_data()
+	{
+		QTest::addColumn<QString>("plugin");
+		QTest::addColumn<bool>("crashed");
+		QTest::newRow("not a plugin") << "ExitCloser" << false;
+		QTest::newRow("for another game") << "TestPluginDiablo.dll" << false;
+		QTest::newRow("crashed MPQDraft") << "TestPlugin2.dll" << true;
+	}
+
+	void aQuickLaunchNeedsAllItsPlugins()
+	{
+		QFETCH(QString, plugin);
+		QFETCH(bool, crashed);
+		AppSettings::QuickLaunch launch = quickLaunch("cwd", {}, {plugin});
+		if (!plugin.endsWith(".dll"))
+			launch.plugins[0].path = writeArchive("broken.qdp", "not a plugin");
+		if (crashed)
+			AppSettings::setCrashedPlugins({launch.plugins[0].path});
+		// As StarCraft, as it's only another game than the plugin's if it's known
+		if (plugin == "TestPluginDiablo.dll")
+		{
+			QVERIFY(QFile::copy(launch.program.executablePath, inTemp("StarCraft.exe")));
+			launch.program.executablePath = inTemp("StarCraft.exe");
+		}
+		AppSettings::saveQuickLaunch(launch);
+
+		PatchWizard wizard;
+		showFirstPage(wizard);
+		clickQuickLaunch(wizard);
+		QCOMPARE(wizard.waitForGame(), QString());
+		QVERIFY(reported("cwd").isEmpty());
+		QCOMPARE(messagesShown.size(), 1);
+		QVERIFY2(!messagesShown.first().contains("untick"), qPrintable(messagesShown.first()));
+		QVERIFY(wizard.isVisible());
+	}
+
+	// A program without an icon of its own gets StarDraft's, and not Windows' for any program
+	void aProgramsOwnIconIsUsedIfItHasOne()
+	{
+		const auto imageOf = [](const QString& program) {
+			AppSettings::QuickLaunch launch;
+			launch.program.executablePath = program;
+			return quickLaunchIcon(launch).pixmap(32, 32).toImage();
+		};
+		const QImage starDraft = QIcon(":/icons/StarDraft.png").pixmap(32, 32).toImage();
+		QVERIFY(!starDraft.isNull());
+		QCOMPARE(imageOf(besideTests("kernel/full/DummyGame.exe")), starDraft);
+		const QImage own = imageOf(besideTests("MPQDraft.exe"));
+		QVERIFY(!own.isNull());
+		QVERIFY(own != starDraft);
 	}
 };
 

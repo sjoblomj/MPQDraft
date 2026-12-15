@@ -147,6 +147,10 @@ if(BUILD_GUI)
     # The patch wizard's MPQ page
     add_mpqdraft_test(MPQPageTests tst_mpqpage.cpp LIBRARIES mpqdraft_gui)
 
+    # The patch wizard's quick launches: listing them, and saving one
+    add_mpqdraft_test(QuickLaunchTests tst_quicklaunch.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
+    set_target_properties(QuickLaunchTests PROPERTIES AUTORCC ON)
+
     # The main window's buttons and their hotkeys, in every language
     add_mpqdraft_test(MainWindowTests tst_mainwindow.cpp translationlanguages.h ../app/gui/resources/mpqdraft.qrc ${TEST_TRANSLATIONS_RCC} LIBRARIES mpqdraft_gui)
     set_target_properties(MainWindowTests PROPERTIES AUTORCC ON)

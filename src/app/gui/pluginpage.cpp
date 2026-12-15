@@ -191,6 +191,37 @@ std::vector<std::string> PluginPage::getSelectedPluginPaths() const
     return selectedPaths;
 }
 
+QList<AppSettings::PluginEntry> PluginPage::selectedPlugins() const
+{
+    QList<AppSettings::PluginEntry> selected;
+    for (const QString &path : plugins.tickedPaths()) {
+        AppSettings::PluginEntry entry;
+        entry.path = path;
+        entry.settings = getSettingValues(pluginKey(path));
+        selected << entry;
+    }
+    return selected;
+}
+
+bool PluginPage::loadQuickLaunchPlugins(const QList<AppSettings::PluginEntry> &entries)
+{
+    for (const AppSettings::PluginEntry &entry : entries) {
+        if (hasCrashed(entry.path)) {
+            QMessageBox::critical(this, tr("Plugins Can't Be Used"),
+                                  tr("%1 (crashed MPQDraft when it was loaded)").arg(QFileInfo(entry.path).fileName()).toHtmlEscaped()
+                                  + "<br><br>" + tr("It isn't loaded again unless it's added again."));
+            return false;
+        }
+        if (!loadPlugin(entry.path, true, true)) {
+            return false;
+        }
+        if (!entry.settings.empty()) {
+            settingValues[pluginKey(entry.path)] = entry.settings;
+        }
+    }
+    return true;
+}
+
 bool PluginPage::prepareSelection(PluginManager::Preparation &result, QString &error)
 {
     std::string folder;
@@ -311,6 +342,9 @@ void PluginPage::initializePage()
 
 void PluginPage::saveSettings()
 {
+    if (mode == Mode::QuickLaunch) {
+        return;
+    }
     AppSettings::PluginPage page;
     page.lastDirectory = lastPluginDirectory;
     for (int i = 0; i < plugins.size(); ++i) {
@@ -375,7 +409,8 @@ bool PluginPage::validatePage()
         validatePluginSelection();
         emit completeChanged();
         QMessageBox::critical(this, tr("Plugins Can't Be Used"),
-                              tr("These plugins can't be used with this program, and have been unticked:")
+                              (mode == Mode::QuickLaunch ? tr("These plugins can't be used with this program:")
+                                  : tr("These plugins can't be used with this program, and have been unticked:"))
                               + "<ul>" + refused + "</ul>");
         return false;
     }
@@ -390,7 +425,7 @@ bool PluginPage::validatePage()
     if (!ready && !prepared.error.empty()) {
         // Such as too many plugins once their own files are counted, which is shown on the page
         validatePluginSelection();
-        if (prepared.errorPlugin.empty()) {
+        if (prepared.errorPlugin.empty() && mode != Mode::QuickLaunch) {
             warningText->setText(warningHtml(error));
             warningText->show();
             emit completeChanged();
@@ -435,7 +470,7 @@ bool PluginPage::validatePage()
     if (!ready) {
         QMessageBox::critical(this, tr("Plugins Not Ready"),
                               tr("These plugins can't be used as things are:") + list
-                              + tr("Change what's selected, configure the plugins, or untick them."));
+                              + (mode == Mode::QuickLaunch ? QString() : tr("Change what's selected, configure the plugins, or untick them.")));
         return false;
     }
 

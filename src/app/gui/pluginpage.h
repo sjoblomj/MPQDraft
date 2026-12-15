@@ -29,13 +29,21 @@ class PluginPage : public QWizardPage
     Q_OBJECT
 
 public:
-    // Which wizard the page is in
-    enum class Mode { Patch, SEMPQ };
+    // Which wizard the page is in, or that it's for one of the patch wizard's quick
+    // launches: never shown, and only there to load the launch's plugins and check
+    // them as the page does. It then remembers nothing, and says what's wrong in
+    // messages of its own.
+    enum class Mode { Patch, SEMPQ, QuickLaunch };
 
     PluginPage(Mode mode, QWidget *parent = nullptr);
     ~PluginPage();
 
     std::vector<std::string> getSelectedPluginPaths() const;
+    // The ticked plugins, with the settings the user gave them
+    QList<AppSettings::PluginEntry> selectedPlugins() const;
+    // For a quick launch: loads its plugins, ticked. Returns false, having told the
+    // user why, if one can't be loaded.
+    bool loadQuickLaunchPlugins(const QList<AppSettings::PluginEntry> &entries);
 
     // Plugins to add, ticked, the next time the page is shown
     void setFilesToAdd(const QStringList &paths);

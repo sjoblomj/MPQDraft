@@ -27,14 +27,17 @@
 #include <QGroupBox>
 
 #include "app/gui/mpqpage.h"
+#include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/patchoptionswidget.h"
 #include "app/gui/helpers/rememberapplicationwidget.h"
 #include "core/GameDetection.h"
 #include "core/PatchTarget.h"
+#include "core/PluginManager.h"
 #include <vector>
 
 // Forward declarations
 class PluginPage;
+class QuickLaunchWidget;
 
 //=============================================================================
 // Page 0: Introduction
@@ -45,6 +48,12 @@ class PatchIntroPage : public QWizardPage
 
 public:
     explicit PatchIntroPage(QWidget *parent = nullptr);
+
+    // The saved launches, below the text
+    QuickLaunchWidget *quickLaunches() const { return quickLaunchWidget; }
+
+private:
+    QuickLaunchWidget *quickLaunchWidget;
 };
 
 //=============================================================================
@@ -65,6 +74,11 @@ public:
     // text in the system code page. Returns false if none is chosen, or with
     // why in problem if its path or parameters can't be in that code page.
     bool currentTarget(PatchTarget &target, QString &problem) const;
+    // The same for a program given as currentProgram does
+    static bool targetOf(const AppSettings::RememberedApplication &program, PatchTarget &target, QString &problem);
+    // The program chosen on the current tab, with its options, name and icon, as
+    // it's kept. Its path is empty if none is chosen.
+    AppSettings::RememberedApplication currentProgram() const;
 
     // Forgets a remembered application, as its menu does: a supported game is
     // reset to how MPQDraft has it, and stays selected, and another is removed
@@ -142,15 +156,30 @@ private:
     TargetSelectionPage *targetPage;
     MPQSelectionPage *mpqPage;
     PluginPage *pluginPage;
+    // The plugins of the quick launch that was last started, which have to outlast its game
+    PluginPage *quickLaunchPlugins;
 
     // The game that was started, until waitForGame has seen it end
     struct RunningGame;
     RunningGame *runningGame;
 
     // Starts the game, on the wizard's own thread, as the plugins are asked
-    // about it first. Returns false, having told the user why, if it couldn't
-    // be started.
+    // about it first. The first MPQ has the highest priority. The plugins have
+    // been checked by their page. Returns false, having told the user why, if
+    // it couldn't be started.
+    bool startPatch(const PatchTarget &target, const QStringList &mpqs, PluginPage &pluginSource);
+    // The same with what's chosen on the pages
     bool startPatch();
+
+    // What the plugins are told they'll be used with
+    static PluginManager::ReadinessInput readinessInput(const PatchTarget &target, const QStringList &mpqs);
+
+    // Saves what's chosen on the pages, under a name the user gives
+    void addQuickLaunch();
+    // Starts a saved launch, as accept does what's chosen on the pages, which are left as they are
+    void startQuickLaunch(const AppSettings::QuickLaunch &launch);
+    // The last page has the button that saves a quick launch
+    void updateQuickLaunchButton();
 };
 
 #endif // PATCHWIZARD_H

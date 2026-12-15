@@ -17,6 +17,7 @@ static const char *const CUSTOM_APPLICATIONS_GROUP = "CustomApplications";
 static const char *const PATCH_TARGET_GROUP = "PatchWizard/Target";
 static const char *const PATCH_MPQ_GROUP = "PatchWizard/MPQ";
 static const char *const PATCH_PLUGIN_GROUP = "PatchWizard/Plugin";
+static const char *const QUICK_LAUNCHES_GROUP = "PatchWizard/QuickLaunches";
 static const char *const SEMPQ_SETTINGS_GROUP = "SEMPQWizard/Settings";
 static const char *const SEMPQ_TARGET_GROUP = "SEMPQWizard/Target";
 static const char *const SEMPQ_PLUGIN_GROUP = "SEMPQWizard/Plugin";
@@ -28,6 +29,7 @@ static QString folderKey(AppSettings::Folder folder)
     switch (folder) {
         case AppSettings::Folder::PatchCustomTarget: return "PatchWizard/Directories/customTarget";
         case AppSettings::Folder::RememberedAppIcon: return "PatchWizard/Directories/rememberAppIcon";
+        case AppSettings::Folder::QuickLaunchIcon:   return "PatchWizard/Directories/quickLaunchIcon";
         case AppSettings::Folder::SEMPQMPQ:          return "SEMPQWizard/Directories/mpq";
         case AppSettings::Folder::SEMPQOutput:       return "SEMPQWizard/Directories/output";
         case AppSettings::Folder::SEMPQIcon:         return "SEMPQWizard/Directories/icon";
@@ -51,6 +53,104 @@ static QString applicationName(const QString &group)
     QString name = group;
     name.replace("%2F", "/", Qt::CaseInsensitive).replace("%5C", "\\", Qt::CaseInsensitive).replace("%25", "%");
     return name;
+}
+
+// What's kept in the settings' current group, for each thing that has one
+
+static AppSettings::RememberedApplication readApplication(const QSettings &settings)
+{
+    AppSettings::RememberedApplication application;
+    application.executablePath = settings.value("executablePath").toString();
+    application.iconPath = settings.value("iconPath").toString();
+    application.parameters = settings.value("parameters").toString();
+    application.extendedRedir = settings.value("extendedRedir", defaultExtendedRedir(nullptr)).toBool();
+    application.shuntCount = settings.value("shuntCount", 0).toInt();
+    application.noSpawning = settings.value("noSpawning", false).toBool();
+    return application;
+}
+
+static void writeApplication(QSettings &settings, const AppSettings::RememberedApplication &application)
+{
+    settings.setValue("executablePath", application.executablePath);
+    settings.setValue("parameters", application.parameters);
+    settings.setValue("shuntCount", application.shuntCount);
+    settings.setValue("extendedRedir", application.extendedRedir);
+    settings.setValue("noSpawning", application.noSpawning);
+    if (!application.iconPath.isEmpty()) {
+        settings.setValue("iconPath", application.iconPath);
+    } else {
+        settings.remove("iconPath");
+    }
+}
+
+// By their places, until the first that isn't there
+static QList<AppSettings::PluginEntry> readPlugins(QSettings &settings)
+{
+    QList<AppSettings::PluginEntry> plugins;
+    settings.beginGroup("plugins");
+    for (int i = 0; ; ++i) {
+        settings.beginGroup(QString::number(i));
+        if (!settings.contains("path")) {
+            settings.endGroup();
+            break;
+        }
+        AppSettings::PluginEntry entry;
+        entry.path = settings.value("path").toString();
+        entry.checked = settings.value("checked", true).toBool();
+        settings.beginGroup("settings");
+        for (const QString &name : settings.childKeys()) {
+            entry.settings[name.toStdString()] = settings.value(name).toString().toStdString();
+        }
+        settings.endGroup();
+        settings.endGroup();
+        plugins << entry;
+    }
+    settings.endGroup();
+    return plugins;
+}
+
+static void writePlugins(QSettings &settings, const QList<AppSettings::PluginEntry> &plugins)
+{
+    settings.remove("plugins");
+    settings.beginGroup("plugins");
+    for (int i = 0; i < plugins.size(); ++i) {
+        const AppSettings::PluginEntry &entry = plugins[i];
+        settings.beginGroup(QString::number(i));
+        settings.setValue("path", entry.path);
+        settings.setValue("checked", entry.checked);
+        settings.beginGroup("settings");
+        for (const auto &value : entry.settings) {
+            settings.setValue(QString::fromStdString(value.first), QString::fromStdString(value.second));
+        }
+        settings.endGroup();
+        settings.endGroup();
+    }
+    settings.endGroup();
+}
+
+static void writeQuickLaunches(const QList<AppSettings::QuickLaunch> &launches)
+{
+    QSettings settings;
+    settings.remove(QUICK_LAUNCHES_GROUP);
+    settings.beginGroup(QUICK_LAUNCHES_GROUP);
+    for (int i = 0; i < launches.size(); ++i) {
+        const AppSettings::QuickLaunch &launch = launches[i];
+        settings.beginGroup(QString::number(i));
+        settings.setValue("name", launch.name);
+        settings.setValue("iconPath", launch.iconPath);
+        settings.beginGroup("program");
+        settings.setValue("name", launch.program.name);
+        writeApplication(settings, launch.program);
+        settings.endGroup();
+        settings.beginGroup("mpqs");
+        for (int j = 0; j < launch.mpqs.size(); ++j) {
+            settings.setValue(QString::number(j), launch.mpqs[j]);
+        }
+        settings.endGroup();
+        writePlugins(settings, launch.plugins);
+        settings.endGroup();
+    }
+    settings.endGroup();
 }
 
 namespace AppSettings
@@ -83,14 +183,8 @@ QList<RememberedApplication> rememberedApplications()
     settings.beginGroup(CUSTOM_APPLICATIONS_GROUP);
     for (const QString &group : settings.childGroups()) {
         settings.beginGroup(group);
-        RememberedApplication application;
+        RememberedApplication application = readApplication(settings);
         application.name = applicationName(group);
-        application.executablePath = settings.value("executablePath").toString();
-        application.iconPath = settings.value("iconPath").toString();
-        application.parameters = settings.value("parameters").toString();
-        application.extendedRedir = settings.value("extendedRedir", defaultExtendedRedir(nullptr)).toBool();
-        application.shuntCount = settings.value("shuntCount", 0).toInt();
-        application.noSpawning = settings.value("noSpawning", false).toBool();
         settings.endGroup();
         applications << application;
     }
@@ -103,16 +197,7 @@ void rememberApplication(const RememberedApplication &application)
     QSettings settings;
     settings.beginGroup(CUSTOM_APPLICATIONS_GROUP);
     settings.beginGroup(applicationGroup(application.name));
-    settings.setValue("executablePath", application.executablePath);
-    settings.setValue("parameters", application.parameters);
-    settings.setValue("shuntCount", application.shuntCount);
-    settings.setValue("extendedRedir", application.extendedRedir);
-    settings.setValue("noSpawning", application.noSpawning);
-    if (!application.iconPath.isEmpty()) {
-        settings.setValue("iconPath", application.iconPath);
-    } else {
-        settings.remove("iconPath");
-    }
+    writeApplication(settings, application);
     settings.endGroup();
     settings.endGroup();
 }
@@ -231,26 +316,7 @@ PluginPage pluginPage(Wizard wizard)
     settings.beginGroup(wizard == Wizard::SEMPQ ? SEMPQ_PLUGIN_GROUP : PATCH_PLUGIN_GROUP);
     PluginPage page;
     page.lastDirectory = settings.value("lastDirectory", QDir::currentPath()).toString();
-
-    settings.beginGroup("plugins");
-    for (int i = 0; ; ++i) {
-        settings.beginGroup(QString::number(i));
-        if (!settings.contains("path")) {
-            settings.endGroup();
-            break;
-        }
-        PluginEntry entry;
-        entry.path = settings.value("path").toString();
-        entry.checked = settings.value("checked", true).toBool();
-        settings.beginGroup("settings");
-        for (const QString &name : settings.childKeys()) {
-            entry.settings[name.toStdString()] = settings.value(name).toString().toStdString();
-        }
-        settings.endGroup();
-        settings.endGroup();
-        page.plugins << entry;
-    }
-    settings.endGroup();
+    page.plugins = readPlugins(settings);
     settings.endGroup();
     return page;
 }
@@ -260,23 +326,64 @@ void setPluginPage(Wizard wizard, const PluginPage &page)
     QSettings settings;
     settings.beginGroup(wizard == Wizard::SEMPQ ? SEMPQ_PLUGIN_GROUP : PATCH_PLUGIN_GROUP);
     settings.setValue("lastDirectory", page.lastDirectory);
+    writePlugins(settings, page.plugins);
+    settings.endGroup();
+}
 
-    settings.remove("plugins");
-    settings.beginGroup("plugins");
-    for (int i = 0; i < page.plugins.size(); ++i) {
-        const PluginEntry &entry = page.plugins[i];
+bool isSameQuickLaunch(const QString &name, const QString &other)
+{
+    return name.compare(other, Qt::CaseInsensitive) == 0;
+}
+
+QList<QuickLaunch> quickLaunches()
+{
+    QList<QuickLaunch> launches;
+    QSettings settings;
+    settings.beginGroup(QUICK_LAUNCHES_GROUP);
+    for (int i = 0; settings.contains(QString::number(i) + "/name"); ++i) {
         settings.beginGroup(QString::number(i));
-        settings.setValue("path", entry.path);
-        settings.setValue("checked", entry.checked);
-        settings.beginGroup("settings");
-        for (const auto &value : entry.settings) {
-            settings.setValue(QString::fromStdString(value.first), QString::fromStdString(value.second));
+        QuickLaunch launch;
+        launch.name = settings.value("name").toString();
+        launch.iconPath = settings.value("iconPath").toString();
+        settings.beginGroup("program");
+        launch.program = readApplication(settings);
+        launch.program.name = settings.value("name").toString();
+        settings.endGroup();
+        settings.beginGroup("mpqs");
+        for (int j = 0; settings.contains(QString::number(j)); ++j) {
+            launch.mpqs << settings.value(QString::number(j)).toString();
         }
         settings.endGroup();
+        launch.plugins = readPlugins(settings);
         settings.endGroup();
+        launches << launch;
     }
     settings.endGroup();
-    settings.endGroup();
+    return launches;
+}
+
+void saveQuickLaunch(const QuickLaunch &launch)
+{
+    QList<QuickLaunch> launches = quickLaunches();
+    for (QuickLaunch &saved : launches) {
+        if (isSameQuickLaunch(saved.name, launch.name)) {
+            saved = launch;
+            writeQuickLaunches(launches);
+            return;
+        }
+    }
+    writeQuickLaunches(launches << launch);
+}
+
+void removeQuickLaunch(const QString &name)
+{
+    QList<QuickLaunch> launches = quickLaunches();
+    for (int i = launches.size() - 1; i >= 0; --i) {
+        if (isSameQuickLaunch(launches[i].name, name)) {
+            launches.removeAt(i);
+        }
+    }
+    writeQuickLaunches(launches);
 }
 
 QStringList crashedPlugins()

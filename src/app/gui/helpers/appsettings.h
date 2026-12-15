@@ -33,6 +33,7 @@ namespace AppSettings
     enum class Folder {
         PatchCustomTarget,     // The patch wizard's program
         RememberedAppIcon,     // The icon of an application the patch wizard remembers
+        QuickLaunchIcon,       // The icon of a quick launch
         SEMPQMPQ,              // The SEMPQ wizard's MPQ
         SEMPQOutput,           // Where the SEMPQ wizard saves the SEMPQ
         SEMPQIcon,             // The SEMPQ's icon
@@ -99,6 +100,23 @@ namespace AppSettings
     };
     PluginPage pluginPage(Wizard wizard);
     void setPluginPage(Wizard wizard, const PluginPage &page);
+
+    // A game with the MPQs and plugins to patch it with, which the user saved in
+    // the patch wizard, to start from its first page
+    struct QuickLaunch {
+        QString name;
+        QString iconPath;                // The user's own, or empty for the program's
+        RememberedApplication program;   // As the wizard showed it, whose icon may be one of MPQDraft's
+        QStringList mpqs;                // The first has the highest priority
+        QList<PluginEntry> plugins;      // All of them used
+    };
+    // Whether the names are the same quick launch's, which case doesn't tell apart
+    bool isSameQuickLaunch(const QString &name, const QString &other);
+    // In the order they were first saved
+    QList<QuickLaunch> quickLaunches();
+    // Replaces one saved under the same name, in its place
+    void saveQuickLaunch(const QuickLaunch &launch);
+    void removeQuickLaunch(const QString &name);
 
     // The plugins that crashed MPQDraft as they were loaded, which both wizards
     // share, and the one being loaded, which is written out at once, as MPQDraft

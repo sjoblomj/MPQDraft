@@ -10,8 +10,10 @@
 
 #include "app/gui/patchwizard.h"
 #include "app/gui/helpers/appsettings.h"
+#include "app/gui/helpers/quicklaunchwidget.h"
 #include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/pluginpage.h"
+#include "app/gui/quicklaunchdialog.h"
 #include "core/PatcherLimits.h"
 #include "core/GameData.h"
 #include "core/GameDetection.h"
@@ -106,7 +108,10 @@ PatchIntroPage::PatchIntroPage(QWidget *parent)
     scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
-    layout->addWidget(scrollArea);
+    layout->addWidget(scrollArea, 1);
+
+    quickLaunchWidget = new QuickLaunchWidget(this);
+    layout->addWidget(quickLaunchWidget);
 }
 
 //=============================================================================
@@ -303,41 +308,57 @@ QString TargetSelectionPage::currentProgramPath() const
     return path.isEmpty() ? path : QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
 }
 
+AppSettings::RememberedApplication TargetSelectionPage::currentProgram() const
+{
+    AppSettings::RememberedApplication program;
+    program.executablePath = currentProgramPath();
+    if (program.executablePath.isEmpty()) {
+        return program;
+    }
+
+    if (tabWidget->currentIndex() == DetectedTab) {
+        const ApplicationData &application = currentApplication()->data;
+        program.name = QString::fromStdString(application.displayText);
+        program.iconPath = applicationIconPath(application);
+        program.parameters = QString::fromStdString(application.target.parameters);
+        program.extendedRedir = (application.target.flags & MPQD_EXTENDED_REDIR) != 0;
+        program.noSpawning = (application.target.flags & MPQD_NO_SPAWNING) != 0;
+        program.shuntCount = application.target.shuntCount;
+    } else {
+        program.name = QFileInfo(program.executablePath).fileName();
+        program.parameters = customOptions->parameters();
+        program.extendedRedir = customOptions->extendedRedir();
+        program.noSpawning = customOptions->noSpawning();
+        program.shuntCount = customOptions->shuntCount();
+    }
+    return program;
+}
+
 bool TargetSelectionPage::currentTarget(PatchTarget &target, QString &problem) const
 {
+    return targetOf(currentProgram(), target, problem);
+}
+
+bool TargetSelectionPage::targetOf(const AppSettings::RememberedApplication &application, PatchTarget &target, QString &problem)
+{
     problem.clear();
-    const QString path = currentProgramPath();
-    if (path.isEmpty()) {
+    if (application.executablePath.isEmpty()) {
         return false;
     }
 
-    QString parameters;
-    uint32_t flags = 0;
-    int shuntCount = 0;
-    if (tabWidget->currentIndex() == DetectedTab) {
-        const PatchTarget &application = currentApplication()->data.target;
-        parameters = QString::fromStdString(application.parameters);
-        flags = application.flags & (MPQD_EXTENDED_REDIR | MPQD_NO_SPAWNING);
-        shuntCount = application.shuntCount;
-    } else {
-        parameters = customOptions->parameters();
-        flags = (customOptions->extendedRedir() ? MPQD_EXTENDED_REDIR : 0) | (customOptions->noSpawning() ? MPQD_NO_SPAWNING : 0);
-        shuntCount = customOptions->shuntCount();
-    }
-
     std::string program;
-    if (!toAnsiPath(path, program)) {
-        problem = unsupportedTextMessage(path);
+    if (!toAnsiPath(application.executablePath, program)) {
+        problem = unsupportedTextMessage(application.executablePath);
         return false;
     }
     // Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
     target = patchTargetForPath(program);
-    if (!toAnsiText(parameters, target.parameters)) {
-        problem = unsupportedTextMessage(parameters);
+    if (!toAnsiText(application.parameters, target.parameters)) {
+        problem = unsupportedTextMessage(application.parameters);
         return false;
     }
-    target.flags |= flags;
-    target.shuntCount = shuntCount;
+    target.flags |= (application.extendedRedir ? MPQD_EXTENDED_REDIR : 0) | (application.noSpawning ? MPQD_NO_SPAWNING : 0);
+    target.shuntCount = application.shuntCount;
     return true;
 }
 
@@ -587,6 +608,7 @@ void PatchWizard::addDroppedFiles(const DroppedFiles &files)
 
 PatchWizard::PatchWizard(QWidget *parent)
     : QWizard(parent)
+    , quickLaunchPlugins(nullptr)
     , runningGame(nullptr)
 {
     setWindowTitle(tr("MPQDraft Patch Wizard"));
@@ -615,23 +637,28 @@ PatchWizard::PatchWizard(QWidget *parent)
 
     // The plugins are told what they'll be used with when the user presses Launch
     pluginPage->setReadinessInput([this]() {
-        PluginManager::ReadinessInput input;
-        // As startPatch will patch it: a launcher's game, beside it
         PatchTarget target;
         QString problem;
-        if (targetPage->currentTarget(target, problem)) {
-            input.setTarget(target);
-        }
-        // Higher up in the list takes priority, and the plugins get the lowest first
-        const QStringList mpqs = mpqPage->getSelectedMPQs();
-        for (int i = mpqs.size() - 1; i >= 0; --i) {
-            std::string mpq;
-            if (toAnsiPath(mpqs[i], mpq)) {
-                input.mpqs.push_back(mpq);
-            }
-        }
-        return input;
+        targetPage->currentTarget(target, problem);
+        return readinessInput(target, mpqPage->getSelectedMPQs());
     });
+
+    // On the left, away from the buttons that go through the pages
+    setOption(QWizard::HaveCustomButton1);
+    setButtonText(QWizard::CustomButton1, tr("Add to &Quick Launch..."));
+    setButtonLayout({QWizard::CustomButton1, QWizard::Stretch, QWizard::BackButton, QWizard::NextButton,
+                     QWizard::FinishButton, QWizard::CancelButton});
+    connect(button(QWizard::CustomButton1), &QAbstractButton::clicked, this, &PatchWizard::addQuickLaunch);
+    connect(introPage->quickLaunches(), &QuickLaunchWidget::launchRequested, this, &PatchWizard::startQuickLaunch);
+    connect(pluginPage, &QWizardPage::completeChanged, this, &PatchWizard::updateQuickLaunchButton);
+    connect(this, &QWizard::currentIdChanged, this, [this]() {
+        updateQuickLaunchButton();
+        // Files may have come or gone since the first page was last shown
+        if (currentPage() == introPage) {
+            introPage->quickLaunches()->reload();
+        }
+    });
+    updateQuickLaunchButton();
 
     // Wide rather than tall, which suits wide screens and the intro text.
     // The side image sets the lowest height.
@@ -717,9 +744,73 @@ QString PatchWizard::waitForGame(QString *warnings)
     return problem;
 }
 
+PluginManager::ReadinessInput PatchWizard::readinessInput(const PatchTarget &target, const QStringList &mpqs)
+{
+    PluginManager::ReadinessInput input;
+    // As startPatch will patch it: a launcher's game, beside it
+    if (!target.programPath.empty()) {
+        input.setTarget(target);
+    }
+    // Higher up in the list takes priority, and the plugins get the lowest first
+    for (int i = mpqs.size() - 1; i >= 0; --i) {
+        std::string mpq;
+        if (toAnsiPath(mpqs[i], mpq)) {
+            input.mpqs.push_back(mpq);
+        }
+    }
+    return input;
+}
+
+void PatchWizard::updateQuickLaunchButton()
+{
+    button(QWizard::CustomButton1)->setVisible(currentPage() == pluginPage);
+    button(QWizard::CustomButton1)->setEnabled(pluginPage->isComplete());
+}
+
+void PatchWizard::addQuickLaunch()
+{
+    AppSettings::QuickLaunch launch;
+    launch.program = targetPage->currentProgram();
+    launch.mpqs = mpqPage->getSelectedMPQs();
+    launch.plugins = pluginPage->selectedPlugins();
+
+    QuickLaunchDialog dialog(launch, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        launch = dialog.quickLaunch();
+        AppSettings::saveQuickLaunch(launch);
+        introPage->quickLaunches()->reload(launch.name);
+    }
+}
+
+void PatchWizard::startQuickLaunch(const AppSettings::QuickLaunch &launch)
+{
+    if (runningGame) {
+        return;
+    }
+
+    PatchTarget target;
+    QString problem;
+    if (!TargetSelectionPage::targetOf(launch.program, target, problem)) {
+        if (!problem.isEmpty()) {
+            QMessageBox::critical(this, tr("Error"), problem);
+        }
+        return;
+    }
+
+    // A page of its own, as the wizard's keeps the plugins the user has listed there
+    delete quickLaunchPlugins;
+    quickLaunchPlugins = new PluginPage(PluginPage::Mode::QuickLaunch, this);
+    quickLaunchPlugins->hide();
+    quickLaunchPlugins->setReadinessInput([target, launch]() { return readinessInput(target, launch.mpqs); });
+    if (!quickLaunchPlugins->loadQuickLaunchPlugins(launch.plugins) || !quickLaunchPlugins->validatePage()
+            || !startPatch(target, launch.mpqs, *quickLaunchPlugins)) {
+        return;
+    }
+    QDialog::done(QDialog::Accepted);
+}
+
 bool PatchWizard::startPatch()
 {
-    // Get data from pages
     PatchTarget target;
     QString problem;
     if (!targetPage->currentTarget(target, problem))
@@ -729,8 +820,12 @@ bool PatchWizard::startPatch()
             QMessageBox::critical(this, tr("Error"), problem);
         return false;
     }
-    QStringList mpqs   = mpqPage   ->getSelectedMPQs();
-    std::vector<std::string> plugins = pluginPage->getSelectedPluginPaths();
+    return startPatch(target, mpqPage->getSelectedMPQs(), *pluginPage);
+}
+
+bool PatchWizard::startPatch(const PatchTarget &target, const QStringList &mpqs, PluginPage &pluginSource)
+{
+    const std::vector<std::string> plugins = pluginSource.getSelectedPluginPaths();
 
     // Print all user choices to console
     qDebug() << "=== Patch Configuration ===";
@@ -749,7 +844,7 @@ bool PatchWizard::startPatch()
     if (!plugins.empty())
     {
         QString modulesError;
-        if (!pluginPage->getSelectedPluginModules(modules, modulesError))
+        if (!pluginSource.getSelectedPluginModules(modules, modulesError))
         {
             QMessageBox::critical(this, tr("Error"), modulesError);
             return false;

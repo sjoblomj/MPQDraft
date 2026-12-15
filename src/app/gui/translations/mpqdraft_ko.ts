@@ -549,6 +549,10 @@
         <source>Plugin Warnings</source>
         <translation>플러그인 경고</translation>
     </message>
+    <message>
+        <source>Add to &amp;Quick Launch...</source>
+        <translation>빠른 실행에 추가(&amp;Q)...</translation>
+    </message>
 </context>
 <context>
     <name>PluginPage</name>
@@ -753,6 +757,10 @@ File: %1</source>
         <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
         <translation>다시 추가하지 않으면 다시 로드되지 않습니다.</translation>
     </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program:</source>
+        <translation>다음 플러그인은 이 프로그램에서 사용할 수 없습니다:</translation>
+    </message>
 </context>
 <context>
     <name>PluginSettingsDialog</name>
@@ -795,6 +803,100 @@ File: %1</source>
     <message>
         <source>Settings Not Valid</source>
         <translation>잘못된 설정</translation>
+    </message>
+</context>
+<context>
+    <name>QuickLaunchDialog</name>
+    <message>
+        <source>Add to Quick Launch</source>
+        <translation>빠른 실행에 추가</translation>
+    </message>
+    <message>
+        <source>Saves the game, MPQs and plugins you&apos;ve chosen, so you can launch them again from the wizard&apos;s first page.</source>
+        <translation>선택한 게임, MPQ 및 플러그인을 저장하여 마법사의 첫 페이지에서 다시 실행할 수 있게 합니다.</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>이름(&amp;N):</translation>
+    </message>
+    <message>
+        <source>Icon (optional):</source>
+        <translation>아이콘 (선택 사항):</translation>
+    </message>
+    <message>
+        <source>The mod&apos;s icon</source>
+        <translation>모드 아이콘</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Icon...</source>
+        <translation>아이콘 찾아보기(&amp;I)...</translation>
+    </message>
+    <message>
+        <source>The file isn&apos;t an image MPQDraft can show</source>
+        <translation>MPQDraft에서 표시할 수 있는 이미지 파일이 아닙니다</translation>
+    </message>
+    <message>
+        <source>Select Icon</source>
+        <translation>아이콘 선택</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
+        <translation>이미지 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;모든 파일 (*.*)</translation>
+    </message>
+    <message>
+        <source>Replace Quick Launch</source>
+        <translation>빠른 실행 바꾸기</translation>
+    </message>
+    <message>
+        <source>There&apos;s already a quick launch named &quot;%1&quot;. Do you want to replace it?</source>
+        <translation>이름이 &quot;%1&quot;인 빠른 실행이 이미 있습니다. 바꾸시겠습니까?</translation>
+    </message>
+</context>
+<context>
+    <name>QuickLaunchWidget</name>
+    <message>
+        <source>A shortcut for starting your saved mods again, without going through the wizard.</source>
+        <translation>마법사를 거치지 않고 저장한 모드를 다시 시작하는 바로 가기입니다.</translation>
+    </message>
+    <message>
+        <source>Quick Launch</source>
+        <translation>빠른 실행</translation>
+    </message>
+    <message>
+        <source>&amp;Launch</source>
+        <translation>실행(&amp;L)</translation>
+    </message>
+    <message>
+        <source>&amp;Remove</source>
+        <translation>제거(&amp;R)</translation>
+    </message>
+    <message>
+        <source>%1 (not found)</source>
+        <translation>%1 (찾을 수 없음)</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>Game:</source>
+        <translation>게임:</translation>
+    </message>
+    <message>
+        <source>MPQs:</source>
+        <translation>MPQ:</translation>
+    </message>
+    <message>
+        <source>Plugins:</source>
+        <translation>플러그인:</translation>
+    </message>
+    <message>
+        <source>Remove Quick Launch</source>
+        <translation>빠른 실행 제거</translation>
+    </message>
+    <message>
+        <source>Do you want to remove &quot;%1&quot;? Its game, MPQs and plugins are kept.</source>
+        <translation>&quot;%1&quot;을(를) 제거하시겠습니까? 게임, MPQ 및 플러그인은 그대로 유지됩니다.</translation>
     </message>
 </context>
 <context>

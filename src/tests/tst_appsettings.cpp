@@ -89,6 +89,66 @@ private slots:
 		QVERIFY(AppSettings::rememberedApplications().isEmpty());
 	}
 
+	void quickLaunchesAreKeptInOrderWithAllTheyHave()
+	{
+		AppSettings::QuickLaunch first;
+		first.name = "My mod / 1.0\\beta";
+		first.iconPath = "C:\\icon.ico";
+		first.program.name = "StarCraft";
+		first.program.executablePath = "C:\\Games\\StarCraft.exe";
+		first.program.iconPath = ":/icons/blizzard/Starcraft.ico";
+		first.program.parameters = "-window";
+		first.program.shuntCount = 1;
+		first.program.extendedRedir = false;
+		first.program.noSpawning = true;
+		first.mpqs = QStringList({"C:\\b.mpq", "C:\\a.mpq"});
+		AppSettings::PluginEntry plugin;
+		plugin.path = "C:\\plugin.qdp";
+		plugin.settings = {{"player", "Zeratul"}};
+		first.plugins = {plugin};
+		AppSettings::QuickLaunch second;
+		second.name = "Another";
+		QVERIFY(AppSettings::quickLaunches().isEmpty());
+		AppSettings::saveQuickLaunch(first);
+		AppSettings::saveQuickLaunch(second);
+
+		QList<AppSettings::QuickLaunch> launches = AppSettings::quickLaunches();
+		QCOMPARE(launches.size(), 2);
+		QCOMPARE(launches[0].name, first.name);
+		QCOMPARE(launches[0].iconPath, first.iconPath);
+		QCOMPARE(launches[0].program.name, first.program.name);
+		QCOMPARE(launches[0].program.executablePath, first.program.executablePath);
+		QCOMPARE(launches[0].program.iconPath, first.program.iconPath);
+		QCOMPARE(launches[0].program.parameters, first.program.parameters);
+		QCOMPARE(launches[0].program.shuntCount, 1);
+		QVERIFY(!launches[0].program.extendedRedir);
+		QVERIFY(launches[0].program.noSpawning);
+		QCOMPARE(launches[0].mpqs, first.mpqs);
+		QCOMPARE(launches[0].plugins.size(), 1);
+		QCOMPARE(launches[0].plugins[0].path, plugin.path);
+		QVERIFY(launches[0].plugins[0].checked);
+		QCOMPARE(launches[0].plugins[0].settings.at("player"), std::string("Zeratul"));
+		QCOMPARE(launches[1].name, QString("Another"));
+
+		// One saved under the same name, whatever its case, takes its place, and leaves nothing of it
+		AppSettings::QuickLaunch replacement;
+		replacement.name = first.name.toUpper();
+		AppSettings::saveQuickLaunch(replacement);
+		launches = AppSettings::quickLaunches();
+		QCOMPARE(launches.size(), 2);
+		QCOMPARE(launches[0].name, replacement.name);
+		QVERIFY(launches[0].iconPath.isEmpty());
+		QVERIFY(launches[0].mpqs.isEmpty());
+		QVERIFY(launches[0].plugins.isEmpty());
+
+		AppSettings::removeQuickLaunch(replacement.name);
+		launches = AppSettings::quickLaunches();
+		QCOMPARE(launches.size(), 1);
+		QCOMPARE(launches[0].name, QString("Another"));
+		AppSettings::removeQuickLaunch("Another");
+		QVERIFY(AppSettings::quickLaunches().isEmpty());
+	}
+
 	void theMPQPageKeepsItsListInOrder()
 	{
 		AppSettings::MPQPage page;

@@ -549,6 +549,10 @@
         <source>Plugin Warnings</source>
         <translation>插件警告</translation>
     </message>
+    <message>
+        <source>Add to &amp;Quick Launch...</source>
+        <translation>添加到快速启动(&amp;Q)...</translation>
+    </message>
 </context>
 <context>
     <name>PluginPage</name>
@@ -753,6 +757,10 @@ File: %1</source>
         <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
         <translation>除非重新添加，否则不会再次加载。</translation>
     </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program:</source>
+        <translation>以下插件无法用于此程序：</translation>
+    </message>
 </context>
 <context>
     <name>PluginSettingsDialog</name>
@@ -795,6 +803,100 @@ File: %1</source>
     <message>
         <source>Settings Not Valid</source>
         <translation>设置无效</translation>
+    </message>
+</context>
+<context>
+    <name>QuickLaunchDialog</name>
+    <message>
+        <source>Add to Quick Launch</source>
+        <translation>添加到快速启动</translation>
+    </message>
+    <message>
+        <source>Saves the game, MPQs and plugins you&apos;ve chosen, so you can launch them again from the wizard&apos;s first page.</source>
+        <translation>保存您选择的游戏、MPQ 和插件，以便从向导的第一页再次启动。</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>名称(&amp;N)：</translation>
+    </message>
+    <message>
+        <source>Icon (optional):</source>
+        <translation>图标（可选）：</translation>
+    </message>
+    <message>
+        <source>The mod&apos;s icon</source>
+        <translation>模组图标</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Icon...</source>
+        <translation>浏览图标(&amp;I)...</translation>
+    </message>
+    <message>
+        <source>The file isn&apos;t an image MPQDraft can show</source>
+        <translation>该文件不是 MPQDraft 可以显示的图片</translation>
+    </message>
+    <message>
+        <source>Select Icon</source>
+        <translation>选择图标</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;All Files (*.*)</source>
+        <translation>图片 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.ico);;所有文件 (*.*)</translation>
+    </message>
+    <message>
+        <source>Replace Quick Launch</source>
+        <translation>替换快速启动项</translation>
+    </message>
+    <message>
+        <source>There&apos;s already a quick launch named &quot;%1&quot;. Do you want to replace it?</source>
+        <translation>已存在名为“%1”的快速启动项。要替换它吗？</translation>
+    </message>
+</context>
+<context>
+    <name>QuickLaunchWidget</name>
+    <message>
+        <source>A shortcut for starting your saved mods again, without going through the wizard.</source>
+        <translation>无需再次执行向导即可重新启动已保存模组的快捷方式。</translation>
+    </message>
+    <message>
+        <source>Quick Launch</source>
+        <translation>快速启动</translation>
+    </message>
+    <message>
+        <source>&amp;Launch</source>
+        <translation>启动(&amp;L)</translation>
+    </message>
+    <message>
+        <source>&amp;Remove</source>
+        <translation>移除(&amp;R)</translation>
+    </message>
+    <message>
+        <source>%1 (not found)</source>
+        <translation>%1（未找到）</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Game:</source>
+        <translation>游戏：</translation>
+    </message>
+    <message>
+        <source>MPQs:</source>
+        <translation>MPQ：</translation>
+    </message>
+    <message>
+        <source>Plugins:</source>
+        <translation>插件：</translation>
+    </message>
+    <message>
+        <source>Remove Quick Launch</source>
+        <translation>移除快速启动项</translation>
+    </message>
+    <message>
+        <source>Do you want to remove &quot;%1&quot;? Its game, MPQs and plugins are kept.</source>
+        <translation>要移除“%1”吗？其游戏、MPQ 和插件将会保留。</translation>
     </message>
 </context>
 <context>
