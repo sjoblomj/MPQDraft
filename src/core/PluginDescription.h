@@ -73,10 +73,6 @@ struct PluginDescription
 	std::string description;  // May be empty
 	std::vector<std::string> games;  // The games the plugin is for, or empty for any
 	uint32_t minMPQDraftVersion = 0; // The oldest MPQDraft it works with, as YYYYMMDD, or 0
-	// Other plugins, by their IDs. See OrderPlugins.
-	std::vector<std::string> after;      // Loaded before this one, if they're used
-	std::vector<std::string> needs;      // Must be used too, and are loaded before this one
-	std::vector<std::string> conflicts;  // Can't be used with this one
 	std::vector<PluginSetting> settings;  // In the order they're declared
 	PluginTranslations names, descriptions;
 };
@@ -99,21 +95,6 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	doesn't matter. Everything else is the same in every language.
 */
 PluginDescription LocalizePluginDescription(const PluginDescription &description, const std::string &language);
-
-/*
-	OrderPlugins
-	Works out the order to load the plugins the user has selected in, from what
-	their descriptions say of each other. An old-style plugin has none, and is
-	given as NULL, or as a description with only an ID and a name, to be named
-	by the others. order receives their places in plugins, in load order. The
-	order they're given in is kept, except that a plugin comes after those it
-	names in 'after' and 'needs'. Returns false, with why in error, in English,
-	if a plugin needs one that isn't selected, two of them conflict, or they
-	ask to be loaded after each other. A plugin that isn't selected is named
-	by its ID in an error, or by its name if knownNames has it.
-*/
-bool OrderPlugins(const std::vector<const PluginDescription *> &plugins, std::vector<size_t> &order, CoreMessage &error,
-	const std::map<std::string, std::string> &knownNames = std::map<std::string, std::string>());
 
 // Whether text is valid UTF-8, without overlong forms or surrogates
 bool IsValidUtf8(const std::string &text);

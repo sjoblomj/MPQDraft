@@ -284,7 +284,7 @@ private slots:
 		QTest::addColumn<QString>("plugin");
 		QTest::addColumn<bool>("inGames");
 		QTest::newRow("TestPlugin2") << "TestPlugin2.dll" << true;
-		QTest::newRow("TestPluginRelated") << "TestPluginRelated.dll" << true;
+		QTest::newRow("TestPluginOutput") << "TestPluginOutput.dll" << true;
 		QTest::newRow("TestPluginRequired") << "TestPluginRequired.dll" << false;
 		QTest::newRow("TestPlugin2MSVC") << "TestPlugin2MSVC.dll" << false;
 	}
@@ -623,75 +623,6 @@ private slots:
 		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), copy});
 		QVERIFY(!result.valid);
 		QVERIFY(QString::fromStdString(result.errorMessage.text()).contains("Test plugin 2"));
-	}
-
-	// TestPluginRelated needs TestPlugin2, and conflicts with TestPluginDiablo
-	void selectedPluginsAreOrderedByWhatTheyNeed()
-	{
-		PluginManager manager;
-		CoreMessage errorMessage, error;
-		const std::string related = pluginPath("TestPluginRelated.dll");
-		QVERIFY(manager.addPlugin(related, errorMessage));
-		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
-
-		std::vector<std::string> ordered;
-		QVERIFY2(manager.orderSelection({related, pluginPath(), newStylePluginPath()}, ordered, error), error.text().c_str());
-		QCOMPARE(ordered, std::vector<std::string>({pluginPath(), newStylePluginPath(), related}));
-		// Without running any of them
-		QVERIFY(!manager.getPluginInfo(related)->hDLLModule);
-
-		QVERIFY(manager.validateSelection({related, pluginPath(), newStylePluginPath()}).valid);
-	}
-
-	// An old-style plugin's ID is the number it gives in Identify, written as "0x54455354"
-	void oldStylePluginsAreNamedByTheirNumbers()
-	{
-		PluginManager manager;
-		CoreMessage errorMessage, error;
-		const std::string related = pluginPath("TestPluginRelated.dll");
-		QVERIFY(manager.addPlugin(related, errorMessage));
-		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		QVERIFY(manager.addPlugin(pluginPath(), errorMessage));
-
-		std::vector<std::string> ordered;
-		QVERIFY2(manager.orderSelection({newStylePluginPath(), related, pluginPath()}, ordered, error), error.text().c_str());
-		QCOMPARE(ordered, std::vector<std::string>({newStylePluginPath(), pluginPath(), related}));
-	}
-
-	void aPluginWithoutTheOneItNeedsCantBeSelected()
-	{
-		PluginManager manager;
-		CoreMessage errorMessage, error;
-		const std::string related = pluginPath("TestPluginRelated.dll");
-		QVERIFY(manager.addPlugin(related, errorMessage));
-
-		std::vector<std::string> ordered;
-		QVERIFY(!manager.orderSelection({related}, ordered, error));
-		QVERIFY2(QString::fromStdString(error.text()).contains("org.mpqdraft.test2"), error.text().c_str());
-		QCOMPARE(ordered, std::vector<std::string>({related}));
-
-		// Named, once it's in the list
-		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		const PluginManager::ValidationResult result = manager.validateSelection({related});
-		QVERIFY(!result.valid);
-		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Test plugin 2"), result.errorMessage.text().c_str());
-		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Related test plugin"), result.errorMessage.text().c_str());
-	}
-
-	void pluginsThatConflictCantBeSelectedTogether()
-	{
-		PluginManager manager;
-		CoreMessage errorMessage;
-		const std::string related = pluginPath("TestPluginRelated.dll"), diablo = pluginPath("TestPluginDiablo.dll");
-		QVERIFY(manager.addPlugin(related, errorMessage));
-		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
-		QVERIFY(manager.addPlugin(diablo, errorMessage));
-
-		const PluginManager::ValidationResult result = manager.validateSelection({newStylePluginPath(), diablo, related});
-		QVERIFY(!result.valid);
-		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Test plugin for Diablo II"), result.errorMessage.text().c_str());
-		QVERIFY2(QString::fromStdString(result.errorMessage.text()).contains("Related test plugin"), result.errorMessage.text().c_str());
 	}
 
 	// The same, as Visual C++ names it: "_GetMPQDraftPlugin2@8"
@@ -1370,24 +1301,24 @@ private slots:
 
 	// --- Output settings, a file the plugin writes ---------------------------
 
-	static std::string relatedPluginPath()
+	static std::string outputPluginPath()
 	{
-		return pluginPath("TestPluginRelated.dll");
+		return pluginPath("TestPluginOutput.dll");
 	}
 
-	// Asks TestPluginRelated if it's ready with its output setting at this value, for this program
+	// Asks TestPluginOutput if it's ready with its output setting at this value, for this program
 	static QString outputToldWith(const std::string& value, const std::string& program, bool bSEMPQ,
 		bool* lpbReady, std::vector<PluginManager::ReadinessMessage>* lpMessages)
 	{
 		Report report;
 		PluginManager manager;
 		CoreMessage errorMessage;
-		if (!manager.addPlugin(relatedPluginPath(), errorMessage))
+		if (!manager.addPlugin(outputPluginPath(), errorMessage))
 			qFatal("Could not add the plugin: %s", errorMessage.text().c_str());
-		PluginManager::ReadinessInput input = readinessFor({relatedPluginPath()});
+		PluginManager::ReadinessInput input = readinessFor({outputPluginPath()});
 		input.targetPath = program;
 		input.forSEMPQ = bSEMPQ;
-		input.settings[relatedPluginPath()] = {{"log", value}};
+		input.settings[outputPluginPath()] = {{"log", value}};
 		*lpbReady = manager.checkReadiness(input, *lpMessages);
 		return report.value("ready.settings");
 	}
@@ -1409,8 +1340,8 @@ private slots:
 		const QString game = QDir::toNativeSeparators(dir.filePath("Game.exe"));
 		bool bReady = false;
 		std::vector<PluginManager::ReadinessMessage> messages;
-		QCOMPARE(outputToldWith("related.log", game.toStdString(), false, &bReady, &messages),
-			"log=" + QDir::toNativeSeparators(dir.filePath("related.log")));
+		QCOMPARE(outputToldWith("output.log", game.toStdString(), false, &bReady, &messages),
+			"log=" + QDir::toNativeSeparators(dir.filePath("output.log")));
 		QVERIFY(bReady);
 		QVERIFY(messages.empty());
 	}
@@ -1420,7 +1351,7 @@ private slots:
 	{
 		bool bReady = true;
 		std::vector<PluginManager::ReadinessMessage> messages;
-		outputToldWith("C:\\No such folder\\related.log", "C:\\Games\\Game.exe", false, &bReady, &messages);
+		outputToldWith("C:\\No such folder\\output.log", "C:\\Games\\Game.exe", false, &bReady, &messages);
 		QVERIFY(!bReady);
 		QCOMPARE((int)messages.size(), 1);
 		QVERIFY2(QString::fromStdString(messages[0].text.text()).contains("Log"), messages[0].text.text().c_str());
@@ -1431,7 +1362,7 @@ private slots:
 	{
 		bool bReady = true;
 		std::vector<PluginManager::ReadinessMessage> messages;
-		outputToldWith("related.txt", "C:\\Games\\Game.exe", false, &bReady, &messages);
+		outputToldWith("output.txt", "C:\\Games\\Game.exe", false, &bReady, &messages);
 		QVERIFY(!bReady);
 		QVERIFY2(QString::fromStdString(messages.at(0).text.text()).contains(".log"), messages.at(0).text.text().c_str());
 	}
@@ -1441,7 +1372,7 @@ private slots:
 	{
 		bool bReady = false;
 		std::vector<PluginManager::ReadinessMessage> messages;
-		QCOMPARE(outputToldWith("C:\\Logs\\related.log", "", true, &bReady, &messages), QString("log=C:\\Logs\\related.log"));
+		QCOMPARE(outputToldWith("C:\\Logs\\output.log", "", true, &bReady, &messages), QString("log=C:\\Logs\\output.log"));
 		QVERIFY(bReady);
 		QCOMPARE((int)messages.size(), 1);
 		QVERIFY(!messages[0].error);
@@ -1453,7 +1384,7 @@ private slots:
 	{
 		bool bReady = false;
 		std::vector<PluginManager::ReadinessMessage> messages;
-		QCOMPARE(outputToldWith("related.log", "C:\\Games\\Game.exe", true, &bReady, &messages), QString("log=related.log"));
+		QCOMPARE(outputToldWith("output.log", "C:\\Games\\Game.exe", true, &bReady, &messages), QString("log=output.log"));
 		QVERIFY(bReady);
 		QVERIFY(messages.empty());
 	}
@@ -1464,12 +1395,12 @@ private slots:
 		QTemporaryDir temp;
 		PluginManager manager;
 		CoreMessage errorMessage;
-		QVERIFY(manager.addPlugin(relatedPluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(outputPluginPath(), errorMessage));
 		std::vector<MPQDRAFTPLUGINMODULE> modules;
-		QVERIFY2(manager.getSettingModules(relatedPluginPath(), {{"log", "related.log"}},
+		QVERIFY2(manager.getSettingModules(outputPluginPath(), {{"log", "output.log"}},
 			QDir::toNativeSeparators(temp.path()).toStdString(), modules, errorMessage), errorMessage.text().c_str());
 		QCOMPARE((int)modules.size(), 1);
-		QCOMPARE(readFile(modules[0].szModuleFileName), QString("log=related.log\n"));
+		QCOMPARE(readFile(modules[0].szModuleFileName), QString("log=output.log\n"));
 	}
 
 	void aRequiredSettingNeedsAValue()
@@ -1936,20 +1867,20 @@ private slots:
 	// --- The whole selection at once ------------------------------------------
 
 	// What MPQDraft's command line and the plugin page do with the plugins chosen, in one call:
-	// ordered, checked, asked whether they're ready, and their modules with those of their settings
-	void aSelectionIsPreparedInTheOrderTheyLoadWithTheirModules()
+	// checked, asked whether they're ready, and their modules with those of their settings
+	void aSelectionIsPreparedInTheOrderGivenWithTheirModules()
 	{
 		PluginManager manager;
 		CoreMessage errorMessage;
-		const std::string related = pluginPath("TestPluginRelated.dll");
-		for (const std::string& path : {related, newStylePluginPath(), pluginPath()})
+		const std::string output = pluginPath("TestPluginOutput.dll");
+		for (const std::string& path : {output, newStylePluginPath(), pluginPath()})
 			QVERIFY(manager.addPlugin(path, errorMessage));
 
 		QTemporaryDir temp;
 		PluginManager::Preparation prepared;
-		QVERIFY2(manager.prepare({related, pluginPath(), newStylePluginPath()}, PluginManager::ReadinessInput(),
+		QVERIFY2(manager.prepare({output, pluginPath(), newStylePluginPath()}, PluginManager::ReadinessInput(),
 			QDir::toNativeSeparators(temp.path()).toStdString(), prepared), prepared.error.text().c_str());
-		QCOMPARE(prepared.ordered, std::vector<std::string>({pluginPath(), newStylePluginPath(), related}));
+		QCOMPARE(prepared.plugins, std::vector<std::string>({output, pluginPath(), newStylePluginPath()}));
 		QVERIFY(prepared.incompatible.empty());
 
 		// Each plugin's DLL, in that order, and the new-style ones' settings after their own
@@ -1959,7 +1890,7 @@ private slots:
 			if (module.bExecute)
 				executed.push_back(module.szModuleFileName);
 		}
-		QCOMPARE(executed, prepared.ordered);
+		QCOMPARE(executed, prepared.plugins);
 		QVERIFY(prepared.modules.size() > executed.size());
 	}
 
@@ -1967,13 +1898,14 @@ private slots:
 	{
 		PluginManager manager;
 		CoreMessage errorMessage;
-		const std::string related = pluginPath("TestPluginRelated.dll");
-		QVERIFY(manager.addPlugin(related, errorMessage));
-
 		QTemporaryDir temp;
+		const std::string copy = QDir::toNativeSeparators(temp.filePath("Copy.dll")).toStdString();
+		QVERIFY(QFile::copy(QString::fromStdString(newStylePluginPath()), QString::fromStdString(copy)));
+		QVERIFY(manager.addPlugin(newStylePluginPath(), errorMessage));
+		QVERIFY(manager.addPlugin(copy, errorMessage));
+
 		PluginManager::Preparation prepared;
-		// It needs TestPlugin2
-		QVERIFY(!manager.prepare({related}, PluginManager::ReadinessInput(), QDir::toNativeSeparators(temp.path()).toStdString(), prepared));
+		QVERIFY(!manager.prepare({newStylePluginPath(), copy}, PluginManager::ReadinessInput(), QDir::toNativeSeparators(temp.path()).toStdString(), prepared));
 		QVERIFY(!prepared.error.empty());
 		QVERIFY(prepared.modules.empty());
 	}

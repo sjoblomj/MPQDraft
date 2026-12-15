@@ -302,17 +302,17 @@ private slots:
 	{
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
-			{besideTests("TestPlugin2.dll"), besideTests("TestPluginRelated.dll")});
+			{besideTests("TestPlugin2.dll"), besideTests("TestPluginOutput.dll")});
 		QVERIFY(run.bFinished);
 		// The latest first
-		QCOMPARE(run.report.values("launch.ownmodule.file"), QStringList({"TestPluginRelated.dll", "TestPlugin2.dll"}));
+		QCOMPARE(run.report.values("launch.ownmodule.file"), QStringList({"TestPluginOutput.dll", "TestPlugin2.dll"}));
 	}
 
 	void pluginsAfterOneThatStopsTheGameAreNotAsked()
 	{
 		qputenv("MPQDRAFT_TEST_PREPARE", "fail");
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
-			{besideTests("TestPlugin2.dll"), besideTests("TestPluginRelated.dll")}, 0, 8000);
+			{besideTests("TestPlugin2.dll"), besideTests("TestPluginOutput.dll")}, 0, 8000);
 		QVERIFY(!run.bPatcherResult);
 		QCOMPARE(run.report.values("launch.ownmodule.file"), QStringList({"TestPlugin2.dll"}));
 	}
@@ -447,14 +447,14 @@ private slots:
 		qputenv("MPQDRAFT_TEST_PREPARE", "report");
 		// The second has no CanPatchExecutable, and comes first
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
-			{besideTests("TestPluginRelated.dll"), besideTests("TestPlugin2.dll")}, 0, 8000);
+			{besideTests("TestPluginOutput.dll"), besideTests("TestPlugin2.dll")}, 0, 8000);
 		const std::vector<GameReport> reports = finishCollecting(reportFile);
 		QVERIFY(!run.bPatcherResult);
 		QVERIFY(!run.report.contains("launch.pid"));
 		// Each plugin that refuses is reported
-		QCOMPARE(describeGameErrors(reports), std::string("Related test plugin: Wrong game version\nTest plugin 2: Wrong game version"));
+		QCOMPARE(describeGameErrors(reports), std::string("Output test plugin: Wrong game version\nTest plugin 2: Wrong game version"));
 		QVERIFY(!GetModuleHandleA("TestPlugin2.dll"));
-		QVERIFY(!GetModuleHandleA("TestPluginRelated.dll"));
+		QVERIFY(!GetModuleHandleA("TestPluginOutput.dll"));
 	}
 
 	// An old-style plugin isn't loaded outside the game, so it isn't asked
@@ -800,11 +800,11 @@ private slots:
 	void anOutputSettingInTheGameIsInTheGamesFolder()
 	{
 		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {},
-			{besideTests("TestPlugin2.dll"), besideTests("TestPluginRelated.dll")});
+			{besideTests("TestPlugin2.dll"), besideTests("TestPluginOutput.dll")});
 		QVERIFY(run.bFinished);
 		const QStringList settings = run.report.values("game.settings");
 		QVERIFY2(settings.size() == 2, qPrintable(settings.join(" / ")));
-		QVERIFY2(settings.filter("log=").size() == 1 && settings.filter("log=").first().endsWith("\\full\\related.log")
+		QVERIFY2(settings.filter("log=").size() == 1 && settings.filter("log=").first().endsWith("\\full\\output.log")
 			&& QDir::isAbsolutePath(settings.filter("log=").first().mid(4)), qPrintable(settings.join(" / ")));
 	}
 

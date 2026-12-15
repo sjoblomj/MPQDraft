@@ -35,7 +35,7 @@ When several MPQs have the same file, the game gets it from the one with the hig
 - On the command line, the last `--mpq` has the highest priority.
 - A SEMPQ carries one MPQ.
 
-Plugins are started in the order they're listed in, or given on the command line, except that a plugin that says it has to start after another, or needs it, is started after it.
+Plugins are started in the order they're listed in, or given on the command line.
 
 ### Limits
 Up to 64 MPQs and 32 plugins can be used at once, and the plugins can bring up to 256 files of their own between them. Before 2026, it was 8 MPQs, 8 plugins and 32 files.

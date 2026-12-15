@@ -7,8 +7,8 @@
 */
 
 // PluginSelection.cpp : PluginManager's rules of what can be used together:
-// the order plugins load in, what they need and conflict with, the games they're
-// for, MPQDraft's limits, whether they're ready, and the whole selection at once
+// the games they're for, MPQDraft's limits, whether they're ready, and the whole
+// selection at once
 
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
@@ -300,14 +300,6 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         byNumber[info->dwPluginID] = info;
     }
 
-    // What the plugins say of each other
-    std::vector<std::string> ordered;
-    CoreMessage orderError;
-    if (result.valid && !orderSelection(selectedPaths, ordered, orderError)) {
-        result.valid = false;
-        result.errorMessage = orderError;
-    }
-
     // Check limits
     if (!result.valid) {
         // Two plugins with the same number, as set above
@@ -322,68 +314,21 @@ PluginManager::ValidationResult PluginManager::validateSelection(
     return result;
 }
 
-// How a new-style plugin's description names an old-style plugin: by the
-// number it gives in Identify, as "0x" and eight hexadecimal digits
-static std::string oldStylePluginID(uint32_t dwPluginID) {
-    char szID[16];
-    snprintf(szID, sizeof(szID), "0x%08x", (unsigned)dwPluginID);
-    return szID;
-}
-
-bool PluginManager::orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered,
-                                   CoreMessage &error) const {
-    // Old-style plugins have no description, and say nothing of other plugins,
-    // but new-style plugins can name them, by their numbers
-    std::vector<std::string> paths;
-    std::vector<PluginDescription> oldStyle;
-    oldStyle.reserve(selectedPaths.size());  // They're pointed to, so they mustn't move
-    std::vector<const PluginDescription*> descriptions;
-    for (const std::string &path : selectedPaths) {
-        auto it = loadedPlugins.find(path);
-        if (it == loadedPlugins.end()) {
-            continue;
-        }
-        paths.push_back(path);
-        if (it->second->description.id.empty()) {
-            PluginDescription description;
-            description.id = oldStylePluginID(it->second->dwPluginID);
-            description.name = it->second->strPluginName;
-            oldStyle.push_back(description);
-            descriptions.push_back(&oldStyle.back());
-        } else {
-            descriptions.push_back(&it->second->description);
-        }
-    }
-
-    // A plugin in the list that isn't selected can be named in an error
-    std::map<std::string, std::string> knownNames;
-    for (const auto &entry : loadedPlugins) {
-        const PluginInfo *info = entry.second.get();
-        knownNames[info->description.id.empty() ? oldStylePluginID(info->dwPluginID) : info->description.id] = info->strPluginName;
-    }
-
-    std::vector<size_t> order;
-    const bool possible = OrderPlugins(descriptions, order, error, knownNames);
-    ordered.clear();
-    for (size_t place : order) {
-        ordered.push_back(paths[place]);
-    }
-    return possible;
-}
-
 bool PluginManager::prepare(const std::vector<std::string> &selection, ReadinessInput input, const std::string &tempDir,
                             Preparation &prepared) {
     prepared = Preparation();
 
-    // A plugin is loaded after those it says it needs or comes after. Otherwise the order given is kept.
-    if (!orderSelection(selection, prepared.ordered, prepared.error)) {
-        return false;
+    // They're loaded in the order given. Any that haven't been added are left out.
+    for (const std::string &path : selection) {
+        if (loadedPlugins.count(path)) {
+            prepared.plugins.push_back(path);
+        }
     }
 
     // Plugins for other games, or that refuse the program, can't be used. A SEMPQ's players may
     // have another version of the game, so only the games are checked then.
     const std::string program = input.forSEMPQ ? std::string() : input.targetPath;
-    for (const std::string &path : prepared.ordered) {
+    for (const std::string &path : prepared.plugins) {
         const Compatibility compatibility = checkCompatibility(path, input.gamesItMayBe(), program, true);
         if (!compatibility.compatible) {
             prepared.incompatible.push_back(std::make_pair(path, compatibility));
@@ -394,21 +339,21 @@ bool PluginManager::prepare(const std::vector<std::string> &selection, Readiness
     }
 
     // With the plugins loaded, their own files are counted too
-    const ValidationResult validation = validateSelection(prepared.ordered);
+    const ValidationResult validation = validateSelection(prepared.plugins);
     if (!validation.valid) {
         prepared.error = validation.errorMessage;
         return false;
     }
 
     // Asked all at once, so every problem is shown
-    input.plugins = prepared.ordered;
+    input.plugins = prepared.plugins;
     if (!checkReadiness(input, prepared.messages)) {
         return false;
     }
 
     // Each plugin's own modules, and those that carry its settings
     std::vector<MPQDRAFTPLUGINMODULE> modules;
-    for (const std::string &path : prepared.ordered) {
+    for (const std::string &path : prepared.plugins) {
         std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
         const auto given = input.settings.find(path);
         if (!getPluginModules(path, pluginModules, prepared.error)

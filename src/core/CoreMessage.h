@@ -43,10 +43,6 @@
 	X(SamePluginNumber, "The plugins '%1' and '%2' can't be used together, as they have the same ID. They may be two copies of the same plugin.") \
 	X(TooManyPlugins, "Too many plugins selected. Maximum allowed: %1") \
 	X(TooManyPluginFiles, "Too many plugin modules. Plugins and their auxiliary modules exceed the limit. Maximum allowed: %1") \
-	X(PluginsConflict, "The plugins '%1' and '%2' can't be used together: '%1' doesn't work with the other. Choose only one of them.") \
-	X(PluginNeedsUnselected, "The plugin '%1' needs the plugin '%2', which isn't selected. Select that one too.") \
-	X(PluginNeedsMissing, "The plugin '%1' needs the plugin '%2', which isn't in the list. Add that one too.") \
-	X(PluginsInACircle, "The plugins %1 can't be used together: each has to be loaded after another of them.") \
 	/* Plugin settings */ \
 	X(SettingFilePathTooLong, "'%1': the file's path is too long.") \
 	X(TempFolderPathTooLong, "The folder for temporary files has too long a path.") \

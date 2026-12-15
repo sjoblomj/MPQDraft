@@ -73,7 +73,7 @@ Every plugin has a description: a short text that tells MPQDraft what the plugin
 id=com.example.myplugin
 name=My plugin
 ```
-The ID tells the plugin apart from all others, so choose your own, and keep it between versions. The description can also say which games the plugin is for, which version of MPQDraft it needs, and which other plugins it needs, comes after or doesn't work with. See "PLUGIN DESCRIPTION" in the header.
+The ID tells the plugin apart from all others, so choose your own, and keep it between versions. The description can also say which games the plugin is for and which version of MPQDraft it needs. See "PLUGIN DESCRIPTION" in the header.
 
 ### Settings
 

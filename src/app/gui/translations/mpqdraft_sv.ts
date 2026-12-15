@@ -79,22 +79,6 @@
         <translation>För många filer från insticksmoduler. Insticksmodulerna och deras filer är fler än gränsen. Högst %1 tillåts.</translation>
     </message>
     <message>
-        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together: &apos;%1&apos; doesn&apos;t work with the other. Choose only one of them.</source>
-        <translation>Insticksmodulerna &apos;%1&apos; och &apos;%2&apos; kan inte användas tillsammans: &apos;%1&apos; fungerar inte med den andra. Välj bara en av dem.</translation>
-    </message>
-    <message>
-        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t selected. Select that one too.</source>
-        <translation>Insticksmodulen &apos;%1&apos; behöver insticksmodulen &apos;%2&apos;, som inte är vald. Välj den också.</translation>
-    </message>
-    <message>
-        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t in the list. Add that one too.</source>
-        <translation>Insticksmodulen &apos;%1&apos; behöver insticksmodulen &apos;%2&apos;, som inte finns i listan. Lägg till den också.</translation>
-    </message>
-    <message>
-        <source>The plugins %1 can&apos;t be used together: each has to be loaded after another of them.</source>
-        <translation>Insticksmodulerna %1 kan inte användas tillsammans: var och en måste laddas efter en annan av dem.</translation>
-    </message>
-    <message>
         <source>&apos;%1&apos;: the file&apos;s path is too long.</source>
         <translation>&apos;%1&apos;: filens sökväg är för lång.</translation>
     </message>

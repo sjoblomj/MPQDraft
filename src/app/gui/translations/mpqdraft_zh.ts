@@ -79,22 +79,6 @@
         <translation>插件模块过多。插件及其辅助模块超出了限制。最多允许：%1</translation>
     </message>
     <message>
-        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together: &apos;%1&apos; doesn&apos;t work with the other. Choose only one of them.</source>
-        <translation>插件“%1”和“%2”不能一起使用：“%1”无法与另一个配合工作。请只选择其中一个。</translation>
-    </message>
-    <message>
-        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t selected. Select that one too.</source>
-        <translation>插件“%1”需要插件“%2”，但后者未被选中。请同时选择它。</translation>
-    </message>
-    <message>
-        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t in the list. Add that one too.</source>
-        <translation>插件“%1”需要插件“%2”，但后者不在列表中。请同时添加它。</translation>
-    </message>
-    <message>
-        <source>The plugins %1 can&apos;t be used together: each has to be loaded after another of them.</source>
-        <translation>插件 %1 不能一起使用：每个插件都必须在其中另一个之后加载。</translation>
-    </message>
-    <message>
         <source>&apos;%1&apos;: the file&apos;s path is too long.</source>
         <translation>“%1”：文件路径过长。</translation>
     </message>

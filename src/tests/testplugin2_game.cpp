@@ -8,7 +8,7 @@
 
 // testplugin2_game.cpp : The new-style test plugins in the game; see
 // testplugin.h. Only the ones the tests run in a game have this:
-// TestPlugin2, TestPluginDiablo and TestPluginRelated.
+// TestPlugin2, TestPluginDiablo and TestPluginOutput.
 //
 // When it's initialized in a game, the plugin reports "plugin.server=valid"
 // if it got a usable server, "plugin.ownmodule=found" if the server could find

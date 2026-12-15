@@ -165,13 +165,8 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 	OUT std::vector<MPQDRAFTPLUGINMODULE>& modules
 )
 {
-	// As given, until they're all known and can be put in the order to load them in
-	std::vector<std::string> qdpPaths = givenPaths;
-
-	for (size_t i = 0; i < qdpPaths.size(); i++)
+	for (const std::string& pluginPath : givenPaths)
 	{
-		const std::string& pluginPath = qdpPaths[i];
-
 		// Load the plugin
 		CoreMessage errorMessage;
 		if (!pluginManager.addPlugin(pluginPath, errorMessage))
@@ -209,7 +204,7 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 		return FALSE;
 	}
 
-	// Ordered, checked against the game and each other, asked whether they're ready, and their modules
+	// Checked against the game and each other, asked whether they're ready, and their modules
 	readiness.noUI = true;
 	PluginManager::Preparation prepared;
 	const bool bPrepared = pluginManager.prepare(givenPaths, readiness, tempDir, prepared);

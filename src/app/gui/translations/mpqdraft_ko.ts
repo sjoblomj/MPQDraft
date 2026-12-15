@@ -79,22 +79,6 @@
         <translation>플러그인 모듈이 너무 많습니다. 플러그인과 보조 모듈 수가 한도를 넘습니다. 최대 허용 수: %1</translation>
     </message>
     <message>
-        <source>The plugins &apos;%1&apos; and &apos;%2&apos; can&apos;t be used together: &apos;%1&apos; doesn&apos;t work with the other. Choose only one of them.</source>
-        <translation>플러그인 &apos;%1&apos;과(와) &apos;%2&apos;은(는) 함께 사용할 수 없습니다: &apos;%1&apos;은(는) 다른 플러그인과 함께 작동하지 않습니다. 하나만 선택하십시오.</translation>
-    </message>
-    <message>
-        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t selected. Select that one too.</source>
-        <translation>플러그인 &apos;%1&apos;에는 선택되지 않은 플러그인 &apos;%2&apos;이(가) 필요합니다. 그 플러그인도 선택하십시오.</translation>
-    </message>
-    <message>
-        <source>The plugin &apos;%1&apos; needs the plugin &apos;%2&apos;, which isn&apos;t in the list. Add that one too.</source>
-        <translation>플러그인 &apos;%1&apos;에는 목록에 없는 플러그인 &apos;%2&apos;이(가) 필요합니다. 그 플러그인도 추가하십시오.</translation>
-    </message>
-    <message>
-        <source>The plugins %1 can&apos;t be used together: each has to be loaded after another of them.</source>
-        <translation>플러그인 %1은(는) 함께 사용할 수 없습니다: 각각 다른 플러그인보다 나중에 로드되어야 합니다.</translation>
-    </message>
-    <message>
         <source>&apos;%1&apos;: the file&apos;s path is too long.</source>
         <translation>&apos;%1&apos;: 파일 경로가 너무 깁니다.</translation>
     </message>

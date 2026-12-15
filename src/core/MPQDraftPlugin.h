@@ -604,12 +604,12 @@ MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlu
 	     thread, before any of the game's own code runs, not even its C
 	     runtime's start-up. The DLLs the game imports, such as Storm.dll,
 	     have been initialized, and the patch MPQs are open. The plugins are
-	     called in the order they're loaded, so a plugin's InitializePlugin
-	     returns before the next plugin's DLL is loaded. This is the earliest
-	     point a plugin can act, and the game can't start until it returns,
-	     so a plugin mustn't wait there for anything the game does. The
-	     calls below are for later points, and later versions may add more,
-	     without changing this one.
+	     loaded and called in the order the user has them in, so a plugin's
+	     InitializePlugin returns before the next plugin's DLL is loaded.
+	     This is the earliest point a plugin can act, and the game can't
+	     start until it returns, so a plugin mustn't wait there for anything
+	     the game does. The calls below are for later points, and later
+	     versions may add more, without changing this one.
 	  2. OnMPQChange, each time an MPQ opens or closes, on the thread that
 	     opened or closed it.
 	  3. OnGameWindow, once, when the game's first window is shown, on the
@@ -731,24 +731,6 @@ MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlu
 	as YYYYMMDD. Older versions refuse the plugin without running it, and
 	say it needs a later MPQDraft, whatever else they don't know in the
 	description.
-
-	after, needs, conflicts: Optional. Other plugins, by their IDs,
-	separated by commas, such as "needs=com.example.library":
-	  after: This plugin is loaded after those plugins, if they're used
-	  too. Without it, plugins are loaded in the order the user has them
-	  in. It doesn't ask for them to be used.
-	  needs: The plugin only works with those plugins. MPQDraft won't use
-	  it without them, and loads it after them.
-	  conflicts: The plugin doesn't work with those plugins. MPQDraft won't
-	  use it together with any of them. Only one of two plugins need say so.
-	The order plugins are loaded in is the order their InitializePlugin is
-	called in, the order they're listed in for each other in
-	MPQDRAFTSERVER2 and MPQDRAFTREADINESS2, and, for hooks made in
-	InitializePlugin, the opposite of the order their hooks are called in.
-	An old-style plugin is named by the number it gives in Identify, as
-	"0x" and eight hexadecimal digits in lower case, such as "0x1a2b3c4d".
-	It can't say anything of other plugins itself. MPQDraft won't use
-	plugins together that each have to be loaded after the other.
 
 	Spaces around keys and values are ignored. Each key may only be given
 	once, and keys this version of MPQDraft doesn't know of are skipped, so

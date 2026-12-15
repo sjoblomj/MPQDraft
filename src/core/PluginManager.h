@@ -86,9 +86,8 @@ struct PluginInfo
 	It does three jobs, each in a file of its own:
 	- PluginManager.cpp: the list of known plugins, loading and unloading
 	  their DLLs, and their modules
-	- PluginSelection.cpp: the rules of what can be used together: the order
-	  plugins load in, what they need and conflict with, the games they're
-	  for, MPQDraft's limits, and whether they're ready
+	- PluginSelection.cpp: the rules of what can be used together: the games
+	  they're for, MPQDraft's limits, and whether they're ready
 	- PluginManagerSettings.cpp: new-style plugins' settings: given, resolved
 	  against what they declare, and written as modules
 
@@ -208,22 +207,11 @@ public:
               they would get each other's modules in the game
             - Checks that no two new-style plugins have the same ID, such as
               two versions of the same plugin
-            - Checks that every plugin has the plugins it needs, and none it
-              conflicts with, as orderSelection does
             - On Windows, calls GetModules() to count auxiliary modules, which
               loads new-style plugins, unless loadPlugins is false, when only
               the modules of plugins that are loaded already are counted
             - On other platforms, we can only count plugins (not auxiliary modules) */
     ValidationResult validateSelection(const std::vector<std::string> &selectedPaths, bool loadPlugins = true);
-
-    /*	orderSelection
-        Puts the selected plugins in the order they're to be loaded in, which
-        is the order given, except that a new-style plugin comes after those
-        its description says it's loaded after or needs. See OrderPlugins.
-        Returns false, with why in error, in English, if they can't be used
-        together as selected; ordered is then the order given. Doesn't load
-        any plugin. Paths of plugins that haven't been added are left out. */
-    bool orderSelection(const std::vector<std::string> &selectedPaths, std::vector<std::string> &ordered, CoreMessage &error) const;
 
     /////////////////////////////////////////////////////////////////////////////
     // Plugin Operations (Windows-only)
@@ -352,22 +340,21 @@ public:
     /*	prepare
         Everything between "these plugins are chosen" and "these are the
         modules to start the game or make the SEMPQ with", in the order it has
-        to be done: orders the selection as orderSelection does, checks that
-        each plugin can be used with the game and its program as
-        checkCompatibility does (only the games for a SEMPQ), checks the
+        to be done: checks that each plugin can be used with the game and its
+        program as checkCompatibility does (only the games for a SEMPQ), checks the
         selection as validateSelection does, asks the plugins whether they're
         ready as checkReadiness does, with input's settings, and gets each
         plugin's modules and those of its settings, which are written to
         tempDir, in the system code page. input's plugins are ignored. Returns
-        true if the plugins can be used: prepared then has them in order, with
-        their modules, and the warnings they gave. Otherwise it returns false,
-        and prepared says why: in incompatible, the plugins that can't be used
+        true if the plugins can be used: prepared then has them, with their
+        modules, and the warnings they gave. Otherwise it returns false, and
+        prepared says why: in incompatible, the plugins that can't be used
         with the game, in messages, the errors the plugins gave, or in error,
         anything else, with the plugin's name in errorPlugin if it was one
         plugin's. The single steps stay, for showing the state of the
         selection as it changes. */
     struct Preparation {
-        std::vector<std::string> ordered;            // The plugins, in the order they're loaded in
+        std::vector<std::string> plugins;            // Those given that have been added, in the order they're loaded in
         std::vector<MPQDRAFTPLUGINMODULE> modules;   // Each plugin's, and those of its settings, in that order
         std::vector<ReadinessMessage> messages;      // What the plugins said when asked whether they're ready
         std::vector<std::pair<std::string, Compatibility>> incompatible;  // By plugin path

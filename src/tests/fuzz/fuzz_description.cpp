@@ -37,16 +37,5 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		FUZZ_CHECK(localized.id == description.id);
 		FUZZ_CHECK(localized.settings.size() == description.settings.size());
 	}
-
-	// Alone, and with a plugin that names it in every way
-	std::vector<size_t> order;
-	CoreMessage message;
-	OrderPlugins({ &description }, order, message);
-	PluginDescription other;
-	other.id = "fuzz.other";
-	other.name = "Other";
-	other.after.push_back(description.id);
-	other.needs.push_back(description.id);
-	OrderPlugins({ &description, &other }, order, message);
 	return 0;
 }

@@ -40,10 +40,6 @@ QString coreMessageTemplate(CoreMessageCode code)
     case CoreMessageCode::SamePluginNumber: return CoreMessages::tr("The plugins '%1' and '%2' can't be used together, as they have the same ID. They may be two copies of the same plugin.");
     case CoreMessageCode::TooManyPlugins: return CoreMessages::tr("Too many plugins selected. Maximum allowed: %1");
     case CoreMessageCode::TooManyPluginFiles: return CoreMessages::tr("Too many plugin modules. Plugins and their auxiliary modules exceed the limit. Maximum allowed: %1");
-    case CoreMessageCode::PluginsConflict: return CoreMessages::tr("The plugins '%1' and '%2' can't be used together: '%1' doesn't work with the other. Choose only one of them.");
-    case CoreMessageCode::PluginNeedsUnselected: return CoreMessages::tr("The plugin '%1' needs the plugin '%2', which isn't selected. Select that one too.");
-    case CoreMessageCode::PluginNeedsMissing: return CoreMessages::tr("The plugin '%1' needs the plugin '%2', which isn't in the list. Add that one too.");
-    case CoreMessageCode::PluginsInACircle: return CoreMessages::tr("The plugins %1 can't be used together: each has to be loaded after another of them.");
     case CoreMessageCode::SettingFilePathTooLong: return CoreMessages::tr("'%1': the file's path is too long.");
     case CoreMessageCode::TempFolderPathTooLong: return CoreMessages::tr("The folder for temporary files has too long a path.");
     case CoreMessageCode::NoTempFolder: return CoreMessages::tr("No folder for temporary files could be made.");
