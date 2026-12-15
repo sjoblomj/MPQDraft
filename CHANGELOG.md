@@ -34,6 +34,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - MPQDraft's files, and the SEMPQs it makes, are now much smaller, and say what they are. A release's files, and the version Windows shows for them, carry the release's own date, rather than the day they were built.
 - Standard buttons and dialogs, such as the wizards' Next and Cancel, are now translated in every release, and the patch wizard's last button says Launch in every language. The plugin page, the plugin settings, and the messages about plugins and SEMPQs are now in Swedish, Korean and Chinese too, as are a few texts that never were translated. Some details are still in English: those from the plugins and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 - The patch wizard is now wider and less tall, so its welcome text fits without scrolling.
+- The main screen's buttons now underline the letter that can be pressed instead of clicking them, in every language.
 - The plugin list now shows each plugin on several lines, with its author and description under its name. Plugins of the new kind have a green icon, and old ones a brown one.
 - The options a program is started with, its parameters, shunt count and the two advanced flags, now look the same in the patch wizard and on the SEMPQ wizard's custom tabs. The SEMPQ wizard says Yes or No for a supported game's extended redirection, rather than True or False.
 - The SEMPQ wizard now finds what would stop a SEMPQ from being made, such as parameters that are too long, before it starts making it, so it can still be put right. On the command line, such parameters are refused with a message saying so, rather than an internal error, and a game's own settings now count towards how long they can be. Settings left empty no longer take any of that room.
@@ -139,6 +140,8 @@ All notable changes to this project from 2009 and onwards will be documented in 
 #### Builds for developers
 - Debug builds now close and delete their log properly, and no longer crash, or write a garbled line, on a very long log line, name or path.
 - MPQDraft now refuses a plugin or SEMPQ whose file was cut short, such as by a download that didn't finish, rather than taking it to have what was cut off.
+
+
 
 ## 2026-09-13
 

@@ -409,16 +409,16 @@
         <translation>MPQDraft</translation>
     </message>
     <message>
-        <source>Create SEMPQ</source>
-        <translation>创建 SEMPQ</translation>
+        <source>Create SE&amp;MPQ</source>
+        <translation>创建 SEMPQ(&amp;M)</translation>
     </message>
     <message>
         <source>Create a Self-Executing MPQ file</source>
         <translation>创建自执行 MPQ 文件</translation>
     </message>
     <message>
-        <source>Load MPQ Patch</source>
-        <translation>加载 MPQ 文件</translation>
+        <source>Load MPQ &amp;Patch</source>
+        <translation>加载 MPQ 文件(&amp;P)</translation>
     </message>
     <message>
         <source>Launch a game with MPQ patches or plugins</source>

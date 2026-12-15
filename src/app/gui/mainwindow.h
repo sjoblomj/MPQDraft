@@ -37,7 +37,6 @@ private slots:
 
 private:
     void setupUI();
-    QIcon createButtonIcon(const QString &text, const QSize &size);
     QIcon createSvgButtonIcon(const QString &svgPath, int size, int bottomPadding);
 
     // Language handling
@@ -49,6 +48,10 @@ private:
     QPushButton *patchButton;
     QPushButton *sempqButton;
     QPushButton *languageButton;
+
+    // The buttons' hotkeys (Qt::Key) in the current language, or 0 for none
+    int patchKey = 0;
+    int sempqKey = 0;
 
     // Currently installed MPQDraft/Qt translators, and the language code they were loaded for
     QTranslator appTranslator;

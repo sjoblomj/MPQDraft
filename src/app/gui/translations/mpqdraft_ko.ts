@@ -409,16 +409,16 @@
         <translation>MPQDraft</translation>
     </message>
     <message>
-        <source>Create SEMPQ</source>
-        <translation>SEMPQ 생성</translation>
+        <source>Create SE&amp;MPQ</source>
+        <translation>SEMPQ 생성(&amp;M)</translation>
     </message>
     <message>
         <source>Create a Self-Executing MPQ file</source>
         <translation>자가 실행 MPQ(Self-Executing MPQ) 파일 생성</translation>
     </message>
     <message>
-        <source>Load MPQ Patch</source>
-        <translation>MPQ 패치 로드</translation>
+        <source>Load MPQ &amp;Patch</source>
+        <translation>MPQ 패치 로드(&amp;P)</translation>
     </message>
     <message>
         <source>Launch a game with MPQ patches or plugins</source>

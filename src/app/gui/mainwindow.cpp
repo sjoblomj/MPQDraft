@@ -8,6 +8,7 @@
 
 #include "app/gui/mainwindow.h"
 #include "app/gui/helpers/appsettings.h"
+#include "app/gui/helpers/buttoncaption.h"
 #include "app/gui/patchwizard.h"
 #include "app/gui/sempqwizard.h"
 #include "app/gui/helpers/qttranslations.h"
@@ -18,8 +19,6 @@
 #include <QLabel>
 #include <QPixmap>
 #include <QPainter>
-#include <QFont>
-#include <QFontMetrics>
 #include <QMessageBox>
 #include <QKeyEvent>
 #include <QSvgRenderer>
@@ -95,11 +94,12 @@ MainWindow::MainWindow(QWidget *parent)
 
 void MainWindow::keyPressEvent(QKeyEvent *event)
 {
-    if (event->key() == Qt::Key_Escape) {
+    const int key = event->key();
+    if (key == Qt::Key_Escape) {
         close();
-    } else if (event->key() == Qt::Key_P) {
+    } else if (key != 0 && key == patchKey) {
         onPatchClicked();
-    } else if (event->key() == Qt::Key_M) {
+    } else if (key != 0 && key == sempqKey) {
         onSEMPQClicked();
     } else {
         QMainWindow::keyPressEvent(event);
@@ -175,18 +175,23 @@ bool MainWindow::loadLanguage(const QString &code)
 
 // Re-applies tr() everywhere this window doesn't get it for free: the button
 // captions are baked into pixmaps rather than plain widget text, so they
-// need to be redrawn after a language switch.
+// need to be redrawn after a language switch. The hotkeys are the letters
+// marked with & in the captions, so each translation has its own.
 void MainWindow::retranslateUI()
 {
     setWindowTitle(tr("MPQDraft"));
 
-    sempqButton->setIcon(createButtonIcon(tr("Create SEMPQ"), QSize(162, 33)));
-    sempqButton->setAccessibleName(tr("Create SEMPQ"));
+    const QString sempqCaption = tr("Create SE&MPQ");
+    sempqKey = captionKey(sempqCaption);
+    sempqButton->setIcon(buttonCaptionIcon(sempqCaption, QSize(162, 33)));
+    sempqButton->setAccessibleName(plainCaption(sempqCaption));
     sempqButton->setAccessibleDescription(tr("Create a Self-Executing MPQ file"));
     sempqButton->setToolTip(tr("Create a Self-Executing MPQ file"));
 
-    patchButton->setIcon(createButtonIcon(tr("Load MPQ Patch"), QSize(162, 33)));
-    patchButton->setAccessibleName(tr("Load MPQ Patch"));
+    const QString patchCaption = tr("Load MPQ &Patch");
+    patchKey = captionKey(patchCaption);
+    patchButton->setIcon(buttonCaptionIcon(patchCaption, QSize(162, 33)));
+    patchButton->setAccessibleName(plainCaption(patchCaption));
     patchButton->setAccessibleDescription(tr("Launch a game with MPQ patches or plugins"));
     patchButton->setToolTip(tr("Launch a game with MPQ patches or plugins"));
 
@@ -195,63 +200,8 @@ void MainWindow::retranslateUI()
     languageButton->setToolTip(tr("Select Language"));
 }
 
-// Renders the button caption onto a transparent canvas, mimicking the
-// engraved-metal look of the original hand-drawn artwork: a bold condensed
-// uppercase caption with a soft highlight sitting just beneath it. Text
-// color flips to white for the pressed/active states, matching how the
-// original bitmaps distinguished up vs. down. The button plate itself is
-// baked into the main background image, so there is nothing to composite
-// onto here beyond the caption.
-QIcon MainWindow::createButtonIcon(const QString &text, const QSize &size)
-{
-    const QString label = text.toUpper();
-
-    QFont font("Arial");
-    font.setBold(true);
-    font.setStretch(QFont::SemiCondensed);
-    font.setPointSizeF(12.0);
-
-    // Shrink the caption until it fits the button, so longer translations
-    // don't overflow the plate. boundingRect() (rather than horizontalAdvance())
-    // is used because it measures the actual ink extents of the glyphs, which
-    // for a bold font can overhang the advance width - horizontalAdvance()
-    // alone let long captions like the Swedish "LADDA MPQ-PATCH" clip the plate.
-    const int maxTextWidth = size.width() - 12;
-    QFontMetrics metrics(font);
-    while (metrics.boundingRect(label).width() > maxTextWidth && font.pointSizeF() > 5.0) {
-        font.setPointSizeF(font.pointSizeF() - 0.5);
-        metrics = QFontMetrics(font);
-    }
-
-    auto renderState = [&](const QColor &textColor) {
-        QPixmap pixmap(size);
-        pixmap.fill(Qt::transparent);
-        QPainter painter(&pixmap);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setRenderHint(QPainter::TextAntialiasing);
-        painter.setFont(font);
-
-        const QRect rect = pixmap.rect();
-
-        // Soft engraved highlight beneath the glyphs
-        painter.setPen(QColor(226, 226, 226));
-        painter.drawText(rect.translated(0, 2), Qt::AlignCenter, label);
-
-        painter.setPen(textColor);
-        painter.drawText(rect, Qt::AlignCenter, label);
-        return pixmap;
-    };
-
-    QIcon icon;
-    icon.addPixmap(renderState(QColor(14, 14, 14)), QIcon::Normal);
-    const QPixmap pressed = renderState(Qt::white);
-    icon.addPixmap(pressed, QIcon::Active);
-    icon.addPixmap(pressed, QIcon::Selected);
-    return icon;
-}
-
 // Rasterizes an SVG glyph and gives it the same engraved-metal treatment as
-// createButtonIcon: a soft light offset copy sitting beneath a dark (or, when
+// buttonCaptionIcon: a soft light offset copy sitting beneath a dark (or, when
 // pressed, white) main copy. Used for icon-only buttons that sit directly on
 // top of a metal patch baked into the background image, so there is no
 // separate button bitmap to composite onto.

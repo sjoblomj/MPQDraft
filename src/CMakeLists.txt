@@ -338,6 +338,7 @@ if(BUILD_GUI)
         app/gui/mpqpage.cpp
         app/gui/pluginsettingsdialog.cpp
         app/gui/helpers/appsettings.cpp
+        app/gui/helpers/buttoncaption.cpp
         app/gui/helpers/coremessagetext.cpp
         app/gui/helpers/droppedfiles.cpp
         app/gui/helpers/mpqfiles.cpp

@@ -409,16 +409,16 @@
         <translation>MPQDraft</translation>
     </message>
     <message>
-        <source>Create SEMPQ</source>
-        <translation>Skapa SEMPQ</translation>
+        <source>Create SE&amp;MPQ</source>
+        <translation>Skapa SE&amp;MPQ</translation>
     </message>
     <message>
         <source>Create a Self-Executing MPQ file</source>
         <translation>Skapa en själv-exekverande MPQ-fil</translation>
     </message>
     <message>
-        <source>Load MPQ Patch</source>
-        <translation>Ladda MPQ-patch</translation>
+        <source>Load MPQ &amp;Patch</source>
+        <translation>Ladda MPQ-&amp;patch</translation>
     </message>
     <message>
         <source>Launch a game with MPQ patches or plugins</source>
