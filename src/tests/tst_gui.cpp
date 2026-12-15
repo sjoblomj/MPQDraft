@@ -41,6 +41,8 @@
 #include "core/PatcherFlags.h"
 #include <QCheckBox>
 #include <QLabel>
+#include <QAbstractItemView>
+#include <QPainter>
 #include <QWizard>
 #include "core/GameData.h"
 #include "core/GameDetection.h"
@@ -277,6 +279,55 @@ private slots:
 		name->setCurrentText("My Game");
 		path->setText("");
 		QVERIFY(!save->isEnabled());
+	}
+
+	// The chosen game's icon is already shown beside the name
+	void theSupportedGamesNamesHaveIconsOnlyInTheDropdown()
+	{
+		TargetSelectionPage page;
+		QComboBox* name = child<QComboBox>(page, "appNameCombo");
+
+		int row = 0;
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			for (const GameComponent& component : game.components)
+			{
+				QStyleOptionViewItem option;
+				option.initFrom(name->view());
+				option.widget = name->view();
+				option.decorationSize = name->iconSize();
+				option.state = QStyle::State_Enabled;
+				const QModelIndex index = name->model()->index(row, name->modelColumn());
+				option.rect = QRect(QPoint(0, 0), name->itemDelegate()->sizeHint(option, index).expandedTo(QSize(300, 1)));
+				QImage drawn(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+				drawn.fill(Qt::white);
+				QImage wanted = drawn;
+				{
+					QPainter painter(&drawn);
+					name->itemDelegate()->paint(&painter, option, index);
+				}
+
+				// The icon alone, where the style puts an item's icon
+				const QIcon icon(getIconPath(component));
+				QStyleOptionViewItem withIcon(option);
+				withIcon.features |= QStyleOptionViewItem::HasDecoration | QStyleOptionViewItem::HasDisplay;
+				withIcon.icon = icon;
+				withIcon.text = name->itemText(row);
+				const QRect iconRect = name->view()->style()->subElementRect(QStyle::SE_ItemViewItemDecoration, &withIcon, name->view());
+				{
+					QPainter painter(&wanted);
+					icon.paint(&painter, iconRect, option.decorationAlignment);
+				}
+				QVERIFY(!icon.isNull() && !iconRect.isEmpty());
+				QVERIFY2(drawn.copy(iconRect) == wanted.copy(iconRect), qPrintable(name->itemText(row)));
+
+				// The combo box itself shows the current item's icon, if it has one
+				name->setCurrentIndex(row);
+				QVERIFY(name->itemIcon(name->currentIndex()).isNull());
+				row++;
+			}
+		}
+		QCOMPARE(name->count(), row);
 	}
 
 	// A path typed relative to MPQDraft's own folder is passed on as a full

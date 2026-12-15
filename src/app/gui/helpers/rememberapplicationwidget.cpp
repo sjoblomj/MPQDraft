@@ -18,11 +18,13 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPixmap>
 #include <QPushButton>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
 // "Game Name - Component Name", or just "Game Name" for a game of one component
@@ -48,6 +50,27 @@ static bool supportedGameIcon(const QString &name, QString &iconPath)
     }
     return false;
 }
+
+// Where the names' icons are kept. As the items' own icons, the combo box would
+// also show the chosen one's beside its name.
+static const int DropdownIconRole = Qt::UserRole + 1;
+
+// Draws the names in the dropdown with their icons
+class DropdownIconDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::initStyleOption(option, index);
+        option->icon = index.data(DropdownIconRole).value<QIcon>();
+        if (!option->icon.isNull()) {
+            option->features |= QStyleOptionViewItem::HasDecoration;
+        }
+    }
+};
 
 // Keeps its room in the layout while it's hidden, so the layout doesn't jump
 static void retainSizeWhenHidden(QWidget *widget)
@@ -124,9 +147,12 @@ RememberApplicationWidget::RememberApplicationWidget(QLineEdit *programPath, Pat
     appNameCombo->setObjectName("appNameCombo");
     appNameCombo->setEditable(true);
     appNameCombo->setInsertPolicy(QComboBox::NoInsert);
+    appNameCombo->setIconSize(QSize(24, 24));
+    appNameCombo->setItemDelegate(new DropdownIconDelegate(appNameCombo));
     for (const SupportedGame &game : getSupportedGames()) {
         for (const GameComponent &component : game.components) {
             appNameCombo->addItem(componentDisplayName(game, component));
+            appNameCombo->setItemData(appNameCombo->count() - 1, QIcon(getIconPath(component)), DropdownIconRole);
         }
     }
     nameLayout->addWidget(appNameCombo);
