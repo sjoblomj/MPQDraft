@@ -342,6 +342,7 @@ if(BUILD_GUI)
         app/gui/helpers/droppedfiles.cpp
         app/gui/helpers/mpqfiles.cpp
         app/gui/helpers/patchoptionswidget.cpp
+        app/gui/helpers/pluginitemdelegate.cpp
         app/gui/helpers/pluginlist.cpp
         app/gui/helpers/qttranslations.cpp
         app/gui/helpers/rememberapplicationwidget.cpp

@@ -10,6 +10,7 @@
 
 #include "app/gui/pluginpage.h"
 #include "app/gui/helpers/appsettings.h"
+#include "app/gui/helpers/pluginitemdelegate.h"
 #include "app/gui/pluginsettingsdialog.h"
 #include "app/gui/helpers/ansitext.h"
 #include "app/gui/helpers/samepath.h"
@@ -54,6 +55,13 @@ PluginPage::PluginPage(Mode mode, QWidget *parent)
     pluginListWidget = new QListWidget(this);
     pluginListWidget->setObjectName("pluginListWidget");
     pluginListWidget->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    pluginListWidget->setIconSize(QSize(32, 32));
+    pluginListWidget->setItemDelegate(new PluginItemDelegate(pluginListWidget));
+    // Which also has the list lay its rows out again when its width changes
+    pluginListWidget->setWordWrap(true);
+    pluginListWidget->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // Rows are tall, and needn't be equally so
+    pluginListWidget->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     connect(pluginListWidget, &QListWidget::itemChanged, this, &PluginPage::onItemChanged);
     connect(pluginListWidget, &QListWidget::itemSelectionChanged, this, &PluginPage::onItemSelectionChanged);
     contentLayout->addWidget(pluginListWidget);
@@ -334,7 +342,9 @@ void PluginPage::loadSettings()
         } else if (!QFileInfo::exists(path)) {
             plugins.list(PluginList::Row::of(path, PluginList::State::Missing, entry.checked));
         } else if (hasCrashed(path)) {
-            plugins.list(PluginList::Row::of(path, PluginList::State::Crashed, entry.checked));
+            PluginList::Row crashed = PluginList::Row::of(path, PluginList::State::Crashed, entry.checked);
+            crashed.oldStyle = true;  // New-style plugins aren't run as they're loaded
+            plugins.list(crashed);
         } else {
             loadPlugin(path, entry.checked, false);
         }
@@ -505,9 +515,14 @@ void PluginPage::drawList()
 {
     const QSignalBlocker blocker(pluginListWidget);
     while (pluginListWidget->count() < plugins.size()) {
-        QListWidgetItem *item = new QListWidgetItem(pluginListWidget);
-        item->setIcon(QIcon(":/icons/plugin.svg"));
+        new QListWidgetItem(pluginListWidget);
     }
+
+    const QIcon icon(":/icons/plugin.svg");
+    const QIcon oldStyleIcon(":/icons/plugin-old.svg");
+    const auto withDetails = [](const QString &heading, const PluginList::Row &row) {
+        return row.details.isEmpty() ? heading : heading + "\n" + row.details;
+    };
 
     for (int i = 0; i < plugins.size(); ++i) {
         const PluginList::Row &row = plugins.at(i);
@@ -515,34 +530,34 @@ void PluginPage::drawList()
         const QString fileName = QFileInfo(row.path).fileName();
         const QString nativePath = QDir::toNativeSeparators(row.path).toHtmlEscaped();
         item->setData(Qt::UserRole, row.path);
+        item->setData(PluginItemDelegate::BoldLengthRole, row.name.length());
+        item->setIcon(row.oldStyle ? oldStyleIcon : icon);
+        item->setToolTip("<qt>" + nativePath + "</qt>");
         item->setFlags(row.isTickable() ? item->flags() | Qt::ItemIsUserCheckable : item->flags() & ~Qt::ItemIsUserCheckable);
         // Only a plugin that loaded has a box to tick
         item->setData(Qt::CheckStateRole, QVariant());
         item->setData(Qt::ForegroundRole, QVariant());
         switch (row.state) {
         case PluginList::State::Loaded:
-            item->setText(row.name);
-            item->setToolTip(row.toolTip);
+            item->setText(withDetails(row.heading, row));
             item->setCheckState(row.wanted ? Qt::Checked : Qt::Unchecked);
             break;
         case PluginList::State::Incompatible:
             // Still selectable, so it can be removed
-            item->setText(tr("%1 - %2", "A plugin, and why it can't be used").arg(row.name, row.reason));
-            // The plugin's own reason first, before its description
-            item->setToolTip(row.refusal.isEmpty() ? row.toolTip
-                : "<qt><b>" + plainHtml(row.refusal) + "</b><br>"
-                  + (row.toolTip.startsWith("<qt>") ? row.toolTip.mid(4) : row.toolTip.toHtmlEscaped() + "</qt>"));
+            item->setText(withDetails(tr("%1 - %2", "A plugin, and why it can't be used").arg(row.heading, row.reason), row));
+            // With the plugin's own reason
+            if (!row.refusal.isEmpty()) {
+                item->setToolTip("<qt><b>" + plainHtml(row.refusal) + "</b><br>" + nativePath + "</qt>");
+            }
             item->setCheckState(Qt::Unchecked);
             item->setForeground(palette().brush(QPalette::Disabled, QPalette::Text));
             break;
         case PluginList::State::Failed:
             item->setText(tr("%1 (failed to load)").arg(fileName));
-            item->setToolTip("<qt>" + nativePath + "</qt>");
             item->setForeground(Qt::red);
             break;
         case PluginList::State::Missing:
             item->setText(tr("%1 (not found)").arg(fileName));
-            item->setToolTip("<qt>" + nativePath + "</qt>");
             item->setForeground(Qt::red);
             break;
         case PluginList::State::Crashed:
@@ -605,33 +620,32 @@ bool PluginPage::loadPlugin(const QString &path, bool wanted, bool showMessages)
         return false;
     }
 
+    PluginList::Row row = PluginList::Row::of(path, PluginList::State::Loaded, wanted);
+    // Only new-style plugins have a description, which always has an ID
+    row.oldStyle = info->description.id.empty();
+
     // The name, its version and its file, so two versions of a plugin can be told apart.
     // Plugins' text is always UTF-8.
-    QString displayName = QString::fromStdString(info->strPluginName);
-    if (displayName.isEmpty()) {
-        displayName = QFileInfo(path).fileName();
+    const QString fileName = QFileInfo(path).fileName();
+    row.name = QString::fromStdString(info->strPluginName);
+    if (row.name.isEmpty()) {
+        row.name = fileName;
+        row.heading = fileName;
     } else {
+        row.heading = row.name;
         if (!info->description.version.empty()) {
-            displayName = tr("%1 %2", "A plugin's name and version").arg(displayName, QString::fromStdString(info->description.version));
+            row.heading = tr("%1 %2", "A plugin's name and version").arg(row.heading, QString::fromStdString(info->description.version));
         }
-        displayName = tr("%1 (%2)", "A plugin and its file name").arg(displayName, QFileInfo(path).fileName());
+        row.heading = tr("%1 (%2)", "A plugin and its file name").arg(row.heading, fileName);
     }
-    QStringList tooltip;
+    QStringList details;
     if (!info->description.author.empty()) {
-        tooltip << tr("By %1").arg(QString::fromStdString(info->description.author));
+        details << tr("By %1").arg(QString::fromStdString(info->description.author));
     }
     if (!info->description.description.empty()) {
-        tooltip << QString::fromStdString(info->description.description);
+        details << QString::fromStdString(info->description.description);
     }
-    tooltip << QDir::toNativeSeparators(path);
-    // Qt would show text that looks like HTML as HTML, so plugins' text is escaped
-    for (QString &line : tooltip) {
-        line = line.toHtmlEscaped();
-    }
-
-    PluginList::Row row = PluginList::Row::of(path, PluginList::State::Loaded, wanted);
-    row.name = displayName;
-    row.toolTip = "<qt>" + tooltip.join("<br>") + "</qt>";
+    row.details = details.join("\n");
     plugins.list(row);
     return true;
 }

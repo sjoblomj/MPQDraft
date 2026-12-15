@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <windows.h>
 #include "app/gui/pluginpage.h"
+#include "app/gui/helpers/pluginitemdelegate.h"
 
 class PluginPageTests : public QObject
 {
@@ -162,24 +163,91 @@ private slots:
 		seedPlugins(AppSettings::Wizard::Patch, plugins);
 	}
 
-	// So that two versions of a plugin can be told apart
-	void pluginsAreListedWithTheirVersionAndFileName()
+	// An item's height in a list of the given width
+	static int rowHeight(QListWidget* list, int row, int width)
+	{
+		list->resize(width, 300);
+		list->doItemsLayout();
+		return list->visualItemRect(list->item(row)).height();
+	}
+
+	// The colour of most of an item's icon
+	static QColor iconColour(const QListWidgetItem* item)
+	{
+		const QImage image = item->icon().pixmap(64, 64).toImage();
+		QMap<QRgb, int> count;
+		QRgb most = 0;
+		for (int y = 0; y < image.height(); ++y)
+			for (int x = 0; x < image.width(); ++x)
+				if (qAlpha(image.pixel(x, y)) == 255 && ++count[image.pixel(x, y)] > count.value(most))
+					most = image.pixel(x, y);
+		return QColor(most);
+	}
+
+	// The version and file name, so that two versions of a plugin can be told
+	// apart. An old-style plugin has no version, author or description.
+	void pluginsAreListedWithWhatTheySayAboutThemselves()
 	{
 		rememberPlugins({"TestPlugin.dll", "TestPlugin2.dll"});
 		Wizard w(PluginPage::Mode::Patch, "Anything");
 		QCOMPARE(list(w)->count(), 2);
 		QCOMPARE(list(w)->item(0)->text(), QString("Test plugin (TestPlugin.dll)"));
-		QCOMPARE(list(w)->item(1)->text(), QString("Test plugin 2 2.0 (TestPlugin2.dll)"));
+		QCOMPARE(list(w)->item(1)->text(), QString("Test plugin 2 2.0 (TestPlugin2.dll)\nBy MPQDraft\nA plugin for the unit tests"));
 	}
 
-	void aPluginsAuthorDescriptionAndPathAreInItsTooltip()
+	// Only the name, not the version and file name after it
+	void aPluginsNameIsBold()
+	{
+		rememberPlugins({"TestPlugin.dll", "TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		QCOMPARE(list(w)->item(0)->data(PluginItemDelegate::BoldLengthRole).toInt(), QString("Test plugin").length());
+		QCOMPARE(list(w)->item(1)->data(PluginItemDelegate::BoldLengthRole).toInt(), QString("Test plugin 2").length());
+	}
+
+	void aRowHasRoomForAllItsLines()
+	{
+		rememberPlugins({"TestPlugin.dll", "TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		const int line = list(w)->fontMetrics().height();
+		QVERIFY(rowHeight(list(w), 1, 600) >= 3 * line);
+		QVERIFY(rowHeight(list(w), 1, 600) > rowHeight(list(w), 0, 600));
+		// Lines too long for the list are wrapped
+		QVERIFY(rowHeight(list(w), 1, 180) >= rowHeight(list(w), 1, 600) + line);
+	}
+
+	// The box is where the user sees it, also in a row of several lines
+	void aPluginIsTickedByClickingItsBox()
 	{
 		rememberPlugins({"TestPlugin2.dll"});
 		Wizard w(PluginPage::Mode::Patch, "Anything");
-		const QString tooltip = list(w)->item(0)->toolTip();
-		QVERIFY2(tooltip.contains("MPQDraft"), qPrintable(tooltip));
-		QVERIFY2(tooltip.contains("A plugin for the unit tests"), qPrintable(tooltip));
-		QVERIFY2(tooltip.contains(besideTests("TestPlugin2.dll")), qPrintable(tooltip));
+		w.wizard.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w.wizard));
+		QListWidgetItem* item = list(w)->item(0);
+		QCOMPARE(item->checkState(), Qt::Checked);
+		const QRect row = list(w)->visualItemRect(item);
+		QTest::mouseClick(list(w)->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(row.left() + 9, row.center().y()));
+		QCOMPARE(item->checkState(), Qt::Unchecked);
+	}
+
+	// Green for the new interface, also if the plugin has the old one as well, and brown for the old
+	void thePluginsIconShowsItsInterface()
+	{
+		rememberPlugins({"TestPlugin.dll", "TestPlugin2.dll", "TestPluginBoth.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		const QColor old = iconColour(list(w)->item(0));
+		QVERIFY2(old.red() > old.green() && old.green() > old.blue(), qPrintable(old.name()));
+		for (int i : {1, 2}) {
+			const QColor colour = iconColour(list(w)->item(i));
+			QVERIFY2(colour.green() > colour.red() && colour.green() > colour.blue(), qPrintable(colour.name()));
+		}
+	}
+
+	// The rest is in the row itself
+	void aPluginsPathIsItsTooltip()
+	{
+		rememberPlugins({"TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		QCOMPARE(list(w)->item(0)->toolTip(), "<qt>" + besideTests("TestPlugin2.dll").toHtmlEscaped() + "</qt>");
 	}
 
 	// --- Plugins for other games ---------------------------------------------
@@ -207,7 +275,7 @@ private slots:
 		w.page->initializePage();
 		QCOMPARE(diablo->checkState(), Qt::Checked);
 		QVERIFY(diablo->flags() & Qt::ItemIsUserCheckable);
-		QCOMPARE(diablo->text(), QString("Test plugin for Diablo II (TestPluginDiablo.dll)"));
+		QCOMPARE(diablo->text().section('\n', 0, 0), QString("Test plugin for Diablo II (TestPluginDiablo.dll)"));
 		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 2);
 	}
 

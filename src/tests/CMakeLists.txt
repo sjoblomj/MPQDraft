@@ -233,7 +233,8 @@ add_dependencies(SEMPQTests MPQDraftDLL MPQStub)
 #############################################################################
 if(BUILD_GUI)
     # The plugin page both wizards share
-    add_mpqdraft_test(PluginPageTests tst_pluginpage.cpp LIBRARIES mpqdraft_gui)
+    add_mpqdraft_test(PluginPageTests tst_pluginpage.cpp ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)
+    set_target_properties(PluginPageTests PROPERTIES AUTORCC ON)
 
     # The SEMPQ wizard as a whole, making SEMPQs with the test plugins beside it
     add_mpqdraft_test(SEMPQWizardTests tst_sempqwizard.cpp ${EMBEDDED_RESOURCES} ../app/gui/resources/mpqdraft.qrc LIBRARIES mpqdraft_gui)

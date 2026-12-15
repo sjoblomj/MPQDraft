@@ -34,6 +34,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - MPQDraft's files, and the SEMPQs it makes, are now much smaller, and say what they are. A release's files, and the version Windows shows for them, carry the release's own date, rather than the day they were built.
 - Standard buttons and dialogs, such as the wizards' Next and Cancel, are now translated in every release, and the patch wizard's last button says Launch in every language. The plugin page, the plugin settings, and the messages about plugins and SEMPQs are now in Swedish, Korean and Chinese too, as are a few texts that never were translated. Some details are still in English: those from the plugins and from Windows, mistakes in a plugin's description, what's wrong with an icon file, and MPQDraft's limits.
 - The patch wizard is now wider and less tall, so its welcome text fits without scrolling.
+- The plugin list now shows each plugin on several lines, with its author and description under its name. Plugins of the new kind have a green icon, and old ones a brown one.
 - The options a program is started with, its parameters, shunt count and the two advanced flags, now look the same in the patch wizard and on the SEMPQ wizard's custom tabs. The SEMPQ wizard says Yes or No for a supported game's extended redirection, rather than True or False.
 - The SEMPQ wizard now finds what would stop a SEMPQ from being made, such as parameters that are too long, before it starts making it, so it can still be put right. On the command line, such parameters are refused with a message saying so, rather than an internal error, and a game's own settings now count towards how long they can be. Settings left empty no longer take any of that room.
 - A plugin that Windows can't load is now refused with Windows' own reason, such as a file that isn't a 32-bit DLL, rather than a guess that it may be missing other files.
@@ -112,7 +113,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 #### Plugins
 - Plugins that can't be used with the chosen game are greyed out, with the reason, as the original MPQDraft did by hiding them. A plugin can say which games it's for, or refuse a game's program when asked. The command line refuses such plugins.
-- The plugin list shows each plugin's version and file name again, so two versions of a plugin can be told apart, and its author and description when pointed at.
+- The plugin list shows each plugin's version and file name again, so two versions of a plugin can be told apart.
 - On the plugin page, removing a plugin now updates whether the wizard can go on, Configure opens the plugin that's selected, rather than another one that was clicked last, and a plugin that couldn't be added is refused again, with its reason, when it's added again, rather than seeming to have been added.
 - Plugins that come with DLLs of their own, beside them, now load, rather than failing because Windows looked for those DLLs in the game's folder. This works in SEMPQs too, where plugins' files now keep their names.
 - A plugin that can't give the files it needs now stops the game from starting, or the SEMPQ from being made, with its reason, instead of running without them.

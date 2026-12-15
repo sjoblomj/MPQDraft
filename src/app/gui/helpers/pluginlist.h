@@ -33,9 +33,14 @@ public:
 		// Whether it's ticked, or for one that can't be ticked now, whether it
 		// was, for when it can be again
 		bool wanted = false;
-		// For one that loaded: its name, version and file, and its tooltip
+		// For one that loaded: its name, its heading, which starts with the
+		// name, and has its version and file too, and its author and
+		// description, a line each, for those it has
 		QString name;
-		QString toolTip;
+		QString heading;
+		QString details;
+		// Whether it's known to only have the old plugin interface
+		bool oldStyle = false;
 		// For one that can't be used with what the wizard is set to: why, and
 		// the plugin's own words on it, if it gave any
 		QString reason;
