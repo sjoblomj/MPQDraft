@@ -177,6 +177,26 @@ std::vector<std::string> PluginManager::ReadinessInput::gamesItMayBe() const {
     return game.empty() ? possibleGames : std::vector<std::string>{game};
 }
 
+// Whether two names, as the command line takes them, are the same game's. One MPQDraft doesn't know is only itself.
+static bool isSameGame(const std::string &first, const std::string &second) {
+    const SupportedGame *game = nullptr;
+    const GameComponent *firstComponent = nullptr, *secondComponent = nullptr;
+    return equalsIgnoringCase(first.c_str(), second.c_str(), CODE_PAGE_UTF8)
+        || (findComponentByAlias(first, game, firstComponent) && findComponentByAlias(second, game, secondComponent)
+            && firstComponent == secondComponent);
+}
+
+// A game by the name the user knows it by, such as "Starcraft: Campaign Editor", or as it is if MPQDraft doesn't know it
+static std::string shownGameName(const std::string &name) {
+    const SupportedGame *game = nullptr;
+    const GameComponent *component = nullptr;
+    if (!findComponentByAlias(name, game, component)) {
+        return name;
+    }
+    const bool bNamesGame = component->componentName.compare(0, game->gameName.size(), game->gameName) == 0;
+    return bNamesGame ? component->componentName : game->gameName + ": " + component->componentName;
+}
+
 PluginManager::Compatibility PluginManager::checkCompatibility(const std::string &path, const std::vector<std::string> &gamesItMayBe,
                                                                const std::string &program, bool loadIfNeeded) {
     Compatibility result;
@@ -189,47 +209,16 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
     // A plugin lists games by any of their names on the command line
     const std::vector<std::string> &games = info->description.games;
     if (!games.empty() && !gamesItMayBe.empty()) {
-        const std::vector<SupportedGame> &supported = getSupportedGames();
         bool bListed = false;
         for (const std::string &game : gamesItMayBe) {
-            const std::string wanted = toLowerAscii(game, CODE_PAGE_UTF8);
-            const GameComponent *chosen = nullptr;
-            for (const SupportedGame &candidate : supported) {
-                for (const GameComponent &component : candidate.components) {
-                    for (const std::string &alias : component.aliases) {
-                        if (toLowerAscii(alias, CODE_PAGE_UTF8) == wanted) {
-                            chosen = &component;
-                        }
-                    }
-                }
-            }
-
             for (const std::string &listed : games) {
-                const std::string name = toLowerAscii(listed, CODE_PAGE_UTF8);
-                bListed = bListed || name == wanted;
-                if (chosen) {
-                    for (const std::string &alias : chosen->aliases) {
-                        bListed = bListed || toLowerAscii(alias, CODE_PAGE_UTF8) == name;
-                    }
-                }
+                bListed = bListed || isSameGame(game, listed);
             }
         }
         if (!bListed) {
             result.compatible = false;
-            // Shown by the names the user knows them by, such as "Starcraft: Campaign Editor"
             for (const std::string &listed : games) {
-                std::string shown = listed;
-                for (const SupportedGame &candidate : supported) {
-                    for (const GameComponent &component : candidate.components) {
-                        for (const std::string &alias : component.aliases) {
-                            if (toLowerAscii(alias, CODE_PAGE_UTF8) == toLowerAscii(listed, CODE_PAGE_UTF8)) {
-                                shown = component.componentName.compare(0, candidate.gameName.size(), candidate.gameName) == 0
-                                    ? component.componentName : candidate.gameName + ": " + component.componentName;
-                            }
-                        }
-                    }
-                }
-                result.otherGames.push_back(shown);
+                result.otherGames.push_back(shownGameName(listed));
             }
             return result;
         }
