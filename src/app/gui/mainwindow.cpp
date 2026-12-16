@@ -1,11 +1,3 @@
-/*
-    MainWindow - Main menu for MPQDraft
-
-    Provides two main options:
-    1. Load MPQs and Patch - Opens the patch wizard
-    2. Create Self-Executing MPQ - Opens the SEMPQ wizard
-*/
-
 #include "app/gui/mainwindow.h"
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/buttoncaption.h"
@@ -32,10 +24,8 @@
 
 namespace {
 
-// Every language MPQDraft can be shown in: English (the untranslated source
-// text) plus whichever mpqdraft_<code>.qm translation files are found. New
-// languages therefore just need a .ts file added under translations/ - no
-// code changes here.
+// English, which is the source text, and each language with an
+// mpqdraft_<code>.qm, so a new language only needs a .ts file
 QStringList availableLanguageCodes()
 {
     QStringList codes = {QStringLiteral("en")};
@@ -57,21 +47,15 @@ QStringList availableLanguageCodes()
         }
     }
 
-    // Keep English first, then the rest alphabetically for a stable menu order
     QStringList rest = codes.mid(1);
     rest.sort(Qt::CaseInsensitive);
     return QStringList{codes.first()} + rest;
 }
 
-// Language names are shown in their own language regardless of the current
-// UI language (e.g. "svenska" stays "svenska" even when the UI is in Korean)
+// The language's name in the language itself, such as "svenska"
 QString nativeLanguageName(const QString &code)
 {
-    // "en" is our own fixed entry for the untranslated source text, not a
-    // real translation, so it isn't tied to any territory. QLocale always
-    // resolves a bare "en" to a concrete one anyway (en_US), whose CLDR
-    // self-name is disambiguated as "American English" rather than plain
-    // "English" - so special-case it instead of asking QLocale.
+    // QLocale takes "en" for en_US, which calls itself "American English"
     if (code == QStringLiteral("en")) {
         return QStringLiteral("English");
     }
@@ -83,7 +67,7 @@ QString nativeLanguageName(const QString &code)
     return name.left(1).toUpper() + name.mid(1);
 }
 
-} // namespace
+}
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -106,9 +90,7 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     }
 }
 
-// Picks the startup language: whatever was last chosen (persisted via
-// QSettings), falling back to the system locale, falling back to English if
-// neither is one of the languages we actually have a translation for.
+// The language last chosen, or else the system's, or else English
 void MainWindow::initLanguage()
 {
     const QStringList available = availableLanguageCodes();
@@ -124,9 +106,8 @@ void MainWindow::initLanguage()
     loadLanguage(code);
 }
 
-// Swaps in the translators for the given language code (installing none for
-// "en", since that's the untranslated source text) and remembers the choice
-// for next launch. Returns false if a non-English code couldn't be loaded.
+// Installs the translators for a language, or none for "en", and remembers it.
+// Returns false if it has no translation that can be loaded.
 bool MainWindow::loadLanguage(const QString &code)
 {
     qApp->removeTranslator(&qtTranslator);
@@ -173,10 +154,8 @@ bool MainWindow::loadLanguage(const QString &code)
     return ok;
 }
 
-// Re-applies tr() everywhere this window doesn't get it for free: the button
-// captions are baked into pixmaps rather than plain widget text, so they
-// need to be redrawn after a language switch. The hotkeys are the letters
-// marked with & in the captions, so each translation has its own.
+// The button captions are drawn as images, so they're drawn again in the new
+// language. The hotkeys are the letters marked with & in them.
 void MainWindow::retranslateUI()
 {
     setWindowTitle(tr("MPQDraft"));
@@ -200,16 +179,12 @@ void MainWindow::retranslateUI()
     languageButton->setToolTip(tr("Select Language"));
 }
 
-// Rasterizes an SVG glyph and gives it the same engraved-metal treatment as
-// buttonCaptionIcon: a soft light offset copy sitting beneath a dark (or, when
-// pressed, white) main copy. Used for icon-only buttons that sit directly on
-// top of a metal patch baked into the background image, so there is no
-// separate button bitmap to composite onto.
+// An SVG glyph as a button's icon, engraved like the button captions (see
+// buttonCaptionIcon), for a button that sits on the background image's metal
 QIcon MainWindow::createSvgButtonIcon(const QString &svgPath, int size, int bottomPadding)
 {
     QSvgRenderer renderer(svgPath);
-    // The canvas is taller than the glyph itself so the offset highlight
-    // below it (see renderState) has room to render without being clipped.
+    // Taller than the glyph, to have room for the highlight below it
     QPixmap glyph(size, size + bottomPadding);
     glyph.fill(Qt::transparent);
     QPainter glyphPainter(&glyph);
@@ -233,7 +208,6 @@ QIcon MainWindow::createSvgButtonIcon(const QString &svgPath, int size, int bott
         pixmap.fill(Qt::transparent);
         QPainter painter(&pixmap);
 
-        // Soft engraved highlight beneath the glyph
         painter.drawPixmap(0, 2, tint(QColor(226, 226, 226)));
 
         painter.drawPixmap(0, 0, tint(color));
@@ -253,18 +227,15 @@ void MainWindow::setupUI()
 {
     setFixedSize(420, 273);
 
-    // Create central widget with background image
     QWidget *centralWidget = new QWidget(this);
 
-    // Set background image
     QPixmap background(":/images/main.png");
     QPalette palette;
     palette.setBrush(QPalette::Window, background);
     centralWidget->setAutoFillBackground(true);
     centralWidget->setPalette(palette);
 
-    // SEMPQ button (left button); its caption is drawn by retranslateUI()
-    // below, since the plate itself is baked into the background image
+    // The buttons are part of the background image, and retranslateUI draws their captions
     sempqButton = new QPushButton(centralWidget);
     sempqButton->setGeometry(18, 226, 162, 33);
     sempqButton->setFlat(true);
@@ -272,7 +243,7 @@ void MainWindow::setupUI()
     sempqButton->setIconSize(QSize(162, 33));
     connect(sempqButton, &QPushButton::clicked, this, &MainWindow::onSEMPQClicked);
 
-    // Language button (globe icon, sits on the metal patch above the SEMPQ button)
+    // A globe, on the metal above the SEMPQ button
     languageButton = new QPushButton(centralWidget);
     languageButton->setGeometry(18, 122, 30, 35);
     languageButton->setFlat(true);
@@ -281,7 +252,6 @@ void MainWindow::setupUI()
     languageButton->setIconSize(QSize(30, 35));
     connect(languageButton, &QPushButton::clicked, this, &MainWindow::onLanguageClicked);
 
-    // Patch button (right button)
     patchButton = new QPushButton(centralWidget);
     patchButton->setGeometry(240, 226, 162, 33);
     patchButton->setFlat(true);
@@ -293,12 +263,11 @@ void MainWindow::setupUI()
 
     retranslateUI();
 
-    // Clear focus so no button is highlighted on startup
+    // So that no button is highlighted as MPQDraft starts
     centralWidget->setFocus();
 }
 
-// Shows the language picker below the globe button; selecting an entry
-// switches the running app's language immediately.
+// Shows the languages in a menu below the globe, and changes to the one chosen
 void MainWindow::onLanguageClicked()
 {
     QMenu menu(this);
@@ -328,11 +297,9 @@ void MainWindow::onPatchClicked()
 
 void MainWindow::openPatchWizard(const DroppedFiles &files)
 {
-    // Create wizard without parent so it gets its own taskbar entry on Windows
     PatchWizard wizard(nullptr);
     wizard.addDroppedFiles(files);
 
-    // Position wizard at main window location and hide main window
     wizard.move(this->pos());
     this->hide();
 
@@ -342,7 +309,6 @@ void MainWindow::openPatchWizard(const DroppedFiles &files)
     QString warnings;
     const QString problem = wizard.waitForGame(&warnings);
 
-    // Show main window again after wizard closes
     this->show();
 
     // The plugins' warnings, such as parts of a mod they skipped, which the command line prints too
@@ -356,15 +322,12 @@ void MainWindow::openPatchWizard(const DroppedFiles &files)
 
 void MainWindow::onSEMPQClicked()
 {
-    // Create wizard without parent so it gets its own taskbar entry on Windows
     SEMPQWizard wizard(nullptr);
 
-    // Position wizard at main window location and hide main window
     wizard.move(this->pos());
     this->hide();
 
     wizard.exec();
 
-    // Show main window again after wizard closes
     this->show();
 }

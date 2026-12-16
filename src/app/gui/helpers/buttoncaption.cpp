@@ -21,7 +21,7 @@ QString withoutMarks(const QString &caption)
     return shown;
 }
 
-} // namespace
+}
 
 int captionKey(const QString &caption)
 {
@@ -43,13 +43,9 @@ QString plainCaption(const QString &caption)
     return withoutMarks(plain.remove(hotkeyInBrackets));
 }
 
-// Renders the button caption onto a transparent canvas, mimicking the
-// engraved-metal look of the original hand-drawn artwork: a bold condensed
-// uppercase caption with a soft highlight sitting just beneath it. Text
-// color flips to white for the pressed/active states, matching how the
-// original bitmaps distinguished up vs. down. The button plate itself is
-// baked into the main background image, so there is nothing to composite
-// onto here beyond the caption.
+// Draws the caption as the hand-drawn buttons of 2009 had it, engraved in metal:
+// bold, with a soft highlight just beneath it, and white when pressed or active.
+// The button itself is part of the main background image.
 QIcon buttonCaptionIcon(const QString &caption, const QSize &size)
 {
     const QString label = caption.toUpper();
@@ -60,11 +56,8 @@ QIcon buttonCaptionIcon(const QString &caption, const QSize &size)
     font.setStretch(QFont::SemiCondensed);
     font.setPointSizeF(12.0);
 
-    // Shrink the caption until it fits the button, so longer translations
-    // don't overflow the plate. boundingRect() (rather than horizontalAdvance())
-    // is used because it measures the actual ink extents of the glyphs, which
-    // for a bold font can overhang the advance width - horizontalAdvance()
-    // alone let long captions like the Swedish "LADDA MPQ-PATCH" clip the plate.
+    // A long translation is shrunk to fit. boundingRect() has the ink of the
+    // glyphs, which for a bold font can be wider than horizontalAdvance().
     const int maxTextWidth = size.width() - 12;
     QFontMetrics metrics(font);
     while (metrics.boundingRect(shownLabel).width() > maxTextWidth && font.pointSizeF() > 5.0) {
@@ -82,7 +75,6 @@ QIcon buttonCaptionIcon(const QString &caption, const QSize &size)
 
         const QRect rect = pixmap.rect();
 
-        // Soft engraved highlight beneath the glyphs
         painter.setPen(QColor(226, 226, 226));
         painter.drawText(rect.translated(0, 2), Qt::AlignCenter | Qt::TextShowMnemonic, label);
 

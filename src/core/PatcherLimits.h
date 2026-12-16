@@ -9,10 +9,9 @@
 #if !defined(PATCHERLIMITS_H)
 #define PATCHERLIMITS_H
 
-// These constants define the size of arrays used in the patching process.
-// They're far more than any mod is expected to need, and were 8, 8 and 32
-// until 2026. The arrays are fixed in size because what plugins hook is read
-// from any of the game's threads without a lock.
+// The sizes of arrays in the patch, far more than any mod is expected to need.
+// They're fixed because what plugins hook is read from any of the game's
+// threads without a lock.
 #define MAX_PATCH_MPQS 64
 #define MAX_MPQDRAFT_PLUGINS 32
 #define MAX_AUXILIARY_MODULES 256

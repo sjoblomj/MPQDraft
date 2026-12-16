@@ -1,6 +1,4 @@
-/*
-    SEMPQSettingsPage - The SEMPQ wizard's settings: its name, output, MPQ and icon
-*/
+// sempqsettingspage.h : The SEMPQ wizard's settings: its name, output, MPQ and icon
 
 #ifndef SEMPQSETTINGSPAGE_H
 #define SEMPQSETTINGSPAGE_H
@@ -10,9 +8,6 @@
 #include <QPushButton>
 #include <QLabel>
 
-//=============================================================================
-// Page 1: SEMPQ Settings
-//=============================================================================
 class SEMPQSettingsPage : public QWizardPage
 {
     Q_OBJECT
@@ -25,7 +20,6 @@ public:
     QString getIconPath() const;
     QString getOutputPath() const;
 
-    // Override to validate page completion
     bool isComplete() const override;
     bool validatePage() override;
     void initializePage() override;

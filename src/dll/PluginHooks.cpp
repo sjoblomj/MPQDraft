@@ -17,7 +17,7 @@ PLUGINHOOKTABLE g_hooks;
 
 	For each function hooked there's a chain: the hooks, in the order they were made, each calling the one before it, and below the first, our own hook for that function if we have one, or else the real function. An import table gets the last hook, the top of the chain, except in a plugin's own DLL, which gets what that plugin's hook was told to call, so that a plugin's own calls don't come back to its hook. Hooks are never removed, so what a hook calls never changes.
 
-	Import tables are matched by value, as ours are: an entry that holds any function of a chain is that chain's. That's why a hook can only be on one function. It also means the order things are patched in doesn't matter. PatchModuleFunctions puts our hooks in place of the real functions, and ApplyPluginHooks then puts the plugins' in place of ours, in every module in the process, whichever of them it's been through before.
+	Import tables are matched by value: an entry that holds any function of a chain is that chain's. That's why a hook can only be on one function. It also means a module can be patched at any time, whichever hooks it already has.
 
 	The table only grows, and an entry is complete before the count that covers it is raised, so it's read without a lock: from GetProcAddress, and when the game loads a DLL, either of which may happen in a DllMain, under the loader lock. g_csHookLock is only held while a hook is added. Adding one bumps nHookVersion, and ApplyPluginHooks starts over if that changes under it, as it may have put back an older hook over the new one.
 */
@@ -101,7 +101,6 @@ static BOOL PluginHooksReplace(IN void *lpContext, IN HMODULE hExporter, IN FARP
 	return FALSE;
 }
 
-// Puts the hooks into one module's import table
 static void ApplyPluginHooksToModule(IN HMODULE hModule)
 {
 	PLUGINHOOKWALK walk = { hModule, g_hooks.nHookedFunctions };

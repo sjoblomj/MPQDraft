@@ -11,20 +11,20 @@
 
 #include "dll/GameState.h"
 
-HMODULE hKernel32 = NULL;	// Constant
+HMODULE hKernel32 = NULL;
 
-// Patch function which hooks the CreateProcessA call. This is necessary because we will usually want to inject the MPQDraft DLL into the child process as well.
+// Puts the patcher in the processes the game starts
 BOOL WINAPI PatchCreateProcessA(
-  LPCSTR lpApplicationName,				 // name of executable module
-  LPSTR lpszCommandLine,					  // command line string
-  LPSECURITY_ATTRIBUTES lpProcessAttributes, // SD
-  LPSECURITY_ATTRIBUTES lpThreadAttributes,  // SD
-  BOOL bInheritHandles,					  // handle inheritance option
-  DWORD dwCreationFlags,					 // creation flags
-  LPVOID lpEnvironment,					  // new environment block
-  LPCSTR lpCurrentDirectory,				// current directory name
-  LPSTARTUPINFOA lpStartupInfo,			   // startup information
-  LPPROCESS_INFORMATION lpProcessInformation // process information
+  LPCSTR lpApplicationName,
+  LPSTR lpszCommandLine,
+  LPSECURITY_ATTRIBUTES lpProcessAttributes,
+  LPSECURITY_ATTRIBUTES lpThreadAttributes,
+  BOOL bInheritHandles,
+  DWORD dwCreationFlags,
+  LPVOID lpEnvironment,
+  LPCSTR lpCurrentDirectory,
+  LPSTARTUPINFOA lpStartupInfo,
+  LPPROCESS_INFORMATION lpProcessInformation
 )
 {
 	QDebugWriteEntry("PatchCreateProcessA(\"%s\", \"%s\", x, x, %d, x, 0x%lX, \"%s\", x, x)",
@@ -115,40 +115,37 @@ static void NotifyPluginsOfGameExit()
 }
 
 /*
-	We hook ExitProcess so that MPQDraft can clean up, and tell plugins, while the process is still intact. Once the real ExitProcess starts, Windows ends every other thread wherever it is, possibly holding locks, and then sends DLL_PROCESS_DETACH to each DLL, in no particular order and under the loader lock.
+	ExitProcess is hooked to tell plugins while the process is still intact. Once the real ExitProcess starts, Windows ends every other thread wherever it is, possibly holding locks, and then sends DLL_PROCESS_DETACH to each DLL, in no particular order and under the loader lock.
 
-	Plugins are never unloaded, and the old-style TerminatePlugin, which was meant to undo a plugin's patches, is never called. The original plan was to call TerminatePlugin and unload plugins on DLL_PROCESS_DETACH, which fails for several reasons:
+	Plugins are never unloaded, and the old-style TerminatePlugin, which was meant to undo a plugin's patches, is never called:
 	- There's no telling whether MPQDraft's DLL_PROCESS_DETACH comes before or after a plugin's, so a plugin might already be torn down.
 	- Little is safe in DllMain, due to the loader lock.
-	- Plugins hook functions in other modules. Another thread can read a hook's address, be preempted, and call it after the hook has been removed, so a plugin can never be sure no more calls arrive. Unloading the plugin's DLL would make such a call crash.
+	- Another thread can read a hook's address, be preempted, and call it after the hook has been removed, so a plugin can never be sure no more calls arrive, and unloading it would make such a call crash.
 
-	OnGameExit avoids these by only being a notification: it's called here, before the real ExitProcess, the plugin keeps its hooks working, and its DLL stays loaded. It's not called on a crash or TerminateProcess, as nothing here runs then.
+	OnGameExit is only a notification: the plugin keeps its hooks working, and its DLL stays loaded. It's not called on a crash or TerminateProcess, as nothing here runs then.
 */
 void WINAPI PatchExitProcess(IN DWORD nExitCode)
 {
 	QDebugWriteEntry("PatchExitProcess(%lu)", nExitCode);
 
-	// The plugins are about to be told the game is exiting, so they aren't told of MPQs that open or close from now on,
-	// such as one a plugin closes in OnGameExit, or another thread opens meanwhile. The patch MPQs stay open: other threads
-	// may still be reading from them, until Windows ends those, and so may the game's own DLLs as they're unloaded.
-	// Windows frees them with the process.
+	// From now on the plugins aren't told of MPQs that open or close. The patch MPQs stay open, until Windows frees them with
+	// the process: other threads may still be reading from them, and so may the game's own DLLs as they're unloaded.
 	CDataLock lock;
 	g_mpqs.bTellMPQChanges = FALSE;
 	g_mpqs.pendingNotices.clear();
 	lock.Release();
 
-	// Before the patch MPQs close, so plugins can still read them, and outside the lock, so a plugin can't deadlock against a game thread holding it
+	// Outside the lock, so a plugin can't deadlock against a game thread holding it
 	NotifyPluginsOfGameExit();
 
 	ReportStormNeverLoaded();
 
-	// Goodnight, world
 	ExitProcess(nExitCode);
 }
 
-// A game that didn't have Storm when it started may load it with LoadLibrary, itself or as a DLL another one imports. Once it's there, it's watched as if it had been there from the start, and our MPQs are loaded, once the LoadLibrary that loaded it has returned. By then the DllMain of Storm, and of the DLL that brought it in, have run, so the archives they opened aren't tracked and didn't see the patch MPQs.
+// A game that didn't have Storm when it started may load it with LoadLibrary, itself or as a DLL another one imports. It's then watched as if it had been there from the start, and our MPQs are loaded, once that LoadLibrary has returned. By then the DllMain of Storm, and of the DLL that brought it in, have run, so the archives they opened aren't tracked and didn't see the patch MPQs.
 //
-// Every LoadLibrary hook comes here, and its caller may hold the loader lock, in a DllMain. So Storm is looked for without g_csDataLock: a thread holding that may be waiting for the loader lock itself. bStormPending only goes from TRUE to FALSE, so once Storm is found, no lock is taken at all.
+// Every LoadLibrary hook comes here, and its caller may hold the loader lock, in a DllMain. So Storm is looked for without g_csDataLock: a thread holding that may be waiting for the loader lock itself.
 static volatile LONG lLookingForStorm = 0;
 
 void LocateLateStorm()
@@ -219,7 +216,7 @@ void ReportStormNeverLoaded()
 		FatalGameError("The game does not appear to use MPQs, so the MPQs of the mod couldn't be loaded in it.");
 }
 
-// Patches a DLL the game or a plugin has just loaded, or a plugin itself, so that it goes through our hooked MPQ functions too, as do the DLLs it imports
+// Hooks a DLL that was just loaded, and those it imports
 void PatchLoadedModule(IN HMODULE hModule)
 {
 	if (!hModule)
@@ -232,10 +229,10 @@ void PatchLoadedModule(IN HMODULE hModule)
 	QDebugWriteEntry("PatchLoadedModule : PatchModuleFunctions returned %d", bRetVal);
 }
 
-// The flags of LoadLibraryEx that load a DLL only to read it, so it has no import table of its own to patch, and its handle isn't the module's address
+// With these, LoadLibraryEx loads a DLL only to read it: it has no import table of its own to patch, and its handle isn't the module's address
 static const DWORD dwLoadAsDataFlags = LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE;
 
-// Functions that replace LoadLibraryA, LoadLibraryW, LoadLibraryExA and LoadLibraryExW. Every DLL loaded by the game or one of the plugins has to be patched. The last error is kept as the real function left it.
+// Every DLL the game or a plugin loads has to be patched. The last error is kept as the real function left it.
 HMODULE WINAPI PatchLoadLibraryA(IN LPCSTR lpFileName)
 {
 	QDebugWriteEntry("PatchLoadLibraryA(\"%s\")", lpFileName);
@@ -290,7 +287,7 @@ HMODULE WINAPI PatchLoadLibraryExW(IN LPCWSTR lpFileName, HANDLE hFile, IN DWORD
 	return hModule;
 }
 
-// Hook for GetProcAddress. This is yet another vertex of our polygon of "sandboxing" of the host process. We've already patched the import tables of all the modules we've found in the process. Now we need to make sure that calls to GetProcAddress (the other way of getting the address of a function) suffer the same fate for the functions we need to hook.
+// The other way to get a function's address than an import table, which has to give our hooks too
 FARPROC WINAPI PatchGetProcAddress(IN HMODULE hModule, IN LPCSTR lpProcName)
 {
 	// lpProcName may be a name or an ordinal, which the real GetProcAddress tells apart, and everything below goes by the function it finds

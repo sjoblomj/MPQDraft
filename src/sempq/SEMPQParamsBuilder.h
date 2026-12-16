@@ -30,7 +30,6 @@ enum class SEMPQTargetMode {
     CustomTarget     // By its path
 };
 
-// The SEMPQ's own settings
 struct SEMPQBasicSettings {
     std::string sempqName;
     std::string mpqPath;

@@ -11,7 +11,7 @@
 #include <assert.h>
 #include <string.h>
 
-// Global variables set up by QDebugOpenLogFileFn. The open and close functions aren't really thread safe, although QDebugWriteEntryFn is.
+// Opening and closing a log isn't thread safe. Writing to it is.
 char g_szAppName[MAX_PATH + 1];
 char g_szLogFileName[MAX_PATH + 1];
 
@@ -55,7 +55,6 @@ BOOL WINAPI QDebugOpenLogFile(LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dwBu
 
 BOOL WINAPI QDebugOpenLogFileFn(LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dwBufferLen)
 {
-	// Get the temporary file path, which ends in a backslash
 	char szTempDirPath[MAX_PATH + 1];
 	DWORD nTempDirLength = GetTempPathA(sizeof(szTempDirPath), szTempDirPath);
 	if (!nTempDirLength || nTempDirLength >= sizeof(szTempDirPath))
@@ -71,7 +70,6 @@ BOOL WINAPI QDebugOpenLogFileIn(LPCSTR lpszFolder, LPCSTR lpszAppName, LPSTR lps
 	if (!lpszFolder || !lpszFolder[0] || g_hLogFile != INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	// Build the filename to use for the log file from the app name, the date, and the time
 	char szFileName[MAX_PATH + 1];
 	SYSTEMTIME time;
 
@@ -82,19 +80,17 @@ BOOL WINAPI QDebugOpenLogFileIn(LPCSTR lpszFolder, LPCSTR lpszAppName, LPSTR lps
 	if (nLength < 0 || nLength >= MAX_PATH)
 		return FALSE;
 
-	// Create the file
 	// Readable while it's open, as it's wanted most while the game runs or hangs
 	HANDLE hLogFile = CreateFileA(szFileName, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
 	if (hLogFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	// Set up the global variables. Both fit, as the file name holds the app name.
+	// Both fit, as the file name holds the app name
 	strcpy(g_szAppName, lpszAppName);
 	strcpy(g_szLogFileName, szFileName);
 
 	g_hLogFile = hLogFile;
 
-	// If the caller wants it, copy the filename
 	if (lpszFileName && dwBufferLen)
 	{
 		strncpy(lpszFileName, szFileName, dwBufferLen);
@@ -106,11 +102,9 @@ BOOL WINAPI QDebugOpenLogFileIn(LPCSTR lpszFolder, LPCSTR lpszAppName, LPSTR lps
 
 BOOL WINAPI QDebugCloseLogFileFn()
 {
-	// Fail quietly if a log file isn't open
 	if (g_hLogFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	// Close the log file and clear the global variable
 	CloseHandle(g_hLogFile);
 
 	g_hLogFile = INVALID_HANDLE_VALUE;
@@ -120,7 +114,6 @@ BOOL WINAPI QDebugCloseLogFileFn()
 
 BOOL WINAPI QDebugCloseDeleteLogFileFn()
 {
-	// Everything the same as with QDebugCloseLogFileFn, except...
 	if (g_hLogFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
@@ -130,7 +123,6 @@ BOOL WINAPI QDebugCloseDeleteLogFileFn()
 
 	g_hLogFile = INVALID_HANDLE_VALUE;
 
-	// Delete the log file
 	DeleteFileA(g_szLogFileName);
 
 	return TRUE;
@@ -140,17 +132,14 @@ BOOL __cdecl QDebugWriteEntryFn(LPCSTR lpszFormat, va_list params)
 {
 	assert(lpszFormat);
 
-	// Don't rock the boat if opening the log file failed
 	if (g_hLogFile == INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	// We're going to create a log file entry of the form "[time] @[thread]: [user data]", followed by a line break
-	// We're going to use something of a trick to make this operation thread-safe, where otherwise it wouldn't be (if you called WriteFile multiple times): we're going to form the entire log entry at once, and then write it with a single call to WriteFile. WriteFile is executed atomically, so we're guaranteed to not have conflicts with other threads. It's still possible, however, that the order the entries are written could shift a bit, if a thread gets stalled in between this function being called and WriteLine being called, but there's nothing we can do about that.
+	// "[time] @[thread]: [text]", written with a single WriteFile, so that entries from several threads don't mix.
 	// An entry that doesn't fit is cut short, leaving room for the line break.
 	char szLogBuffer[4096];
 	const int nTextRoom = (int)sizeof(szLogBuffer) - 2;
 
-	// Create the stamp
 	SYSTEMTIME time;
 	GetLocalTime(&time);
 
@@ -158,7 +147,6 @@ BOOL __cdecl QDebugWriteEntryFn(LPCSTR lpszFormat, va_list params)
 	if (nLength < 0)
 		return FALSE;
 
-	// Add on the log data
 	int nDataLength = vsnprintf(&szLogBuffer[nLength], nTextRoom - nLength, lpszFormat, params);
 	if (nDataLength < 0)
 		return FALSE;
@@ -169,7 +157,6 @@ BOOL __cdecl QDebugWriteEntryFn(LPCSTR lpszFormat, va_list params)
 	memcpy(&szLogBuffer[nLength], "\r\n", 2);
 	DWORD dwStringOffset = nLength + 2;
 
-	// And write it
 	DWORD dwBytesWritten;
 
 	return WriteFile(g_hLogFile, szLogBuffer, dwStringOffset, &dwBytesWritten, NULL);

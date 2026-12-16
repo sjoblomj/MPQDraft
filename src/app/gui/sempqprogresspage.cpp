@@ -1,7 +1,3 @@
-/*
-    SEMPQProgressPage - The SEMPQ wizard's last page, which makes the SEMPQ on a thread of its own
-*/
-
 #include "app/gui/sempqprogresspage.h"
 #include "app/gui/helpers/ansitext.h"
 #include "sempq/SEMPQCreator.h"
@@ -15,9 +11,6 @@
 #include <QTimer>
 
 
-//=============================================================================
-// Page 4: Progress Page
-//=============================================================================
 SEMPQProgressPage::SEMPQProgressPage(QWidget *parent)
     : QWizardPage(parent)
     , creationComplete(false)
@@ -27,13 +20,12 @@ SEMPQProgressPage::SEMPQProgressPage(QWidget *parent)
     setTitle(tr("Creating SEMPQ"));
     setSubTitle(tr("Please wait while your SEMPQ file is being created..."));
 
-    // This is a final page - hide Back button, show only Cancel
+    // Without a Back button, as the page can't be gone back from
     setFinalPage(true);
 
     QVBoxLayout *layout = new QVBoxLayout(this);
     layout->setSpacing(20);
 
-    // Status label - will show "Writing to file <path>"
     statusLabel = new QLabel("", this);
     statusLabel->setObjectName("statusLabel");
     statusLabel->setWordWrap(true);
@@ -42,14 +34,12 @@ SEMPQProgressPage::SEMPQProgressPage(QWidget *parent)
     statusLabel->setFont(statusFont);
     layout->addWidget(statusLabel);
 
-    // Progress bar
     progressBar = new QProgressBar(this);
     progressBar->setRange(0, 100);
     progressBar->setValue(0);
     progressBar->setTextVisible(false);
     layout->addWidget(progressBar);
 
-    // Percentage label
     percentLabel = new QLabel("0%", this);
     percentLabel->setAlignment(Qt::AlignCenter);
     QFont percentFont = percentLabel->font();
@@ -58,18 +48,16 @@ SEMPQProgressPage::SEMPQProgressPage(QWidget *parent)
     percentLabel->setFont(percentFont);
     layout->addWidget(percentLabel);
 
-    // Progress log
     progressLog = new QTextEdit(this);
     progressLog->setObjectName("progressLog");
     progressLog->setReadOnly(true);
     progressLog->setMinimumHeight(200);
     progressLog->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    layout->addWidget(progressLog, 1);  // stretch factor 1 to expand
+    layout->addWidget(progressLog, 1);
 }
 
 SEMPQProgressPage::~SEMPQProgressPage()
 {
-    // Make sure worker thread is stopped and cleaned up
     if (worker) {
         worker->requestCancellation();
         worker->wait();
@@ -80,8 +68,7 @@ SEMPQProgressPage::~SEMPQProgressPage()
 
 void SEMPQProgressPage::cleanupPage()
 {
-    // Called when the user goes back or cancels the wizard.
-    // Stop the worker thread if it's running
+    // The user went back or cancelled
     if (worker) {
         worker->requestCancellation();
         worker->wait();
@@ -94,9 +81,8 @@ void SEMPQProgressPage::cleanupPage()
 
 void SEMPQProgressPage::initializePage()
 {
-    // Reset state
     creationComplete = false;
-    hasMPQ = true;  // Default to true, will be updated below
+    hasMPQ = true;
 
     progressBar ->setValue(0);
     percentLabel->setText("0%");
@@ -109,7 +95,7 @@ void SEMPQProgressPage::initializePage()
     pluginNames = shown.pluginNames;
     hasMPQ = shown.hasMPQ;
 
-    // Initialize the progress log with all steps in the "not started" state
+    // With no step started
     rebuildProgressLog(0);
 
     // The SEMPQ's icon as the page's logo, or StarDraft's if it has none or it can't be read
@@ -126,7 +112,7 @@ void SEMPQProgressPage::initializePage()
 
     statusLabel->setText(tr("Writing to file: %1").arg(shown.outputPath));
 
-    // Start creation in the next event loop iteration
+    // Once the page is shown
     QTimer::singleShot(100, this, &SEMPQProgressPage::startCreation);
 }
 
@@ -137,7 +123,6 @@ bool SEMPQProgressPage::isComplete() const
 
 void SEMPQProgressPage::startCreation()
 {
-    // Clean up any existing worker
     if (worker) {
         worker->requestCancellation();
         worker->wait();
@@ -154,10 +139,8 @@ void SEMPQProgressPage::startCreation()
         return;
     }
 
-    // Create and start the worker thread
     worker = new SEMPQCreationWorker(params, this);
 
-    // Connect signals
     connect(worker, &SEMPQCreationWorker::progressUpdate,   this, &SEMPQProgressPage::onProgressUpdate);
     connect(worker, &SEMPQCreationWorker::creationComplete, this, &SEMPQProgressPage::onCreationComplete);
 
@@ -169,37 +152,33 @@ void SEMPQProgressPage::startCreation()
 void SEMPQProgressPage::rebuildProgressLog(int progress)
 {
     QString html;
-    QString doneIcon    = "[X]";    // Completed
-    QString activeIcon  = "[>]";    // In progress
-    QString pendingIcon = "[ ]";    // Not started
+    QString doneIcon    = "[X]";
+    QString activeIcon  = "[>]";
+    QString pendingIcon = "[ ]";
 
-    // Step 1: Writing Executable Code
-    if (progress >= SEMPQCreator::WRITE_PLUGINS_INITIAL_PROGRESS) { // Done
+    if (progress >= SEMPQCreator::WRITE_PLUGINS_INITIAL_PROGRESS) {
         html += QString("<span style='font-weight: bold; color: green;'>%1 %2</span><br>").arg(doneIcon, tr("Writing Executable Code"));
-    } else if (progress >= SEMPQCreator::WRITE_STUB_INITIAL_PROGRESS) { // In progress
+    } else if (progress >= SEMPQCreator::WRITE_STUB_INITIAL_PROGRESS) {
         html += QString("<span style='font-style: italic; color: blue;'>%1 %2</span><br>").arg(activeIcon, tr("Writing Executable Code"));
-    } else { // Not started
+    } else {
         html += QString("<span style='color: gray;'>%1 %2</span><br>").arg(pendingIcon, tr("Writing Executable Code"));
     }
 
-    // Step 2: Writing Plugins
     int pluginCount = pluginNames.size();
     QString pluginStepLabel = tr("Writing %1 Plugin(s)", "", pluginCount).arg(pluginCount);
 
-    if (progress >= SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS) { // Done
+    if (progress >= SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS) {
         html += QString("<span style='font-weight: bold; color: green;'>%1 %2</span><br>").arg(doneIcon, pluginStepLabel);
-    } else if (progress >= SEMPQCreator::WRITE_PLUGINS_INITIAL_PROGRESS) { // In progress
+    } else if (progress >= SEMPQCreator::WRITE_PLUGINS_INITIAL_PROGRESS) {
         html += QString("<span style='font-style: italic; color: blue;'>%1 %2</span><br>").arg(activeIcon, pluginStepLabel);
-    } else { // Not started
+    } else {
         html += QString("<span style='color: gray;'>%1 %2</span><br>").arg(pendingIcon, pluginStepLabel);
     }
 
-    // Individual plugins
     for (int i = 0; i < pluginNames.size(); i++) {
         QString pluginName = pluginNames[i];
 
-        // Calculate progress for this plugin
-        // Plugins span from WRITE_PLUGINS_INITIAL_PROGRESS to WRITE_MPQ_INITIAL_PROGRESS
+        // The plugins share the progress between them evenly
         double pluginProgressRange = (double)SEMPQCreator::WRITE_PLUGINS_PROGRESS_SIZE / pluginNames.size();
         double pluginStartProgress = SEMPQCreator::WRITE_PLUGINS_INITIAL_PROGRESS + (i * pluginProgressRange);
         double pluginEndProgress   = pluginStartProgress + pluginProgressRange;
@@ -216,20 +195,18 @@ void SEMPQProgressPage::rebuildProgressLog(int progress)
         }
     }
 
-    // Step 3: Writing MPQ Data (or skipping if no MPQ)
     if (hasMPQ) {
-        if (progress >= SEMPQCreator::WRITE_FINISHED) { // Done
+        if (progress >= SEMPQCreator::WRITE_FINISHED) {
             html += QString("<span style='font-weight: bold; color: green;'>%1 %2</span><br>").arg(doneIcon, tr("Writing MPQ Data"));
-        } else if (progress >= SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS) { // In progress
+        } else if (progress >= SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS) {
             html += QString("<span style='font-style: italic; color: blue;'>%1 %2</span><br>").arg(activeIcon, tr("Writing MPQ Data"));
-        } else { // Not started
+        } else {
             html += QString("<span style='color: gray;'>%1 %2</span><br>").arg(pendingIcon, tr("Writing MPQ Data"));
         }
     } else {
-        // No MPQ specified - show as skipped
-        if (progress >= SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS) { // Done (skipped)
+        if (progress >= SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS) {
             html += QString("<span style='font-weight: bold; color: gray;'>%1 %2</span><br>").arg(doneIcon, tr("No MPQ Data (plugins only)"));
-        } else { // Not started
+        } else {
             html += QString("<span style='color: gray;'>%1 %2</span><br>").arg(pendingIcon, tr("No MPQ Data (plugins only)"));
         }
     }
@@ -242,7 +219,6 @@ void SEMPQProgressPage::onProgressUpdate(int progress, const QString& /*statusTe
     progressBar ->setValue(progress);
     percentLabel->setText(QString("%1%").arg(progress));
 
-    // Update window title with percentage
     wizard()->setWindowTitle(tr("MPQDraft SEMPQ Wizard [%1%]").arg(progress));
 
     // The log only shows which steps are done, so it's redrawn only when that can have changed
@@ -256,10 +232,9 @@ void SEMPQProgressPage::onCreationComplete(bool success, const QString& message)
 {
     creationComplete = true;
 
-    // Restore window title (i.e. remove percentage)
+    // Without the percentage
     wizard()->setWindowTitle(tr("MPQDraft SEMPQ Wizard"));
 
-    // Wait for worker thread to finish and clean up
     if (worker) {
         worker->wait();
         delete worker;
@@ -270,50 +245,37 @@ void SEMPQProgressPage::onCreationComplete(bool success, const QString& message)
         percentLabel->setText("100%");
         progressBar ->setValue(SEMPQCreator::WRITE_FINISHED);
 
-        // Add "Finished" to the progress log
         QString html = progressLog->toHtml();
         html += QString("<span style='font-weight: bold; color: green;'>[X] %1</span>").arg(tr("Finished - SEMPQ created successfully"));
         progressLog->setHtml(html);
 
-        // Show the Finish button instead of Cancel
         QList<QWizard::WizardButton> layout;
         layout << QWizard::Stretch << QWizard::FinishButton;
         wizard()->setButtonLayout(layout);
 
-        // Enable the Finish button
         wizard()->button(QWizard::FinishButton)->setEnabled(true);
 
-        // Set focus on the Finish button
         wizard()->button(QWizard::FinishButton)->setFocus();
 
     } else {
-        // Add "Failed" to the progress log
         QString html = progressLog->toHtml();
         html += QString("<span style='font-weight: bold; color: red;'>[X] %1</span>").arg(tr("Failed to create SEMPQ!"));
         progressLog->setHtml(html);
 
-        // Show the error message
         QMessageBox::critical(this, tr("Error"), message);
 
-        // Show the Finish button to close
         QList<QWizard::WizardButton> layout;
         layout << QWizard::Stretch << QWizard::FinishButton;
         wizard()->setButtonLayout(layout);
 
-        // Enable the Finish button
         wizard()->button(QWizard::FinishButton)->setEnabled(true);
 
-        // Set focus on the Finish button
         wizard()->button(QWizard::FinishButton)->setFocus();
     }
 
-    // Signal that the page is complete so the Finish button works
     emit completeChanged();
 }
 
-//=============================================================================
-// SEMPQ Creation Worker Thread
-//=============================================================================
 SEMPQCreationWorker::SEMPQCreationWorker(const SEMPQCreationParams &params, QObject *parent)
     : QThread(parent)
     , params(params)
@@ -328,12 +290,10 @@ void SEMPQCreationWorker::requestCancellation()
 
 void SEMPQCreationWorker::run()
 {
-    // Create the progress callback (converts std::string to QString)
     auto progressCallback = [this](int progress, const std::string& statusText) {
         emit progressUpdate(progress, fromAnsi(statusText));
     };
 
-    // Create the cancellation check
     auto cancellationCheck = [this]() -> bool {
         return cancelRequested.load();
     };

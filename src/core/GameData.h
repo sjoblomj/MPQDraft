@@ -4,25 +4,24 @@
 #include <string>
 #include <vector>
 
-// Structure for a game component (executable)
 struct GameComponent {
-    std::string componentName;      // Display name (e.g., "Starcraft", "Campaign Editor")
-    std::string fileName;           // File to launch (e.g., "Starcraft.exe")
-    std::string targetFileName;     // Patch target filename (e.g., "Starcraft.exe")
-    int shuntCount;                 // Shunt count for patching
-    std::string iconName;           // The icon's name, such as "blizzard/Starcraft", which the GUI has (see gamedata_qt.h)
-    bool extendedRedir;             // MPQD_EXTENDED_REDIR flag
-    unsigned int flags;             // Additional flags
-    std::vector<std::string> aliases;  // Aliases for this component
+    std::string componentName;
+    std::string fileName;           // Such as "Starcraft.exe"
+    std::string targetFileName;     // The program to patch, which the one started may start
+    int shuntCount;
+    std::string iconName;           // Such as "blizzard/Starcraft", which the GUI has (see gamedata_qt.h)
+    bool extendedRedir;             // MPQD_EXTENDED_REDIR
+    unsigned int flags;
+    std::vector<std::string> aliases;
 };
 
 // Structure for a supported game
 struct SupportedGame {
-    std::string gameName;           // Display name (e.g., "Starcraft")
-    std::string registryKey;        // Registry key for install path
-    std::string registryValue;      // Registry value name
+    std::string gameName;
+    std::string registryKey;
+    std::string registryValue;
     std::string iconName;           // The game's icon, named as a component's is
-    std::vector<GameComponent> components;  // List of components
+    std::vector<GameComponent> components;
 };
 
 // The supported games, built once and never changed, so the references and

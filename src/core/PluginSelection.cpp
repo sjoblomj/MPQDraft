@@ -248,19 +248,16 @@ PluginManager::ValidationResult PluginManager::validateSelection(
     std::map<uint32_t, const PluginInfo*> byNumber;
     std::map<std::string, const PluginInfo*> byID;
 
-    // Count selected plugins and modules
     for (const std::string &path : selectedPaths) {
         auto it = loadedPlugins.find(path);
         if (it == loadedPlugins.end()) {
-            continue;  // Plugin not loaded, skip
+            continue;
         }
 
         result.selectedCount++;
 
-        // The limit is on the plugins' modules besides their DLLs, which MAX_MPQDRAFT_PLUGINS limits,
-        // and besides the modules MPQDraft makes for their settings
-        // Get the plugin info to count auxiliary modules. This loads a
-        // new-style plugin, if it isn't already and loadPlugins is set.
+        // MAX_AUXILIARY_MODULES is for the plugins' modules besides their DLLs and
+        // the modules MPQDraft makes for their settings
         PluginInfo *info = it->second.get();
         if ((loadPlugins || info->pPlugin) && !ensureLoaded(info) && result.valid) {
             result.valid = false;
@@ -289,7 +286,6 @@ PluginManager::ValidationResult PluginManager::validateSelection(
         byNumber[info->dwPluginID] = info;
     }
 
-    // Check limits
     if (!result.valid) {
         // Two plugins with the same number, as set above
     } else if (result.selectedCount > MAX_MPQDRAFT_PLUGINS) {

@@ -11,7 +11,6 @@
 #include "common/QDebug.h"
 #include "dll/MPQDraftDLL.h"
 
-// Trivial constructor and destructor
 CPluginServer::CPluginServer()
 {
 	m_bReady = FALSE;
@@ -31,7 +30,6 @@ BOOL CPluginServer::SetModules(IN MPQDRAFTPLUGINMODULE *pModules, IN DWORD nModu
 	m_nModules = nModules;
 	m_pModules = pModules;
 
-	// For debugging, list all modules present
 	for (DWORD iCurModule = 0; iCurModule < m_nModules; iCurModule++)
 		QDebugWriteEntry("CPluginServer(%p)::SetModules : Module slot %lu has plugin ID 0x%lX, module ID 0x%lX, filename \"%s\"", 
 			this, iCurModule, m_pModules[iCurModule].dwComponentID, m_pModules[iCurModule].dwModuleID, m_pModules[iCurModule].szModuleFileName);
@@ -41,7 +39,7 @@ BOOL CPluginServer::SetModules(IN MPQDRAFTPLUGINMODULE *pModules, IN DWORD nModu
 	return TRUE;
 }
 
-// Assumes that the buffer pointed to by lpszFileName is large enough to hold the file name
+// lpszFileName has to have room for any path
 BOOL CPluginServer::GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OUT LPSTR lpszFileName)
 {
 	QDebugWriteEntry("CPluginServer(%p)::GetPluginModule(0x%lX, 0x%lX, %p)", this, dwPluginID, dwModuleID, lpszFileName);
@@ -52,7 +50,6 @@ BOOL CPluginServer::GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OU
 	if (!m_bReady)
 		return FALSE;
 
-	// Linear search. This could easily be replaced with a hash table, but I didn't really envision the table of modules being so large that linear search would be significant.
 	for (DWORD iCurModule = 0; iCurModule < m_nModules; iCurModule++)
 	{
 		if ((m_pModules[iCurModule].dwComponentID == dwPluginID) &&

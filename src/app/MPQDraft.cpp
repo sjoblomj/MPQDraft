@@ -6,12 +6,8 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// MPQDraft.cpp : Main entry point for MPQDraft
-//
-// This file contains the main entry point that dispatches to either:
-// - CLI mode (when command line arguments are provided)
-// - GUI mode (when no arguments are provided), unless MPQDraft is built
-//   without Qt, with MPQDRAFT_NO_GUI
+// MPQDraft.cpp : Starts the command line if there's a command or an option, or
+// else the GUI, unless MPQDraft is built without Qt, with MPQDRAFT_NO_GUI
 
 #include <windows.h>
 #include <shellapi.h>
@@ -26,22 +22,18 @@
 #include "app/gui/main_gui.h"
 #endif
 
-/////////////////////////////////////////////////////////////////////////////
-// Convert Windows command line to argc/argv format
-// Uses CommandLineToArgvW for proper handling of quotes and escapes
+// The command line as argc and argv, in UTF-8
 
 static void getArgcArgv(int& argc, std::vector<std::string>& argStorage, std::vector<char*>& argv)
 {
-	// Get the full command line (including program name)
 	LPWSTR cmdLine = GetCommandLineW();
 
-	// Parse into wide string array
 	int wargc = 0;
 	LPWSTR* wargv = CommandLineToArgvW(cmdLine, &wargc);
 
 	if (wargv == nullptr)
 	{
-		// Fallback: just program name
+		// Then just the program's name
 		argc = 1;
 		argStorage.push_back("MPQDraft");
 		argv.push_back(&argStorage[0][0]);
@@ -49,18 +41,16 @@ static void getArgcArgv(int& argc, std::vector<std::string>& argStorage, std::ve
 		return;
 	}
 
-	// Convert wide strings to UTF-8
 	argc = wargc;
 	argStorage.reserve(wargc);
 	argv.reserve(wargc + 1);
 
 	for (int i = 0; i < wargc; i++)
 	{
-		// Get required buffer size
 		int size = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, nullptr, 0, nullptr, nullptr);
 		if (size > 0)
 		{
-			std::string arg(size - 1, '\0');  // size includes null terminator
+			std::string arg(size - 1, '\0');
 			WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, &arg[0], size, nullptr, nullptr);
 			argStorage.push_back(std::move(arg));
 		}
@@ -70,7 +60,6 @@ static void getArgcArgv(int& argc, std::vector<std::string>& argStorage, std::ve
 		}
 	}
 
-	// Build argv array pointing to the strings
 	for (auto& arg : argStorage)
 	{
 		argv.push_back(&arg[0]);
@@ -80,9 +69,6 @@ static void getArgcArgv(int& argc, std::vector<std::string>& argStorage, std::ve
 	LocalFree(wargv);
 }
 
-/////////////////////////////////////////////////////////////////////////////
-// Main entry point
-
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
 {
 	(void)hInstance;
@@ -90,12 +76,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	(void)lpCmdLine;
 	(void)nCmdShow;
 
-	// Initialize QResource system (needed for both CLI and GUI)
 	QResourceInitialize();
 	// Such as the patcher DLL, if a program the game started was still running when an earlier run ended
 	DeleteLeftoverTemporaryFiles();
 
-	// Convert command line to argc/argv
 	int argc;
 	std::vector<std::string> argStorage;
 	std::vector<char*> argv;
@@ -103,11 +87,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	int result;
 
-	// Only a command or an option means the command line. Anything else, such
-	// as a file dropped on the exe, opens the GUI.
+	// Anything else, such as a file dropped on the exe, opens the GUI
 	if (CommandParser::IsCommandLine(argc, argv.data()))
 	{
-		// CLI mode - run command line interface, with its output in the terminal it was started from
+		// Its output goes to the terminal it was started from
 		attachToParentConsole();
 		result = runCli(argc, argv.data());
 		detachFromParentConsole(result);
@@ -121,12 +104,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 		result = 1;
 		detachFromParentConsole(result);
 #else
-		// GUI mode - run Qt GUI
 		result = runQtGui(argc, argv.data());
 #endif
 	}
 
-	// Clean up
 	DeleteTemporaryFiles();
 	QResourceDestroy();
 

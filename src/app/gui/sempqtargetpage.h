@@ -1,6 +1,5 @@
-/*
-    SEMPQTargetPage - The SEMPQ wizard's program to patch, and how the SEMPQ finds it
-*/
+// sempqtargetpage.h : The SEMPQ wizard's program to patch, and how the SEMPQ
+// finds it
 
 #ifndef SEMPQTARGETPAGE_H
 #define SEMPQTARGETPAGE_H
@@ -16,9 +15,6 @@
 #include "sempq/SEMPQParamsBuilder.h"
 #include "app/gui/helpers/patchoptionswidget.h"
 
-//=============================================================================
-// Page 2: Select Target Program
-//=============================================================================
 class SEMPQTargetPage : public QWizardPage
 {
     Q_OBJECT
@@ -29,13 +25,10 @@ public:
 
     explicit SEMPQTargetPage(QWidget *parent = nullptr);
 
-    // Returns all target settings as a single struct
     SEMPQTargetSettings getTargetSettings() const;
 
-    // Returns the command line parameters
     QString getParameters() const;
 
-    // Override to validate page completion
     bool isComplete() const override;
     void initializePage() override;
     void cleanupPage() override;
@@ -54,7 +47,6 @@ private slots:
     void onPasteTargetFileClicked();
 
 private:
-    // The constructor's parts: each tab
     QWidget *createSupportedGamesTab();
     QWidget *createCustomRegistryTab();
     QWidget *createCustomTargetTab();
@@ -70,11 +62,9 @@ private:
 
     QTabWidget *tabWidget;
 
-    // Supported Games tab (Mode 1)
     QListWidget *gameList;
     const GameComponent *selectedComponent;
 
-    // Custom Registry tab (Mode 2)
     QLineEdit *customRegKeyEdit;
     QLineEdit *customRegValueEdit;
     QLineEdit *customRegExeEdit;
@@ -82,7 +72,6 @@ private:
     QCheckBox *customRegIsFullPathCheckbox;
     PatchOptionsWidget *customRegOptions;
 
-    // Paste buttons for Custom Registry
     QPushButton *pasteRegKeyButton;
     QPushButton *pasteRegValueButton;
     QPushButton *pasteExeFileButton;
@@ -91,13 +80,12 @@ private:
     // The value the reference game has for whether the registry has the full path
     QLabel *isFullPathRefLabel;
 
-    // Custom Target tab (Mode 3)
     QLineEdit *customPathEdit;
     QPushButton *browseButton;
     QLabel *warningLabel;
     PatchOptionsWidget *customTargetOptions;
 
-    // Track whether to warn about extended redir changes
+    // Whether changing a game's extended redirection still has to be warned about
     bool warnOnExtendedRedirChange;
 };
 

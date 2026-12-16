@@ -75,8 +75,8 @@ public:
 	COldStylePlugin(IMPQDraftPlugin *pPlugin, DWORD dwWhere, IMPQDraftServer *lpServer)
 		: m_pPlugin(pPlugin), m_lpServer(lpServer)
 	{
-		// In 2009, the game only called InitializePlugin, and nothing there needs the
-		// number or name. A plugin could depend on being asked only outside the game.
+		// Not asked in the game, where nothing needs them, and where 2009's
+		// MPQDraft didn't either, which a plugin could depend on
 		if (dwWhere == MPQDRAFT_HOST_GAME)
 			return;
 
@@ -133,15 +133,15 @@ public:
 		if (nPromised > MAX_AUXILIARY_MODULES)
 			return false;
 
-		// The interface doesn't tell plugins how much room there is. Always having room for the
-		// most modules allowed gives a plugin that returns more than it promised the best chance
-		// of being caught below, rather than overflowing the buffer.
+		// The interface doesn't tell plugins how much room there is, so there's always room for the
+		// most modules allowed: a plugin that returns more than it promised is then likely caught
+		// below, rather than overflowing the buffer
 		std::vector<MPQDRAFTPLUGINMODULE> buffer(MAX_AUXILIARY_MODULES);
 		DWORD nReturned = nPromised;
 		if (!m_pPlugin->GetModules(buffer.data(), &nReturned) || nReturned > nPromised)
 			return false;
 
-		// Only the plugin's own file is run in the game. The interface says plugins must leave bExecute FALSE, and one that doesn't set it would have a data file loaded as a plugin, which closes the game.
+		// Only the plugin's own file is run in the game. A data file marked to execute would be loaded as a plugin, which closes the game.
 		for (DWORD i = 0; i < nReturned; i++)
 		{
 			buffer[i].dwComponentID = m_dwID;
@@ -209,7 +209,7 @@ public:
 		return false;
 	}
 
-	// New-style plugins will describe their settings as data instead
+	// New-style plugins describe their settings instead, which MPQDraft shows
 	virtual bool Configure(HWND)
 	{
 		return true;

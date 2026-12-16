@@ -15,9 +15,8 @@
 
 #include <string>
 
-// What the user is told when the patch fails. Each is the reason alone, as it's
-// shown once the game has ended by whoever started it. Paths are given and
-// returned as they are, and the texts are otherwise plain English.
+// Each is the reason alone, in plain English. Paths are given and returned as
+// they are.
 
 // An error as Windows describes it, with its code: "<text> (error <code>)", or
 // "Error <code>" if Windows has no text for it. The text is trimmed, as Windows

@@ -33,7 +33,6 @@ QuickLaunchDialog::QuickLaunchDialog(const AppSettings::QuickLaunch &launch, QWi
     layout->addWidget(explanation);
     layout->addSpacing(10);
 
-    // The icon, beside both fields
     QHBoxLayout *content = new QHBoxLayout();
     iconLabel = new QLabel(this);
     iconLabel->setFixedSize(ICON_SIZE, ICON_SIZE);

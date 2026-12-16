@@ -13,7 +13,7 @@
 
 using namespace std;
 
-// Everything this file reads from a module goes through these functions. A module's tables may run into memory that can't be read: a packer may protect them, or another thread may unload the module. Reading through ReadProcessMemory makes that a failed call instead of an access violation, under any compiler. The original release caught the access violation with SEH, which only MSVC supports.
+// Everything this file reads from a module goes through these functions. A module's tables may run into memory that can't be read: a packer may protect them, or another thread may unload the module. Reading through ReadProcessMemory makes that a failed call instead of an access violation, as GCC has no __try to catch one with.
 
 // Copies nSize bytes, failing if any of them can't be read
 static BOOL SafeRead(IN LPCVOID lpAddress, OUT LPVOID lpBuffer, IN SIZE_T nSize)
@@ -47,53 +47,43 @@ static BOOL SafeReadString(IN LPCSTR lpszString, OUT LPSTR lpszBuffer, IN SIZE_T
 	return FALSE;
 }
 
-// Get a given data directory entry from an HMODULE. The data directory contains entries for important sections in the module, such as the import and export tables. This requires a bit of parsing of the PE file format - just enough to determine that it's a PE file and find its data directory. Returns ERROR_SUCCESS, ERROR_NOT_FOUND if the module has no such entry, or ERROR_NOACCESS if its headers can't be read.
+// The module's handle is the address of its IMAGE_DOS_HEADER
 DWORD FindDataDirectoryEntry(
-	// The module to find the desired data directory in
 	IN HMODULE hModule,
-	// The index of the desired data directory. See winnt.h for the list.
 	IN DWORD iEntryIndex,
-	// The pointer to the data directory
 	OUT PVOID *lplpDirEntry,
-	// The size of the data directory
 	OUT OPTIONAL LPDWORD lpnEntrySize)
 {
 	assert(hModule);
 	assert(lplpDirEntry);
 
-	// The HMODULE is actually a pointer to the image's IMAGE_DOS_HEADER
 	IMAGE_DOS_HEADER dosHeader;
 	if (!SafeRead(hModule, &dosHeader, sizeof(dosHeader)))
 		return ERROR_NOACCESS;
 
-	// Check if it looks like a DOS header, and pass up the DOS header to
-	// get to the Win32 (PE) header
+	// It leads to the Windows (PE) header
 	if (dosHeader.e_magic != IMAGE_DOS_SIGNATURE
 		|| dosHeader.e_lfanew == 0)
 		return ERROR_NOT_FOUND;
 
-	// The DOS header contains a field that indicates the offset to the
-	// Windows PE header.
 	IMAGE_NT_HEADERS ntHeader;
 	if (!SafeRead((LPBYTE)hModule + dosHeader.e_lfanew, &ntHeader, sizeof(ntHeader)))
 		return ERROR_NOACCESS;
 
-	// Verify that it's the proper file format for this address space
+	// The right format for this address space
 	if (ntHeader.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR_MAGIC)
 		return ERROR_NOT_FOUND;
 
-	// It's possible the directory entry in the table doesn't exist. The table
-	// is variable size, to allow new entries to be created later.
+	// The table of entries is variable in size, so this one needn't be there
 	if (iEntryIndex >= ntHeader.OptionalHeader.NumberOfRvaAndSizes
 		|| iEntryIndex >= IMAGE_NUMBEROF_DIRECTORY_ENTRIES)
 		return ERROR_NOT_FOUND;
 
-	// It's also possible that the entry in the table is empty
+	// Or it may be empty
 	const IMAGE_DATA_DIRECTORY &dirEntry = ntHeader.OptionalHeader.DataDirectory[iEntryIndex];
 	if (!dirEntry.Size || !dirEntry.VirtualAddress)
 		return ERROR_NOT_FOUND;
 
-	// Return the info that is requested
 	*lplpDirEntry = (PVOID)((LPBYTE)hModule + dirEntry.VirtualAddress);
 	if (lpnEntrySize)
 		*lpnEntrySize = dirEntry.Size;
@@ -165,7 +155,6 @@ static DWORD ReplaceThunks(IN FARPROC *pThunk, IN HMODULE hExportModule, IN cons
 
 		for (DWORD i = 0; i < nChunk; i++, iThunkIndex++)
 		{
-			// The table ends with an empty entry
 			if (!buffer[i])
 				return nPatchCount;
 
@@ -190,7 +179,6 @@ typedef DWORD (*IMPORTEDMODULECALLBACK)(void *lpContext, HMODULE hImportedModule
 static DWORD WalkImportTable(IN HMODULE hModule, IN const IMPORTVISITOR &visitor,
 	IN OPTIONAL IMPORTEDMODULECALLBACK lpfnImported, IN OPTIONAL void *lpImportedContext)
 {
-	// Find the import table for the module
 	PIMAGE_IMPORT_DESCRIPTOR pImportDesc;
 	DWORD dwFindResult = FindDataDirectoryEntry(hModule, IMAGE_DIRECTORY_ENTRY_IMPORT, (PVOID *)&pImportDesc, NULL);
 	if (dwFindResult == ERROR_NOT_FOUND)
@@ -198,8 +186,6 @@ static DWORD WalkImportTable(IN HMODULE hModule, IN const IMPORTVISITOR &visitor
 	if (dwFindResult != ERROR_SUCCESS)
 		return (DWORD)-1;
 
-	// The import table entries will be arranged according to the module that
-	// they're imported from.
 	DWORD nPatchCount = 0;
 
 	// The table's size in the header isn't used, as the Windows loader doesn't use it either: it reads up to the empty descriptor. Some linkers and packers give a size that's too small, which would leave modules unpatched.
@@ -209,7 +195,6 @@ static DWORD WalkImportTable(IN HMODULE hModule, IN const IMPORTVISITOR &visitor
 		if (!SafeRead(&pImportDesc[iDescIndex], &importDesc, sizeof(importDesc)))
 			return (DWORD)-1;
 
-		// The table ends with an empty entry
 		if (!importDesc.Name)
 			break;
 
@@ -221,7 +206,7 @@ static DWORD WalkImportTable(IN HMODULE hModule, IN const IMPORTVISITOR &visitor
 		if (!szImportName[0])
 			continue;
 
-		// The reason the module is looked up is that there are many forms its name may appear as in the import table, and we want to catch all of them that refer to the module exporting the function we're going to patch. So I figured why not just call GetModuleHandle on the string in the import table, and let Windows do the comparison for us? It doesn't know some names, such as some API set names, which are then NULL.
+		// The import table may name the exporting module in several ways, so Windows finds out which module it is. It doesn't know some names, such as some API set names, which are then NULL.
 		HMODULE hImportedModule = GetModuleHandleA(szImportName);
 
 		if (lpfnImported && hImportedModule)
@@ -236,11 +221,7 @@ static DWORD WalkImportTable(IN HMODULE hModule, IN const IMPORTVISITOR &visitor
 		if (!importDesc.FirstThunk || !visitor.WantsModule(visitor.lpContext, hImportedModule))
 			continue;
 
-		// There will be a table of straight pointers to each of the functions
-		// imported from the module. Technically these are IMAGE_THUNK_DATA
-		// entries, but for the purpose of maintaining a single code branch for
-		// both 32-bit and 64-bit address spaces, considering it a table of
-		// FARPROCs works much better.
+		// Really IMAGE_THUNK_DATA entries, which are FARPROCs once the module is loaded
 		DWORD nPatchesMade = ReplaceThunks((FARPROC *)((LPBYTE)hModule + importDesc.FirstThunk),
 			hImportedModule, visitor);
 		if (nPatchesMade == (DWORD)-1)
@@ -290,7 +271,7 @@ static BOOL HooksReplace(IN void *lpContext, IN HMODULE hExportModule, IN FARPRO
 		if ((hExportModule && hook.hExportModule != hExportModule) || pfnCurrent != hook.pfnOldFunction)
 			continue;
 
-		// While a module cannot link to the same function in an imported module twice, there are two occasions when we might see the same function address twice: when two or more exports are aliases to the same function, and when something else has already hooked some of the functions. In either case, every entry is replaced, but each only once.
+		// Two entries may hold the same function, if the module exports it under two names, or if something else has hooked some of them. Every entry is replaced, but each only once.
 		*lppfnNew = hook.pfnNewFunction;
 		hook.nPatched++;
 		return TRUE;
@@ -305,16 +286,13 @@ static DWORD PatchImportedModule(IN void *lpContext, IN HMODULE hImportedModule)
 	return PatchImportCore(hImportedModule, *(HOOKWALK *)lpContext);
 }
 
-// Does the actual patching. The public functions merely set up some of the more peculiar parameters to this function before calling it. Also, this function may execute recursively, depending on whether we want to patch the import entries in all modules, or just a specific one. In the case of the former, we expect to have this function called for the EXE itself, and any DLLs that get loaded; this should account for all modules in the process. The modules imported from are patched too, including those exporting the functions: they may import the other hooks' functions. Returns the number of import table entries replaced, or (DWORD)-1 on failure.
+// Does the actual patching, and the modules imported from as well if asked to, including those exporting the functions: they may import the other hooks' functions. Returns the number of import table entries replaced, or (DWORD)-1 on failure.
 static DWORD PatchImportCore(IN HMODULE hHostProgram, IN HOOKWALK &walk)
 {
 	assert(hHostProgram);
 
-	// First we need to make sure we're not getting called to patch a
-	// module we've already done. So check the list of modules already patched.
-	// If we haven't already patched it, add it to the module list and patch it.
 	if (walk.pModules->find(hHostProgram) != walk.pModules->end())
-		return 0;	// Been there, done that
+		return 0;
 
 	try
 	{ walk.pModules->insert(hHostProgram); }
@@ -346,8 +324,6 @@ DWORD WINAPI PatchImportEntries(
 	return PatchImportCore(hHostProgram, walk);
 }
 
-// This is actually just a thin wrapper around PatchImportCore. All it does is
-// get the HMODULE from the exporting module name, and then call PatchImportCore.
 DWORD WINAPI PatchImportEntry(
 	IN HMODULE hHostProgram,
 	IN LPCSTR lpszModuleName,
@@ -366,16 +342,11 @@ DWORD WINAPI PatchImportEntry(
 	if (!SafeReadString(lpszModuleName, szModuleName, sizeof(szModuleName)) || !szModuleName[0])
 		return (DWORD)-1;
 
-	// Look up the module that is being imported from. This seems really weird,
-	// but it was the most reliable way I could think of of checking whether a
-	// module being imported from is equal to a module that we've already
-	// patched, as there can be many file name forms in the import table (or
-	// specified by the caller, for that matter).
+	// As for the import table's own names, whatever form the caller's is in
 	HMODULE hExportModule = GetModuleHandleA(szModuleName);
 	if (!hExportModule)
 		return (DWORD)-1;
 
-	// Do the patching itself
 	IMPORTHOOK hook = { hExportModule, pfnOldFunction, pfnNewFunction, 0 };
 	return PatchImportEntries(hHostProgram, &hook, 1, lpModuleSet, bRecurse);
 }

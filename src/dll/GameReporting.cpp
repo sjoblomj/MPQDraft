@@ -39,11 +39,9 @@ static void WriteGameReport(IN const GameReport &report)
 }
 
 /*
-	Telling why the patch failed. When the patch fails, whoever started the game, which is MPQDraft, its command line or a SEMPQ, has to tell the user why, and for most failures only we know. So we report an error for each, to the file that collects the plugins' reports, under no plugin's name, and it's shown with theirs once the game has ended. The text is English, as we have no translations here.
+	Telling why the patch failed. Whoever started the game, which is MPQDraft, its command line or a SEMPQ, has to tell the user why the patch failed, and for most failures only we know. So we report an error for each, to the file that collects the plugins' reports, under no plugin's name, and it's shown with theirs once the game has ended. The text is English, as we have no translations here. If nothing collects the reports, an error in the game is shown in a window there.
 
-	This goes for failures in the game too, which used to be shown in a window there, with the starter left to guess that something had gone wrong from how soon the game ended. If nothing collects the reports, they still are.
-
-	We also note in the file when the game has been patched, and when a plugin has stopped it; see judgeGameReports. With that, MPQDraftPatchWait can tell a patched game that ended at once from one that was never patched.
+	We also note in the file when the game has been patched, and when a plugin has stopped it (see judgeGameReports), so that MPQDraftPatchWait can tell a patched game that ended at once from one that was never patched.
 */
 
 // Windows' text for an error code, in the system code page, or an empty string if it has none
@@ -103,11 +101,9 @@ void WINAPI Server2Report(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwSeverit
 }
 
 /*
-	Crashes outside the calls we make into plugins. A crash nothing in the game handles reaches the filter Windows calls last, which we set in the game before any of its code runs. We report it like a plugin's crash in a call of ours: under the plugin whose DLL it happened in, if it's one, such as in a plugin's own thread or hook, or else as the game's. The details go to a crash log of their own in the temporary folder, which the report names.
+	Crashes outside the calls we make into plugins. A crash nothing in the game handles reaches the filter Windows calls last, which we set in the game before any of its code runs. We report it under the plugin whose DLL it happened in, if it's one, such as in a plugin's own thread or hook, or else as the game's. The details go to a crash log of their own in the temporary folder, which the report names.
 
-	The filter that was set before ours, if any, is asked first, and can still handle the crash. Otherwise, if something collects the reports, we end the game with the exception as its exit code, as Windows does for a crash, as the report is shown once the game has ended, and a crash window from Windows as well would say the same twice. Under Wine, that window is a debugger that holds the game open. If nothing collects the reports, the crash goes on to Windows, so the user is told of it. A debugger that's attached sees the crash before any of this. A game that sets a filter of its own replaces ours, which leaves crashes to the game, as without MPQDraft.
-
-	Only the game gets the filter, not a launcher or another program it starts, as their crashes aren't the game's.
+	The filter that was set before ours, if any, is asked first, and can still handle the crash. Otherwise, if something collects the reports, we end the game with the exception as its exit code, as a crash window from Windows as well would say the same twice. Under Wine, that window is a debugger that holds the game open. If nothing collects the reports, the crash goes on to Windows. A game that sets a filter of its own replaces ours.
 */
 
 // The name a plugin is reported under: its own, or for old-style plugins, which have none here, its file's
@@ -124,7 +120,7 @@ static std::string PluginReportName(IN DWORD iPlugin)
 	return name;
 }
 
-// Writes the crash log, and returns the report's text: the start given, then the exception, where it happened, as a place in a file if it's in one, as a plugin's author can look that up, and where the log is
+// Writes the crash log, and returns the report's text: the start given, the exception, where it happened, as a place in a file if it's in one, for a plugin's author to look up, and where the log is
 static std::string ReportCrashDetails(IN const std::string &start, IN EXCEPTION_RECORD *lpRecord, IN CONTEXT *lpContext)
 {
 	char szException[32];

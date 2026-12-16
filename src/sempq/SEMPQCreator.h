@@ -6,9 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// SEMPQCreator.h - SEMPQ creation logic
-//
-// This file contains the core logic for creating Self-Executing MPQ (SEMPQ) files.
+// SEMPQCreator.h : Makes SEMPQs (Self-Executing MPQs)
 
 #ifndef SEMPQCREATOR_H
 #define SEMPQCREATOR_H
@@ -21,25 +19,19 @@
 #include <cstdint>
 #include <utility>
 
-// Forward declaration (to avoid including Windows headers)
 struct MPQDRAFTPLUGINMODULE;
 struct StubSettings;
 
-// Progress callback function type
-// Parameters: progress (0-100), status text
+// Takes the progress, from 0 to 100, and what's being done
 using ProgressCallback = std::function<void(int, const std::string&)>;
 
-// Cancellation check function type
-// Returns: true if operation should be cancelled
+// Returns whether to cancel
 using CancellationCheck = std::function<bool()>;
 
-// SEMPQ creation parameters
 struct SEMPQCreationParams
 {
-	// Output file
 	std::string outputPath;
 
-	// SEMPQ settings
 	std::string sempqName;
 	std::string mpqPath;
 	std::string iconPath;
@@ -47,7 +39,6 @@ struct SEMPQCreationParams
 	// The program to start and patch, and how
 	PatchTarget target;
 
-	// Plugins (with full metadata including component/module IDs)
 	std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
 };
 
@@ -103,16 +94,11 @@ struct SEMPQBinaries
 // The two as files, by their paths in the system code page, which are copied
 SEMPQBinaries sempqBinariesFromFiles(const std::string& stubPath, const std::string& patcherDLLPath);
 
-/////////////////////////////////////////////////////////////////////////////
-// SEMPQCreator - SEMPQ creation class
-/////////////////////////////////////////////////////////////////////////////
-
 class SEMPQCreator
 {
 public:
 	explicit SEMPQCreator(SEMPQBinaries sempqBinaries) : binaries(std::move(sempqBinaries)) {}
 
-	// Progress range constants (in %)
 	static constexpr int WRITE_STUB_INITIAL_PROGRESS = 0;
 	static constexpr int WRITE_PLUGINS_INITIAL_PROGRESS = 5;
 	static constexpr int WRITE_PLUGINS_PROGRESS_SIZE = 15;
@@ -125,14 +111,10 @@ public:
 	// The progress, once this many bytes of the MPQ are written
 	static int mpqProgress(uint64_t written, uint64_t size);
 
-	// Main entry point: Create a complete SEMPQ file
-	// Returns true on success, false on failure
 	// The file is written under another name beside outputPath, and only replaces
 	// a file by that name once it's complete, so a failure leaves that file as it
 	// was. Refuses an outputPath that's one of the files the SEMPQ is made from.
-	// Calls progressCallback periodically with progress updates
-	// Calls cancellationCheck periodically to check if operation should be cancelled
-	// Only Windows can; elsewhere, it says so.
+	// Only Windows can make one; elsewhere, it says so.
 	bool createSEMPQ(
 		const SEMPQCreationParams& params,
 		ProgressCallback progressCallback,

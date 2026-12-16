@@ -8,19 +8,10 @@
 
 // AnsiPath.h : A path in the system code page, as Windows' A functions take
 // it, and so the patcher DLL, Storm and old-style plugins. Most of MPQDraft's
-// own text is UTF-8: plugins' descriptions, CoreMessage, what's reported from
-// the game. Both are std::string, told apart by comments and by which
-// conversion is nearest. This type is where ANSI begins: the patch a game is
-// started with (GameLaunch), so the compiler checks the boundary there.
-// Turning it into text for the user, or from what the user typed, is explicit.
-//
-// Storm and old-style plugins need ANSI paths for MPQs and modules; nothing
-// else does. The game's own path, the report file, the temporary folder and
-// the patcher DLL's path could be wide all the way, which would lift the
-// README's restriction for everything but the MPQs and plugin files. That's a
-// large change through the patch context and the injector, worth making if
-// users with names the system code page lacks (where the temporary folder is)
-// turn up.
+// own text is UTF-8, in a std::string too. This type is where ANSI begins: the
+// patch a game is started with (GameLaunch), so the compiler checks the
+// boundary there. Turning it into text for the user, or from what the user
+// typed, is explicit.
 
 #ifndef ANSIPATH_H
 #define ANSIPATH_H
@@ -48,7 +39,6 @@ public:
 		return true;
 	}
 
-	// For the user, or anything else that takes UTF-8
 	std::string toUtf8() const { return ansiToUtf8(m_path); }
 
 	const std::string &str() const { return m_path; }

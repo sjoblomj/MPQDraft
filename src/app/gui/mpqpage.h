@@ -1,6 +1,4 @@
-/*
-    MPQSelectionPage - The patch wizard's page for choosing the MPQs to load
-*/
+// mpqpage.h : The patch wizard's page for choosing the MPQs to load
 
 #ifndef MPQPAGE_H
 #define MPQPAGE_H
@@ -11,9 +9,6 @@
 #include <QLabel>
 #include <functional>
 
-//=============================================================================
-// Page 2: Select MPQ Files
-//=============================================================================
 // The MPQ list, which lets entries be dragged. The page decides where they go,
 // as an MPQ in a folder can only be copied out of it, and a folder can't go in
 // another.

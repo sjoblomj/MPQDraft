@@ -6,16 +6,11 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// main_cli.h : CLI entry point declaration
+// main_cli.h : Runs the command line interface. Returns the program's exit code.
 
 #ifndef MAIN_CLI_H
 #define MAIN_CLI_H
 
-// Entry point for the CLI
-// Called from the main entry point when CLI arguments are provided
-// argc: Number of command line arguments
-// argv: Array of command line argument strings
-// Returns: 0 on success, non-zero on failure
 int runCli(int argc, char** argv);
 
 #endif // MAIN_CLI_H

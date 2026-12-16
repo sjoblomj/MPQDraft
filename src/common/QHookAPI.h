@@ -12,9 +12,7 @@
 #ifndef QHOOKAPI_H
 #define QHOOKAPI_H
 
-// We're going to keep track of all the modules we've patched so that we don't
-// do the same one and its decendants twice. This will significantly speed up
-// recursive patching operations.
+// The modules already patched, so that none is patched twice
 typedef std::set<HMODULE> ModuleSet;
 
 // Finds one of a module's data directory entries, such as its import table
@@ -26,41 +24,21 @@ DWORD FindDataDirectoryEntry(IN HMODULE hModule, IN DWORD iEntryIndex,
 /*
 	* PatchImportEntry *
 
-	Patches a module's import table to redirect one imported function to a
-	version you supply. PatchImportEntry returns the number of patches made, 
-	or -1 on failure.
-
-	The import table is a list of functions a module will call in other 
-	modules, such as the Windows system DLLs. Calls made normally in the source
-	will go through the import table to locate the function in a different
-	module; this import table will be set up by Windows when the module in
-	question is loaded. GetProcAddress, however, does not use the import table.
-	Rather, it goes directly to the module the desired function is in, and 
-	looks at its export table, which lists functions that module makes 
-	available for other modules to import. For this reason, this function will
-	not alter what is returned by GetProcAddress for a function, even if the
-	function had been patched by PatchImportEntry.
+	Replaces a function in a module's import table, which holds the addresses
+	of the functions the module calls in other modules. GetProcAddress doesn't
+	use import tables, so it still gives the function that was replaced.
+	Returns the number of entries replaced, or -1 on failure.
 */
 DWORD WINAPI PatchImportEntry(
-	// The (root) module whose import table is to be patched. If this call is 
-	// recursive, all modules imported by this module or any other module will 
-	// be patched.
+	// The module whose import table is patched
 	IN HMODULE hHostProgram, 
-	// The name of the module which is exporting the function which is being 
-	// replaced in some module(s) import table. May be in any form recognized
-	// by LoadLibrary; e.g. "kernel32", "kernel32.dll", 
-	// "c:\windows\system32\kernel32.dll".
+	// The module that exports the function, in any form GetModuleHandle takes
 	IN LPCSTR lpszModuleName, 
-	// The function which is to be replaced in import tables
 	IN FARPROC pfnOldFunction, 
-	// The function which is to replace the old function in import tables
 	IN FARPROC pfnNewFunction, 
-	// A set of modules that have already been patched. This function will
-	// ignore any modules in this list, and add any not in the list to it.
+	// Modules to leave alone. Those patched are added to it.
 	IN OUT ModuleSet *lpModuleSet,
-	// Whether the function should execute recursively. If TRUE, this function
-	// will be called (also recursively) on any modules imported by the 
-	// specified module to be patched.
+	// Whether the modules it imports, and those they import, are patched too
 	IN OPTIONAL BOOL bRecurse = FALSE
 );
 
@@ -69,11 +47,9 @@ struct IMPORTHOOK
 {
 	// The module exporting the function
 	HMODULE hExportModule;
-	// The function which is to be replaced in import tables
 	FARPROC pfnOldFunction;
-	// The function which is to replace it
 	FARPROC pfnNewFunction;
-	// Set to the number of import table entries replaced for this function
+	// Receives the number of entries replaced for this function
 	DWORD nPatched;
 };
 
@@ -115,10 +91,7 @@ DWORD WINAPI PatchImportTable(IN HMODULE hModule, IN const IMPORTVISITOR *lpVisi
 // and keeping it executable meanwhile if it was. Returns FALSE on failure.
 BOOL WriteImportEntry(IN FARPROC *lpEntry, IN FARPROC pfnNewFunction);
 
-// This version of PatchImportEntry is identical to the previous one, but 
-// allocates the ModuleSet internally. This version should NOT be used when
-// the calling application expects to be able to manage the list of patched
-// modules itself.
+// The same, for a caller that doesn't keep a set of modules
 inline DWORD WINAPI PatchImportEntry(
 	IN HMODULE hHostProgram, 
 	IN LPCSTR lpszModuleName, 

@@ -19,7 +19,7 @@
 // The maximum length of a patch context name
 #define CONTEXT_NAME_LENGTH 48
 
-// The template used to create the name of the patch context based on MPQDraft's process ID
+// With MPQDraft's process ID
 const char szSectionName[] = "MPQDRAFT_%08lx_SECTION";
 // The same with a number added, for when that name is taken
 const char szNumberedSectionName[] = "MPQDRAFT_%08lx_SECTION_%lu";
@@ -42,16 +42,14 @@ BOOL CreatePatchContext(IN const MPQDRAFTPATCHREQUEST &request, IN LPCSTR lpszMP
 		QDebugWriteEntry("CreatePatchContext() : MPQ #%lu: %s", i, request.lplpszMPQs[i]);
 	QDebugWriteEntry("CreatePatchContext() : Patch target: %s", lpszTargetPath);
 
-	// We'll do the easy stuff first: compute the size of the context
 	DWORD dwContextSize = sizeof(MPQDRAFTPATCHCONTEXT) 
 		+ nPatchMPQs * MPQDRAFT_MAX_PATH
 		+ nModules * sizeof(MPQDRAFTPLUGINMODULE);
 
-	// Create the context name. This is a bit of a hack to allow waiting for completion to occur
 	char szContextName[CONTEXT_NAME_LENGTH] = "";
 	sprintf(szContextName, szSectionName, GetCurrentProcessId());
 
-	// Create the context itself. A game keeps its section for as long as it runs, and one from an earlier run, started by a process that had the ID this one has now, still has a section by our name. CreateFileMapping then opens that one. It isn't ours to write to, as the game is still using it, and it may be smaller than what we need, so another name is used.
+	// A game keeps its section for as long as it runs, so one from an earlier run, started by a process that had the ID this one has now, may still have our name. CreateFileMapping then opens that one, which the game is still using and may be too small, so another name is used.
 	context.hContext = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, 
 		PAGE_READWRITE | SEC_COMMIT, 0, dwContextSize, szContextName);
 	for (DWORD nNumber = 2; context.hContext && GetLastError() == ERROR_ALREADY_EXISTS; nNumber++)
@@ -75,15 +73,12 @@ BOOL CreatePatchContext(IN const MPQDRAFTPATCHREQUEST &request, IN LPCSTR lpszMP
 
 	if (context.hContext)
 	{
-		// Map the context so that we can fill it in
 		MPQDRAFTPATCHCONTEXT *pContext = (MPQDRAFTPATCHCONTEXT *)MapViewOfFile(context.hContext, FILE_MAP_WRITE, 0, 0, 0);
 
 		if (pContext)
 		{
-			// Fresh start
 			ZeroMemory(pContext, dwContextSize);
 
-			// Set the basic members of the context
 			pContext->dwSize = dwContextSize;
 			pContext->dwFlags = request.dwFlags;
 
@@ -98,12 +93,10 @@ BOOL CreatePatchContext(IN const MPQDRAFTPATCHREQUEST &request, IN LPCSTR lpszMP
 			CopyText(pContext->szDebugLogFolder, request.lpszDebugLogFolder);
 			strcpy(pContext->szRunningName, szRunningName);
 
-			// Compute offsets for the MPQs and modules from array sizes
 			pContext->dwMPQNamesOffset = sizeof(MPQDRAFTPATCHCONTEXT);
 			pContext->dwModulesOffset = pContext->dwMPQNamesOffset
 				+ nPatchMPQs * MPQDRAFT_MAX_PATH;
 	
-			// Copy the MPQ paths
 			LPSTR lpszMPQPath = (LPSTR)pContext + pContext->dwMPQNamesOffset;
 			for (DWORD iMPQ = 0; iMPQ < nPatchMPQs; iMPQ++, lpszMPQPath += MPQDRAFT_MAX_PATH)
 			{
@@ -111,7 +104,6 @@ BOOL CreatePatchContext(IN const MPQDRAFTPATCHREQUEST &request, IN LPCSTR lpszMP
 				lpszMPQPath[MPQDRAFT_MAX_PATH - 1] = '\0';
 			}
 
-			// Copy the modules
 			MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((UINT_PTR)pContext 
 				+ pContext->dwModulesOffset);
 			for (DWORD iModule = 0; iModule < nModules; iModule++)
@@ -121,7 +113,6 @@ BOOL CreatePatchContext(IN const MPQDRAFTPATCHREQUEST &request, IN LPCSTR lpszMP
 			return TRUE;
 		}
 
-		// Clean up on failure
 		CloseHandle(context.hContext);
 		CloseHandle(context.hRunning);
 		context = OWNPATCHCONTEXT();
@@ -144,8 +135,8 @@ BOOL DuplicatePatchContextInChild(
 	OUT HANDLE &rhChildContext
 )
 {
-	assert(hChildProcess);	// NULL if invalid
-	assert(hCurrentContext);	// NULL if invalid
+	assert(hChildProcess);
+	assert(hCurrentContext);
 
 	return DuplicateHandle(GetCurrentProcess(), hCurrentContext, hChildProcess,
 		&rhChildContext, 0, FALSE, DUPLICATE_SAME_ACCESS);
@@ -160,7 +151,7 @@ static bool EndsWithin(const char (&szText)[nSize])
 
 const MPQDRAFTPATCHCONTEXT *OpenContextHandle(IN HANDLE hContext)
 {
-	assert(hContext);	// NULL if invalid
+	assert(hContext);
 
 	const MPQDRAFTPATCHCONTEXT *lpContext = (const MPQDRAFTPATCHCONTEXT *)MapViewOfFile(hContext, FILE_MAP_READ, 0, 0, 0);
 	if (!lpContext)
@@ -197,11 +188,10 @@ void CloseContext(IN HANDLE hContext, IN const MPQDRAFTPATCHCONTEXT *lpContext)
 
 void WaitForContextClose(IN LPCSTR lpszRunningName)
 {
-	// This is an evil but effective hack to wait for patching completion. We give a HANDLE to the event to every process that's waited for, and these are closed when the process closes. Internally, the objects that HANDLEs refer to are reference-counted, based on the number of open HANDLEs. So we're going to sit here and wait until the reference count reaches 0, at which point we won't be able to open it by its name anymore. It used to be the section's, which every process the game starts holds, so a helper of the game's that ran on after it kept MPQDraft waiting.
+	// An evil but effective hack. Every process that's waited for has a handle to the event, which Windows closes when the process ends, and the event goes with the last of them. So the game has ended once the event can't be opened by its name.
 	HANDLE hRunning = OpenEventA(SYNCHRONIZE, FALSE, lpszRunningName);
 	while (hRunning)
 	{
-		// It's still there. The patch is still going. Close the handle and wait a bit before trying again.
 		CloseHandle(hRunning);
 
 		Sleep(1000);
@@ -209,7 +199,6 @@ void WaitForContextClose(IN LPCSTR lpszRunningName)
 		hRunning = OpenEventA(SYNCHRONIZE, FALSE, lpszRunningName);
 	}
 
-	// It's not there. The patching process is finished.
 }
 
 // Whether the process runs a 64-bit program. On 64-bit Windows, every 32-bit process, as this one, runs under WOW64, and no 64-bit one does.
@@ -236,7 +225,7 @@ BOOL CreateAndPatchProcess(
 	memset(lpProcessInformation, 0, sizeof(*lpProcessInformation));
 	DWORD dwFailedAt = PATCH_FAILED_AT_START;
 
-	// First, create the target process. Use the supplied parameters, but create it suspended so that we can inject into it. If the caller doesn't want it suspended, we'll resume it later.
+	// Suspended, so that we can inject into it. It's resumed below if the caller doesn't want it suspended.
 	if (!CreateProcessA(process.lpszApplicationName, process.lpszCommandLine, process.lpProcessAttributes, process.lpThreadAttributes,
 		process.bInheritHandles, process.dwCreationFlags | CREATE_SUSPENDED, process.lpEnvironment, process.lpszCurrentDirectory,
 		process.lpStartupInfo, lpProcessInformation))
@@ -263,25 +252,22 @@ BOOL CreateAndPatchProcess(
 		dwError = ERROR_BAD_EXE_FORMAT;
 	}
 
-	// Next, inject the context into the process
 	MPQDRAFTPATCHERDATA childData = patcherData;
 	childData.hPatchContext = childData.hRunning = NULL;
 
 	if (dwFailedAt != PATCH_FAILED_64_BIT && DuplicatePatchContextInChild(lpProcessInformation->hProcess, patcherData.hPatchContext, childData.hPatchContext)
 		&& (!patcherData.hRunning || DuplicateHandle(GetCurrentProcess(), patcherData.hRunning, lpProcessInformation->hProcess, &childData.hRunning, 0, FALSE, DUPLICATE_SAME_ACCESS)))
 	{
-		// Then inject the DLL
 		if (InjectDLLIntoProcessV3(lpProcessInformation->hProcess, lpProcessInformation->hThread, NULL, pfnEntryPoint, &childData, sizeof(childData)))
 		{
-			// Patching is done. What we do next depends on what the caller wants - specifically, whether the process is to be created suspended
 			if (!(process.dwCreationFlags & CREATE_SUSPENDED))
-				ResumeThread(lpProcessInformation->hThread);	// Let 'er rip
+				ResumeThread(lpProcessInformation->hThread);
 
 			return TRUE;
 		}
 	}
 
-	// Failure. Clean up the process, and leave the caller with the error that stopped us, and no handles to close a second time.
+	// Clean up the process, and leave the caller with the error that stopped us, and no handles to close a second time
 	if (dwFailedAt != PATCH_FAILED_64_BIT)
 	{
 		dwFailedAt = PATCH_FAILED_AT_INJECTION;

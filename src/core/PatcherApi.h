@@ -6,14 +6,12 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// What the patcher DLL exports for starting a patched game, which MPQDraft,
-// its command line and SEMPQs load the DLL for. They do it through
-// core/GameLauncher.h rather than with these directly.
+// What the patcher DLL exports for starting a patched game. Use it through
+// core/GameLauncher.h.
 //
 // This isn't a public interface: the DLL is always the one embedded in the same
-// MPQDraft.exe, or packed into a SEMPQ by it, so the two always match, and the
-// functions and the request can change freely between versions. A request of
-// another size is refused.
+// MPQDraft.exe, or packed into a SEMPQ by it, so the functions and the request
+// can change freely between versions. A request of another size is refused.
 #if !defined(PATCHERAPI_H)
 #define PATCHERAPI_H
 
@@ -86,21 +84,20 @@ enum class PatchResult : DWORD
 	InvalidRequest		// The request can't be used, and nothing was started
 };
 
-// MPQDraftPatchStart, exported by the patcher DLL, does everything up to the
-// game running, patched: it asks the plugins that prepare the game, on the
-// calling thread, starts the game and puts MPQDraft in it, and returns without
-// waiting for the game to end. It returns Started, with the session to give
-// MPQDraftPatchWait in lplpSession, or why the game wasn't started, with
-// lplpSession NULL.
+// Exported as MPQDraftPatchStart. Everything up to the game running, patched: it
+// asks the plugins that prepare the game, on the calling thread, starts the game
+// and puts MPQDraft in it, and returns without waiting for the game to end. It
+// returns Started, with the session to give MPQDraftPatchWait in lplpSession, or
+// why the game wasn't started, with lplpSession NULL.
 typedef PatchResult (WINAPI *MPQDraftPatchStartPtr)(IN const MPQDRAFTPATCHREQUEST *lpRequest, OUT MPQDRAFTPATCHSESSION **lplpSession);
 
-// MPQDraftPatchWait, exported by the patcher DLL, waits until the game and every
-// process it started before it have ended, frees the session, and returns
-// Patched, or why not. It calls no plugin, and can be called on another thread
-// than the game was started on.
+// Exported as MPQDraftPatchWait. Waits until the game and every process that
+// started it have ended, frees the session, and returns Patched, or why not. It
+// calls no plugin, and can be called on another thread than the game was started
+// on.
 typedef PatchResult (WINAPI *MPQDraftPatchWaitPtr)(IN MPQDRAFTPATCHSESSION *lpSession);
 
-// MPQDraftPatch, exported by the patcher DLL, is the two one after the other
+// Exported as MPQDraftPatch: the two, one after the other
 typedef PatchResult (WINAPI *MPQDraftPatchPtr)(IN const MPQDRAFTPATCHREQUEST *lpRequest);
 
 // Why a patch fails: when one returns Failed or InvalidRequest, the reason
@@ -113,7 +110,6 @@ typedef PatchResult (WINAPI *MPQDraftPatchPtr)(IN const MPQDRAFTPATCHREQUEST *lp
 // does if the game was started as the program to patch but left nothing at all
 // in the file. Nothing is told by the thread's last error.
 
-// Function pointer type for GetMPQDraftPlugin
 typedef BOOL (WINAPI *GetMPQDraftPluginPtr)(OUT IMPQDraftPlugin **lppMPQDraftPlugin);
 
 #endif

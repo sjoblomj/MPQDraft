@@ -6,8 +6,6 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// main_cli.cpp : CLI entry point logic
-
 #include "app/cli/main_cli.h"
 #include "app/cli/Console.h"
 #include <windows.h>
@@ -19,17 +17,12 @@
 #include "version.h"
 #include "core/TextEncoding.h"
 
-/////////////////////////////////////////////////////////////////////////////
-// CLI entry point - called from main entry point
-
 int runCli(int argc, char** argv)
 {
-	// Parse command line
 	CommandParser cmdParser;
 	bool parseStatus = cmdParser.ParseCommandLine(argc, argv);
 
-	// Handle help/version/list-games - these print messages and exit
-	// The parser's messages are UTF-8, as the arguments they may quote are
+	// Only a message to print. The parser's are UTF-8, as the arguments they may quote are.
 	if (cmdParser.IsHelpRequested() || cmdParser.IsVersionRequested() ||
 	    cmdParser.GetCommandType() == CommandType::ListGames)
 	{
@@ -37,7 +30,7 @@ int runCli(int argc, char** argv)
 		return 0;
 	}
 
-	// Handle parse errors, which go to standard error, as the command's own do
+	// To standard error, as the commands' own errors
 	if (!parseStatus)
 	{
 		cliPrintError("%s\n", utf8ToAnsiLossy(cmdParser.GetMessage()).c_str());
@@ -55,14 +48,12 @@ int runCli(int argc, char** argv)
 	} closeLog;
 	QDebugWriteEntry("MPQDraft's command line, version %s", MPQDRAFT_VERSION);
 
-	// Handle commands
 	switch (cmdParser.GetCommandType())
 	{
 		case CommandType::Patch:
 		{
 			const PatchCommand& cmd = cmdParser.GetPatchCommand();
 
-			// Create CLI handler and execute
 			CMPQDraftCLI cli;
 			BOOL bSuccess = cli.ExecutePatch(cmd);
 			return bSuccess ? 0 : 1;
@@ -72,7 +63,6 @@ int runCli(int argc, char** argv)
 		{
 			const SEMPQCommand& cmd = cmdParser.GetSEMPQCommand();
 
-			// Create CLI handler and execute
 			CMPQDraftCLI cli;
 			BOOL bSuccess = cli.ExecuteSEMPQ(cmd);
 			return bSuccess ? 0 : 1;

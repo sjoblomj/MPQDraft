@@ -1,10 +1,4 @@
-/*
-    MainWindow - Main menu for MPQDraft
-
-    Provides two main options:
-    1. Load MPQs and Patch - Opens the patch wizard
-    2. Create Self-Executing MPQ - Opens the SEMPQ wizard
-*/
+// mainwindow.h : MPQDraft's main window, which opens the two wizards
 
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
@@ -39,12 +33,10 @@ private:
     void setupUI();
     QIcon createSvgButtonIcon(const QString &svgPath, int size, int bottomPadding);
 
-    // Language handling
     void initLanguage();
     bool loadLanguage(const QString &code);
     void retranslateUI();
 
-    // UI components
     QPushButton *patchButton;
     QPushButton *sempqButton;
     QPushButton *languageButton;
@@ -53,7 +45,7 @@ private:
     int patchKey = 0;
     int sempqKey = 0;
 
-    // Currently installed MPQDraft/Qt translators, and the language code they were loaded for
+    // For the current language
     QTranslator appTranslator;
     QTranslator qtTranslator;
     QString currentLanguageCode;

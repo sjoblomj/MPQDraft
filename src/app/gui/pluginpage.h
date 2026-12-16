@@ -1,12 +1,5 @@
-/*
-    PluginPage - Plugin selection and configuration page
-
-    This page is shared by both the Patch Wizard and SEMPQ Wizard.
-    It allows users to:
-    - Browse for plugins
-    - Select which plugins to use
-    - Configure individual plugins
-*/
+// pluginpage.h : Both wizards' page for choosing the plugins to use, and
+// configuring them. What's chosen is in a PluginSelection, which it shows.
 
 #ifndef PLUGINPAGE_H
 #define PLUGINPAGE_H

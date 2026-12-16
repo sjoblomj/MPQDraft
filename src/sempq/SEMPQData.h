@@ -15,11 +15,12 @@
 #include <string>
 #include <vector>
 
-// SEMPQs are fairly complicated. They consist of, in order, the SEMPQ executable stub, and Embedded File System (EFS), and the MPQ itself. Apart from the STUBDATA resource, the SEMPQ portion is invariant. The EFS contains all the plugins and plugin support files, as well as the MPQDraft DLL itself. The MPQ is just the MPQ used when creating the SEMPQ; originally, Storm would not load MPQs which were not at the very end of the disk file, but that restriction has since been removed to support the strong digital signature in Warcraft III.
+// A SEMPQ is, in order, the executable stub, an Embedded File System (EFS, see
+// QResource.h) with the patcher DLL and the plugins' files, and the MPQ, as it
+// was. Only the stub's STUBDATA resource and its icon differ between SEMPQs.
 //
-// The STUBDATA resource is overwritten when the SEMPQ is made, with what
-// packStubData gives. It has the layout 32-bit Windows gave the structure it
-// once was, with every field 32 bits and little-endian, whatever the system:
+// STUBDATA is overwritten when the SEMPQ is made, with what packStubData gives.
+// Every field is 32 bits and little-endian, whatever the system:
 //
 //    0  a stamp: the time the SEMPQ was made, which isn't used
 //    4  the size written, which is the fields and the strings

@@ -1,11 +1,7 @@
 /*
-    PatchWizard - Wizard for patching a game executable with MPQs and plugins
-
-    This wizard has 4 pages:
-    0. Introduction
-    1. Select target executable (game to patch)
-    2. Select MPQ files to load
-    3. Select and configure plugins
+    patchwizard.h : Patches a game and starts it. The pages are the introduction,
+    with the quick launches, the program (both here), the MPQs (mpqpage.h) and the
+    plugins (pluginpage.h).
 */
 
 #ifndef PATCHWIZARD_H
@@ -36,14 +32,10 @@
 #include <memory>
 #include <vector>
 
-// Forward declarations
 class PluginPage;
 class PluginSelection;
 class QuickLaunchWidget;
 
-//=============================================================================
-// Page 0: Introduction
-//=============================================================================
 class PatchIntroPage : public QWizardPage
 {
     Q_OBJECT
@@ -58,9 +50,6 @@ private:
     QuickLaunchWidget *quickLaunchWidget;
 };
 
-//=============================================================================
-// Page 1: Select Target Executable
-//=============================================================================
 class TargetSelectionPage : public QWizardPage
 {
     Q_OBJECT
@@ -86,7 +75,6 @@ public:
     // reset to how MPQDraft has it, and stays selected, and another is removed
     void forgetApplication(const QString &appName);
 
-    // Override to validate page completion
     bool isComplete() const override;
     void initializePage() override;
     void cleanupPage() override;
@@ -119,7 +107,6 @@ private:
     QListWidget *gameList;
     std::vector<ApplicationEntry> applications;
 
-    // Custom Executable tab
     QLineEdit *customTargetPathEdit;
     PatchOptionsWidget *customOptions;
     QPushButton *customBrowseButton;
@@ -127,9 +114,6 @@ private:
     RememberApplicationWidget *rememberApplication;
 };
 
-//=============================================================================
-// Main Patch Wizard
-//=============================================================================
 class PatchWizard : public QWizard
 {
     Q_OBJECT

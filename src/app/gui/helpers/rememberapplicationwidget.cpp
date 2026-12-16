@@ -86,7 +86,6 @@ RememberApplicationWidget::RememberApplicationWidget(QLineEdit *programPath, Pat
     QVBoxLayout *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    // A collapsible section
     QPushButton *toggle = new QPushButton(tr("&Remember Application"), this);
     toggle->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
     toggle->setFlat(true);
@@ -95,9 +94,9 @@ RememberApplicationWidget::RememberApplicationWidget(QLineEdit *programPath, Pat
     layout->addWidget(toggle);
 
     QWidget *content = new QWidget(this);
-    content->setVisible(false);  // Hidden by default
+    content->setVisible(false);
     QVBoxLayout *contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(20, 0, 0, 0);  // Indent the content
+    contentLayout->setContentsMargins(20, 0, 0, 0);
     layout->addWidget(content);
 
     connect(toggle, &QPushButton::clicked, this, [this, toggle, content]() {
@@ -106,7 +105,6 @@ RememberApplicationWidget::RememberApplicationWidget(QLineEdit *programPath, Pat
         toggle->setIcon(style()->standardIcon(wasVisible ? QStyle::SP_ArrowRight : QStyle::SP_ArrowDown));
     });
 
-    // Information box with icon
     QWidget *infoWidget = new QWidget(content);
     infoWidget->setStyleSheet(
         "QWidget { "
@@ -229,7 +227,6 @@ bool RememberApplicationWidget::canSave() const
 
 void RememberApplicationWidget::validate()
 {
-    // The icon, which only an application that isn't a supported game has
     const QString iconPath = iconPathEdit->text().trimmed();
     const QString problem = iconPath.isEmpty() ? QString() : iconFileProblem(iconPath);
     markField(iconPathEdit, problem);

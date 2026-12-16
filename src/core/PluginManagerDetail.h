@@ -6,10 +6,8 @@
     The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// PluginManagerDetail.h : What PluginManager's three files share. Only they
-// include it. PluginManager.cpp has the list of plugins and their loading,
-// PluginSelection.cpp the rules of what can be used together, and
-// PluginManagerSettings.cpp the plugins' settings.
+// PluginManagerDetail.h : What PluginManager's three files share (see
+// PluginManager.h). Only they include it.
 
 #ifndef PLUGINMANAGERDETAIL_H
 #define PLUGINMANAGERDETAIL_H

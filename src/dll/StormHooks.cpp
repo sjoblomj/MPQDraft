@@ -14,10 +14,6 @@
 STORMSTATE g_storm;
 OPENMPQS &g_mpqs = *new OPENMPQS;
 
-// MPQ-loading variables
-
-
-
 
 // Notes that an MPQ opened or closed, to tell the plugins. Call with g_csDataLock held.
 static void NoteMPQChange(IN DWORD dwChange, IN const OPENMPQ &mpq, IN DWORD dwPatchIndex)
@@ -139,9 +135,9 @@ static std::vector<MPQNOTICE> TakeThisThreadsNotices()
 	return notices;
 }
 
-// Tells the plugins of the MPQs this thread has opened or closed. Call after releasing g_csDataLock. If this thread still holds it, the outer call that does tells them, so plugins are never told under it. It does when one of our hooks runs inside another: Storm, called with the lock held, calls a function that a plugin has hooked, and the plugin's hook opens or closes an MPQ.
+// Tells the plugins of the MPQs this thread has opened or closed. Call after releasing g_csDataLock. If this thread still holds it, the outer call that does tells them, so plugins are never told under it: Storm, called with the lock held, may call a function that a plugin has hooked, and the plugin's hook may open or close an MPQ.
 //
-// Every plugin is told of the changes in the order they happened. A plugin that opens or closes an MPQ in its OnMPQChange is told of that at once, before its call returns, as MPQDraftPlugin.h says; the other plugins are told of it once each has been told of the change being told.
+// Every plugin is told of the changes in the order they happened. A plugin that opens or closes an MPQ in its OnMPQChange is told of that at once, before its call returns, as MPQDraftPlugin.h says; the others are told of it once each has been told of the change being told.
 void TellMPQChanges()
 {
 	if (ThisThreadHoldsDataLock())
@@ -195,14 +191,8 @@ void TellMPQChanges()
 	CDataLock done;
 	g_mpqs.tellingThreads.erase(dwThreadID);
 }
-// Function pointers and other Storm stuff - constant
-// Storm goes by a few different names. Normally Storm.dll, but it has also been observed to be StormAE.dll (asserts enabled) and StormBE.dll in some beta builds.
+// StormAE.dll is with asserts enabled, and StormBE.dll is in some beta builds
 LPCSTR lpszStormNames[] = {"Storm.dll", "StormAE.dll", "StormBE.dll", NULL};
-
-
-
-
-
 
 
 // For the log: what a Storm call put in one of its output parameters. After a failed call it may have written nothing, and the game may have passed NULL for one it doesn't want.
@@ -212,7 +202,7 @@ static T OutputIfSet(BOOL bCallSucceeded, const T* lpOutput)
 	return (bCallSucceeded && lpOutput) ? *lpOutput : T();
 }
 
-// What the three hooks that open archives have in common. If the host has none open, it closed its last, and ours with it, so they're loaded again first. Storm is called with g_csDataLock held, as for closing, so that the host can't close its last MPQ on another thread, unloading ours, between Storm opening this one and its being listed. The host gets Storm's error, whatever the plugins are told of afterwards does to it.
+// What the three hooks that open archives have in common. If the host has none open, it closed its last, and ours with it, so ours are loaded again first. Storm is called with g_csDataLock held, so that the host can't close its last MPQ on another thread, unloading ours, between Storm opening this one and its being listed. The host gets Storm's error, whatever the plugins are told of afterwards does to it.
 template <typename OpenFunction>
 static BOOL OpenHostMPQ(IN LPCSTR lpszHook, IN DWORD dwKind, IN DWORD dwPriority, IN LPCSTR lpszFileName, OUT HANDLE *lphMPQ, IN OpenFunction open)
 {
@@ -247,7 +237,7 @@ static BOOL OpenHostMPQ(IN LPCSTR lpszHook, IN DWORD dwKind, IN DWORD dwPriority
 	return bRetVal;
 }
 
-// SFileOpenArchive: the first of the Storm MPQ functions we need to patch. Really, we're not interested in changing the way this function operates, as opening MPQs (or closing them, for that matter), doesn't affect how MPQDraft works. We hook it to list the MPQ for plugins, and to reload our MPQs if the host closed all of its MPQs, which unloaded ours, and then opens one again (see OpenHostMPQ). Our MPQs are first loaded in MPQDraftInitialize. They used to wait for the host's first SFileOpenArchive, because on Windows 9x, MPQDraftInitialize could run before Storm's DllMain had been called, and MPQDraft no longer supports Windows 9x.
+// Hooked to list the MPQ, and to reload ours if the host had closed all of its own (see OpenHostMPQ). Nothing else about it is changed.
 BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ)
 {
 	QDebugWriteEntry("PatchOpenArchive(\"%s\", %lu, 0x%lX, x)", lpFileName, dwMPQPriority, dwFlags);
@@ -257,7 +247,7 @@ BOOL WINAPI PatchOpenArchive(IN LPCSTR lpFileName, IN DWORD dwMPQPriority, IN DW
 	});
 }
 
-// SFileCloseArchive. This is hooked for exactly the same reason as SFileOpenArchive: so that we know when to close our MPQs.
+// Hooked to know when to close our MPQs
 BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 {
 	QDebugWriteEntry("PatchCloseArchive(%p)", hMPQ);
@@ -286,13 +276,11 @@ BOOL WINAPI PatchCloseArchive(IN HANDLE hMPQ)
 	return bRetVal;
 }
 
-// NOTE: Always redirects (Redirect SFileOpenFileEx Calls)
-// Our SFileOpenArchiveEx hook. As most of the work in MPQDraft is handled by Storm itself (we're kind of viral that way), we don't exactly need to do much here. However, this function optionally takes a handle to an MPQ; if there is one, it will only load the file from that archive, which would bypass our patch MPQs. Thus we need to make sure it doesn't do that.
+// SFileOpenFileEx takes an optional MPQ, and then only looks in that one, which would bypass our patch MPQs. The hook, which is only used with extended redirection, always searches them all.
 BOOL WINAPI PatchOpenFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, IN DWORD dwSearchScope, OUT HANDLE *lphFile)
 {
 	QDebugWriteEntry("PatchOpenFileEx(%p, \"%s\", 0x%lX, x)", hMPQ, lpFileName, dwSearchScope);
 
-	// Force it to use the priority chain
 	BOOL bRetVal = g_storm.SFileOpenFileEx(NULL, lpFileName, dwSearchScope, lphFile);
 
 	QDebugWriteEntry("PatchOpenFileEx : g_storm.SFileOpenFileEx returned %d, handle %p", bRetVal, OutputIfSet(bRetVal, lphFile));
@@ -300,7 +288,7 @@ BOOL WINAPI PatchOpenFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, IN DW
 	return bRetVal;
 }
 
-// SFileLoadFileEx hook. This is exactly the same thing we saw in SFileOpenFileEx.
+// As PatchOpenFileEx
 BOOL WINAPI PatchLoadFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7)
 {
 	QDebugWriteEntry("PatchLoadFileEx(%p, \"%s\", %p, %p, 0x%lX, %lu, 0x%lX)", hMPQ, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7);
@@ -314,7 +302,7 @@ BOOL WINAPI PatchLoadFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT L
 	return bRetVal;
 }
 
-// And one more time, in SFileLoadFileEx2
+// As PatchOpenFileEx
 BOOL WINAPI PatchLoadFileEx2(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT LPVOID *lplpFileData, OUT LPDWORD lpFileSize, DWORD dwParam5, IN DWORD dwSearchScope, DWORD dwParam7, DWORD dwParam8)
 {
 	QDebugWriteEntry("PatchLoadFileEx2(%p, \"%s\", %p, %p, 0x%lX, %lu, 0x%lX, 0x%lX)", hMPQ, lpFileName, lplpFileData, lpFileSize, dwParam5, dwSearchScope, dwParam7, dwParam8);
@@ -328,25 +316,25 @@ BOOL WINAPI PatchLoadFileEx2(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, OUT 
 	return bRetVal;
 }
 
-// SFileOpenFileAsArchive. This one is like a cross between SFileOpenArchive and SFileOpenFileEx. If we're in MPQD_EXTENDED_REDIR mode, we need to make sure it uses the priority chain. But we also need to check if we're opening the first archive, so that we can open our patch archives.
+// Opens an MPQ inside another. Always hooked, to see it open, and only searches every MPQ with extended redirection.
 BOOL WINAPI PatchOpenFileAsArchive(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpszFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ)
 {
 	QDebugWriteEntry("PatchOpenFileAsArchive(%p, \"%s\", %lu, 0x%lX, x)", hMPQ, lpszFileName, dwPriority, dwFlags);
 
 	if (g_patch.bRedirectReads)
-		hMPQ = NULL;	// Search open MPQs
+		hMPQ = NULL;
 	return OpenHostMPQ("PatchOpenFileAsArchive", MPQDRAFT_MPQ_IN_MPQ, dwPriority, lpszFileName, lphMPQ, [&]() {
 		return g_storm.SFileOpenFileAsArchive(hMPQ, lpszFileName, dwPriority, dwFlags, lphMPQ);
 	});
 }
 
-// SFileOpenPathAsArchive hook. Like PatchOpenFileAsArchive, it's always hooked, to see the archive open, and only uses the priority chain in MPQD_EXTENDED_REDIR mode. The parent has to be open already, so ours are normally open too, unless the host closed every MPQ we saw it open and kept the parent through a function we don't hook.
+// As PatchOpenFileAsArchive. The parent has to be open already, so ours are normally open too, unless the host closed every MPQ we saw it open and kept the parent through a function we don't hook.
 BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN DWORD nArchivePriority, DWORD dwUnused, OUT HANDLE *lphChildArchive)
 {
 	QDebugWriteEntry("PatchOpenPathAsArchive(%p, \"%s\", %lu, 0x%lX, x)", hParentMPQ, lpszPath, nArchivePriority, dwUnused);
 
 	if (g_patch.bRedirectReads)
-		hParentMPQ = NULL;	// Search open MPQs
+		hParentMPQ = NULL;
 	return OpenHostMPQ("PatchOpenPathAsArchive", MPQDRAFT_MPQ_PATH, nArchivePriority, lpszPath, lphChildArchive, [&]() {
 		return g_storm.SFileOpenPathAsArchive(hParentMPQ, lpszPath, nArchivePriority, dwUnused, lphChildArchive);
 	});
@@ -355,7 +343,7 @@ BOOL WINAPI PatchOpenPathAsArchive(IN HANDLE hParentMPQ, IN LPCSTR lpszPath, IN 
 // Opens one patch MPQ with Storm. On failure, the error is Storm's, from GetLastError.
 static BOOL OpenPatchMPQ(IN LPCSTR lpszMPQName, IN DWORD dwPriority, OUT HANDLE *lphMPQ)
 {
-	// The 2 flag tells Storm that asynchronous (overlapped) I/O should be allowed for this archive. This can potentially slow things down for archives that don't need to support asynchronous reads, but we can't really tell how our MPQs will be used, so we have to set if for all of our MPQs.
+	// Flag 2 allows asynchronous (overlapped) reads. It can slow an MPQ down, but we can't tell how the game will read ours.
 	if (g_storm.SFileOpenArchive(lpszMPQName, dwPriority, 2, lphMPQ))
 		return TRUE;
 
@@ -377,7 +365,6 @@ void ShowPatchMPQError()
 	FatalGameError(describeMPQLoadError(lpszFailedPatchMPQ ? lpszFailedPatchMPQ : "", dwFailedPatchMPQError, SystemMessage(dwFailedPatchMPQError)));
 }
 
-// Loads the patch MPQs and saves their handles in the global variables
 BOOL LoadPatchMPQs()
 {
 	QDebugWriteEntry("LoadPatchMPQs()");
@@ -392,7 +379,7 @@ BOOL LoadPatchMPQs()
 	{
 		HANDLE hMPQ;
 
-		// Load the MPQ. What makes MPQDraft so elegant is the fact that we can preempt other MPQs simply by setting a high priority for the MPQ. That way, Storm will automatically read from our MPQs before looking at the game's own MPQs. Notice that we're giving highest priority to the ones last in the list of MPQs to load; this is more or less arbitrary.
+		// The last MPQs in the list get the highest priority
 		BOOL bRetVal = OpenPatchMPQ(lpszMPQName, PatchMPQPriority(dwCurMPQ), &hMPQ);
 		QDebugWriteEntry("LoadPatchMPQs : g_storm.SFileOpenArchive returned %d for \"%s\", handle %p", bRetVal, lpszMPQName, hMPQ);
 
@@ -572,13 +559,12 @@ BOOL WINAPI Server2ReadMPQFile(IN const MPQDRAFTSERVER2 *lpServer, IN DWORD dwMP
 	return dwError == ERROR_SUCCESS;
 }
 
-// Unload the patch MPQs previously loaded
 BOOL UnloadPatchMPQs()
 {
 	QDebugWriteEntry("UnloadPatchMPQs()");
 	RequireDataLock("UnloadPatchMPQs");
 
-	// Unload the MPQs in the reverse of the order they were loaded in
+	// In the reverse of the order they were loaded in
 	for (DWORD dwCurMPQ = g_mpqs.nOpenPatchMPQs; dwCurMPQ-- > 0; )
 	{
 		assert(g_mpqs.hOpenPatchMPQs[dwCurMPQ]);

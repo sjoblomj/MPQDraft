@@ -1,7 +1,3 @@
-/*
-    MPQSelectionPage - The patch wizard's page for choosing the MPQs to load
-*/
-
 #include "app/gui/mpqpage.h"
 #include "core/PatcherLimits.h"
 #include "app/gui/helpers/mpqfiles.h"
@@ -17,10 +13,6 @@
 #include <QDropEvent>
 #include <QHeaderView>
 #include <QStyle>
-
-//=============================================================================
-// Page 2: MPQ Selection
-//=============================================================================
 
 // What an entry in the MPQ list is. Its full path is under Qt::UserRole.
 static const int KIND_ROLE = Qt::UserRole + 1;
@@ -154,16 +146,13 @@ MPQSelectionPage::MPQSelectionPage(QWidget *parent)
 
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
-    // Warning label at top
     warningLabel = new QLabel(this);
     warningLabel->setWordWrap(true);
     warningLabel->hide();
     mainLayout->addWidget(warningLabel);
 
-    // Horizontal layout for the list and buttons
     QHBoxLayout *contentLayout = new QHBoxLayout();
 
-    // MPQ list
     mpqListWidget = new MPQTreeWidget(this);
     mpqListWidget->setObjectName("mpqListWidget");
     mpqListWidget->setHeaderHidden(true);
@@ -179,7 +168,6 @@ MPQSelectionPage::MPQSelectionPage(QWidget *parent)
     connect(mpqListWidget, &QTreeWidget::itemSelectionChanged, this, &MPQSelectionPage::onSelectionChanged);
     contentLayout->addWidget(mpqListWidget);
 
-    // Buttons
     QVBoxLayout *buttonLayout = new QVBoxLayout();
     addButton = new QPushButton(tr("Add &MPQs..."), this);
     addFolderButton = new QPushButton(tr("Add &Folder..."), this);
@@ -190,7 +178,6 @@ MPQSelectionPage::MPQSelectionPage(QWidget *parent)
     moveUpButton->setObjectName("moveMPQUpButton");
     moveDownButton->setObjectName("moveMPQDownButton");
 
-    // Initially disable buttons that require selection
     removeButton->setEnabled(false);
     moveUpButton->setEnabled(false);
     moveDownButton->setEnabled(false);
@@ -228,8 +215,7 @@ QStringList MPQSelectionPage::getSelectedMPQs() const
 
 bool MPQSelectionPage::isComplete() const
 {
-    // Page is complete if we don't have too many MPQs selected, and they all exist.
-    // The game would otherwise start without part of the mod.
+    // A missing MPQ has to be unticked, as the game would start without part of the mod
     const QStringList selected = getSelectedMPQs();
     for (const QString &mpq : selected) {
         if (!QFileInfo::exists(mpq)) {
@@ -241,7 +227,6 @@ bool MPQSelectionPage::isComplete() const
 
 bool MPQSelectionPage::validatePage()
 {
-    // If there are items but none are checked, warn the user
     if (!mpqEntries(mpqListWidget).isEmpty() && getSelectedMPQs().isEmpty()) {
         QMessageBox::StandardButton reply = QMessageBox::question(
             this,
@@ -272,13 +257,11 @@ void MPQSelectionPage::initializePage()
 {
     loadSettings();
 
-    // Add the dropped files after the remembered ones, ticked, as the Add button does
     if (!filesToAdd.isEmpty()) {
         addMPQs(filesToAdd);
         filesToAdd.clear();
     }
 
-    // Then dropped folders, as the Add Folder button does
     for (const QString &folder : foldersToAdd) {
         addFolder(folder);
     }
@@ -320,7 +303,6 @@ void MPQSelectionPage::loadSettings()
 {
     const AppSettings::MPQPage page = AppSettings::mpqPage();
 
-    // Block signals while loading to avoid triggering saves
     mpqListWidget->blockSignals(true);
     mpqListWidget->clear();
 
@@ -349,7 +331,6 @@ void MPQSelectionPage::loadSettings()
         }
     }
 
-    // Unblock signals
     mpqListWidget->blockSignals(false);
 
     validateMPQList();
@@ -384,7 +365,6 @@ void MPQSelectionPage::validateMPQList()
     }
     mpqListWidget->blockSignals(wasBlocked);
 
-    // Check if too many checked MPQs
     const int checkedCount = getSelectedMPQs().count();
     if (checkedCount > MAX_PATCH_MPQS) {
         warningLabel->setText(tr("<font color='#d32f2f'><b>Warning:</b> Too many MPQ files selected (%1/%2). "
@@ -422,7 +402,7 @@ void MPQSelectionPage::onItemChanged(QTreeWidgetItem *item, int column)
 
     validateMPQList();
     emit completeChanged();
-    saveSettings();  // Save whenever items change (check state, order, etc.)
+    saveSettings();
 }
 
 void MPQSelectionPage::setChecked(const QString &path, Qt::CheckState state)
@@ -533,7 +513,6 @@ void MPQSelectionPage::addMPQs(const QStringList &paths)
 
 void MPQSelectionPage::onAddClicked()
 {
-    // Use the last directory if available
     QString startDir = lastMPQDirectory.isEmpty() ? QDir::currentPath() : lastMPQDirectory;
 
     QStringList fileNames = QFileDialog::getOpenFileNames(
@@ -543,7 +522,6 @@ void MPQSelectionPage::onAddClicked()
         tr("MPQ Archives (*.mpq *.d2m);;All Files (*.*)")
     );
 
-    // Save the directory for next time
     if (!fileNames.isEmpty()) {
         lastMPQDirectory = QFileInfo(fileNames.first()).absolutePath();
     }
@@ -555,7 +533,6 @@ void MPQSelectionPage::onAddClicked()
 
 void MPQSelectionPage::onAddFolderClicked()
 {
-    // Use the last directory if available
     QString startDir = lastMPQDirectory.isEmpty() ? QDir::currentPath() : lastMPQDirectory;
 
     QString folderPath = QFileDialog::getExistingDirectory(
@@ -566,10 +543,9 @@ void MPQSelectionPage::onAddFolderClicked()
     );
 
     if (folderPath.isEmpty()) {
-        return;  // User cancelled
+        return;
     }
 
-    // Save the directory for next time
     lastMPQDirectory = folderPath;
 
     addFolder(folderPath);
@@ -583,7 +559,7 @@ void MPQSelectionPage::onRemoveClicked()
             delete item;
         }
     }
-    saveSettings();  // Save after removing MPQs
+    saveSettings();
     validateMPQList();
     emit completeChanged();
 }
@@ -695,7 +671,7 @@ void MPQSelectionPage::onMoveUpClicked()
         return;
     }
     selectOnly(placed);
-    saveSettings();  // Save after reordering
+    saveSettings();
 }
 
 void MPQSelectionPage::onMoveDownClicked()
@@ -719,23 +695,20 @@ void MPQSelectionPage::onMoveDownClicked()
         return;
     }
     selectOnly(placed);
-    saveSettings();  // Save after reordering
+    saveSettings();
 }
 
 void MPQSelectionPage::onSelectionChanged()
 {
     const QList<QTreeWidgetItem *> selected = mpqListWidget->selectedItems();
 
-    // Remove button: enabled if 1 or more items selected, none of them in a folder
     bool inAFolder = false;
     for (QTreeWidgetItem *item : selected) {
         inAFolder = inAFolder || item->parent();
     }
     removeButton->setEnabled(!selected.isEmpty() && !inAFolder);
 
-    // Move Up/Down buttons: enabled only if exactly 1 item selected
     moveUpButton  ->setEnabled(selected.size() == 1);
     moveDownButton->setEnabled(selected.size() == 1);
 }
 
-//=============================================================================

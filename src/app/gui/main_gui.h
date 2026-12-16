@@ -6,13 +6,11 @@
     The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// main_gui.h : Qt GUI entry point declaration
+// main_gui.h : Runs the GUI, with argv in UTF-8. Returns the program's exit code.
 
 #ifndef MAIN_GUI_H
 #define MAIN_GUI_H
 
-// Entry point for the Qt GUI
-// Called from the main entry point when no CLI arguments are provided, with argv in UTF-8
 int runQtGui(int argc, char *argv[]);
 
 #endif // MAIN_GUI_H

@@ -1,11 +1,3 @@
-/*
-    MPQDraft Qt GUI - GUI Entry Point
-
-    This is the Qt-based GUI for MPQDraft, replacing the old MFC GUI.
-    It provides a modern, cross-platform interface while maintaining
-    compatibility with the existing plugin system.
-*/
-
 #include "app/gui/main_gui.h"
 #include <QApplication>
 #include <QMessageBox>
@@ -22,7 +14,6 @@ static void writeToDebugLog(QtMsgType, const QMessageLogContext &, const QString
     writeDebugLog(message.toLocal8Bit().toStdString());
 }
 
-// Core Qt GUI initialization - used by both standalone and integrated builds
 // argvInUtf8 is whether argv is in UTF-8, as MPQDraft.cpp's WinMain makes it,
 // rather than as the C runtime gives it to main
 static int runQtGuiCore(int argc, char *argv[], bool argvInUtf8)
@@ -39,26 +30,19 @@ static int runQtGuiCore(int argc, char *argv[], bool argvInUtf8)
     enableHighDpiScaling();
     QApplication app(argc, argv);
 
-    // Set application metadata
-    // Settings are kept under HKCU\Software\Team MoPaQ\MPQDraft. The 2009 version
-    // used "MPQDraft for Windows" and a different layout, and its settings aren't read.
+    // The settings are under HKCU\Software\Team MoPaQ\MPQDraft. The 2009 version's,
+    // under "MPQDraft for Windows", have another layout, and aren't read.
     QApplication::setOrganizationName("Team MoPaQ");
     QApplication::setApplicationName("MPQDraft");
     QApplication::setApplicationVersion(MPQDRAFT_VERSION);
 
-    // MainWindow loads the MPQDraft/Qt translators itself (persisted choice,
-    // falling back to the system locale) before building any of its UI.
-
-    // Set the application icon (window and taskbar)
     QIcon appIcon(":/icons/mpqdraft.ico");
     app.setWindowIcon(appIcon);
 
-    // Create and show the main window
     MainWindow mainWindow;
     mainWindow.show();
 
-    // MPQs, plugins and folders dropped on the exe go straight to the patch wizard.
-    // Other arguments are ignored, as in 2009.
+    // Other arguments than MPQs, plugins and folders are ignored
     const DroppedFiles dropped = findDroppedFiles(argvInUtf8 ? utf8Arguments(argc, argv) : QApplication::arguments().mid(1));
     if (!dropped.isEmpty()) {
         QTimer::singleShot(0, &mainWindow, [&mainWindow, dropped]() {
@@ -69,13 +53,13 @@ static int runQtGuiCore(int argc, char *argv[], bool argvInUtf8)
     return app.exec();
 }
 
-// Entry point for integrated build (called from MPQDraft.cpp)
+// For MPQDraft.exe, whose main is in MPQDraft.cpp
 int runQtGui(int argc, char *argv[])
 {
     return runQtGuiCore(argc, argv, true);
 }
 
-// Standalone entry point for Qt-only builds (CMake/Linux development)
+// The GUI on its own, for development on Linux
 #ifndef MPQDRAFT_INTEGRATED_BUILD
 int main(int argc, char *argv[])
 {

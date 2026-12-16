@@ -1,13 +1,3 @@
-/*
-    PluginPage - Plugin selection and configuration page
-
-    This page is shared by both the Patch Wizard and SEMPQ Wizard.
-    It allows users to:
-    - Browse for plugins
-    - Select which plugins to use
-    - Configure individual plugins
-*/
-
 #include "app/gui/pluginpage.h"
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/pluginitemdelegate.h"
@@ -40,16 +30,13 @@ PluginPage::PluginPage(Mode mode, QWidget *parent)
 
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
-    // Warning text at top
     warningText = new QLabel(this);
     warningText->setWordWrap(true);
     warningText->hide();
     mainLayout->addWidget(warningText);
 
-    // Horizontal layout for list and buttons
     QHBoxLayout *contentLayout = new QHBoxLayout();
 
-    // Plugin list with checkboxes
     pluginListWidget = new QListWidget(this);
     pluginListWidget->setObjectName("pluginListWidget");
     pluginListWidget->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -64,7 +51,6 @@ PluginPage::PluginPage(Mode mode, QWidget *parent)
     connect(pluginListWidget, &QListWidget::itemSelectionChanged, this, &PluginPage::onItemSelectionChanged);
     contentLayout->addWidget(pluginListWidget);
 
-    // Buttons
     QVBoxLayout *buttonLayout = new QVBoxLayout();
     browseButton = new QPushButton(tr("Add &Plugin..."), this);
     removeButton = new QPushButton(tr("&Remove"), this);
@@ -143,10 +129,8 @@ void PluginPage::setFilesToAdd(const QStringList &paths)
 
 void PluginPage::initializePage()
 {
-    // Load settings first
     loadSettings();
 
-    // Add the dropped plugins, ticked, as the Browse button does
     if (!filesToAdd.isEmpty()) {
         addPlugins(filesToAdd);
         filesToAdd.clear();
@@ -220,7 +204,7 @@ void PluginPage::onItemChanged(QListWidgetItem *item)
     drawList();
     updateWarning();
     emit completeChanged();
-    saveSettings();  // Save whenever items change (check state, etc.)
+    saveSettings();
 }
 
 QString PluginPage::pathOf(QListWidgetItem *item) const
@@ -294,7 +278,6 @@ void PluginPage::drawList()
 
 void PluginPage::onBrowseClicked()
 {
-    // Use last directory if available
     QString startDir = lastPluginDirectory.isEmpty() ? QDir::currentPath() : lastPluginDirectory;
 
     QStringList fileNames = QFileDialog::getOpenFileNames(
@@ -304,7 +287,6 @@ void PluginPage::onBrowseClicked()
         tr("MPQDraft Plugins (*.qdp *.dll);;All Files (*.*)")
     );
 
-    // Save the directory for next time
     if (!fileNames.isEmpty()) {
         lastPluginDirectory = QFileInfo(fileNames.first()).absolutePath();
     }
@@ -344,7 +326,7 @@ void PluginPage::onRemoveClicked()
     }
 
     updateWarning();
-    saveSettings();  // Save after removing plugins
+    saveSettings();
     emit completeChanged();
 }
 
@@ -385,16 +367,14 @@ void PluginPage::onItemSelectionChanged()
 {
     int selectedCount = pluginListWidget->selectedItems().count();
 
-    // Remove button: enabled if 1 or more items selected
     removeButton->setEnabled(selectedCount >= 1);
 
-    // Configure button: enabled only if exactly 1 item selected AND it's not a failed plugin
+    // For one plugin, if it loaded
     bool enableConfigure = false;
     if (selectedCount == 1) {
         // The selected one, which needn't be the current one
         QListWidgetItem *item = pluginListWidget->selectedItems().first();
         const QString pluginPath = pathOf(item);
-        // Only enable if the plugin loaded successfully
         enableConfigure = plugins.info(pluginPath) != nullptr;
     }
     configureButton->setEnabled(enableConfigure);

@@ -6,8 +6,7 @@
     The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// PluginManager.h : Plugin management business logic
-// Handles plugin loading, validation, and lifecycle management
+// PluginManager.h : The plugins MPQDraft knows of, and what can be used together
 
 #ifndef PLUGINMANAGER_H
 #define PLUGINMANAGER_H
@@ -24,16 +23,13 @@
 #include "core/PatchTarget.h"
 #include "core/PluginDescription.h"
 
-class CPlugin;  // See PluginLoader.h
+class CPlugin;
 
-/////////////////////////////////////////////////////////////////////////////
-/*	PluginInfo
-	What PluginManager knows of a plugin that's been added. PluginManager owns
-	it, and with it the plugin and its DLL, which are freed with it. */
+// What PluginManager knows of a plugin that's been added. PluginManager owns
+// it, and with it the plugin and its DLL, which are freed with it.
 
 struct PluginInfo
 {
-    // The path of the plugin
     std::string strFileName;
 
     // The plugin's component number, which its modules are given. Old-style
@@ -46,12 +42,10 @@ struct PluginInfo
     // What a new-style plugin says about itself. Empty for old-style plugins.
     PluginDescription description;
 
-    // The plugin's DLL. A new-style plugin's DLL is only loaded once it's
-    // needed, so this is null until then.
+    // Null until it's loaded, which for a new-style plugin is once it's needed
     LibraryHandle hDLLModule;
 
-    // The plugin, of either style. Null until the plugin is loaded, and always
-    // on other systems than Windows, which can't load it.
+    // Null until it's loaded, and always on other systems than Windows
     CPlugin *pPlugin;
 
     // Whether loading the plugin's code failed, once it was needed, and why
@@ -65,7 +59,6 @@ struct PluginInfo
             , bLoadFailed(false)
     {
     }
-    // Deletes the plugin and frees its DLL
     ~PluginInfo();
 
     // The ID the user knows the plugin by: a new-style plugin's, from its
@@ -76,13 +69,7 @@ struct PluginInfo
     PluginInfo& operator=(const PluginInfo&) = delete;
 };
 
-/////////////////////////////////////////////////////////////////////////////
 /*	PluginManager
-	Manages plugin loading, validation, and lifecycle.
-
-	This class is completely frontend-free and uses only STL containers.
-	It can be used by both GUI and CLI code.
-
 	It does three jobs, each in a file of its own:
 	- PluginManager.cpp: the list of known plugins, loading and unloading
 	  their DLLs, and their modules
@@ -92,14 +79,15 @@ struct PluginInfo
 	  against what they declare, and written as modules
 
 	prepare does the whole selection at once, in the order it has to be done,
-	which is what the command line and the plugin page use to start a game or
-	make a SEMPQ. The single steps are for showing the selection's state as
-	it changes. The language plugins are told is PluginLoader's, which owns
-	the host they get.
+	which is what the command line and the GUI use to start a game or make a
+	SEMPQ. The single steps are for showing the selection's state as it
+	changes.
 
 	The functions that may load a plugin's DLL, which runs its code, aren't
 	const: validateSelection, checkCompatibility, checkReadiness,
 	getPluginModules and prepare.
+
+	Plugins are known by their full path, in the system code page.
 */
 
 class PluginManager {
@@ -107,129 +95,53 @@ public:
     PluginManager() = default;
     ~PluginManager() { clear(); }
 
-    /////////////////////////////////////////////////////////////////////////////
-    // Plugin Loading/Unloading
-
     /*	addPlugin
-        Attempts to load a plugin from the specified path.
+            Returns false, with why in errorMessage, if it isn't a usable plugin.
+            One that's been added already gives what it gave then.
 
-        Parameters:
-            path [in] - Full path to the plugin DLL file
-            errorMessage [out] - Populated with error description on failure
-
-        Returns:
-            true on success, false on failure
-
-        Notes:
-            - If the plugin has been added already, returns true. If it was
-              refused before, returns false again, with the same reason.
-            - On Windows, reads a new-style plugin's description, and only
-              loads its DLL once one of its functions is needed: when it's
-              selected (validateSelection), asked whether it's ready, or for its
-              modules. A plugin that fails then says why in those. An old-style
-              plugin's DLL is loaded and validated now.
-            - On other platforms, a new-style plugin is added from its
-              description, but its code can't be loaded, and an old-style
-              plugin is refused, as it has to be loaded to be listed */
+            A new-style plugin is added from its description, on any system, and
+            its DLL is only loaded once one of its functions is needed. If that
+            fails, the function that needed it says why. An old-style plugin has
+            to be loaded to be listed, so it's loaded now, and refused on other
+            systems than Windows. */
     bool addPlugin(const std::string &path, CoreMessage &errorMessage);
 
 
     /*	removePlugin
-        Unloads a plugin and removes it from tracking.
-
-        Parameters:
-            path [in] - Full path to the plugin to remove
-
-        Returns:
-            true if plugin was found and removed, false otherwise
-
-        Notes:
-            - Deletes the plugin and frees its DLL
-            - Forgets a plugin that was refused, so it's tried again if added */
+            Deletes the plugin and frees its DLL. One that was refused is
+            forgotten, so it's tried again if it's added. Returns false if it
+            wasn't known. */
     bool removePlugin(const std::string &path);
 
-    /*	clear
-        Removes every plugin, as removePlugin does. The destructor does too. */
     void clear();
 
-    /////////////////////////////////////////////////////////////////////////////
-    // Plugin Information
-
-    /*	getPluginInfo
-        Retrieves the PluginInfo structure for a loaded plugin.
-
-        Parameters:
-            path [in] - Full path to the plugin
-
-        Returns:
-            Pointer to PluginInfo, or nullptr if not found
-
-        Notes:
-            - The returned pointer is owned by PluginManager
-            - Do not delete the returned pointer */
+    // Null if it isn't known. PluginManager owns it.
     const PluginInfo* getPluginInfo(const std::string &path) const;
 
-    /*	isPluginLoaded
-        Checks if a plugin is successfully loaded.
-
-        Parameters:
-            path [in] - Full path to the plugin
-
-        Returns:
-            true if plugin is loaded, false otherwise */
+    // Whether the plugin was added, rather than refused
     bool isPluginLoaded(const std::string &path) const;
 
-    /////////////////////////////////////////////////////////////////////////////
-    // Validation
-
-    /*	ValidationResult
-        Structure containing the results of plugin selection validation. */
     struct ValidationResult {
-        bool valid;                  // true if selection is valid
-        int selectedCount;           // Number of selected plugins
+        bool valid;
+        int selectedCount;
         int totalModules;            // The plugins' modules besides their DLLs
-        CoreMessage errorMessage;    // Error description if !valid
+        CoreMessage errorMessage;
     };
 
     /*	validateSelection
-        Validates a selection of plugins against MPQDraft limits.
+            Whether the plugins can be used together: they're within
+            MAX_MPQDRAFT_PLUGINS and MAX_AUXILIARY_MODULES, and no two have the same
+            component number, as they would get each other's modules in the game,
+            or, as two versions of a plugin do, the same ID.
 
-        Parameters:
-            selectedPaths [in] - Paths of plugins to validate
-
-        Returns:
-            ValidationResult structure with validation details
-
-        Notes:
-            - Checks against MAX_MPQDRAFT_PLUGINS limit
-            - Checks against MAX_AUXILIARY_MODULES limit
-            - Checks that no two plugins have the same component number, as
-              they would get each other's modules in the game
-            - Checks that no two new-style plugins have the same ID, such as
-              two versions of the same plugin
-            - On Windows, calls GetModules() to count auxiliary modules, which
-              loads new-style plugins, unless loadPlugins is false, when only
-              the modules of plugins that are loaded already are counted
-            - On other platforms, we can only count plugins (not auxiliary modules) */
+            Counting their modules loads new-style plugins, unless loadPlugins is
+            false, when only the modules of those that are loaded already are
+            counted. On other systems than Windows, none are. */
     ValidationResult validateSelection(const std::vector<std::string> &selectedPaths, bool loadPlugins = true);
 
-    /////////////////////////////////////////////////////////////////////////////
-    // Plugin Operations (Windows-only)
-
     /*	configurePlugin
-        Calls the plugin's Configure() method to show its configuration dialog.
-
-        Parameters:
-            path [in] - Full path to the plugin
-            hwnd [in] - Parent window handle (HWND cast to void*)
-
-        Returns:
-            true on success, false on failure
-
-        Notes:
-            - Only works on Windows
-            - Returns false on non-Windows systems
-            - Plugin must be successfully loaded */
+            Shows an old-style plugin's own dialog, over the window hwnd (an HWND).
+            Returns false if it fails, and always on other systems than Windows. */
     bool configurePlugin(const std::string &path, void *hwnd);
 
     // The values of a plugin's settings, by name, in UTF-8. File settings are
@@ -338,21 +250,15 @@ public:
                          std::vector<ReadinessMessage> &messages) const;
 
     /*	prepare
-        Everything between "these plugins are chosen" and "these are the
-        modules to start the game or make the SEMPQ with", in the order it has
-        to be done: checks that each plugin can be used with the game and its
-        program as checkCompatibility does (only the games for a SEMPQ), checks the
-        selection as validateSelection does, asks the plugins whether they're
-        ready as checkReadiness does, with input's settings, and gets each
-        plugin's modules and those of its settings, which are written to
-        tempDir, in the system code page. input's plugins are ignored. Returns
-        true if the plugins can be used: prepared then has them, with their
-        modules, and the warnings they gave. Otherwise it returns false, and
-        prepared says why: in incompatible, the plugins that can't be used
-        with the game, in messages, the errors the plugins gave, or in error,
-        anything else, with the plugin's name in errorPlugin if it was one
-        plugin's. The single steps stay, for showing the state of the
-        selection as it changes. */
+            Everything between "these plugins are chosen" and "these are the
+            modules to start the game or make the SEMPQ with", in the order it has
+            to be done: checkCompatibility (only the games for a SEMPQ),
+            validateSelection, checkReadiness, and each plugin's modules and those
+            of its settings, which are written to tempDir, in the system code page.
+            input's plugins are ignored. If it returns false, prepared says why: in
+            incompatible, the plugins that can't be used with the game, in
+            messages, the errors the plugins gave, or in error, anything else, with
+            the plugin's name in errorPlugin if it was one plugin's. */
     struct Preparation {
         std::vector<std::string> plugins;            // Those given that have been added, in the order they're loaded in
         std::vector<MPQDRAFTPLUGINMODULE> modules;   // Each plugin's, and those of its settings, in that order
@@ -385,11 +291,10 @@ private:
     // an old-style plugin's ID, and validateSelection refuses it if it does.
     uint32_t nextComponentNumber = 0x51440001;  // "QD", then a count
 
-    // Helper function to load a plugin DLL and retrieve its information. error
-    // receives why it failed, or is left empty if there's nothing to add.
+    // Loads an old-style plugin's DLL, or reads a new-style plugin's description.
+    // error receives why it failed, or is left empty if there's nothing to add.
     static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, CoreMessage &error);
 
-    // Non-copyable
     PluginManager(const PluginManager&) = delete;
     PluginManager& operator=(const PluginManager&) = delete;
 };

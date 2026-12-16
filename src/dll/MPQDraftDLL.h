@@ -6,9 +6,13 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// The core of MPQDraft is extremely simple and effective, which is what makes it so beautiful. In addition to opening files directly out of specific MPQs, Storm maintains a sorted list of all open MPQs which we'll refer to as the search list; each archive's position in the list is determined by a priority value passed to SFileOpenArchive. When one of the SFileOpenFile functions is called with NULL for the archive handle, this list is searched in order for the file. This makes it trivially easy for us to override content: we simply need to insert our patch MPQs at the head of the list, and Storm itself will handle everything else.
-// There are, however, a few odds and ends that need to be dealt with. There are a bunch of file-loading functions that take an archive handle, meaning they don't need to use the search list; if desired (the Extended Redirect option), we need to hook those and force Storm to use the search list. Similarly, we need to hook functions that could be used to escape from our primitive sandbox. As there are a couple different versions of Storm with different function ordinals, we also need to make sure not to get confused. Finally, our patch MPQs are opened as the process starts, before any of the game's code runs, or once the game loads Storm (see LocateLateStorm), and closed and opened again with the game's own (see PatchOpenArchive).
-// Other than those things mentioned, that just leaves plugin loading and operation for us to deal with.
+// How MPQDraft works. Storm keeps a list of all open MPQs, sorted by the priority given to SFileOpenArchive, and searches it in order when a file is opened with NULL for the archive. So the patch MPQs only have to be opened with a higher priority than the game's, and Storm does the rest.
+//
+// What's left for us:
+// - Some functions take an archive, and don't search the list. With the Extended Redirect option, they're hooked and made to.
+// - The processes the game starts, and the DLLs it loads, have to be patched as well.
+// - The patch MPQs are opened as the process starts, before any of the game's code runs, or once the game loads Storm (see LocateLateStorm), and closed and opened again with the game's own (see PatchOpenArchive).
+// - Plugins are loaded, and given what they need.
 
 #include <windows.h>
 #include "common/QHookAPI.h"
@@ -31,20 +35,18 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 void MPQDraftAbort();
 
-// The MPQDraft plugin server which hosts any plugins loaded in this patch. See IMPQDraftServer for more info about plugins and the way they interact with the plugin server..
+// What old-style plugins get, to ask for their modules. See IMPQDraftServer.
 class CPluginServer : public IMPQDraftServer
 {
 private:
-	BOOL m_bReady;	// Whether we've been initialized yet
+	BOOL m_bReady;
 
-	// The modules that have been loaded
 	DWORD m_nModules;
 	MPQDRAFTPLUGINMODULE *m_pModules;
 
 public:
 	CPluginServer();
 
-	// Set the modules for this process
 	BOOL SetModules(IN MPQDRAFTPLUGINMODULE *pModules, IN DWORD nModules);
 
 	virtual BOOL WINAPI GetPluginModule(IN DWORD dwPluginID, IN DWORD dwModuleID, OUT LPSTR lpszFileName);

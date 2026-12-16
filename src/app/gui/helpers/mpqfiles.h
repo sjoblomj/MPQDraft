@@ -6,8 +6,8 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// The kinds of files that are MPQs: .mpq, and .d2m from the Diablo II Mod
-// Manager, as in 2009
+// mpqfiles.h : The kinds of files that are MPQs: .mpq, and .d2m from the Diablo
+// II Mod Manager
 
 #ifndef MPQFILES_H
 #define MPQFILES_H

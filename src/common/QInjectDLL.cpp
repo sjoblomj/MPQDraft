@@ -8,50 +8,45 @@
 
 #include "common/QInjectDLL.h"
 #include <assert.h>
-#include <stddef.h>  // for offsetof
+#include <stddef.h>
 
 /*
-	The process is very straightforward: the injector writes an assembly loader function and the various patcher data to a block of memory in the target process allocated with VirtualAllocEx, and emulates a function call to the loader function in the target thread by setting up a stack frame and setting the instruction pointer. This loader function first calls LoadLibrary to load the DLL, then calls the target DLL function, if there is one. Finally, it returns to the target thread, which has no idea any of this has happened.
+	How it works: a loader function in assembly, and its data, are written to memory allocated in the target process. The target thread's stack and instruction pointer are set up as if it had called the loader, which loads the DLL, calls the function in it, if there is one, and returns to where the thread was.
 */
 
-// The size of the buffer for the assembly loader function that is injected into the target process
 #define LOADER_MAX_SIZE 256
-// Alignment of the data passed to the target DLL function
 #define PATCHER_DATA_ALIGNMENT 16
-// Rounds an offset up to the nearest PATCHER_DATA_ALIGNMENT boundary (power of 2)
+// PATCHER_DATA_ALIGNMENT must be a power of 2
 #define ALIGN_PATCHER_DATA(x) (((UINT_PTR)x + PATCHER_DATA_ALIGNMENT - 1) & ~(PATCHER_DATA_ALIGNMENT - 1))
 
-// All of the data the loader function and target DLL function will need to execute
 struct LOADERFUNCTIONPARAMS
 {
-	FARPROC lpfnLoadLibraryA;	// Functions that the loader will call
+	FARPROC lpfnLoadLibraryA;
 	FARPROC lpfnGetLastError;
 	FARPROC lpfnExitProcess;
 
-	DWORD nPatcherOffset;	// RVA of patcher entry point in DLL
-	DWORD nPatcherDataLen;	// Length of data to be passed to patcher
+	DWORD nPatcherOffset;	// From the DLL's start, or 0 for no function
+	DWORD nPatcherDataLen;
 
-	char szDLLFilePath[MAX_PATH];	// Name of patcher DLL
+	char szDLLFilePath[MAX_PATH];
 
-	BYTE fnLoaderFunction[LOADER_MAX_SIZE];	// Loader function code
+	BYTE fnLoaderFunction[LOADER_MAX_SIZE];
 
-	BYTE byPatcherData[PATCHER_DATA_ALIGNMENT];	// Patcher data of variable length
+	BYTE byPatcherData[PATCHER_DATA_ALIGNMENT];
 };
 
-// The stack frame for the call to the loader function
+// The stack as the loader function finds it
 struct LOADERSTACKFRAME
 {
-	LPCVOID lpReturnAddress;	// Address the function will return to
-	LOADERFUNCTIONPARAMS *lpParams;	// Address of the parameters
+	LPCVOID lpReturnAddress;
+	LOADERFUNCTIONPARAMS *lpParams;
 };
 
-// The loader function that gets injected into the target process. This function cannot call any functions outside itself and the ones pointers are stored to in the loader data, as any external references will not be copied into the target process. The problem of dependencies is also the reason we must use hand-coded assembly for this function.
+// Runs in the target process. Only its own code is copied there, so it can only call functions it's given pointers to, and has to be in assembly, as a compiler could make it depend on something else.
 // ** NOT 64-BIT COMPATIBLE **
-// Written for GCC (MinGW), with which the patcher is built, for 32-bit x86
 #if !defined(__GNUC__) || !defined(__i386__)
 #error "The loader is only written for GCC (MinGW) for 32-bit x86"
 #endif
-// GCC version with AT&T syntax inline assembly
 // The assembly reads lpParams from the stack itself
 void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOADERFUNCTIONPARAMS *lpParams __attribute__((unused)))
 {
@@ -60,7 +55,7 @@ void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOA
 		"movl %%esp, %%ebp\n\t"
 		"pushal\n\t"
 
-		// Call LoadLibraryA to load DLL
+		// Load the DLL
 		"movl 8(%%ebp), %%ebx\n\t"  // lpParams is at [ebp+8]
 		"leal %c[szDLLFilePath](%%ebx), %%edx\n\t"
 		"pushl %%edx\n\t"
@@ -70,13 +65,13 @@ void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOA
 		"jne LibraryLoaded\n\t"
 
 	"KillProcess:\n\t"
-		// Couldn't load library. Call ExitProcess with GetLastError value
+		// If that fails, end the process with GetLastError's code
 		"call *%c[lpfnGetLastError](%%ebx)\n\t"
 		"pushl %%eax\n\t"
 		"call *%c[lpfnExitProcess](%%ebx)\n\t"
 
 	"LibraryLoaded:\n\t"
-		// Now call the patcher entry point, if applicable
+		// Call the DLL's function, if there is one
 		"cmpl $0, %c[nPatcherOffset](%%ebx)\n\t"
 		"je Done\n\t"
 		"leal %c[byPatcherData](%%ebx), %%ecx\n\t"
@@ -92,11 +87,11 @@ void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOA
 		"je KillProcess\n\t"
 
 	"Done:\n\t"
-		// Return to the target thread
+		// Return, removing the parameter (stdcall)
 		"popal\n\t"
 		"movl %%ebp, %%esp\n\t"
 		"popl %%ebp\n\t"
-		"ret $4\n\t"  // Pop the parameter (stdcall convention)
+		"ret $4\n\t"
 		:
 		: [szDLLFilePath]    "i" (offsetof(LOADERFUNCTIONPARAMS, szDLLFilePath)),
 		  [lpfnLoadLibraryA] "i" (offsetof(LOADERFUNCTIONPARAMS, lpfnLoadLibraryA)),
@@ -110,7 +105,7 @@ void __attribute__((naked)) __attribute__((stdcall)) LoaderFunction(IN const LOA
 	);
 }
 
-// This helper function attempts to find the true location of a given function. This is necessary because compilers will, in various circumstances, generate call stubs in place of the actual functions, and attempts to get a function address will actually get the address of the stub function. This can be easily demonstrated with incremental linking in VC++: the address returned by LoaderFunction will actually be to a JMP rel32 stub. Since we're injecting the loader function into a foreign process, we have to get the function, and not its call stub.
+// Finds where a function really is, as its code is copied into another process. A compiler or linker may give the address of a stub that jumps to it instead.
 // ** NOT 64-BIT COMPATIBLE **
 LPCVOID GetTrueFunctionAddress(IN LPCVOID lpFunction)
 {
@@ -118,30 +113,28 @@ LPCVOID GetTrueFunctionAddress(IN LPCVOID lpFunction)
 
 	const BYTE *lpCurFunc = (const BYTE *)lpFunction, *lpNextFunc = lpCurFunc;
 
-	// Loop until we find something that doesn't appear to be a jump stub
 	do
 	{
 		lpCurFunc = lpNextFunc;
 
 		BYTE byOpcode = lpCurFunc[0];
 
-		if (byOpcode == 0xE9)	// Is it a JMP rel32 instruction?
-			// Parameter is target address relative to the next instruction (5 bytes)
+		if (byOpcode == 0xE9)	// JMP rel32
+			// Counted from the next instruction, 5 bytes on
 			lpNextFunc = lpCurFunc + 5 + *(UINT_PTR *)(lpCurFunc + 1);
-		else if (byOpcode == 0xFF)	// Does it have an extended opcode?
+		else if (byOpcode == 0xFF)
 		{
 			BYTE byModRM = lpCurFunc[1];
-			if (byModRM == 0x25)	// Is it a JMP [address] instruction?
-				// Parameter is the absolute address of the pointer to the target address
+			if (byModRM == 0x25)	// JMP [address]
+				// The address of a pointer to the target
 				lpNextFunc = **(LPBYTE **)(lpCurFunc + 2);
 		}
-		// More options can be added here if I missed anything
 	} while (lpCurFunc != lpNextFunc);
 
-	return (LPCVOID)lpCurFunc;	// Seems to be the function we're looking for
+	return (LPCVOID)lpCurFunc;
 }
 
-// This helper function attemts to find the file name and base address (HMODULE) of the module containing the specified function. This is accomplished by walking backwards in the address space from the function till what appears to be a module is found, using VirtualQuery. Once we've found something that looks like a module, we'll call GetModuleFileName to get the filename.
+// Finds the file name and handle of the module a function is in
 BOOL GetContainingModule(IN LPCVOID lpFunc, OUT HMODULE *lphModule, OUT LPSTR lpszFileName, IN DWORD nBufferSize)
 {
 	assert(lpFunc);
@@ -149,7 +142,6 @@ BOOL GetContainingModule(IN LPCVOID lpFunc, OUT HMODULE *lphModule, OUT LPSTR lp
 	assert(lpszFileName);
 	assert(nBufferSize);
 
-	// Get the info for what should be the module containing the function
 	MEMORY_BASIC_INFORMATION memInfo;
 	if (!VirtualQuery(lpFunc, &memInfo, sizeof(memInfo))
 		|| memInfo.Type != MEM_IMAGE)
@@ -157,33 +149,27 @@ BOOL GetContainingModule(IN LPCVOID lpFunc, OUT HMODULE *lphModule, OUT LPSTR lp
 
 	*lphModule = (HMODULE)memInfo.AllocationBase;
 
-	// It looks like a module. Try to get its file name.
 	if (!GetModuleFileNameA(*lphModule, lpszFileName, nBufferSize))
 		return FALSE;
 
-	// We got the file name, so it must be a module
 	return TRUE;
 }
 
-// ** NOT 64-BIT COMPATIBLE **
 BOOL WINAPI InjectDLLIntoProcessV3(IN HANDLE hTargetProcess, IN HANDLE hTargetThread,
 	IN OPTIONAL LPCSTR lpDLLFileName, IN OPTIONAL LPPATCHERENTRYPOINT lpfnPatcher,
 	IN OPTIONAL LPCVOID lpPatcherData, IN OPTIONAL DWORD nPatcherDataLen)
 {
-	// We're going to assert if the caller gives us any crap
 	assert(hTargetProcess);
 	assert(hTargetThread);
 	assert(lpDLLFileName || lpfnPatcher);
 	if (nPatcherDataLen)
 		assert(lpPatcherData);
 
-	DWORD nPatcherRVA = 0;	// The patcher function RVA
-	// A buffer to hold the file name, if a patcher function is specified
+	DWORD nPatcherRVA = 0;
 	char szDLLFileName[MAX_PATH] = "";
 
 	if (lpfnPatcher)
 	{
-		// Get the DLL file name and RVA from the patcher function pointer
 		HMODULE hDLL;
 		if (!GetContainingModule((LPCVOID)lpfnPatcher, &hDLL, szDLLFileName, sizeof(szDLLFileName)))
 			return FALSE;
@@ -192,42 +178,37 @@ BOOL WINAPI InjectDLLIntoProcessV3(IN HANDLE hTargetProcess, IN HANDLE hTargetTh
 		nPatcherRVA = (DWORD)(((UINT_PTR)lpfnPatcher - (UINT_PTR)hDLL) & 0xFFFFFFFF);
 	}
 
-	CONTEXT ctxTarget; // The target thread's CPU registers
-	LOADERSTACKFRAME LoaderStack;	// Local copy of the stack frame
-	LOADERFUNCTIONPARAMS LoaderParams; // Local copy of the parameters
+	CONTEXT ctxTarget;
+	LOADERSTACKFRAME LoaderStack;
+	LOADERFUNCTIONPARAMS LoaderParams;
 
 	ZeroMemory(&ctxTarget,    sizeof(ctxTarget));
 	ZeroMemory(&LoaderStack,  sizeof(LoaderStack));
 	ZeroMemory(&LoaderParams, sizeof(LoaderParams));
 
-	// Retrieve the CPU registers of the target thread. Without them, there's nowhere for the loader to return to, and no stack for it.
+	// Without the registers, there's nowhere for the loader to return to, and no stack for it
 	ctxTarget.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
 	if (!GetThreadContext(hTargetThread, &ctxTarget))
 		return FALSE;
 
-	// Set up the return address
 	LoaderStack.lpReturnAddress = (LPCVOID)ctxTarget.Eip;
 
-	// Get the function pointers we'll need in the loader function
 	HMODULE hKernel = GetModuleHandleA("kernel32");
 
 	LoaderParams.lpfnLoadLibraryA = GetProcAddress(hKernel, "LoadLibraryA");
 	LoaderParams.lpfnGetLastError = GetProcAddress(hKernel, "GetLastError");
 	LoaderParams.lpfnExitProcess  = GetProcAddress(hKernel, "ExitProcess");
 
-	// Set the patcher entry point and param
 	LoaderParams.nPatcherOffset = nPatcherRVA;
 	LoaderParams.nPatcherDataLen = nPatcherDataLen;
 
-	// Set up the DLL filename
 	strncpy(LoaderParams.szDLLFilePath, lpDLLFileName, MAX_PATH - 1);
 	LoaderParams.szDLLFilePath[MAX_PATH - 1] = '\0';
 
-	// Copy the loader function
 	LPCVOID lpvLoaderCode = GetTrueFunctionAddress((LPCVOID)LoaderFunction);
 	memcpy(&LoaderParams.fnLoaderFunction, lpvLoaderCode, LOADER_MAX_SIZE);
 
-	// Allocate the memory for the loader and patcher parameters. It's only writable until it's been written, as security software flags memory that is both writable and executable.
+	// Only writable until it's been written, as security software flags memory that is both writable and executable
 	const SIZE_T nLoaderSize = sizeof(LOADERFUNCTIONPARAMS) + nPatcherDataLen;
 	LOADERFUNCTIONPARAMS *lpLoaderParams = (LOADERFUNCTIONPARAMS *)VirtualAllocEx(hTargetProcess, NULL, nLoaderSize, MEM_COMMIT, PAGE_READWRITE);
 	if (!lpLoaderParams)
@@ -235,23 +216,19 @@ BOOL WINAPI InjectDLLIntoProcessV3(IN HANDLE hTargetProcess, IN HANDLE hTargetTh
 
 	LoaderStack.lpParams = lpLoaderParams;
 
-	// Reserve space on the target's stack for the stack frame, and set the new instruction pointer so it executes the loader function
+	// The loader's stack frame
 	ctxTarget.Esp -= sizeof(LOADERSTACKFRAME);
 	ctxTarget.Eip = (DWORD)LoaderStack.lpParams->fnLoaderFunction;
 
-	// Write the CPU registers
 	if (!SetThreadContext(hTargetThread, &ctxTarget))
 		return FALSE;
 
-	// Calculate the start of the the patcher data
 	LPVOID lpLoaderData = (LPVOID)ALIGN_PATCHER_DATA(&lpLoaderParams->byPatcherData);
-	// Write the patcher parameters
 	if (!WriteProcessMemory(hTargetProcess, lpLoaderParams, &LoaderParams, sizeof(LoaderParams), NULL))
 		return FALSE;
 	if (nPatcherDataLen && !WriteProcessMemory(hTargetProcess, lpLoaderData, lpPatcherData, nPatcherDataLen, NULL))
 		return FALSE;
 
-	// Write the stack frame
 	if (!WriteProcessMemory(hTargetProcess, (LPVOID)ctxTarget.Esp,
 		&LoaderStack, sizeof(LoaderStack), NULL))
 	{

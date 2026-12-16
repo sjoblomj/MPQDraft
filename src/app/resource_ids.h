@@ -6,20 +6,12 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-/*
-	Shared resource IDs for MPQDraft
-
-	These are Win32 resource IDs for the icon and the embedded binaries,
-	which are used by multiple components (CLI, GUI, SEMPQ creator, tests),
-	and by MPQDraft.rc. The GUI's own pictures and icons are Qt resources,
-	not Win32 ones.
-*/
+// resource_ids.h : The Win32 resources in MPQDraft.exe, which MPQDraft.rc has:
+// its icon and the embedded binaries. The GUI's own pictures are Qt resources.
 
 #pragma once
 
-// Application icon
-#define IDI_MAINICON      1    // Main application icon
+#define IDI_MAINICON      1
 
-// Embedded binaries (Win32 resources)
-#define IDR_PATCHERDLL    159  // MPQDraftDLL.dll embedded in MPQDraft.exe
-#define IDR_SEMPQSTUB     143  // MPQStub.exe embedded in MPQDraft.exe
+#define IDR_PATCHERDLL    159  // MPQDraftDLL.dll
+#define IDR_SEMPQSTUB     143  // MPQStub.exe

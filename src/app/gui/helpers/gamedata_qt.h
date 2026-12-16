@@ -5,10 +5,8 @@
 #include "core/GameDetection.h"
 #include <QString>
 
-// Qt wrapper functions for game data and detection.
-// These provide Qt-friendly interfaces to the standard C++ game data functions
+// gamedata_qt.h : The game table's texts as Qt's strings, and its icons
 
-// Convert GameComponent to Qt-friendly version (in-place conversion helpers)
 inline QString getComponentName(const GameComponent& comp) {
     return QString::fromStdString(comp.componentName);
 }
@@ -35,7 +33,6 @@ inline QString applicationIconPath(const ApplicationData& app) {
     return app.iconPath.empty() ? gameIconPath(app.iconName) : QString::fromStdString(app.iconPath);
 }
 
-// Convert SupportedGame to Qt-friendly version (in-place conversion helpers)
 inline QString getGameName(const SupportedGame& game) {
     return QString::fromStdString(game.gameName);
 }

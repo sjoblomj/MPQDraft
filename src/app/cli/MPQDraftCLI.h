@@ -6,8 +6,7 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// MPQDraftCLI.h : Command-line interface for MPQDraft
-//
+// MPQDraftCLI.h : Carries out what the command line asks for
 
 #if !defined(MPQDRAFTCLI_H__INCLUDED_)
 #define MPQDRAFTCLI_H__INCLUDED_
@@ -21,21 +20,13 @@
 #include "core/GameLauncher.h"
 #include "app/cli/CommandParser.h"
 
-/////////////////////////////////////////////////////////////////////////////
-/*	CMPQDraftCLI
-	Handles command-line interface operations for MPQDraft. This class
-	encapsulates all CLI-specific functionality, including argument parsing,
-	MPQ/plugin loading, and launching the patched executable. */
-
 class CMPQDraftCLI
 {
 public:
-	// Execute patch command - patch and launch a game
 	BOOL ExecutePatch(
 		IN const PatchCommand& cmd
 	);
 
-	// Execute SEMPQ command - create a Self-Executing MPQ
 	BOOL ExecuteSEMPQ(
 		IN const SEMPQCommand& cmd
 	);

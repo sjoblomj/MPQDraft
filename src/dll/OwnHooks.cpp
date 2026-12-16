@@ -24,7 +24,7 @@ typedef FARPROC (*REALFUNCTIONPTR)();
 struct OWNHOOK
 {
 	LPCSTR lpszName;			// For the debug log
-	HMODULE *lphExporter;		// The DLL it's in
+	HMODULE *lphExporter;
 	REALFUNCTIONPTR pfnReal;
 	FARPROC pfnHook;
 	OWNHOOKKIND kind;
@@ -58,7 +58,6 @@ static const OWNHOOK ownHooks[] =
 
 static_assert(sizeof(ownHooks) / sizeof(ownHooks[0]) <= MAX_IMPORT_HOOKS, "An IMPORTHOOKLIST has to have room for every hook");
 
-// Whether the hooks of a kind are on.
 static BOOL IsOn(IN OWNHOOKKIND kind)
 {
 	switch (kind)

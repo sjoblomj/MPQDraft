@@ -53,29 +53,27 @@ static BOOL ReadTargetFromRegistry(IN HKEY hRoot, IN const StubSettings &setting
 	return PathIsDirectoryA(lpszValue) != FALSE;
 }
 
-// Locates the actual patch target path and spawn path based on the SEMPQ's settings
+// Finds the program to start and the one to patch
 static BOOL LocatePatchTarget(IN const StubSettings &settings, OUT LPSTR lpszSpawnPath, OUT LPSTR lpszTargetPath)
 {
 	char szSpawnPath[MAX_PATH + 1];
 	char szTargetPath[MAX_PATH + 1];
 
-	// First off, see if it uses the registry or drive paths
 	if (settings.useRegistry)
 	{
 		char szValue[MAX_PATH + 1];
 
-		// First try under HKEY_CURRENT_USER, then HKEY_LOCAL_MACHINE
+		// HKEY_CURRENT_USER first, then HKEY_LOCAL_MACHINE
 		BOOL bFoundRegKey = ReadTargetFromRegistry(HKEY_CURRENT_USER, settings, szValue, sizeof(szValue))
 			|| ReadTargetFromRegistry(HKEY_LOCAL_MACHINE, settings, szValue, sizeof(szValue));
 
 		if (!bFoundRegKey)
 			return FALSE;
 
-		// Okay, we found the registry key. Now let's find the file we're looking for
-		// If the key isn't the full path, we need to append the filenames
+		// If the value is a folder, the programs' file names go after it
 		LPCSTR lpszSpawnFile = settings.valueIsFileName ? NULL : settings.spawnFileName.c_str();
 		LPCSTR lpszTargetFile = settings.valueIsFileName ? NULL : settings.targetFileName.c_str();
-		if (!settings.valueIsFileName && !*lpszTargetFile)	// If it's empty, it's the same as spawn
+		if (!settings.valueIsFileName && !*lpszTargetFile)	// The same as the one to start
 			lpszTargetFile = settings.spawnFileName.c_str();
 
 		if (!joinPath(szValue, lpszSpawnFile, szSpawnPath, sizeof(szSpawnPath)) ||
@@ -84,8 +82,8 @@ static BOOL LocatePatchTarget(IN const StubSettings &settings, OUT LPSTR lpszSpa
 	}
 	else
 	{
-		// It doesn't use the registry, so the program is in the folder given. One given as a relative path is taken from the SEMPQ's own folder, rather than whichever folder it was started in, so a mod can be put in the game's folder and name the game alone.
-		LPCSTR lpszTargetFile = !settings.targetFileName.empty() ? settings.targetFileName.c_str() : settings.spawnFileName.c_str();	// If it's empty, it's the same as spawn
+		// A folder given as a relative path is taken from the SEMPQ's own folder, rather than whichever folder it was started in, so a mod can be put in the game's folder and name the game alone
+		LPCSTR lpszTargetFile = !settings.targetFileName.empty() ? settings.targetFileName.c_str() : settings.spawnFileName.c_str();	// The same as the one to start
 
 		char szOwnFolder[MAX_PATH + 1] = "";
 		const DWORD nOwnPath = GetModuleFileNameA(NULL, szOwnFolder, MAX_PATH);
@@ -103,11 +101,9 @@ static BOOL LocatePatchTarget(IN const StubSettings &settings, OUT LPSTR lpszSpa
 			strcpy(szTargetPath, szSpawnPath);
 	}
 
-	// Verify the paths are correct
 	if (!PathFileExistsA(szTargetPath) || !PathFileExistsA(szSpawnPath))
 		return FALSE;
 
-	// Return whatever information is requested
 	if (lpszSpawnPath)
 		strcpy(lpszSpawnPath, szSpawnPath);
 	if (lpszTargetPath)
@@ -120,7 +116,7 @@ static BOOL LocatePatchTarget(IN const StubSettings &settings, OUT LPSTR lpszSpa
 struct UNPACKFOLDER
 {
 	std::string path;					// Empty until it's made
-	std::vector<std::string> files;		// In the order they were unpacked
+	std::vector<std::string> files;
 	std::vector<std::string> folders;	// The plugins' folders in it, in the order they were made
 	std::set<std::string> usedPaths;	// For ModuleUnpackPath
 };
@@ -176,7 +172,7 @@ static void DeleteUnpackFolder(IN const UNPACKFOLDER &folder)
 		RemoveDirectoryA(folder.folders[i - 1].c_str());
 }
 
-// The patcher DLL expects all modules to already exist in files on the hard drive. While this may seem wasteful, there is reason to it; while plugins may not require this for all of their modules, Windows will definitely require at least the DLLs to be loaded to be extracted, so we might as well just do it all now.
+// Unpacks the patcher DLL and the plugins' modules, as Windows can only load a DLL from a file.
 // Plugins' modules are unpacked under their own names, each plugin's into a folder of its own, if the SEMPQ has their names, so that a plugin finds DLLs of its own beside it. Others get temporary names. lpnModules receives how many modules there are, without the list of names.
 BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxModules, IN DWORD dwNumAuxFiles, OUT LPSTR lpszDLLFileName, OUT LPDWORD lpnModules, IN OUT UNPACKFOLDER &folder)
 {
@@ -204,14 +200,12 @@ BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxM
 		if (dwComponentID == MPQDRAFT_COMPONENT && dwFileID == MPQDRAFT_NAMES_MODULE)
 			continue;
 
-		// Extract the module
 		const ModuleKey key(dwComponentID, dwFileID);
 		std::map<ModuleKey, std::string>::const_iterator name = names.find(key);
 		if ((name == names.end() || !UnpackNamed(hEFSFile, key, name->second, folder, szFileName))
 			&& !ExtractTempEFSFile(hEFSFile, dwComponentID, dwFileID, szFileName))
 			return FALSE;
 
-		// Pass the module info back to the caller
 		const DWORD iCurModule = nModules++;
 		*lpnModules = nModules;
 		pAuxModules[iCurModule].dwComponentID = dwComponentID;
@@ -219,7 +213,6 @@ BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxM
 		strcpy(pAuxModules[iCurModule].szModuleFileName, szFileName);
 		pAuxModules[iCurModule].bExecute = (dwFileData != 0) ? TRUE : FALSE;
 
-		// Check if it's the MPQDraft DLL
 		if ((dwComponentID == MPQDRAFT_COMPONENT) &&
 			(dwFileID == MPQDRAFTDLL_MODULE))
 		{
@@ -235,18 +228,16 @@ BOOL UnpackAuxFiles(IN EFSHANDLEFORREAD hEFSFile, IN MPQDRAFTPLUGINMODULE *pAuxM
 		return FALSE;
 }
 
-// Get the EFS file in the SEMPQ
+// Maps the SEMPQ's embedded files
 BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHANDLEFORREAD &hEFSFile)
 {
 	assert(lpSEMPQPath);
 
-	// Open the SEMPQ. We can't pull it directly out of memory for various reasons.
 	HANDLE hSEMPQ = CreateFileA(lpSEMPQPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hSEMPQ == INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	// Map the SEMPQ into memory (yes, it is kinda strange to have two copies in memory), up to the end of
-	// the embedded files. The MPQ after them would need a free block of address space as large as itself.
+	// Only up to the end of the embedded files. The MPQ after them would need a free block of address space as large as itself.
 	DWORD dwSEMPQSize = 0;
 	if (!FindEFSArchiveEnd(hSEMPQ, &dwSEMPQSize))
 	{
@@ -265,7 +256,6 @@ BOOL FindEFSFile(IN LPCSTR lpSEMPQPath, OUT LPVOID *lplpvSEMPQMapping, OUT EFSHA
 	if (!lpvSEMPQMapping)
 		return FALSE;
 
-	// Finally, find the EFS file
 	hEFSFile = GetEFSHandleFromMappedFile((LPBYTE)lpvSEMPQMapping, dwSEMPQSize);
 	if (hEFSFile)
 	{
@@ -339,7 +329,6 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	// Such as the patcher DLL, if a program the game started was still running when an earlier run ended
 	DeleteLeftoverTemporaryFiles();
 
-	// First of all, fish the stub data out
 	StubSettings settings;
 	if (!FindStubData(settings))
 	{
@@ -348,11 +337,10 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 		return 1;
 	}
 
-	// Get the myriad of paths we're going to need to do this
 	char szMPQPath[MAX_PATH + 1], szDLLPath[MAX_PATH + 1], 
 		szTargetPath[MAX_PATH + 1], szSpawnPath[MAX_PATH + 1];
 
-	// Get the name of the SEMPQ, which the patcher can only open by a path in the system code page that fits
+	// The patcher can only open the SEMPQ by a path in the system code page that fits
 	const DWORD nMPQPath = GetModuleFileNameA(NULL, szMPQPath, MAX_PATH + 1);
 	WCHAR szWidePath[MAX_PATH + 2];
 	const DWORD nWidePath = GetModuleFileNameW(NULL, szWidePath, MAX_PATH + 2);
@@ -367,7 +355,6 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 	}
 
 
-	// Find the patch target and its paths
 	if (!LocatePatchTarget(settings, szSpawnPath, szTargetPath))
 	{
 		ShowMessage("Unable to locate the target to patch.", settings.name.c_str(), MB_ICONSTOP);
@@ -377,21 +364,18 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 
 	BOOL bCorrupted = TRUE, bPatched = FALSE;
 
-	// Find the EFS file
 	LPVOID lpvSEMPQMapping = NULL;
 	EFSHANDLEFORREAD hEFSFile = NULL;
 	if (FindEFSFile(szMPQPath, &lpvSEMPQMapping, hEFSFile))
 	{
-		// Get the number of modules, allocate the array for them
 		DWORD nNumAuxFiles = GetNumEFSFiles(hEFSFile), nModules = 0;
 		MPQDRAFTPLUGINMODULE *pAuxModules = NULL;
 		UNPACKFOLDER unpackFolder;
 		if (nNumAuxFiles && (pAuxModules = new MPQDRAFTPLUGINMODULE[nNumAuxFiles]))
 		{
-			// Unpack the modules
 			if (UnpackAuxFiles(hEFSFile, pAuxModules, nNumAuxFiles, szDLLPath, &nModules, unpackFolder))
 			{
-				// Finally, do the patch. The program to start is started in its own folder, as when it's started on its own, and as MPQDraft starts it.
+				// The program is started in its own folder, as when it's started on its own, and as MPQDraft starts it
 				GameLaunch launch;
 				launch.patcherDLLPath = AnsiPath(szDLLPath);
 				launch.programPath = AnsiPath(szSpawnPath);
@@ -424,7 +408,6 @@ int APIENTRY WinMain(HINSTANCE /*hInstance*/,
 		UnmapViewOfFile(lpvSEMPQMapping);
 	}
 
-	// We're all done with the patch, now we need to clean up after ourselves. Nobody (especially not me) likes it when you forget to remove your temp files from their computer.
 	DeleteTemporaryFiles();
 
 	QResourceDestroy();

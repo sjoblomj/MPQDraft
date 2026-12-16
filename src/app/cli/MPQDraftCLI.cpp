@@ -6,9 +6,6 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// MPQDraftCLI.cpp : Implementation of command-line interface for MPQDraft
-//
-
 #include <windows.h>
 #include <shlwapi.h>
 #include <stdio.h>
@@ -34,9 +31,6 @@
 #include "app/EmbeddedBinaries.h"
 #include "app/resource_ids.h"
 #include "version.h"
-
-/////////////////////////////////////////////////////////////////////////////
-// Helper functions
 
 // A new, empty folder for temporary files, which is deleted with everything in it
 // when this goes out of scope. path is empty if it couldn't be made.
@@ -76,16 +70,12 @@ public:
 	}
 };
 
-/////////////////////////////////////////////////////////////////////////////
-// CMPQDraftCLI implementation
-
 BOOL CMPQDraftCLI::ExecutePatch(
 	IN const PatchCommand& cmd
 )
 {
 	cliPrint("MPQDraft CLI - Patch Mode\n");
 
-	// Print configuration
 	cliPrint("Target executable: %s\n", cmd.target.c_str());
 	// Diablo II and Warcraft III are started through a launcher, and the game itself is what's patched
 	PatchTarget target = patchTargetForPath(cmd.target);
@@ -114,8 +104,8 @@ BOOL CMPQDraftCLI::ExecutePatch(
 
 	QDebugWriteEntry("Target = %s", cmd.target.c_str());
 
-	// Load plugin modules. The plugins stay loaded, and the files with their settings last,
-	// until the game has ended. The plugins are unloaded last.
+	// The plugins stay loaded, and the files with their settings last, until the
+	// game has ended. The plugins are unloaded last.
 	PluginManager pluginManager;
 	TemporaryFolder tempFolder;
 	std::vector<MPQDRAFTPLUGINMODULE> modules;
@@ -167,7 +157,6 @@ BOOL CMPQDraftCLI::LoadPluginModules(
 {
 	for (const std::string& pluginPath : givenPaths)
 	{
-		// Load the plugin
 		CoreMessage errorMessage;
 		if (!pluginManager.addPlugin(pluginPath, errorMessage))
 		{
@@ -297,14 +286,10 @@ BOOL CMPQDraftCLI::ExecutePatcher(
 	return launcher.succeeded();
 }
 
-/////////////////////////////////////////////////////////////////////////////
-// ExecuteSEMPQ - Create a Self-Executing MPQ
-
 BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 {
 	cliPrint("MPQDraft CLI - SEMPQ Creation Mode\n");
 
-	// Print configuration
 	cliPrint("Output: %s\n", cmd.outputPath.c_str());
 	cliPrint("Name: %s\n", cmd.sempqName.c_str());
 	cliPrint("MPQ: %s\n", cmd.mpqPath.c_str());
@@ -369,7 +354,7 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		return FALSE;
 	}
 
-	// Load plugins. They stay loaded, and the files with their settings last, until the SEMPQ is made.
+	// As for a patch, until the SEMPQ is made
 	PluginManager pluginManager;
 	TemporaryFolder tempFolder;
 	if (!cmd.plugins.empty())
@@ -388,15 +373,12 @@ BOOL CMPQDraftCLI::ExecuteSEMPQ(IN const SEMPQCommand& cmd)
 		}
 	}
 
-	// Progress callback
 	auto progressCallback = [](int progress, const std::string& status) {
 		cliPrint("[%3d%%] %s", progress, status.c_str());
 	};
 
-	// Cancellation check (always return false - no cancellation in CLI)
 	auto cancellationCheck = []() { return false; };
 
-	// Create the SEMPQ
 	SEMPQCreator creator(embeddedSEMPQBinaries());
 	CoreMessage errorMessage;
 

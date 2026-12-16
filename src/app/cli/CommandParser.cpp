@@ -24,9 +24,6 @@ static const char* const SEMPQ_COMMAND = "sempq";
 static const char* const LIST_GAMES_COMMAND = "list-games";
 static const char* const COMMANDS[] = {PATCH_COMMAND, SEMPQ_COMMAND, LIST_GAMES_COMMAND};
 
-/////////////////////////////////////////////////////////////////////////////
-// Custom formatter for better visual spacing in help output
-
 class GroupedFormatter : public CLI::Formatter {
 public:
 	GroupedFormatter() : Formatter() {
@@ -34,9 +31,8 @@ public:
 		label("REQUIRED", "(required)");
 	}
 
-	// Override to change how option groups are labeled
+	// Only the option's type, if it has one
 	std::string make_option_opts(const CLI::Option* opt) const override {
-		// Simplified - just return type name if present
 		std::stringstream out;
 		std::string type_name = opt->get_type_name();
 		if (!type_name.empty() && type_name != "BOOLEAN") {
@@ -55,10 +51,9 @@ public:
 			return "";
 		}
 
-		// Add visual separator and group header
-		out << "\n";  // Blank line before group
+		out << "\n";
 
-		// Show group header with underline
+		// Each group gets a blank line before it, and a line under its heading
 		out << "  " << group << "\n";
 		out << "  " << std::string(group.length(), '-') << "\n";
 
@@ -72,7 +67,6 @@ public:
 	std::string make_option(const CLI::Option* opt, bool /*is_positional*/) const override {
 		std::stringstream out;
 
-		// Get short and long option names
 		std::string name_str;
 		const auto& snames = opt->get_snames();
 		const auto& lnames = opt->get_lnames();
@@ -86,22 +80,18 @@ public:
 			name_str += "--" + lnames[i];
 		}
 
-		// Get description
 		std::string desc = opt->get_description();
 
-		// Build type info
 		std::string type_info;
 		std::string type_name = opt->get_type_name();
 		if (!type_name.empty() && type_name != "BOOLEAN") {
 			type_info = " " + type_name;
 		}
 
-		// Add required marker
 		if (opt->get_required()) {
 			type_info += " (required)";
 		}
 
-		// Format: indented option with description on next line
 		out << "      " << name_str << type_info << "\n";
 		if (!desc.empty()) {
 			out << "          " << desc << "\n";
@@ -115,7 +105,7 @@ public:
 static const std::string noSpawningWithShuntCountError =
 	"Error: --no-spawning can't be used with a shunt count (--shunt-count). With a shunt count, the game is only patched once it has restarted itself, and the game it restarts as wouldn't be patched.\n\n";
 
-// Helper to build the list of supported games for help text
+// The supported games, for the help
 static std::string buildGameList() {
 	std::ostringstream oss;
 	oss << "Supported games (use alias with --game):\n";
@@ -126,7 +116,6 @@ static std::string buildGameList() {
 			if (game.components.size() > 1) {
 				oss << " / " << comp.componentName;
 			}
-			// Show aliases
 			if (!comp.aliases.empty()) {
 				oss << "  [alias: " << comp.aliases[0];
 				for (size_t i = 1; i < comp.aliases.size(); i++) {
@@ -204,20 +193,16 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	m_helpRequested = false;
 	m_versionRequested = false;
 
-	// Create main app
 	CLI::App app{"MPQDraft - Patch games with custom MPQ archives and plugins"};
 	std::string versionStr = std::string("MPQDraft ") + MPQDRAFT_VERSION +
 		"\n  By Quantam (Justin Olbrantz)" +
 		"\n  Updated by milestone-dev and Ojan (Johan Sjöblom)";
 	app.set_version_flag("-v,--version", versionStr);
-	app.require_subcommand(0, 1);  // 0 or 1 subcommand
+	app.require_subcommand(0, 1);
 
-	// =========================================================================
-	// Patch subcommand
-	// =========================================================================
+	// --- patch ---
 	auto* patch = app.add_subcommand(PATCH_COMMAND, "Patch and launch a game executable");
 
-	// Use custom formatter for better visual grouping
 	auto patchFormatter = std::make_shared<GroupedFormatter>();
 	patch->formatter(patchFormatter);
 
@@ -274,18 +259,12 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->check(CLI::NonNegativeNumber)
 		->group("Patching Options");
 
-	// =========================================================================
-	// SEMPQ subcommand
-	// =========================================================================
+	// --- sempq ---
 	auto* sempq = app.add_subcommand(SEMPQ_COMMAND, "Create a Self-Executing MPQ");
 
-	// Use custom formatter for better visual grouping
 	auto formatter = std::make_shared<GroupedFormatter>();
 	sempq->formatter(formatter);
 
-	// -------------------------------------------------------------------------
-	// Output options
-	// -------------------------------------------------------------------------
 	sempq->add_option("-o,--output", m_sempqCommand.outputPath,
 		"Output SEMPQ file path")
 		->required()
@@ -307,9 +286,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("Output");
 
-	// -------------------------------------------------------------------------
-	// MPQ and Plugins (at least one must be specified - validated after parsing)
-	// -------------------------------------------------------------------------
+	// At least one of these is needed, which is checked below
 	sempq->add_option("-m,--mpq", m_sempqCommand.mpqPath,
 		"MPQ archive to embed")
 		->transform(CLI::Validator(ansiExistingFile, "FILE"))
@@ -320,20 +297,16 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->transform(CLI::Validator(ansiExistingFile, "FILE"))
 		->group("MPQ and Plugins");
 
-	// -------------------------------------------------------------------------
-	// Target selection - Mode 1: Supported game (by alias)
-	// -------------------------------------------------------------------------
 	sempq->add_option("--plugin-option", m_sempqCommand.pluginOptions,
 		"A setting for a plugin, as name=value, or as id:name=value if several plugins have a setting by that name (can specify multiple)")
 		->group("MPQ and Plugins");
 
+	// A supported game
 	sempq->add_option("-g,--game", m_sempqCommand.gameName,
 		"Game alias (use 'list-games' to see available aliases)")
 		->group("Supported Game");
 
-	// -------------------------------------------------------------------------
-	// Target selection - Mode 2: Custom registry
-	// -------------------------------------------------------------------------
+	// Or a program found through the registry
 	sempq->add_option("--reg-key", m_sempqCommand.registryKey,
 		"Registry key for game install path")
 		->transform(CLI::Validator(ansiText, "TEXT"))
@@ -358,17 +331,12 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		"Registry value is full path (not directory)")
 		->group("Custom Registry Target");
 
-	// -------------------------------------------------------------------------
-	// Target selection - Mode 3: Custom target path
-	// -------------------------------------------------------------------------
+	// Or a program by its path
 	sempq->add_option("--target", m_sempqCommand.targetPath,
 		"Direct path to target executable")
 		->transform(CLI::Validator(ansiRelativePath, "FILE"))
 		->group("Custom Target Path");
 
-	// -------------------------------------------------------------------------
-	// Patching options
-	// -------------------------------------------------------------------------
 	sempq->add_option("--params", m_sempqCommand.parameters,
 		"Command-line parameters to pass to the target")
 		->transform(CLI::Validator(ansiText, "TEXT"))
@@ -393,39 +361,29 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		->check(CLI::NonNegativeNumber)
 		->group("Patching Options");
 
-	// =========================================================================
-	// List-games subcommand
-	// =========================================================================
+	// --- list-games ---
 	auto* listGames = app.add_subcommand(LIST_GAMES_COMMAND, "List supported games");
 
-	// =========================================================================
-	// Parse
-	// =========================================================================
 	try {
 		app.parse(argc, argv);
 	} catch (const CLI::CallForVersion& e) {
-		// Version was requested
 		m_versionRequested = true;
 		m_message = e.what();
 		return true;
 	} catch ([[maybe_unused]] const CLI::CallForHelp& e) {
-		// Help was requested
 		m_helpRequested = true;
 		m_message = app.help();
 		return true;
 	} catch (const CLI::ParseError& e) {
 		if (e.get_exit_code() == 0) {
-			// Some other success exit (shouldn't happen but handle it)
 			m_helpRequested = true;
 			m_message = app.help();
 			return true;
 		}
-		// Parse error
 		m_message = e.what() + std::string("\n\n") + app.help();
 		return false;
 	}
 
-	// Check which subcommand was used
 	if (app.got_subcommand(patch)) {
 		m_commandType = CommandType::Patch;
 
@@ -453,7 +411,6 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 	if (app.got_subcommand(sempq)) {
 		m_commandType = CommandType::SEMPQ;
 
-		// Validate that at least one of --mpq or --plugin is specified
 		bool hasMpq = !m_sempqCommand.mpqPath.empty();
 		bool hasPlugins = !m_sempqCommand.plugins.empty();
 		if (!hasMpq && !hasPlugins) {
@@ -485,7 +442,6 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 			return false;
 		}
 
-		// Determine which mode was specified
 		bool hasGame = !m_sempqCommand.gameName.empty();
 		bool hasRegistry = !m_sempqCommand.registryKey.empty() || !m_sempqCommand.registryValue.empty();
 		bool hasTarget = !m_sempqCommand.targetPath.empty();
@@ -505,7 +461,6 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		if (hasGame) {
 			m_sempqCommand.mode = SEMPQTargetMode::SupportedGame;
 
-			// Validate game alias exists
 			const SupportedGame* game = nullptr;
 			const GameComponent* component = nullptr;
 			if (!findComponentByAlias(m_sempqCommand.gameName, game, component)) {
@@ -527,7 +482,6 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		} else if (hasRegistry) {
 			m_sempqCommand.mode = SEMPQTargetMode::CustomRegistry;
 
-			// Validate required fields
 			if (m_sempqCommand.registryKey.empty()) {
 				m_message = "Error: --reg-key is required for custom registry mode\n\n" + sempq->help();
 				return false;
@@ -537,7 +491,7 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 				return false;
 			}
 			if (!m_sempqCommand.fullPath) {
-				// If not full path mode, we need exe and target filenames
+				// Otherwise it's the folder, and they're needed
 				if (m_sempqCommand.exeFileName.empty()) {
 					m_message = "Error: --exe-file is required when --full-path is not set\n\n" + sempq->help();
 					return false;
@@ -573,7 +527,6 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 		return true;
 	}
 
-	// No subcommand - show help
 	m_helpRequested = true;
 	m_message = app.help();
 	return true;

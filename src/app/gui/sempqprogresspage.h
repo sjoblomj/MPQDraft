@@ -1,6 +1,5 @@
-/*
-    SEMPQProgressPage - The SEMPQ wizard's last page, which makes the SEMPQ on a thread of its own
-*/
+// sempqprogresspage.h : The SEMPQ wizard's last page, which makes the SEMPQ on a
+// thread of its own
 
 #ifndef SEMPQPROGRESSPAGE_H
 #define SEMPQPROGRESSPAGE_H
@@ -19,10 +18,7 @@
 
 class SEMPQCreationWorker;
 
-//=============================================================================
-// Page 4: Progress Page
-//=============================================================================
-// What the progress page shows of the SEMPQ it makes
+// What the page shows of the SEMPQ it makes
 struct SEMPQSummary {
     QStringList pluginNames;  // The ticked plugins' file names, in the order they're written
     bool hasMPQ = true;       // Whether an MPQ is written, or only plugins
@@ -64,19 +60,18 @@ private:
 
     SEMPQCreationWorker *worker;
 
-    // Progress tracking
     std::function<SEMPQSummary()> summary;
     std::function<bool(SEMPQCreationParams &, QString &)> buildParams;
     QStringList pluginNames;
-    bool hasMPQ;  // Whether an MPQ file was specified
+    bool hasMPQ;
     int lastLoggedProgress = -1;  // The progress the log was last drawn for
 
     void rebuildProgressLog(int progress);
 };
 
-// Worker thread for SEMPQ creation. It's given everything the SEMPQ is made
-// from when it's created, on the wizard's thread, and touches neither the
-// wizard's pages nor the plugins, which belong to that thread.
+// Makes the SEMPQ. It's given everything the SEMPQ is made from when it's
+// created, on the wizard's thread, and touches neither the wizard's pages nor
+// the plugins, which belong to that thread.
 class SEMPQCreationWorker : public QThread
 {
     Q_OBJECT

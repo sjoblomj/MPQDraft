@@ -6,22 +6,20 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// Patching flags and component/module IDs for the MPQDraft system
 #if !defined(PATCHERFLAGS_H)
 #define PATCHERFLAGS_H
 
-// Component and module IDs for MPQDraft modules
+// The modules in a SEMPQ that are MPQDraft's own
 #define MPQDRAFT_COMPONENT 0x2f0b5f48
 #define MPQDRAFTDLL_MODULE 0xa0fcc4e7
 // The file names of plugins' modules in a SEMPQ; see ModuleNames.h
 #define MPQDRAFT_NAMES_MODULE 0x9e3a6c21
 
 // Patching flags
-// Redirect file open attempts that explicitly specify an archive to open the file in
+// Look in the patch MPQs first also for files the game opens from an archive it names
 #define MPQD_EXTENDED_REDIR 0x10000
-// Do not inject the MPQDraft system into child processes create by the patch target
+// Don't patch the processes the game starts
 #define MPQD_NO_SPAWNING  0x20000
-// 0x40000 and 0x80000 were MPQD_USE_D2_STORM and MPQD_DETECT_STORM, which nothing used
 // For plugin authors: in each process the plugins are loaded in, wait for a debugger to attach before loading them, and then stop in it
 #define MPQD_WAIT_FOR_DEBUGGER 0x100000
 

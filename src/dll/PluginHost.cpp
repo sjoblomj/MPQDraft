@@ -13,7 +13,6 @@
 LOADEDPLUGINS &g_plugins = *new LOADEDPLUGINS;
 
 
-
 // Only servers MPQDraft gave out are accepted. Returns NULL for any other.
 const PLUGINSERVER2ENTRY *FindServer2(IN const MPQDRAFTSERVER2 *lpServer)
 {
@@ -43,7 +42,6 @@ static BOOL WINAPI Server2GetPluginModule(IN const MPQDRAFTSERVER2 *lpServer, IN
 }
 
 
-
 EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, IN void *lpFrame, IN CONTEXT *lpContext, IN void * /*lpDispatcherContext*/)
 {
 	// Called again when the stack is unwound past the call, which isn't a crash
@@ -62,7 +60,6 @@ EXCEPTION_DISPOSITION __cdecl PluginCallHandler(IN EXCEPTION_RECORD *lpRecord, I
 	TerminateProcess(GetCurrentProcess(), lpRecord->ExceptionCode);
 	return ExceptionContinueSearch;
 }
-
 
 
 // Describes each plugin among the modules from its description resource, which doesn't run it, in the language plugins are told there, where the plugin has it in that. Old-style plugins have none, so theirs are empty.
@@ -91,7 +88,7 @@ void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules
 	}
 }
 
-// Finds out what new-style plugins are told they're used with, before any plugin runs. Plugins are described from their description resources, which doesn't run them. Old-style plugins have none, so they're only known by their place in the list.
+// Finds out what new-style plugins are told they're used with, before any plugin runs. Old-style plugins have no description, so they're only known by their place in the list.
 static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules)
 {
 	char szProgram[MPQDRAFT_MAX_PATH] = "";
@@ -113,7 +110,6 @@ static void DescribeGame(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nMod
 	QDebugWriteEntry("DescribeGame : Game \"%s\", version \"%s\", %d plugins", g_plugins.gameName.c_str(), g_plugins.gameVersion.c_str(), (int)g_plugins.pluginInfos.size());
 }
 
-// Reads a whole file, or returns an empty string
 static std::string ReadWholeFile(IN LPCSTR lpszPath)
 {
 	std::string text;
@@ -160,14 +156,13 @@ void FindPluginSettings(IN CPluginServer &server, IN DWORD dwComponentID, IN con
 	}
 }
 
-// Whether a debugger is attached to this process
 static bool IsBeingDebugged()
 {
 	BOOL bRemote = FALSE;
 	return IsDebuggerPresent() || (CheckRemoteDebuggerPresent(GetCurrentProcess(), &bRemote) && bRemote);
 }
 
-// For plugin authors, with MPQD_WAIT_FOR_DEBUGGER: waits for a debugger to attach to this process, for as long as it takes, and then stops in it, on the thread that's about to load the plugins. From there the author can set breakpoints in a plugin before any of it has run.
+// For plugin authors, with MPQD_WAIT_FOR_DEBUGGER: waits for a debugger to attach, for as long as it takes, and then stops in it, on the thread that's about to load the plugins, so that breakpoints can be set in a plugin before any of it has run
 static void WaitForDebugger()
 {
 	QDebugWriteEntry("WaitForDebugger : Waiting for a debugger to attach to process %lu", GetCurrentProcessId());
@@ -186,18 +181,16 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 
 	QDebugWriteEntry("LoadPlugins()");
 
-	// New-style plugins are told the language MPQDraft was shown in, or else Windows'
 	char szLanguage[sizeof(g_patch.lpPatchContext->szLanguage)];
 	memcpy(szLanguage, g_patch.lpPatchContext->szLanguage, sizeof(szLanguage));
 	szLanguage[sizeof(szLanguage) - 1] = '\0';
 	if (!SetPluginLanguage(szLanguage))
 		SetPluginLanguage(NULL);
 
-	// Plugins are treated exactly the same as any other auxilliary module, save that they're marked for execute. Only load modules having that flag
+	// Plugins are the modules marked for execute
 	MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)g_patch.lpPatchContext + g_patch.lpPatchContext->dwModulesOffset);
 	DescribeGame(lpModules, g_patch.lpPatchContext->nModules);
 
-	// A plugin's author may want a debugger in place before any plugin is loaded
 	if ((g_patch.lpPatchContext->dwFlags & MPQD_WAIT_FOR_DEBUGGER) && !g_plugins.pluginTexts.empty())
 		WaitForDebugger();
 
@@ -207,7 +200,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 
 		if (lpModules[iCurAuxModule].bExecute)
 		{
-			// First of all, load the DLL containing the plugin. The DLLs it imports are looked for beside it first, as it may ship some of its own.
+			// The DLLs it imports are looked for beside it first, as it may ship some of its own
 			HMODULE hDLLModule = LoadLibraryExA(lpModules[iCurAuxModule].szModuleFileName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 			QDebugWriteEntry("LoadPlugins : LoadLibrary returned %p on \"%s\"", hDLLModule, lpModules[iCurAuxModule].szModuleFileName);
 
@@ -218,10 +211,9 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 				return FALSE;
 			}
 
-			// Next, patch the modules to make sure that calls to Storm functions by plugins behave as expected based on the patch MPQs. Remember that we only patched modules imported by the host executable earlier, so we need to patch the modules manually. The plugin may have brought Storm into a game that didn't have it, so it's looked for first, and the patch MPQs are loaded before the plugin starts.
+			// Its calls to Storm have to go through our hooks too. It may have brought Storm into a game that didn't have it, so it's looked for first, and the patch MPQs are loaded before the plugin starts.
 			PatchLoadedModule(hDLLModule);
 
-			// Get the plugin, of either style. It's never freed, as plugins are never unloaded.
 			PLUGINSERVER2ENTRY *lpServer2 = &g_plugins.PluginServers2[g_plugins.nNumPlugins];
 			lpServer2->server.cbSize = sizeof(MPQDRAFTSERVER2);
 			lpServer2->server.GetPluginModule = Server2GetPluginModule;
@@ -263,7 +255,7 @@ BOOL LoadPlugins(OUT BOOL *lpbStoppedByPlugin)
 				return FALSE;
 			}
 
-			// Finally, initialize the plugin to allow it to do any patching of the host it needs to, then add it to our list of plugins
+			// This lets it patch the game
 			BOOL bRetVal;
 			{
 				CPluginCall call(g_plugins.nNumPlugins, "InitializePlugin");

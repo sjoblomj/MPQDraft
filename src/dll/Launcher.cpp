@@ -45,7 +45,7 @@ static void WINAPI LaunchReport(IN const MPQDRAFTLAUNCH2 *lpLaunch, IN DWORD dwS
 	if (!lpEntry || lpLaunch != &lpEntry->launch || !lpszMessage)
 		return;
 
-	// As in the game, a severity that isn't known counts as an error
+	// As in the game, an unknown severity counts as an error
 	if (dwSeverity != MPQDRAFT_REPORT_WARNING && dwSeverity != MPQDRAFT_REPORT_INFO)
 		lpEntry->bErrorReported = true;
 
@@ -230,7 +230,6 @@ struct MPQDRAFTPATCHSESSION
 	char szRunningName[sizeof(((MPQDRAFTPATCHCONTEXT *)NULL)->szRunningName)];
 };
 
-// The folder of the program that asks for the patch, as the patch context logs it
 static std::string CallerFolder()
 {
 	char szPath[MAX_PATH + 1] = "";
@@ -240,14 +239,14 @@ static std::string CallerFolder()
 	return parentDirectory(szPath);
 }
 
-// Exported. Everything up to the game running, patched; see MPQDraftPatchStartPtr. The plugins that prepare the game are called here, on the caller's thread. MPQDraft's wizard calls this and then MPQDraftPatchWait on a thread of its own, so its windows aren't stuck while the game runs.
+// Exported; see MPQDraftPatchStartPtr. The plugins that prepare the game are called here, on the caller's thread.
 extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *lpRequest, OUT MPQDRAFTPATCHSESSION **lplpSession)
 {
 	if (!lplpSession)
 		return PatchResult::InvalidRequest;
 	*lplpSession = NULL;
 
-	// Every pointer has to be there before anything reads them. Release builds have no asserts, so this is checked for real.
+	// Before anything reads its pointers
 	const char* lpszLimitError = checkPatchRequest(lpRequest);
 	// Nothing can be reported without a usable request, and the result says why
 	if (lpszLimitError && (!lpRequest || lpRequest->cbSize != sizeof(MPQDRAFTPATCHREQUEST)))
@@ -260,12 +259,12 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 	// This side's own log, in the program that starts the game, which keeps it until the DLL is unloaded
 	if (!lpszLimitError && request.lpszDebugLogFolder && request.lpszDebugLogFolder[0] && !QDebugIsLogging())
 		QDebugOpenLogFileIn(request.lpszDebugLogFolder, "MPQDraft Starter", NULL, 0);
-	// Why it couldn't be started is reported for whoever asked to show, as an error of our own; see "Telling why the patch failed"
+	// Why it couldn't be started is reported as an error of our own; see "Telling why the patch failed" in GameReporting.cpp
 	LPCSTR lpszReportFile = lpszLimitError || !request.lpszReportFile ? "" : request.lpszReportFile;
 	const LPCSTR lpszTargetPath = request.lpszTargetPath ? request.lpszTargetPath : request.lpszProgramPath;
 	if (!lpszLimitError && request.lpszLanguage && request.lpszLanguage[0] && !IsLanguageTag(request.lpszLanguage))
 		lpszLimitError = "The language given isn't a language tag.";
-	// The arrays in the game process have a fixed size, so don't let a patch that overflows them get that far
+	// The arrays in the game's process have a fixed size
 	if (!lpszLimitError)
 		lpszLimitError = checkPatchLimits(request.nMPQs, request.nModules, request.lpModules);
 	if (!lpszLimitError)
@@ -282,7 +281,6 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 		return PatchResult::InvalidRequest;
 	}
 
-	// Create a new context from the request, which has been checked above
 	const std::string mpqDraftDir = CallerFolder();
 	OWNPATCHCONTEXT context;
 	if (!CreatePatchContext(request, mpqDraftDir.c_str(), context))
@@ -312,7 +310,6 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 	memcpy(lpSession->szRunningName, context.lpContext->szRunningName, sizeof(lpSession->szRunningName));
 	lpSession->szRunningName[sizeof(lpSession->szRunningName) - 1] = '\0';
 
-	// Now we have a context. Everything else that's part of the patching process will be done by CreateAndPatchProcess.
 	PROCESS_INFORMATION processInfo;
 	memset(&processInfo, 0, sizeof(processInfo));
 	// Nothing of how the starter itself was started: its standard handles, which the game doesn't inherit, the C runtime's list of inherited handles, or a shortcut's window state and title
@@ -332,7 +329,6 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 	process.lpszCurrentDirectory = startFolder.c_str();
 	process.lpStartupInfo = &si;
 
-	// The first process of this patch
 	MPQDRAFTPATCHERDATA patcherData;
 	patcherData.hPatchContext = context.hContext;
 	patcherData.hRunning = context.hRunning;
@@ -341,7 +337,7 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 	const BOOL bRetVal = CreateAndPatchProcess(process, patcherData, (LPPATCHERENTRYPOINT)MPQDraftInitialize, &processInfo, &dwFailedAt);
 	const DWORD dwError = bRetVal ? ERROR_SUCCESS : GetLastError();
 
-	// We're going to close the handles here because if injecting it into the process succeeded, that process will now have a reference to the context, so it will stay put. If injection failed, we need to close the context anyway, as part of clean-up.
+	// The game's process has handles of its own by now, if it started
 	CloseContext(context.hContext, context.lpContext);
 	CloseHandle(context.hRunning);
 
@@ -356,19 +352,17 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 		return PatchResult::Failed;
 	}
 
-	// The game is running now, and MPQDraftPatchWait waits for it to finish
 	CloseHandle(processInfo.hThread);
 	lpSession->hProcess = processInfo.hProcess;
 	*lplpSession = lpSession;
 	return PatchResult::Started;
 }
 
-// Exported. After MPQDraftPatchStart: waits for the game to end, and frees the session. It calls no plugin, and can be on another thread than the game was started on.
+// Exported. Waits for the game to end, and frees the session. It calls no plugin, and can be on another thread than the game was started on.
 extern "C" PatchResult WINAPI MPQDraftPatchWait(IN MPQDRAFTPATCHSESSION *lpSession)
 {
 	if (!lpSession)
 		return PatchResult::InvalidRequest;
-	// Freed on the way out, whatever the result
 	std::unique_ptr<MPQDRAFTPATCHSESSION> session(lpSession);
 
 	WaitForContextClose(session->szRunningName);
@@ -386,9 +380,9 @@ extern "C" PatchResult WINAPI MPQDraftPatchWait(IN MPQDRAFTPATCHSESSION *lpSessi
 	LPCSTR lpszReportFile = session->reportFile.c_str();
 	if (!lpszReportFile[0])
 	{
-		// Nothing collects what's reported in the game, which leaves the time it ran for: a very quick exit probably indicates injection failure, rather than the program closing normally
+		// Only the time the game ran for is left to go by: a very quick exit is probably a failed injection
 		if (GetTickCount() - session->dwStartTick < session->dwShortestRunMs)
-			return PatchResult::Failed;	// Doesn't look good
+			return PatchResult::Failed;
 
 		return PatchResult::Patched;
 	}
@@ -400,18 +394,16 @@ extern "C" PatchResult WINAPI MPQDraftPatchWait(IN MPQDRAFTPATCHSESSION *lpSessi
 			return PatchResult::Patched;
 
 		case GAME_STOPPED_BY_PLUGIN:
-			// The plugin has told the user why, as when one stops the game from starting
 			return PatchResult::StoppedByPlugin;
 
 		case GAME_FAILED:
 			break;
 
 		case GAME_NOT_PATCHED:
-			// Nothing says that anything was patched, or why not. If the program we started is the one to patch, at once, then it did start, and if it also ran for a while, the likeliest reason is that it couldn't write to the file. That isn't called a failure: it's judged by how long it ran, as without a file.
+			// Nothing says that anything was patched, or why not. If the program we started is the one to patch, at once, and it ran for a while, the likeliest reason is that it couldn't write to the file, so it's judged by how long it ran, as without one.
 			if (!session->nShuntCount && !_stricmp(session->program.c_str(), session->target.c_str()) && GetTickCount() - session->dwStartTick >= session->dwShortestRunMs)
 				return PatchResult::Patched;
 
-			// Otherwise we say what we can
 			ReportOwnError(lpszReportFile, describeNotPatched(session->program, session->target, session->nShuntCount, bExitCodeKnown != FALSE, dwExitCode));
 			break;
 	}
@@ -419,7 +411,7 @@ extern "C" PatchResult WINAPI MPQDraftPatchWait(IN MPQDRAFTPATCHSESSION *lpSessi
 	return PatchResult::Failed;
 }
 
-// Exported. The patcher function that is the border between MPQDraft and the MPQDraftDLL, the latter performing all patching itself: starts the game, and waits for it to end
+// Exported. Starts the game, and waits for it to end.
 extern "C" PatchResult WINAPI MPQDraftPatch(IN const MPQDRAFTPATCHREQUEST *lpRequest)
 {
 	MPQDRAFTPATCHSESSION *lpSession = NULL;

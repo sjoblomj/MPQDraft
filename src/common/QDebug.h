@@ -6,7 +6,6 @@
 	The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2007 Justin Olbrantz. All Rights Reserved.
 */
 
-// Prevent this header from being included multiple times
 #ifndef MPQDRAFT_QDEBUG_H
 #define MPQDRAFT_QDEBUG_H
 
@@ -16,12 +15,11 @@
 
 // The debug log: what a developer reads to see what MPQDraft did, which is
 // different from what the user is told (see core/GameReports.h). It's off
-// unless MPQDRAFT_DEBUG_LOG is set, or the command line's --debug-log, in
+// unless MPQDRAFT_DEBUG_LOG is set, or the command line's --debug-log. It's in
 // every build, so a user whose game won't patch can send the log of the very
 // program that failed. Whoever starts the game passes the folder on in the
 // patch request, so the game's processes write their logs there too.
 
-// Functions used internally. Ignore these.
 BOOL WINAPI QDebugOpenLogFileFn(LPCSTR lpszAppName, LPSTR lpszFileName, DWORD dwBufferLen);
 BOOL WINAPI QDebugCloseLogFileFn();
 
@@ -45,17 +43,13 @@ inline bool QDebugIsLogging()
 	return g_hLogFile != INVALID_HANDLE_VALUE;
 }
 
-/*
-	* QDebugWriteEntry *
-	Writes a log entry to the currently open log. Entry will be on a line of its own, and will have a time and date stamp. Log entries use sprintf, so any sprintf format specification is valid. Does nothing if a log file is not open.
-*/
+// Writes a line to the log, if one is open, with the time and the thread. Takes printf's formats.
 inline void QDebugWriteEntry(LPCSTR lpszFormat, ...) QDEBUG_PRINTF_FORMAT(1, 2);
 inline void QDebugWriteEntry(LPCSTR lpszFormat, ...)
 {
 	if (!QDebugIsLogging())
 		return;
 
-	// Simply call the real writing function with the parameter list
 	va_list params;
 	va_start(params, lpszFormat);
 
@@ -63,42 +57,25 @@ inline void QDebugWriteEntry(LPCSTR lpszFormat, ...)
 	va_end(params);
 }
 
-/*
-	* QDebugLogFolder *
-	The folder logs are written to, as MPQDRAFT_DEBUG_LOG has it, in the system code page: the folder it names, or the temporary folder, without its final backslash, if it's set to anything that isn't a folder, such as "1". Empty if it isn't set, when there's no log.
-*/
+// The folder logs are written to, as MPQDRAFT_DEBUG_LOG has it, in the system code page: the folder it names, or the temporary folder, without its final backslash, if it's set to anything that isn't a folder, such as "1". Empty if it isn't set, when there's no log.
 std::string QDebugLogFolder();
 
-/*
-	* QDebugOpenLogFileIn *
-	Opens a log file to be used throughout the program to log various events throughout execution, in the folder given. The file name will be chosen by the function, and will be of the form "[app name] log - [date].[time].txt". Only one log file may be open at a time, and QDebugOpenLogFileIn will assert if this is not the case.
-	If the folder is empty, or the file cannot be opened, it returns FALSE. The other QDebug functions will fail, but these can be ignored; the program simply will not perform logging.
-*/
+// Opens the log, in the folder given, as "[app name] log - [date].[time].txt". Only one may be open at a time. If the folder is empty, or the file can't be opened, it returns FALSE, which the caller can ignore, as nothing is then logged.
 BOOL WINAPI QDebugOpenLogFileIn(IN LPCSTR lpszFolder, IN LPCSTR lpszAppName, OUT OPTIONAL LPSTR lpszFileName, IN OPTIONAL DWORD dwBufferLen);
 
-/*
-	* QDebugOpenLogFile *
-	As QDebugOpenLogFileIn, in QDebugLogFolder: only if the log is turned on.
-*/
+// As QDebugOpenLogFileIn, in QDebugLogFolder: only if the log is turned on
 BOOL WINAPI QDebugOpenLogFile(
-	// The program name to use in the log filename. Should not exceed MAX_PATH chars.
+	// For the log's file name. At most MAX_PATH chars.
 	IN LPCSTR lpszAppName,
-	// A buffer to receive the path of the log file created. Should be at least MAX_PATH chars.
+	// Receives the log's path. At least MAX_PATH chars.
 	OUT OPTIONAL LPSTR lpszFileName,
-	// The length of lpszFileName
 	IN OPTIONAL DWORD dwBufferLen
 );
 
-/*
-	* QDebugCloseLogFile *
-	Closes the log file opened previously with QDebugOpenLogFile. Fails if there is no log file open.
-*/
+// FALSE if no log is open
 #define QDebugCloseLogFile() QDebugCloseLogFileFn()
 
-/*
-	* QDebugCloseDeleteLogFile *
-	Closes the open log file and deletes it. This function could be used when log files should only be left when a problem occurs. Fails if there is no log file open.
-*/
+// Closes the log and deletes it, such as when nothing went wrong
 #define QDebugCloseDeleteLogFile() QDebugCloseDeleteLogFileFn()
 
-#endif // #ifndef MPQDRAFT_QDEBUG_H
+#endif

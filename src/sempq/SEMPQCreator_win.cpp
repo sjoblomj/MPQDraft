@@ -37,9 +37,7 @@ static std::string utf8Path(const std::string& path)
 	return ansiToUtf8(path);
 }
 
-/////////////////////////////////////////////////////////////////////////////
-// The file the SEMPQ is saved as
-/////////////////////////////////////////////////////////////////////////////
+// --- The file the SEMPQ is saved as -------------------------------------------
 
 // The path in full, with backslashes, or as it is if Windows can't say
 static std::string FullPath(const std::string& path)
@@ -232,34 +230,25 @@ SEMPQBinaries sempqBinariesFromFiles(const std::string& stubPath, const std::str
 	return binaries;
 }
 
-/////////////////////////////////////////////////////////////////////////////
-// The steps, each of which writes to filePath, the name the SEMPQ is written
-// under until it's complete. Errors name params.outputPath, which the user
-// asked for.
-/////////////////////////////////////////////////////////////////////////////
+// --- The steps ------------------------------------------------------------------
+// Each writes to filePath, the name the SEMPQ is written under until it's
+// complete. Errors name params.outputPath, which the user asked for.
 
-// Helper: Get the offset where stub data should be written in the stub executable
+// Where in the stub's file its settings go, or 0 if it can't be told
 static DWORD GetStubDataWriteOffset(const std::string& stubFileName)
 {
-	// Manually finding the address of the stub data in an executable is to
-	// be avoided, where possible. Fortunately, there's a clever way to get
-	// this information through Windows: the LOAD_LIBRARY_AS_DATAFILE flag.
-	// When this flag is used to load a module, the file is mapped into
-	// memory as a single chunk, in exactly the same format as the file
-	// itself. Some Windows functions (including the resource functions) are
-	// able to operate on a file loaded in this way. In this case, the RVA of
-	// the resource corresponds exactly to the file offset.
+	// With LOAD_LIBRARY_AS_DATAFILE, Windows maps the file as it is, rather than
+	// as a program is laid out in memory, so a resource's place in memory is
+	// its place in the file
 	if (stubFileName.empty())
 		return 0;
 
-	// Load the stub as a data file
 	HMODULE hStub = LoadLibraryExA(libraryPath(stubFileName).c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE);
 	if (!hStub)
 		return 0;
 
 	DWORD dwRetVal = 0;
 
-	// The three steps to getting a resource pointer: find, load, and lock
 	HRSRC hStubData = FindResourceA(hStub, "STUBDATA", "BIN");
 	if (hStubData)
 	{
@@ -270,12 +259,8 @@ static DWORD GetStubDataWriteOffset(const std::string& stubFileName)
 			DWORD dwStubDataSize = SizeofResource(hStub, hStubData);
 
 			if (lpvStubData && dwStubDataSize >= STUBDATASIZE)
-				// Got it
-				// Note that in Windows modules always begin at 64 KB offsets,
-				// which leaves these 16 bits in the HMODULE free for Windows
-				// to use for flags (though I only know of one bit that is
-				// used in that way); consequently, we must filter out these
-				// flags before we subtract.
+				// Modules begin at 64 KB offsets, and Windows uses the low 16 bits of
+				// the handle for flags, which have to be left out
 				dwRetVal = (DWORD)((UINT_PTR)lpvStubData
 					- ((UINT_PTR)hStub & ~(UINT_PTR)0xFFFF));
 		}
@@ -302,15 +287,12 @@ static bool writeStubToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreationP
 		return false;
 	}
 
-	// We've got a couple tasks to do here. First, we need to create the SEMPQ
-	// file and write the unmodified version of the stub.
 	if (!binaries.writeStub || !binaries.writeStub(filePath))
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantCreateFile, {utf8Path(params.outputPath)});
 		return false;
 	}
 
-	// Next, create the new stub data that contains the info for our mod
 	DWORD dwStubDataOffset = GetStubDataWriteOffset(filePath);
 	if (!dwStubDataOffset)
 	{
@@ -318,7 +300,6 @@ static bool writeStubToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreationP
 		return false;
 	}
 
-	// Open the file, and...
 	const ScopedHandle hSEMPQ(CreateFileA(filePath.c_str(),
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL));
 	if (!hSEMPQ.valid())
@@ -327,13 +308,12 @@ static bool writeStubToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreationP
 		return false;
 	}
 
-	// Write the stub data
 	bool bRetVal = false;
 	DWORD dwBytesWritten;
 	if (SetFilePointer(hSEMPQ.get(), dwStubDataOffset, NULL, FILE_BEGIN) == dwStubDataOffset
 		&& WriteFile(hSEMPQ.get(), stubData.data(), (DWORD)stubData.size(), &dwBytesWritten, NULL)
 		&& (dwBytesWritten == stubData.size()))
-		bRetVal = true;	// Success
+		bRetVal = true;
 	else
 	{
 		errorMessage = CoreMessage(CoreMessageCode::CantWriteFile, {utf8Path(params.outputPath)});
@@ -349,9 +329,7 @@ static bool writePluginsToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreati
 	if (progressCallback)
 		progressCallback(SEMPQCreator::WRITE_PLUGINS_INITIAL_PROGRESS, "Writing Plugins...\n");
 
-	// First, extract the MPQDraft patcher DLL to a temporary file.
-	// This DLL is REQUIRED for the SEMPQ to function - the stub executable
-	// loads it to perform the actual patching.
+	// The patcher DLL, which the stub loads to patch the game
 	char szPatcherDLLPath[MAX_PATH + 1];
 	const std::string patcherDLLPath = createTemporaryFile("MPQ");
 	if (patcherDLLPath.empty() || patcherDLLPath.size() >= sizeof(szPatcherDLLPath))
@@ -367,8 +345,7 @@ static bool writePluginsToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreati
 		return false;
 	}
 
-	// Open the EFS file for writing. We always need to create the EFS file
-	// because the patcher DLL must be embedded even if there are no user plugins.
+	// Always made, as the patcher DLL is in it even without plugins
 	EFSHANDLEFORWRITE hEFSFile = OpenEFSFileForWrite(filePath.c_str(), 0);
 	if (!hEFSFile)
 	{
@@ -379,14 +356,11 @@ static bool writePluginsToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreati
 
 	bool bRetVal = false, bCancel = false;
 
-	// First, add the MPQDraft patcher DLL with the required component/module IDs.
-	// The stub executable looks for this specific DLL by these IDs.
-	// Note: bExecute (dwData) must be FALSE - the patcher DLL is not a plugin,
-	// it's loaded directly by the stub to perform patching.
+	// The stub finds it by these IDs. It's not marked to execute (FALSE), as it's not a plugin.
 	const BOOL bAddedDLL = AddToEFSFile(hEFSFile, szPatcherDLLPath,
 		MPQDRAFT_COMPONENT,
 		MPQDRAFTDLL_MODULE,
-		FALSE, 0);  // bExecute=FALSE - not a plugin
+		FALSE, 0);
 	// It's in the SEMPQ now, so the copy isn't left in the temporary folder until MPQDraft exits
 	DeleteFileA(szPatcherDLLPath);
 	if (!bAddedDLL)
@@ -396,13 +370,11 @@ static bool writePluginsToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreati
 		return false;
 	}
 
-	// Now add any user-specified plugin modules
 	size_t iCurModule;
 	for (iCurModule = 0; iCurModule < params.pluginModules.size(); iCurModule++)
 	{
 		const MPQDRAFTPLUGINMODULE& module = params.pluginModules[iCurModule];
 
-		// Use the actual component/module IDs from the plugin module structure
 		if (!AddToEFSFile(hEFSFile, module.szModuleFileName,
 			module.dwComponentID,
 			module.dwModuleID,
@@ -412,11 +384,10 @@ static bool writePluginsToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreati
 		if (progressCallback)
 			progressCallback(SEMPQCreator::pluginsProgress(iCurModule + 1, params.pluginModules.size()), "Writing Plugins...\n");
 
-		// Check for cancellation
 		if (cancellationCheck && cancellationCheck())
 		{
 			bCancel = true;
-			break;	// Abort
+			break;
 		}
 	}
 
@@ -450,7 +421,6 @@ static bool writePluginsToSEMPQ(const SEMPQBinaries& binaries, const SEMPQCreati
 		}
 	}
 
-	// Success is whether we were able to write all modules
 	if (iCurModule == params.pluginModules.size() && bNamesWritten) {
 		bRetVal = true;
 	} else if (!bCancel) {
@@ -476,7 +446,6 @@ static bool writeMPQToSEMPQ(const SEMPQCreationParams& params, const std::string
 	if (progressCallback)
 		progressCallback(SEMPQCreator::WRITE_MPQ_INITIAL_PROGRESS, "Writing MPQ Data...\n");
 
-	// Open the SEMPQ file for writing
 	const ScopedHandle sempqFile(CreateFileA(filePath.c_str(),
 		GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL));
 	if (!sempqFile.valid())
@@ -486,7 +455,6 @@ static bool writeMPQToSEMPQ(const SEMPQCreationParams& params, const std::string
 	}
 	const HANDLE hSEMPQ = sempqFile.get();
 
-	// Open the MPQ file for reading
 	const ScopedHandle mpqFile(CreateFileA(params.mpqPath.c_str(), GENERIC_READ,
 		FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL));
 	if (!mpqFile.valid()) {
@@ -511,27 +479,22 @@ static bool writeMPQToSEMPQ(const SEMPQCreationParams& params, const std::string
 		dwMPQSize = (DWORD)mpqSize.QuadPart,
 		dwRemaining = dwMPQSize, dwTransferred = 0;
 
-	// Storm searches for MPQs in a file one sector (512 bytes) at a time, so
-	// our archive must be written on a sector boundary. Under anything but
-	// FUBAR conditions, this condition should automatically be met, as
-	// executables must have sizes that are multiples of either 512 or 4096
-	// bytes, and the EFS code is also smart enough to ensure this.
+	// Storm looks for an MPQ at every sector (512 bytes) of a file, so it must
+	// start at one. It should already: programs' and EFS files' sizes are
+	// multiples of it.
 	if ((dwMPQOffset % 512) != 0)
 	{
 		errorMessage = CoreMessage(CoreMessageCode::InternalError, {"MPQ offset is not sector-aligned"});
 		return false;
 	}
 
-    // 96 is the size of an empty MPQ with a 4-entry hash table (I can't
-    // recall if the minimum hash table size is 4 or 16, off the top of my
-    // head.
+    // The size of an empty MPQ with a hash table of 4 entries
 	if (dwMPQSize < 96)
 	{
 		errorMessage = CoreMessage(CoreMessageCode::MPQTooSmall, {utf8Path(params.mpqPath)});
 		return false;
 	}
 
-	// Allocate the read buffer
 	const DWORD dwMaxBufferSize = 256 * 1024;
 	DWORD dwBufferSize = (dwRemaining < dwMaxBufferSize) ? dwRemaining : dwMaxBufferSize;
 
@@ -542,8 +505,6 @@ static bool writeMPQToSEMPQ(const SEMPQCreationParams& params, const std::string
 		return false;
 	}
 
-	// This is a very simple pump in, pump out function: we read in a buffer
-	// full from the MPQ, write it out to the SEMPQ.
 	SetFilePointer(hSEMPQ, 0, NULL, FILE_END);
 	SetFilePointer(hMPQ, 0, NULL, FILE_BEGIN);
 
@@ -555,14 +516,12 @@ static bool writeMPQToSEMPQ(const SEMPQCreationParams& params, const std::string
 		DWORD dwBlockSize = (dwRemaining < dwBufferSize) ? dwRemaining : dwBufferSize;
 		DWORD dwBytesRead;
 
-		// In and out
 		if (!ReadFile(hMPQ, readBuffer.get(), dwBlockSize, &dwBytesRead, NULL)
 			|| (dwBytesRead < dwBlockSize)
 			|| !WriteFile(hSEMPQ, readBuffer.get(), dwBlockSize, &dwBytesRead, NULL)
 			|| (dwBytesRead < dwBlockSize))
 			break;
 
-		// Check for cancellation
 		if (cancellationCheck && cancellationCheck())
 		{
 			bCancel = true;
@@ -578,7 +537,6 @@ static bool writeMPQToSEMPQ(const SEMPQCreationParams& params, const std::string
 		lastProgress = progress;
 	}
 
-	// Did we finish, or was there an error?
 	if (!dwRemaining) {
 		SetEndOfFile(hSEMPQ);
 		bRetVal = true;
@@ -666,7 +624,6 @@ static bool writeIconToSEMPQ(const SEMPQCreationParams& params, const std::strin
 		return false;
 	}
 
-	// Begin updating resources in the SEMPQ file
 	HANDLE hUpdate = BeginUpdateResourceA(filePath.c_str(), FALSE);
 	if (hUpdate == NULL)
 	{
@@ -706,7 +663,6 @@ static bool writeIconToSEMPQ(const SEMPQCreationParams& params, const std::strin
 		}
 	}
 
-	// Each image is a resource of its own, numbered from 1, as the icon lists them
 	for (WORD i = 0; i < nIconCount && bSuccess; i++)
 	{
 		const ICONDIRENTRY& entry = pIconEntries[i];
@@ -719,7 +675,7 @@ static bool writeIconToSEMPQ(const SEMPQCreationParams& params, const std::strin
 		}
 	}
 
-	// Add the icon itself, which lists the images, in place of the stub's own
+	// The icon itself, which lists the images
 	if (bSuccess)
 	{
 		std::vector<uint8_t> group = iconGroupFor(lpIconData);
@@ -742,10 +698,6 @@ static bool writeIconToSEMPQ(const SEMPQCreationParams& params, const std::strin
 
 	return bSuccess;
 }
-
-/////////////////////////////////////////////////////////////////////////////
-// SEMPQCreator
-/////////////////////////////////////////////////////////////////////////////
 
 bool SEMPQCreator::createSEMPQ(
 	const SEMPQCreationParams& params,

@@ -1,12 +1,7 @@
 /*
-    SEMPQWizard - Wizard for creating Self-Executing MPQ files
-
-    This wizard has 5 pages:
-    0. Introduction
-    1. SEMPQ settings (name, output, MPQ, icon), in sempqsettingspage.h
-    2. Select target executable, in sempqtargetpage.h
-    3. Select plugins (PluginPage, in pluginpage.h)
-    4. Progress, as the SEMPQ is made, in sempqprogresspage.h
+    sempqwizard.h : Makes a SEMPQ. The pages are the introduction, the settings
+    (sempqsettingspage.h), the program (sempqtargetpage.h), the plugins
+    (pluginpage.h), and the progress, as the SEMPQ is made (sempqprogresspage.h).
 */
 
 #ifndef SEMPQWIZARD_H
@@ -23,9 +18,6 @@
 
 class PluginPage;
 
-//=============================================================================
-// Page 0: Introduction
-//=============================================================================
 class SEMPQIntroPage : public QWizardPage
 {
     Q_OBJECT
@@ -34,9 +26,6 @@ public:
     explicit SEMPQIntroPage(QWidget *parent = nullptr);
 };
 
-//=============================================================================
-// Main SEMPQ Wizard
-//=============================================================================
 class SEMPQWizard : public QWizard
 {
     Q_OBJECT

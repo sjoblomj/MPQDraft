@@ -148,19 +148,12 @@ void SetSetupHost(IN OPTIONAL const MPQDRAFTHOST2 *lpHost);
 /*
 	LoadPlugin
 	Gets the plugin in an already loaded DLL. Prefers GetMPQDraftPlugin2 when a
-	plugin exports both.
+	plugin exports both. Returns NULL if the DLL isn't a usable plugin. The
+	caller deletes the plugin, which doesn't unload the DLL.
 
-	Returns the plugin, to be freed with delete, or NULL if the DLL isn't a
-	usable plugin. Deleting it doesn't unload the DLL.
-
-	Parameters:
-		hDLLModule [in] - The plugin's DLL
-		dwWhere [in] - MPQDRAFT_HOST_SETUP or MPQDRAFT_HOST_GAME, which
-		new-style plugins are told
-		lpServer [in, optional] - What old-style plugins get in
-		InitializePlugin. Only needed inside the game.
-		lpServer2 [in, optional] - What new-style plugins get in
-		InitializePlugin. Only needed inside the game.
+	dwWhere is MPQDRAFT_HOST_SETUP or MPQDRAFT_HOST_GAME, which new-style plugins
+	are told. lpServer is what old-style plugins get in InitializePlugin, and
+	lpServer2 what new-style ones do. Both are only needed inside the game.
 */
 CPlugin *LoadPlugin(IN LibraryHandle hDLLModule, IN DWORD dwWhere, IN OPTIONAL IMPQDraftServer *lpServer, IN OPTIONAL const MPQDRAFTSERVER2 *lpServer2);
 

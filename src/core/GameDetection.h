@@ -33,17 +33,14 @@ struct ApplicationData {
     }
 };
 
-// Result entry with status metadata
 struct ApplicationEntry {
     ApplicationData data;
     bool isOverridden = false;    // User has modified this from defaults
     bool isSupportedGame = false; // Exists in gamedata (determines "Reset" vs "Remove")
 };
 
-// Registry/game detection functions (Windows only, returns false on other platforms)
-
-// Locates an installed game component file path through the game's registry entry
-// Returns the full path to the component if found, empty string otherwise
+// The path of a game's component, found through the game's registry entry, or an
+// empty string if it isn't installed
 std::string locateComponent(const std::string& registryKey, const std::string& registryValue, const std::string& fileName);
 
 // The program to patch when the given one is started, both by their paths in
@@ -65,20 +62,15 @@ std::string launchedGameFileName(const std::string& programPath);
 std::string launcherGameFileName(const std::string& programPath);
 
 
-// Get list of installed games (only games that are actually detected on the system)
+// The supported games that are installed
 std::vector<const SupportedGame*> getInstalledGames();
 
 // The patch wizard's settings for a supported game's component, found at executablePath
 ApplicationData supportedGameApplication(const SupportedGame& game, const GameComponent& component,
                                          const std::string& executablePath);
 
-// Build a merged list of applications from installed games and user overrides
-// - Starts with installed games from getInstalledGames()
-// - Applies overrides from the provided list (matching by displayText)
-// - Adds new entries for overrides that don't match any installed game
-//
-// The caller is responsible for providing as many sets of overrides as desired,
-// and can thus use whatever source they want for overrides (Windows registry, settings files, etc.)
+// The installed games' components, and the user's own applications. One with the
+// same displayText as a component replaces that component's settings.
 std::vector<ApplicationEntry> buildInstalledApplicationList(const std::vector<ApplicationData>& overrides);
 
 // The same, with the installed games given rather than looked up

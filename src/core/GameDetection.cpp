@@ -16,14 +16,11 @@
 
 // Paths in this file are UTF-8, as they come from wide registry values and end up in the GUI
 
-// Determines whether a game is installed by checking for its registry entries,
-// in HKEY_CURRENT_USER and HKEY_LOCAL_MACHINE
+// Whether the game has its registry entry, for the user or for the computer
 static bool isGameInstalled(const std::string& registryKey, const std::string& registryValue) {
     return !registryStrings(registryKey, registryValue).empty();
 }
 
-// Locates an installed game component file path through the game's registry entry
-// Returns the full path to the component if found, empty string otherwise
 std::string locateComponent(const std::string& registryKey, const std::string& registryValue, const std::string& fileName) {
     for (const std::string& installPath : registryStrings(registryKey, registryValue)) {
         std::string fullPath = installPath;
@@ -36,7 +33,6 @@ std::string locateComponent(const std::string& registryKey, const std::string& r
     return std::string();
 }
 
-// Get list of installed games (only games that are actually detected on the system)
 std::vector<const SupportedGame*> getInstalledGames() {
 
     // Into the table, which never changes, so the pointers stay valid
@@ -50,7 +46,6 @@ std::vector<const SupportedGame*> getInstalledGames() {
     return installedGames;
 }
 
-// Helper to generate display name for a game component
 static std::string generateDisplayName(const SupportedGame& game, const GameComponent& component) {
     if (game.components.size() == 1) {
         return game.gameName;
@@ -58,7 +53,7 @@ static std::string generateDisplayName(const SupportedGame& game, const GameComp
     return game.gameName + " - " + component.componentName;
 }
 
-// Helper to check if a display name exists in gamedata (all supported games, not just installed)
+// Whether a supported game has this name, installed or not
 static bool isDisplayNameInGameData(const std::string& displayName, std::string* outIconName = nullptr) {
     for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
@@ -80,10 +75,9 @@ ApplicationData supportedGameApplication(const SupportedGame& game, const GameCo
     ApplicationData data;
     data.displayText = generateDisplayName(game, component);
     data.iconName = component.iconName;
-    // The game's settings, found by its path rather than the registry. The
-    // table's shunt count is for SEMPQs. The patch wizard starts the game
-    // itself and patches every copy of it, as in 2009; waiting for a restart
-    // would patch nothing if the game doesn't restart.
+    // Found by its path rather than the registry. The table's shunt count is for
+    // SEMPQs: the patch wizard starts the game itself and patches every copy of
+    // it, as waiting for a restart would patch nothing if the game doesn't restart.
     const PatchTarget fromTable = patchTargetForComponent(game, component);
     data.target = PatchTarget();
     data.target.programPath = executablePath;
@@ -92,13 +86,6 @@ ApplicationData supportedGameApplication(const SupportedGame& game, const GameCo
     return data;
 }
 
-// Build a merged list of applications from installed games and user overrides
-// - Starts with installed games from getInstalledGames()
-// - Applies overrides from the provided list (matching by displayText)
-// - Adds new entries for overrides that don't match any installed game
-//
-// The caller is responsible for providing as many sets of overrides as desired,
-// and can thus use whatever source they want for overrides (Windows registry, settings files, etc.)
 std::vector<ApplicationEntry> buildInstalledApplicationList(const std::vector<ApplicationData>& overrides) {
     return buildApplicationList(getInstalledGames(), overrides);
 }
@@ -107,16 +94,13 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
                                                    const std::vector<ApplicationData>& overrides) {
     std::vector<ApplicationEntry> result;
 
-    // Build a map of overrides by displayText for quick lookup
     std::map<std::string, const ApplicationData*> overrideMap;
     for (const ApplicationData& override : overrides) {
         overrideMap[override.displayText] = &override;
     }
 
-    // Track which overrides have been applied
     std::set<std::string> appliedOverrides;
 
-    // Process installed games
     for (const SupportedGame* game : installedGames) {
         for (const GameComponent& component : game->components) {
             std::string displayName = generateDisplayName(*game, component);
@@ -124,10 +108,8 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
             ApplicationEntry entry;
             entry.isSupportedGame = true;
 
-            // Check if there's an override for this game
             auto it = overrideMap.find(displayName);
             if (it != overrideMap.end()) {
-                // Apply override
                 const ApplicationData* override = it->second;
                 entry.data = *override;
                 entry.isOverridden = true;
@@ -135,12 +117,10 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
                 entry.data.iconName = component.iconName;
                 appliedOverrides.insert(displayName);
             } else {
-                // Use default values from gamedata
                 std::string componentPath = locateComponent(
                         game->registryKey, game->registryValue, component.fileName);
 
                 if (componentPath.empty()) {
-                    // Skip components that can't be located
                     continue;
                 }
 
@@ -152,18 +132,17 @@ std::vector<ApplicationEntry> buildApplicationList(const std::vector<const Suppo
         }
     }
 
-    // Add overrides that weren't applied to installed games (custom apps or uninstalled games)
+    // The user's own applications, and games that aren't installed
     for (const ApplicationData& override : overrides) {
         if (appliedOverrides.find(override.displayText) != appliedOverrides.end()) {
-            continue;  // Already processed
+            continue;
         }
 
         ApplicationEntry entry;
         entry.data = override;
         entry.isOverridden = true;
 
-        // Check if this is a known game in gamedata (even if not installed)
-        // If it's in gamedata, it has the game's icon, for when it has none of its own
+        // A supported game has its icon, for when it has none of its own
         entry.isSupportedGame = isDisplayNameInGameData(override.displayText, &entry.data.iconName);
 
         result.push_back(entry);

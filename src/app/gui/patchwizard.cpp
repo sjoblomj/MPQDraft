@@ -1,13 +1,3 @@
-/*
-    PatchWizard - Wizard for patching a game executable with MPQs and plugins
-
-    This wizard has 4 pages:
-    0. Introduction
-    1. Select target executable (game to patch)
-    2. Select MPQ files to load
-    3. Select and configure plugins
-*/
-
 #include "app/gui/patchwizard.h"
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/pluginmessages.h"
@@ -130,7 +120,6 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
 
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
-    // Create tab widget
     tabWidget = new QTabWidget(this);
     mainLayout->addWidget(tabWidget);
 
@@ -138,11 +127,9 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
 
     addCustomExecutableTab();
 
-    // Connect text change to completeChanged signal for validation
     connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::completeChanged);
     connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::completeChanged);
 
-    // Connect field changes to save settings
     connect(gameList, &QListWidget::currentRowChanged, this, &TargetSelectionPage::saveSettings);
     connect(tabWidget, &QTabWidget::currentChanged, this, &TargetSelectionPage::saveSettings);
     connect(customTargetPathEdit, &QLineEdit::textChanged, this, &TargetSelectionPage::saveSettings);
@@ -152,20 +139,16 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
 // The tab for a program picked by its path
 void TargetSelectionPage::addCustomExecutableTab()
 {
-    //=========================================================================
-    // Tab 2: Custom Executable
-    //=========================================================================
     QWidget *customExeTab = new QWidget(tabWidget);
     QVBoxLayout *customTabLayout = new QVBoxLayout(customExeTab);
     customTabLayout->setContentsMargins(0, 0, 0, 0);
 
-    // Add scroll area
     QScrollArea *customScrollArea = new QScrollArea(customExeTab);
     customScrollArea->setWidgetResizable(true);
     customScrollArea->setFrameShape(QFrame::NoFrame);
     customScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
-    // Set background to match tab background (white)
+    // White, as the tab is
     QPalette scrollPalette = customScrollArea->palette();
     scrollPalette.setColor(QPalette::Window, Qt::white);
     customScrollArea->setPalette(scrollPalette);
@@ -185,7 +168,6 @@ void TargetSelectionPage::addCustomExecutableTab()
 
     customLayout->addSpacing(10);
 
-    // Target path
     QLabel *targetLabel = new QLabel(tr("<b>Executable Path:</b>"), customScrollWidget);
     customLayout->addWidget(targetLabel);
 
@@ -221,9 +203,6 @@ void TargetSelectionPage::addCustomExecutableTab()
 // The tab of the games found on this computer, and the applications the user saved
 void TargetSelectionPage::addDetectedGamesTab()
 {
-    //=========================================================================
-    // Tab 1: Detected Games
-    //=========================================================================
     QWidget *detectedGamesTab = new QWidget(tabWidget);
     QVBoxLayout *detectedLayout = new QVBoxLayout(detectedGamesTab);
 
@@ -245,7 +224,6 @@ void TargetSelectionPage::addDetectedGamesTab()
     connect(gameList, &QListWidget::customContextMenuRequested, this, &TargetSelectionPage::onGameListContextMenu);
     detectedLayout->addWidget(gameList);
 
-    // Populate the list with detected games
     populateInstalledGames();
 
     tabWidget->addTab(detectedGamesTab, tr("Detected &Games"));
@@ -254,7 +232,6 @@ void TargetSelectionPage::addDetectedGamesTab()
 // The custom tab's advanced settings: parameters, extended redirection, spawning and the shunt count
 void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBoxLayout *customLayout)
 {
-    // Advanced Settings - collapsible section
     QPushButton *advancedToggle = new QPushButton(tr("Advanced &Settings"), customScrollWidget);
     advancedToggle->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
     advancedToggle->setFlat(true);
@@ -263,11 +240,10 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
     customLayout->addWidget(advancedToggle);
 
     advancedWidget = new QWidget(customScrollWidget);
-    advancedWidget->setVisible(false);  // Hidden by default
+    advancedWidget->setVisible(false);
     QVBoxLayout *advancedLayout = new QVBoxLayout(advancedWidget);
-    advancedLayout->setContentsMargins(20, 0, 0, 0);  // Indent the content
+    advancedLayout->setContentsMargins(20, 0, 0, 0);
 
-    // Connect toggle button - capture pointer to widget
     QWidget *advancedWidgetPtr = advancedWidget;
     connect(advancedToggle, &QPushButton::clicked, [advancedToggle, advancedWidgetPtr, customScrollWidget]() {
         bool isVisible = advancedWidgetPtr->isVisible();
@@ -395,20 +371,16 @@ void TargetSelectionPage::loadSettings()
     const AppSettings::PatchTargetPage page = AppSettings::patchTargetPage();
 
     {
-        // Block signals while loading to avoid triggering saves
         const QSignalBlocker blockTabs(tabWidget), blockPath(customTargetPathEdit), blockOptions(customOptions), blockGames(gameList);
 
-        // Restore tab
         tabWidget->setCurrentIndex(page.currentTab);
 
-        // Restore custom executable settings
         customTargetPathEdit->setText(page.customTargetPath);
         customOptions->setParameters(page.customParameters);
         customOptions->setExtendedRedir(page.customExtendedRedir);
         customOptions->setShuntCount(page.customShuntCount);
         customOptions->setNoSpawning(page.customNoSpawning);
 
-        // Restore selected game
         const QString selectedGame = page.selectedGame;
         if (!selectedGame.isEmpty()) {
             for (int i = 0; i < gameList->count(); ++i) {
@@ -420,8 +392,7 @@ void TargetSelectionPage::loadSettings()
         }
     }
 
-    // Manually trigger validation to update the page's complete state
-    // This is necessary because we blocked signals during loading
+    // The signals that would have done this were blocked
     validateTargetPath();
     rememberApplication->validate();
     emit completeChanged();
@@ -457,27 +428,22 @@ void TargetSelectionPage::populateInstalledGames()
         overrides.push_back(app);
     }
 
-    // Build merged application list
     applications = buildInstalledApplicationList(overrides);
 
-    // Create UI items for each application
     for (const ApplicationEntry& entry : applications) {
         const ApplicationData& app = entry.data;
 
-        // Check if path is valid
         QFileInfo fileInfo(QString::fromStdString(app.target.programPath));
         bool pathInvalid = !fileInfo.exists() || !fileInfo.isFile();
 
         QListWidgetItem *item = new QListWidgetItem(gameList);
         item->setText(QString::fromStdString(app.displayText));
 
-        // A supported game has its own icon. An application the user named has
-        // the one they gave, if any.
+        // A supported game's, or the one the user gave an application of their own
         if (!applicationIconPath(app).isEmpty()) {
             item->setIcon(QIcon(applicationIconPath(app)));
         }
 
-        // Color coding and tooltips
         if (pathInvalid) {
             QFont font = item->font();
             font.setItalic(true);
@@ -503,12 +469,11 @@ void TargetSelectionPage::populateInstalledGames()
         }
     }
 
-    // Show message if no games at all
     if (gameList->count() == 0) {
         QListWidgetItem *item = new QListWidgetItem(gameList);
         item->setText(tr("No supported games detected"));
         item->setIcon(QIcon(":/icons/not-found.svg"));
-        item->setFlags(Qt::NoItemFlags);  // Make it non-selectable
+        item->setFlags(Qt::NoItemFlags);
         item->setForeground(Qt::gray);
     }
 }
@@ -521,7 +486,6 @@ void TargetSelectionPage::onGameSelectionChanged(QListWidgetItem *current, QList
         return;
     }
 
-    // Emit completeChanged to update wizard buttons
     emit completeChanged();
 }
 
@@ -532,7 +496,6 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
         return;
     }
 
-    // Only show the context menu for applications the user saved
     const int row = gameList->row(item);
     if (row < 0 || row >= (int)applications.size() || !applications[row].isOverridden) {
         return;
@@ -541,7 +504,6 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
     const QString appName = item->text();
     const bool isSupportedGame = applications[row].isSupportedGame;
 
-    // Create context menu
     QMenu contextMenu(this);
     QAction *action;
 
@@ -551,7 +513,6 @@ void TargetSelectionPage::onGameListContextMenu(const QPoint &pos)
         action = contextMenu.addAction(tr("Remove from list"));
     }
 
-    // Show menu and handle action
     QAction *selectedAction = contextMenu.exec(gameList->mapToGlobal(pos));
     if (selectedAction == action) {
         forgetApplication(appName);
@@ -587,7 +548,6 @@ void TargetSelectionPage::onBrowseClicked()
         customTargetPathEdit->setText(fileName);
         AppSettings::setLastFolderOf(AppSettings::Folder::PatchCustomTarget, fileName);
 
-        // Set focus based on whether Advanced Settings is expanded
         if (advancedWidget->isVisible()) {
             customOptions->setFocus();
         } else {
@@ -597,9 +557,6 @@ void TargetSelectionPage::onBrowseClicked()
 }
 
 
-//=============================================================================
-// Main Wizard
-//=============================================================================
 void PatchWizard::addDroppedFiles(const DroppedFiles &files)
 {
     mpqPage->setFilesToAdd(files.mpqs);
@@ -615,16 +572,15 @@ PatchWizard::PatchWizard(QWidget *parent)
     setWizardStyle(QWizard::ModernStyle);
     setOption(QWizard::HaveHelpButton, false);
 
-    // Enable the minimize and maximize buttons - use the Window flag instead of Dialog
+    // A window's, rather than a dialog's, with buttons to minimize and maximize it
     setWindowFlags(Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint);
 
-    // Set window icon (needed after setWindowFlags resets it)
+    // Again, as setWindowFlags resets it
     setWindowIcon(QIcon(":/icons/mpqdraft.ico"));
 
     // The sidebar image, framed. Little room above and below it keeps the wizard low.
     setPixmap(QWizard::WatermarkPixmap, framedSidebarPixmap(QPixmap(":/images/wizard.png"), 10));
 
-    // Create pages
     introPage  = new PatchIntroPage(this);
     targetPage = new TargetSelectionPage(this);
     mpqPage    = new MPQSelectionPage(this);
@@ -666,7 +622,6 @@ PatchWizard::PatchWizard(QWidget *parent)
     resize(820, 540);
 }
 
-// A game the wizard has started, and what has to be kept until it has ended
 struct PatchWizard::RunningGame
 {
     explicit RunningGame(const GameLaunch &launch) : launcher(launch) {}
@@ -840,7 +795,6 @@ bool PatchWizard::startPatch()
 
 bool PatchWizard::startPatch(const PatchTarget &target, const QStringList &mpqs, PluginSelection &plugins)
 {
-    // Print all user choices to console
     qDebug() << "=== Patch Configuration ===";
     qDebug() << "Target:"         << fromAnsi(target.programPath);
     qDebug() << "Parameters:"     << (target.parameters.empty() ? QString("(none)") : fromAnsi(target.parameters));
@@ -886,7 +840,6 @@ bool PatchWizard::startPatch(const PatchTarget &target, const QStringList &mpqs,
     }
     const GameLaunch launch = patchLaunch(target, mpqPaths, modules, patcherDLLPath);
 
-    // Start the game. The plugins that prepare it are asked on this thread.
     qDebug("Starting the game with %d MPQs and %d modules", (int)launch.mpqs.size(), (int)launch.modules.size());
     std::unique_ptr<RunningGame> game(new RunningGame(launch));
     if (!game->launcher.start())

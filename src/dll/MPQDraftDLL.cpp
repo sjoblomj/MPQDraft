@@ -13,8 +13,7 @@
 
 PROCESSPATCH g_patch;
 
-// Bootstrap variables
-HMODULE hMPQDraftDLL = NULL; // The MPQDraft DLL itself, constant
+HMODULE hMPQDraftDLL = NULL;
 
 CRITICAL_SECTION g_csDataLock;	// Protects writable global data. See GameState.h for the order of the locks.
 CRITICAL_SECTION g_csHookLock;	// Held while a plugin's hook is added. See PluginHooks.cpp.
@@ -50,8 +49,6 @@ void RequireNoDataLock(IN LPCSTR lpszFunction)
 static BOOL IsTargetProgram();
 
 
-
-
 // The file name without its folder
 LPCSTR BaseName(IN LPCSTR lpszPath)
 {
@@ -72,14 +69,12 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 		{
 			hMPQDraftDLL = (HMODULE)hInstDLL;
 
-			// Validate that we have a valid DLL handle before proceeding
 			if (!hInstDLL)
 			{
 				QDebugWriteEntry("DllMain: Invalid DLL handle");
 				return FALSE;
 			}
 
-			//_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_CHECK_ALWAYS_DF | _CRTDBG_CHECK_CRT_DF | _CRTDBG_LEAK_CHECK_DF);
 
 			// Since Windows Vista this can't raise an exception, and before that only when out of memory
 			InitializeCriticalSection(&g_csDataLock);
@@ -105,7 +100,7 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 
 			QDebugCloseLogFile();
 
-			// When the process exits, the DLLs loaded before this one, such as the game's own, are unloaded after it, and can still call the hooks in their imports. So the locks stay, as Windows frees everything anyway.
+			// The DLLs unloaded after this one can still call the hooks in their imports, so the locks stay
 			if (!lpvReserved)
 			{
 				DeleteCriticalSection(&g_csDataLock);
@@ -118,16 +113,16 @@ BOOL APIENTRY DllMain(IN HANDLE hInstDLL, IN DWORD fdwReason, IN LPVOID lpvReser
 	return TRUE;
 }
 
-// Initializes the MPQDraft patch for this process. This function will be called directly from the injection code after DLL_PROCESS_ATTACH has already been called.
+// Patches this process. Called by the injected loader, after DllMain.
 extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWORD nDataSize)
 {
-	// The data comes from whoever injected us, which may be another version of MPQDraft. Release builds have no asserts, so this is checked for real; FALSE makes the loader end the process.
+	// The data may come from another version of MPQDraft. FALSE makes the loader end the process.
 	if (!IsValidPatcherData(pData, nDataSize))
 		return FALSE;
 
 
 #ifdef _DEBUG
-	// This is a feature I've used plenty to debug the patching system. If you hold down shift and control while this process is starting up, it will ask you if you want to break into the debugger. If you attach to the process with a debugger then, it will throw a breakpoint exception before most of the patching code gets executed.
+	// For debugging the patcher: holding down Shift and Control as the process starts asks whether to break into a debugger, which can be attached while it asks, before most of the patching
 	if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000))
 	{
 		if (MessageBoxA(NULL, "MPQDraft debugging feature enabled. Do you wish to break for debugger?", "MPQDraft", MB_YESNO) == IDYES)
@@ -135,7 +130,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	}
 #endif
 
-	// Map the patch context so that we can begin patching
 	g_patch.lpPatchContext = OpenContextHandle(pData->hPatchContext);
 	if (!g_patch.lpPatchContext)
 		return FALSE;
@@ -157,7 +151,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	memcpy(g_patch.szParentPath, pData->szParentPath, sizeof(g_patch.szParentPath));
 	g_patch.szParentPath[sizeof(g_patch.szParentPath) - 1] = '\0';
 
-	// Validate and load the data in the patch context, if necessary
 	BOOL bRetVal = LoadContext();
 	QDebugWriteEntry("MPQDraftInitialize : LoadContext returned %d", bRetVal);
 
@@ -179,7 +172,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	if (g_patch.bIsThisPatchTarget)
 		pfnPreviousCrashFilter = SetUnhandledExceptionFilter(GameCrashFilter);
 
-	// Patch any functions we need to intercept, including the Storm functions and some Windows function
 	bRetVal = PatchFunctions();
 	QDebugWriteEntry("MPQDraftInitialize : PatchFunctions returned %d", bRetVal);
 
@@ -190,7 +182,7 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 		return FALSE;
 	}
 
-	// Load our MPQs now, before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now. Without Storm, they're loaded when the game loads it.
+	// Before the plugins and any of the game's code, so plugins can read them when they start. Every DLL's DllMain, Storm's included, has been called by now. Without Storm, they're loaded when the game loads it.
 	if (g_patch.bLoadMPQs && g_storm.bWatchStorm)
 	{
 		CDataLock lock;
@@ -208,7 +200,6 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 
 	if (g_patch.bLoadPlugins)
 	{
-		// If we're supposed to load modules in this process, notify the plugin server and load the plugins
 		MPQDRAFTPLUGINMODULE *lpModules = (MPQDRAFTPLUGINMODULE *)((LPBYTE)g_patch.lpPatchContext + g_patch.lpPatchContext->dwModulesOffset);
 
 		g_plugins.PluginServer.SetModules(lpModules, g_patch.lpPatchContext->nModules);
@@ -246,17 +237,15 @@ extern "C" BOOL WINAPI MPQDraftInitialize(IN MPQDRAFTPATCHERDATA *pData, IN DWOR
 	return TRUE;
 }
 
-// Validates and loads the data in the patch context, as well as initializes some variables based on the data in the context
+// Works out what this process does from the patch context
 BOOL LoadContext()
 {
 	QDebugWriteEntry("LoadContext()");
 
-	// Log the general stuff
 	QDebugWriteEntry("LoadContext : Context flags 0x%lX, %lu MPQs, %lu modules",
 		g_patch.lpPatchContext->dwFlags, g_patch.lpPatchContext->nPatchMPQs, g_patch.lpPatchContext->nModules);
 	QDebugWriteEntry("LoadContext : Patch target path \"%s\", MPQDraft directory \"%s\"", g_patch.lpPatchContext->szTargetPath, g_patch.lpPatchContext->szMPQDraftDir);
 
-	// Log the MPQs to load
 	for (DWORD iCurMPQ = 0; iCurMPQ < g_patch.lpPatchContext->nPatchMPQs; iCurMPQ++)
 	{
 		LPCSTR lpszPatchMPQ = (LPCSTR)g_patch.lpPatchContext +
@@ -264,7 +253,6 @@ BOOL LoadContext()
 		QDebugWriteEntry("LoadContext : MPQ slot %lu path \"%s\"", iCurMPQ, lpszPatchMPQ);
 	}
 
-	// Log the plugins to load
 	MPQDRAFTPLUGINMODULE *pModules = (MPQDRAFTPLUGINMODULE *)
 		((LPBYTE)g_patch.lpPatchContext + g_patch.lpPatchContext->dwModulesOffset);
 	for (DWORD iCurModule = 0; iCurModule < g_patch.lpPatchContext->nModules; iCurModule++)
@@ -280,7 +268,6 @@ BOOL LoadContext()
 	g_patch.szReportFile[sizeof(g_patch.szReportFile) - 1] = '\0';
 	g_patch.bNoSpawning = (g_patch.lpPatchContext->dwFlags & MPQD_NO_SPAWNING) ? TRUE : FALSE;
 
-	// Determine whether this is the desired patch target, as well as whether we should load MPQs or plugins in this process
 	g_patch.bIsTargetProgram = IsTargetProgram();
 	BOOL bIsPatchTarget = IsPatchTarget();
 	g_patch.bIsThisPatchTarget = bIsPatchTarget;
@@ -305,7 +292,7 @@ static BOOL GetFileIdentity(IN HANDLE hFile, OUT BY_HANDLE_FILE_INFORMATION &inf
 	return bRetVal;
 }
 
-// Whether this process runs the game's program. The executable module is compared to the module of the one we want, which is loaded if its path is written the way Windows wrote it, and otherwise the two files are: the target may have been given by its short name, through a junction, or from a subst drive.
+// Whether this process runs the game's program. If the path isn't written the way Windows wrote it, the files are compared: the target may have been given by its short name, through a junction, or from a subst drive.
 static BOOL IsTargetProgram()
 {
 	LPCSTR lpszTarget = g_patch.lpPatchContext->szTargetPath;
@@ -326,33 +313,32 @@ static BOOL IsTargetProgram()
 		&& self.nFileIndexHigh == target.nFileIndexHigh && self.nFileIndexLow == target.nFileIndexLow;
 }
 
-// Determines whether this is the process we want to patch, based on several different settings
+// Whether this is the process to patch (see Patcher.h)
 BOOL IsPatchTarget()
 {
 	QDebugWriteEntry("IsPatchTarget()");
 
-	// If we don't support spawning, we don't need to worry about patch targets
+	// Then it's the first process, whichever it is
 	if (g_patch.bNoSpawning)
 		return TRUE;
 
 	if (!g_patch.bIsTargetProgram)
 		return FALSE;
 
-	// This is the correct executable. However, we still don't want to activate if we still need to shunt. Only activate if shunt count or shunts remaining is 0
 	QDebugWriteEntry("IsPatchTarget : Shunt count: %lu, shunts remaining: %lu",
 		g_patch.lpPatchContext->nShuntCount, g_patch.nShuntRemaining);
 
 	return (g_patch.lpPatchContext->nShuntCount == 0 || g_patch.nShuntRemaining == 0);
 }
 
-// Does everything relating to patching the functions, from locating the modules and functions to patch, then patching all modules imported by the host process
+// Finds the functions to hook, and hooks them in every module
 BOOL PatchFunctions()
 {
 	QDebugWriteEntry("PatchFunctions()");
 
 	BOOL bRetVal;
 
-	// If we're supposed to load our MPQs, or plugins that may want to know which MPQs are open, locate storm and get the addresses of the functions we want to patch
+	// Plugins may want to know which MPQs are open
 	if (g_patch.bLoadMPQs || g_patch.bLoadPlugins)
 	{
 		bRetVal = LocateStorm();
@@ -374,7 +360,6 @@ BOOL PatchFunctions()
 		g_patch.bRedirectReads = g_patch.bLoadMPQs && (g_patch.lpPatchContext->dwFlags & MPQD_EXTENDED_REDIR);
 	}
 
-	// Get the module handle for the executable and patch the imports of everything beneath it recursively
 	HMODULE hHostProcess = GetModuleHandleA(NULL);
 	QDebugWriteEntry("PatchFunctions : GetModuleHandle returned %p", hHostProcess);
 
@@ -384,7 +369,7 @@ BOOL PatchFunctions()
 	return bRetVal;
 }
 
-// Determines which module is Storm, including which file name it has
+// Finds which module is Storm, if any is loaded
 BOOL LocateStorm()
 {
 	QDebugWriteEntry("LocateStorm()");
@@ -405,7 +390,7 @@ BOOL LocateStorm()
 	return FALSE;
 }
 
-// Get the pointers for all of the Storm functions we will or might want to patch
+// Finds Storm's functions
 BOOL GetFunctionPointers()
 {
 	QDebugWriteEntry("GetFunctionPointers()");
@@ -437,25 +422,24 @@ BOOL GetFunctionPointers()
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenFileAsArchive);
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenPathAsArchive);
 
-	// Fail if we couldn't get the mandatory functions
 	if (!g_storm.SFileOpenArchive || !g_storm.SFileCloseArchive || !g_storm.SFileOpenFileEx)
 		return FALSE;
 
 	return TRUE;
 }
 
-// Patches all the functions we want in a given module and modules it imports
+// Puts our hooks in a module and the modules it imports
 BOOL PatchModuleFunctions(IN HMODULE hModule)
 {
 	QDebugWriteEntry("PatchModuleFunctions(%p)", hModule);
 
 	assert(hModule);
 
-	// The real addresses of the Kernel32 functions we're going to patch. We have to use GetProcAddress because simply referencing the functions would give us the address of the functions in our own import table, not the true addresses of the functions, which is what we need.
+	// With GetProcAddress, as naming the functions here would give what our own import table has for them
 	if (!FindKernelFunctions())
 		return FALSE;
 
-	// Kernel32's are always patched, whether or not this process gets MPQs and plugins, e.g. we need to patch CreateProcess so that we can inject into the next process in the shunting chain. All of them go in in one pass over the modules, as each pass reads every import table of every module in the process.
+	// Kernel32's are hooked in every process, such as CreateProcess to inject into the next one. All go in in one pass, as each pass reads every import table in the process.
 	IMPORTHOOKLIST list = {};
 	AddOwnHooks(list);
 
@@ -467,12 +451,12 @@ BOOL PatchModuleFunctions(IN HMODULE hModule)
 	return TRUE;
 }
 
-// Closes everything down, when MPQDraft's DLL is unloaded while the process goes on, or after a fatal error. Not when the process exits: see DllMain.
+// Closes everything down, when the DLL is unloaded while the process goes on, or after a fatal error. Not when the process exits: see DllMain.
 BOOL MPQDraftTerminate()
 {
 	QDebugWriteEntry("MPQDraftTerminate()");
 
-	// The plugins aren't cleaned up, due to various evilness involving DLL unload order. See PatchExitProcess.
+	// The plugins are never unloaded: see PatchExitProcess
 	CDataLock lock;
 	UnloadPatchMPQs();
 	// The patch context closes below, so the hooks can't load the patch MPQs again from it. From now on they only pass the game's calls on to Storm.
@@ -481,7 +465,6 @@ BOOL MPQDraftTerminate()
 	g_mpqs.pendingNotices.clear();
 	lock.Release();
 
-	// Close the patch context
 	if (g_patch.hPatchContext && g_patch.lpPatchContext)
 	{
 		CloseContext(g_patch.hPatchContext, g_patch.lpPatchContext);
@@ -493,13 +476,13 @@ BOOL MPQDraftTerminate()
 	return TRUE;
 }
 
-// Terminates the current process after some major error that preempts further running of the process
+// Ends the process after an error it can't go on from
 void MPQDraftAbort()
 {
 	QDebugWriteEntry("MPQDraftAbort()");
 
 	MPQDraftTerminate();
 
-	// Random number for the error code
+	// An arbitrary exit code
 	ExitProcess(0x93);
 }

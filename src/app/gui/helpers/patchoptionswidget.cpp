@@ -46,7 +46,6 @@ PatchOptionsWidget::PatchOptionsWidget(QWidget *parent)
     QVBoxLayout *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    // Parameters
     QLabel *parametersLabel = new QLabel(tr("Command-Line Parameters (optional):"), this);
     layout->addLayout(row(parametersLabel, createHelpLabel(
         tr("<b>Command-Line Parameters</b><br><br>"
@@ -60,7 +59,6 @@ PatchOptionsWidget::PatchOptionsWidget(QWidget *parent)
 
     layout->addSpacing(10);
 
-    // Shunt count
     QLabel *shuntCountLabel = new QLabel(tr("Shunt Count:"), this);
     layout->addLayout(row(shuntCountLabel, createHelpLabel(
         tr("<b>Shunt Count</b><br><br>"
@@ -84,7 +82,6 @@ PatchOptionsWidget::PatchOptionsWidget(QWidget *parent)
 
     layout->addSpacing(10);
 
-    // The flags
     layout->addWidget(new QLabel(tr("<b>Advanced Flags:</b>"), this));
 
     noSpawningCheckbox = new QCheckBox(tr("Do not inject into child processes"), this);

@@ -1,7 +1,3 @@
-/*
-    SEMPQTargetPage - The SEMPQ wizard's program to patch, and how the SEMPQ finds it
-*/
-
 #include "app/gui/sempqtargetpage.h"
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/wizardwidgets.h"
@@ -20,9 +16,6 @@
 #include <QFrame>
 
 
-//=============================================================================
-// Page 2: Select Target Program
-//=============================================================================
 SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     : QWizardPage(parent), selectedComponent(nullptr), warnOnExtendedRedirChange(true)
 {
@@ -36,7 +29,6 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
     mainLayout->setSpacing(15);
 
-    // Create a tab widget (don't connect signal yet - will do after all widgets are created)
     tabWidget = new QTabWidget(this);
     tabWidget->setObjectName("tabWidget");
     tabWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -47,21 +39,17 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
 
     QWidget *customTargetTab = createCustomTargetTab();
 
-    //=========================================================================
-    // Add tabs to tab widget
-    //=========================================================================
     tabWidget->addTab(supportedGamesTab, tr("Supported &Games"));
     tabWidget->addTab(customRegistryTab, tr("Custom &Registry"));
     tabWidget->addTab(customTargetTab,   tr("Custom &Target"));
 
     mainLayout->addWidget(tabWidget);
 
-    // Now that all widgets are created, connect the signals
+    // Only now, as the handlers use widgets of every tab
     connect(tabWidget, &QTabWidget::currentChanged, this, &SEMPQTargetPage::onTabChanged);
     // Only the custom registry's: a custom target has no game's default to warn about changing
     connect(customRegOptions, &PatchOptionsWidget::extendedRedirToggled, this, &SEMPQTargetPage::onExtendedRedirChanged);
 
-    // Connect field changes to save settings
     connect(gameList, &QListWidget::currentRowChanged, this, &SEMPQTargetPage::saveSettings);
     connect(tabWidget, &QTabWidget::currentChanged, this, &SEMPQTargetPage::saveSettings);
     connect(customRegKeyEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
@@ -73,27 +61,21 @@ SEMPQTargetPage::SEMPQTargetPage(QWidget *parent)
     connect(customPathEdit, &QLineEdit::textChanged, this, &SEMPQTargetPage::saveSettings);
     connect(customTargetOptions, &PatchOptionsWidget::changed, this, &SEMPQTargetPage::saveSettings);
 
-    // Initialize Custom Registry placeholders with the first game from gamedata
     updateCustomRegistryPlaceholders();
 }
 
 // The tab for a program the SEMPQ finds by its path
 QWidget *SEMPQTargetPage::createCustomTargetTab()
 {
-    //=========================================================================
-    // Tab 3: Custom Target (Hardcoded Path)
-    //=========================================================================
     QWidget *customTargetTab = new QWidget();
     QVBoxLayout *customTargetTabLayout = new QVBoxLayout(customTargetTab);
     customTargetTabLayout->setContentsMargins(0, 0, 0, 0);
 
-    // Create a scroll area for custom target content
     QScrollArea *customTargetScrollArea = new QScrollArea(customTargetTab);
     customTargetScrollArea->setWidgetResizable(true);
     customTargetScrollArea->setFrameShape(QFrame::NoFrame);
     customTargetScrollArea->setStyleSheet("QScrollArea { background-color: white; }");
 
-    // Create a content widget for the scroll area
     QWidget *customTargetContentWidget = new QWidget();
     customTargetContentWidget->setStyleSheet("QWidget { background-color: white; }");
     QVBoxLayout *customLayout = new QVBoxLayout(customTargetContentWidget);
@@ -107,7 +89,6 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
 
     customLayout->addSpacing(10);
 
-    // Warning box with icon
     QWidget *warningWidget = new QWidget(customTargetContentWidget);
     warningWidget->setStyleSheet(
         "QWidget { "
@@ -119,7 +100,6 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
     warningLayout->setContentsMargins(10, 10, 10, 10);
     warningLayout->setSpacing(8);
 
-    // Warning icon
     QLabel *warningIcon = new QLabel(warningWidget);
     warningIcon->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(16, 16));
     warningIcon->setAlignment(Qt::AlignTop);
@@ -127,7 +107,6 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
     warningIcon->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     warningLayout->addWidget(warningIcon);
 
-    // Warning text
     warningLabel = new QLabel(
         tr("<b>Warning:</b> When using a custom path, the exact path you specify "
         "must exist on all computers where the SEMPQ will be run. For better "
@@ -135,13 +114,12 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
         warningWidget);
     warningLabel->setWordWrap(true);
     warningLabel->setStyleSheet("QLabel { color: #856404; background-color: transparent; border: none; }");
-    warningLayout->addWidget(warningLabel, 1);  // Stretch factor of 1 to take remaining space
+    warningLayout->addWidget(warningLabel, 1);
 
     customLayout->addWidget(warningWidget);
 
     customLayout->addSpacing(10);
 
-    // Target path
     QLabel *targetLabel = new QLabel(tr("Target Program Path:"), customTargetContentWidget);
     customLayout->addWidget(targetLabel);
 
@@ -165,7 +143,6 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
 
     customLayout->addStretch();
 
-    // Set the content widget in the scroll area and add scroll area to tab
     customTargetScrollArea->setWidget(customTargetContentWidget);
     customTargetTabLayout->addWidget(customTargetScrollArea);
     return customTargetTab;
@@ -174,24 +151,19 @@ QWidget *SEMPQTargetPage::createCustomTargetTab()
 // The tab for a program the SEMPQ finds through a registry entry the user gives
 QWidget *SEMPQTargetPage::createCustomRegistryTab()
 {
-    //=========================================================================
-    // Tab 2: Custom Registry
-    //=========================================================================
     QWidget *customRegistryTab = new QWidget();
     QVBoxLayout *customRegTabLayout = new QVBoxLayout(customRegistryTab);
 
-    // Create a scroll area for the content
     QScrollArea *customRegScrollArea = new QScrollArea(customRegistryTab);
     customRegScrollArea->setWidgetResizable(true);
     customRegScrollArea->setFrameShape(QFrame::NoFrame);
 
-    // Set background to match the tab background (white)
+    // White, as the tab is
     QPalette scrollPalette = customRegScrollArea->palette();
     scrollPalette.setColor(QPalette::Window, Qt::white);
     customRegScrollArea->setPalette(scrollPalette);
     customRegScrollArea->setAutoFillBackground(true);
 
-    // Create the content widget that will go inside the scroll area
     QWidget *customRegContentWidget = new QWidget();
     QVBoxLayout *customRegLayout = new QVBoxLayout(customRegContentWidget);
 
@@ -209,7 +181,6 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     customRegLayout->addSpacing(10);
 
-    // Registry Key
     QHBoxLayout *regKeyLabelLayout = new QHBoxLayout();
     QLabel *regKeyLabel = new QLabel(tr("Registry Key:"), customRegContentWidget);
     regKeyLabelLayout->addWidget(regKeyLabel);
@@ -240,7 +211,6 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     customRegLayout->addSpacing(5);
 
-    // Registry Value
     QHBoxLayout *regValueLabelLayout = new QHBoxLayout();
     QLabel *regValueLabel = new QLabel(tr("Registry Value Name:"), customRegContentWidget);
     regValueLabelLayout->addWidget(regValueLabel);
@@ -274,7 +244,6 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     customRegLayout->addSpacing(5);
 
-    // Executable file name
     QHBoxLayout *exeFileLabelLayout = new QHBoxLayout();
     QLabel *exeFileLabel = new QLabel(tr("Executable file name:"), customRegContentWidget);
     exeFileLabelLayout->addWidget(exeFileLabel);
@@ -307,7 +276,6 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     customRegLayout->addLayout(exeFileInputLayout);
     customRegLayout->addSpacing(5);
 
-    // Target file name
     QHBoxLayout *targetFileLabelLayout = new QHBoxLayout();
     QLabel *targetFileLabel = new QLabel(tr("Target file name:"), customRegContentWidget);
     targetFileLabelLayout->addWidget(targetFileLabel);
@@ -342,7 +310,6 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     customRegLayout->addSpacing(10);
 
-    // Checkbox for "Registry value contains full path to executable"
     QHBoxLayout *isFullPathLayout = new QHBoxLayout();
     customRegIsFullPathCheckbox = new QCheckBox(
         tr("Registry value contains full path to executable"),
@@ -367,7 +334,7 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
     isFullPathLayout->addWidget(isFullPathHelp);
 
     isFullPathRefLabel = new QLabel(customRegContentWidget);
-    isFullPathRefLabel->setStyleSheet("QLabel { color: #808080; }");  // Gray text
+    isFullPathRefLabel->setStyleSheet("QLabel { color: #808080; }");
     isFullPathLayout->addWidget(isFullPathRefLabel);
 
     isFullPathLayout->addStretch();
@@ -381,7 +348,6 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 
     customRegLayout->addStretch();
 
-    // Set the content widget in the scroll area and add scroll area to tab
     customRegScrollArea->setWidget(customRegContentWidget);
     customRegTabLayout->addWidget(customRegScrollArea);
     return customRegistryTab;
@@ -390,9 +356,6 @@ QWidget *SEMPQTargetPage::createCustomRegistryTab()
 // The tab of the supported games, which a SEMPQ finds through the registry
 QWidget *SEMPQTargetPage::createSupportedGamesTab()
 {
-    //=========================================================================
-    // Tab 1: Supported Games (Registry-Based)
-    //=========================================================================
     QWidget *supportedGamesTab = new QWidget();
     QVBoxLayout *gamesLayout = new QVBoxLayout(supportedGamesTab);
 
@@ -406,33 +369,27 @@ QWidget *SEMPQTargetPage::createSupportedGamesTab()
 
     gamesLayout->addSpacing(10);
 
-    // Game list
     gameList = new QListWidget(supportedGamesTab);
     gameList->setObjectName("gameList");
     gameList->setIconSize(QSize(32, 32));
     connect(gameList, &QListWidget::currentItemChanged, this, &SEMPQTargetPage::onGameSelectionChanged);
 
-    // Populate the game list with all components from all games. The table
-    // never changes, so the pointers kept in the items stay valid.
+    // The table never changes, so the pointers kept in the items stay valid
     for (const SupportedGame& game : getSupportedGames()) {
         for (const GameComponent& component : game.components) {
             QListWidgetItem *item = new QListWidgetItem(gameList);
 
             QString displayText;
             if (game.components.size() == 1) {
-                // Single component - just show the game name
                 displayText = getGameName(game);
             } else {
-                // Multiple components - show "Game - Component"
                 displayText = QString("%1 - %2").arg(getGameName(game), getComponentName(component));
             }
             item->setText(displayText);
 
-            // Set icon
             QIcon icon(getIconPath(component));
             item->setIcon(icon);
 
-            // Store pointer to component in item data
             item->setData(Qt::UserRole, QVariant::fromValue((void*)&component));
         }
     }
@@ -449,7 +406,6 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
 
     const Tab tab = currentTab();
     if (tab == SupportedGamesTab) {
-        // Mode 1: Supported Games (Registry-based), with the game's own settings
         settings.mode = SEMPQTargetMode::SupportedGame;
         settings.component = selectedComponent;
         settings.extendedRedir = defaultExtendedRedir(selectedComponent);
@@ -459,7 +415,6 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
         }
 
     } else if (tab == CustomRegistryTab) {
-        // Mode 2: Custom Registry
         settings.mode = SEMPQTargetMode::CustomRegistry;
         settings.registryKey     = customRegKeyEdit  ->text().trimmed().toStdString();
         settings.registryValue   = customRegValueEdit->text().trimmed().toStdString();
@@ -474,7 +429,6 @@ SEMPQTargetSettings SEMPQTargetPage::getTargetSettings() const
         settings.noSpawning    = customRegOptions->noSpawning();
 
     } else {
-        // Mode 3: Custom Target (Hardcoded Path)
         settings.mode = SEMPQTargetMode::CustomTarget;
         settings.programPath   = customPathEdit                   ->text().toStdString();
         settings.shuntCount    = customTargetOptions              ->shuntCount();
@@ -500,7 +454,6 @@ QString SEMPQTargetPage::getParameters() const
     case SupportedGamesTab:
         break;
     }
-    // Supported Games tab - no parameters
     return QString();
 }
 
@@ -513,7 +466,6 @@ void SEMPQTargetPage::onGameSelectionChanged(QListWidgetItem *current, QListWidg
         return;
     }
 
-    // Retrieve the component pointer from item data
     void* ptr = current->data(Qt::UserRole).value<void*>();
     selectedComponent = static_cast<const GameComponent*>(ptr);
 
@@ -521,10 +473,8 @@ void SEMPQTargetPage::onGameSelectionChanged(QListWidgetItem *current, QListWidg
     updateExtendedRedirCheckbox();
     customRegOptions->setShuntCount(selectedComponent->shuntCount);
 
-    // Update Custom Registry placeholders to show values from the selected game
     updateCustomRegistryPlaceholders();
 
-    // Emit completeChanged to update wizard buttons
     emit completeChanged();
 }
 
@@ -571,9 +521,8 @@ void SEMPQTargetPage::validateCustomPath()
 {
     QString path = customPathEdit->text();
 
-    // For SEMPQ wizard, we allow relative paths and non-existent files
-    // (since the target might not exist on the machine creating the SEMPQ)
-    // So we only check that an absolute path that's there is a file
+    // The program needn't be there, nor the path be absolute, as it's for the
+    // player's computer. An absolute path that's there has to be a file.
     QFileInfo fileInfo(path);
     markField(customPathEdit, fileInfo.isAbsolute() && fileInfo.exists() ? fileProblem(path) : QString());
 }
@@ -587,13 +536,11 @@ void SEMPQTargetPage::updateExtendedRedirCheckbox()
     warnOnExtendedRedirChange = false;
     customRegOptions->setExtendedRedir(defaultExtendedRedir(selectedComponent));
 
-    // Reset warning flag when changing games
     warnOnExtendedRedirChange = true;
 }
 
 void SEMPQTargetPage::onExtendedRedirChanged(bool checked)
 {
-    // Only warn if we haven't warned yet
     if (!warnOnExtendedRedirChange) {
         return;
     }
@@ -613,10 +560,9 @@ void SEMPQTargetPage::onExtendedRedirChanged(bool checked)
     msgBox.setDefaultButton(QMessageBox::No);
     int result = msgBox.exec();
 
-    // User confirmed - don't warn again
     warnOnExtendedRedirChange = false;
     if (result != QMessageBox::Yes) {
-        // User cancelled - revert the change, which is saved as any other, and warn the next time too
+        // Put back, which is saved as any other change, and warned about the next time too
         customRegOptions->setExtendedRedir(!checked);
         warnOnExtendedRedirChange = true;
     }
@@ -626,7 +572,6 @@ void SEMPQTargetPage::onIsFullPathChanged(bool checked)
 {
     Q_UNUSED(checked);
 
-    // Enable/disable the filename fields based on the checkbox state
     bool isFullPath = customRegIsFullPathCheckbox->isChecked();
 
     customRegExeEdit       ->setEnabled(!isFullPath);
@@ -634,7 +579,6 @@ void SEMPQTargetPage::onIsFullPathChanged(bool checked)
     pasteExeFileButton     ->setEnabled(!isFullPath);
     pasteTargetFileButton  ->setEnabled(!isFullPath);
 
-    // Trigger validation update
     emit completeChanged();
 }
 
@@ -643,24 +587,20 @@ bool SEMPQTargetPage::isComplete() const
     const Tab tab = currentTab();
 
     if (tab == SupportedGamesTab) {
-        // Must have a game selected
         return selectedComponent != nullptr;
     } else if (tab == CustomRegistryTab) {
-        // Must have all required fields filled
         bool hasKeyAndValue = !customRegKeyEdit  ->text().trimmed().isEmpty() &&
                               !customRegValueEdit->text().trimmed().isEmpty();
 
-        // If "full path" is checked, filename fields are not required
+        // The file names are only needed if the value is the folder
         if (customRegIsFullPathCheckbox->isChecked()) {
             return hasKeyAndValue;
         } else {
-            // If "full path" is unchecked, filename fields are required
             return hasKeyAndValue &&
                    !customRegExeEdit       ->text().trimmed().isEmpty() &&
                    !customRegTargetFileEdit->text().trimmed().isEmpty();
         }
     } else {
-        // Must have a custom path entered
         return !customPathEdit->text().trimmed().isEmpty();
     }
 }
@@ -678,12 +618,11 @@ void SEMPQTargetPage::cleanupPage()
 
 const GameComponent* SEMPQTargetPage::getReferenceComponent() const
 {
-    // If a game is selected in the Supported Games tab, use that
     if (selectedComponent) {
         return selectedComponent;
     }
 
-    // Otherwise, use the first game from gamedata as default
+    // With none selected, the first game is the example
     const std::vector<SupportedGame>& games = getSupportedGames();
     if (!games.empty() && !games[0].components.empty()) {
         return &games[0].components[0];
@@ -732,7 +671,6 @@ void SEMPQTargetPage::loadSettings()
 {
     const AppSettings::SEMPQTargetPage page = AppSettings::sempqTargetPage();
 
-    // Block signals while loading to avoid triggering saves
     const std::initializer_list<QObject*> widgets = {
         tabWidget, gameList,
         customRegKeyEdit, customRegValueEdit, customRegExeEdit, customRegTargetFileEdit,
@@ -743,15 +681,13 @@ void SEMPQTargetPage::loadSettings()
         widget->blockSignals(true);
     }
 
-    // Restore tab
     tabWidget->setCurrentIndex(page.currentTab);
 
-    // The values that follow the selected game, to restore later (after game selection updates them)
+    // Selecting the game sets these to its own, so they're put back afterwards
     const int savedCustomRegShuntCount = page.customRegShuntCount;
     const bool savedCustomRegExtendedRedir = page.customRegExtendedRedir;
     const bool savedCustomTargetExtendedRedir = page.customTargetExtendedRedir;
 
-    // Restore selected game
     const QString selectedGame = page.selectedGame;
     if (!selectedGame.isEmpty()) {
         for (int i = 0; i < gameList->count(); ++i) {
@@ -762,7 +698,6 @@ void SEMPQTargetPage::loadSettings()
         }
     }
 
-    // Restore Custom Registry settings
     customRegKeyEdit              ->setText   (page.customRegKey);
     customRegValueEdit            ->setText   (page.customRegValue);
     customRegExeEdit              ->setText   (page.customRegExe);
@@ -771,19 +706,16 @@ void SEMPQTargetPage::loadSettings()
     customRegOptions              ->setNoSpawning(page.customRegNoSpawning);
     customRegOptions              ->setParameters(page.customRegParameters);
 
-    // Restore Custom Target settings
     customPathEdit                   ->setText   (page.customTargetPath);
     customTargetOptions              ->setShuntCount(page.customTargetShuntCount);
     customTargetOptions              ->setNoSpawning(page.customTargetNoSpawning);
     customTargetOptions              ->setParameters(page.customTargetParameters);
 
-    // Unblock signals
     for (QObject *widget : widgets) {
         widget->blockSignals(false);
     }
 
-    // Manually trigger updates that would have been triggered by signals.
-    // This is necessary because we blocked signals during loading
+    // The signals that would have done this were blocked
     if (gameList->currentItem()) {
         onGameSelectionChanged(gameList->currentItem(), nullptr);
     }
@@ -795,8 +727,7 @@ void SEMPQTargetPage::loadSettings()
     }
     onTabChanged(currentTab());
 
-    // Restore the values that follow the selected game AFTER all updates (which overwrite them with defaults).
-    // Block signals to avoid triggering the warning dialog
+    // With signals blocked, as it's not the user's change to warn about
     {
         const QSignalBlocker blockRegistry(customRegOptions), blockTarget(customTargetOptions);
         customRegOptions->setShuntCount(savedCustomRegShuntCount);
@@ -804,7 +735,6 @@ void SEMPQTargetPage::loadSettings()
         customTargetOptions->setExtendedRedir(savedCustomTargetExtendedRedir);
     }
 
-    // Update the enabled state of filename fields based on isFullPath checkbox
     onIsFullPathChanged(0);
 
     // The updates above can have saved the page while these three still had the game's defaults
@@ -824,7 +754,6 @@ void SEMPQTargetPage::updateCustomRegistryPlaceholders()
         return;
     }
 
-    // Get the display name for the component
     QString displayName;
     if (refGame->components.size() == 1) {
         displayName = getGameName(*refGame);
@@ -832,25 +761,20 @@ void SEMPQTargetPage::updateCustomRegistryPlaceholders()
         displayName = getComponentName(*refComp);
     }
 
-    // Update placeholders with reference game values
     customRegKeyEdit  ->setPlaceholderText(QString("%1: %2").arg(displayName, getRegistryKey(*refGame)));
     customRegValueEdit->setPlaceholderText(QString("%1: %2").arg(displayName, getRegistryValue(*refGame)));
     customRegExeEdit  ->setPlaceholderText(QString("%1: %2").arg(displayName, getFileName(*refComp)));
 
-    // Target file name - always show the actual value
     customRegTargetFileEdit->setPlaceholderText(QString("%1: %2").arg(displayName, getTargetFileName(*refComp)));
 
-    // Update paste button tooltips
     pasteRegKeyButton    ->setToolTip(tr("Copy value from %1").arg(displayName));
     pasteRegValueButton  ->setToolTip(tr("Copy value from %1").arg(displayName));
     pasteExeFileButton   ->setToolTip(tr("Copy value from %1").arg(displayName));
     pasteTargetFileButton->setToolTip(tr("Copy value from %1").arg(displayName));
 
-    // Update reference labels for checkboxes and spinbox
-    // For "value is full path" - this is always false for supported games (they store directory only)
+    // The games' registry values are folders, never the program
     isFullPathRefLabel->setText(tr("%1: No").arg(displayName));
 
-    // The shunt count, spawning and extended redirection the game has
     customRegOptions->showReference(displayName, (int)refComp->shuntCount, (refComp->flags & MPQD_NO_SPAWNING) != 0, refComp->extendedRedir);
 }
 

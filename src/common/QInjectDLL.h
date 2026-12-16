@@ -8,38 +8,33 @@
 
 #include <windows.h>
 
-// Prevent this header from being included multiple times
 #ifndef QINJECTDLL_H
 #define QINJECTDLL_H
 
-// The definition of the patcher function that will be called in the target process. A return value of FALSE indicates a fatal error, and that the loader should terminate the process.
+// The function to call in the target process. FALSE is a fatal error, and the loader ends the process.
 typedef BOOL (WINAPI *LPPATCHERENTRYPOINT)(
-	// User-specified data to be passed to the patcher function
 	LPCVOID lpvData, 
-	// The size in bytes of the patcher data. Nothing outside this range will be injected into the target process, so this buffer should not contain any pointers.
+	// Nothing outside this data is copied into the target process, so it shouldn't hold any pointers
 	DWORD nDataSize
 );
 
 /*
 	* InjectDLLIntoProcessV3 *
-	This is the third revision of the DLL injector, originally used in MPQDraft. This function loads a DLL in the target process, and then (optionally) calls a function in the DLL from inside the specified thread, passing it some amount of data specified by the calling function. When the DLL's function returns, the specified thread resumes execution where it was previously. If injection fails, it's likely that the target process is in an unstable state, and should be terminated. In theory, it should be possible to inject multiple DLLs into the same thread; however, this has never been tested.
-	Injection requires that the target thread be created suspended, as the thread cannot execute during this process, and it's very risky to suspend a thread in the middle of execution for something like this. In these circumstances, the injection will occur after all DLLs have been initialized, but before the first line of program wrapper code is executed; this means that the Structured Exception Handling unhandled exception filter will NOT be established.
-	Note that I will likely move this into a Win32 tools wing of LibQ
+	Loads a DLL in the target process, and optionally calls a function in it on the target thread, with some data. The thread then goes on from where it was. If it fails, the target process is likely unstable, and should be ended.
+	The thread must have been created suspended, as it's risky to suspend one in the middle of something for this. The DLL is then loaded after the program's own DLLs have been initialized, but before any of its code runs, so before it has set an unhandled exception filter.
 */
 
 BOOL WINAPI InjectDLLIntoProcessV3(
-	// Handle to the process to inject the DLL into
 	IN HANDLE hTargetProcess,
-	// Handle to the thread the loader and patcher will be called from
+	// The thread that loads the DLL
 	IN HANDLE hTargetThread,
-	// ANSI path of the DLL to be injected. This parameter is only used when a DLL is being injected without a patcher function being called, and is ignored if lpfnPatcher is specified.
+	// The DLL's path, in ANSI. Only used without lpfnPatcher.
 	IN OPTIONAL LPCSTR lpDLLFileName,
-	// The function to be called in the DLL to be injected. This must either be NULL, indicating that no patcher function should be called, or be a pointer into a DLL loaded with LoadLibrary.
+	// The function to call, in a DLL this process has loaded with LoadLibrary, or NULL
 	IN OPTIONAL LPPATCHERENTRYPOINT lpfnPatcher,
-	// Data to be passed to the patcher function in the DLL
+	// What the function is given
 	IN OPTIONAL LPCVOID lpPatcherData,
-	// Size of the patcher data
 	IN OPTIONAL DWORD nPatcherDataLen
 );
 
-#endif // #ifndef QINJECTDLL_H
+#endif

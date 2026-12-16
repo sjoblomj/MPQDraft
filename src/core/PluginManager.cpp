@@ -6,7 +6,7 @@
     The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-// PluginManager.cpp : Implementation of frontend-free plugin management
+// PluginManager.cpp : The plugins added, loading them, and their modules
 
 #include "core/PluginManager.h"
 #include "core/PluginManagerDetail.h"
@@ -57,7 +57,6 @@ static CoreMessage removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modu
 
 static bool LoadPluginCode(PluginInfo &pluginInfo, CoreMessage &error);
 
-// Helper function to load a plugin and retrieve its information
 bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, CoreMessage &error) {
     // A new-style plugin's description is read first, without running any of its
     // code, so a plugin MPQDraft can't use is refused before it runs
@@ -71,9 +70,8 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
     }
     pluginInfo.strFileName = fileName;
 
-    // A new-style plugin's description says all MPQDraft needs to list it, so its
-    // code is only loaded once it's used. See ensureLoaded.
-    // It's shown in the language MPQDraft is, where the plugin has it in that.
+    // The description says all MPQDraft needs to list it, in the language MPQDraft
+    // is shown in, if it has that. See ensureLoaded for its code.
     if (hasDescription) {
         pluginInfo.description = LocalizePluginDescription(pluginInfo.description, GetPluginLanguage(MPQDRAFT_HOST_SETUP));
         pluginInfo.strPluginName = pluginInfo.description.name;
@@ -84,7 +82,6 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
     return LoadPluginCode(pluginInfo, error);
 }
 
-// Loads the plugin's DLL, which runs its code
 static bool LoadPluginCode(PluginInfo &pluginInfo, CoreMessage &error) {
 	const bool hasDescription = !pluginInfo.description.id.empty();
 
@@ -97,7 +94,6 @@ static bool LoadPluginCode(PluginInfo &pluginInfo, CoreMessage &error) {
 		return false;
 	}
 
-	// Get the plugin, of either style
 	pluginInfo.pPlugin = LoadPlugin(pluginInfo.hDLLModule, MPQDRAFT_HOST_SETUP, nullptr, nullptr);
 	if (pluginInfo.pPlugin && pluginInfo.pPlugin->IsNewStyle() != hasDescription) {
 		error = CoreMessage(hasDescription ? CoreMessageCode::PluginWithoutEntryPoint : CoreMessageCode::PluginWithoutDescription);
@@ -161,7 +157,6 @@ bool PluginManager::configurePlugin(const std::string &path, void *hwnd) {
 	return info->pPlugin->Configure(static_cast<HWND>(hwnd));
 }
 
-// Helper function to get the number of auxiliary modules for a plugin
 int PluginManagerDetail::getAuxiliaryModuleCount(PluginInfo *info) {
     if (ensureLoaded(info)) {
 		return static_cast<int>(info->pPlugin->CountModules());
@@ -169,9 +164,7 @@ int PluginManagerDetail::getAuxiliaryModuleCount(PluginInfo *info) {
     return 0;
 }
 
-// Helper function to get auxiliary modules for a plugin
-// Appends the modules to the provided vector. A plugin that gives inconsistent
-// counts is treated as failing.
+// Appends a plugin's modules. One that gives inconsistent counts has failed.
 static bool getAuxiliaryModules(PluginInfo *info, std::vector<MPQDRAFTPLUGINMODULE> &modules, std::string &reason) {
     if (!ensureLoaded(info)) {
         return false;

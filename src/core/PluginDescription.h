@@ -44,7 +44,7 @@ typedef std::map<std::string, std::string> PluginTranslations;
 struct PluginSettingChoice
 {
 	std::string value;  // What the plugin is given, a name like a setting's
-	std::string label;  // Shown to the user
+	std::string label;
 	PluginTranslations labels;
 };
 
@@ -55,7 +55,7 @@ struct PluginSetting
 
 	std::string name;           // Lower-case letters, digits and '_', starting with a letter
 	Type type = Text;
-	std::string label;          // Shown to the user
+	std::string label;
 	std::string description;    // Shown to the user, may be empty
 	bool required = false;      // Never for Bool
 	std::string defaultValue;   // "1" or "0" for Bool, which always has one. Empty if none, and always for File.
@@ -67,7 +67,7 @@ struct PluginSetting
 struct PluginDescription
 {
 	std::string id;           // Such as "com.example.stargraft"
-	std::string name;         // Shown to the user
+	std::string name;
 	std::string version;      // Free-form, such as "1.2.0". May be empty.
 	std::string author;       // May be empty
 	std::string description;  // May be empty

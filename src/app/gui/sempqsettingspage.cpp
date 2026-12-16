@@ -1,7 +1,3 @@
-/*
-    SEMPQSettingsPage - The SEMPQ wizard's settings: its name, output, MPQ and icon
-*/
-
 #include "app/gui/sempqsettingspage.h"
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/wizardwidgets.h"
@@ -23,9 +19,6 @@
 #include <QDir>
 
 
-//=============================================================================
-// Page 1: SEMPQ Settings
-//=============================================================================
 SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
     : QWizardPage(parent)
 {
@@ -50,10 +43,8 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
     layout->addSpacing(20);
 
-    // Source MPQ with icon to the left of both label and input
     QHBoxLayout *mpqSectionLayout = new QHBoxLayout();
 
-    // MPQ icon on the left
     mpqIconLabel = new QLabel(this);
     QPixmap mpqPixmap(":/icons/mpq.svg");
     mpqIconLabel->setPixmap(mpqPixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
@@ -61,7 +52,6 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
     mpqIconLabel->setAlignment(Qt::AlignTop);
     mpqSectionLayout->addWidget(mpqIconLabel);
 
-    // Vertical layout for label and input
     QVBoxLayout *mpqVerticalLayout = new QVBoxLayout();
     QLabel *mpqLabel = new QLabel(tr("MPQ File to package:"), this);
     mpqVerticalLayout->addWidget(mpqLabel);
@@ -81,10 +71,8 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
     layout->addSpacing(20);
 
-    // Output path with save icon to the left of both label and input
     QHBoxLayout *outputSectionLayout = new QHBoxLayout();
 
-    // Save icon on the left
     outputIconLabel = new QLabel(this);
     QPixmap savePixmap(":/icons/save.svg");
     outputIconLabel->setPixmap(savePixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
@@ -92,7 +80,6 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
     outputIconLabel->setAlignment(Qt::AlignTop);
     outputSectionLayout->addWidget(outputIconLabel);
 
-    // Vertical layout for label and input
     QVBoxLayout *outputVerticalLayout = new QVBoxLayout();
     QLabel *outputLabel = new QLabel(tr("Output Path:"), this);
     outputVerticalLayout->addWidget(outputLabel);
@@ -113,16 +100,13 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
     layout->addSpacing(20);
 
-    // Icon with preview to the left of both label and input
     QHBoxLayout *iconSectionLayout = new QHBoxLayout();
 
-    // Icon preview on the left
     iconPreviewLabel = new QLabel(this);
     iconPreviewLabel->setFixedSize(64, 64);
     iconPreviewLabel->setAlignment(Qt::AlignTop);
     iconSectionLayout->addWidget(iconPreviewLabel);
 
-    // Vertical layout for label and input
     QVBoxLayout *iconVerticalLayout = new QVBoxLayout();
     QLabel *iconLabel = new QLabel(tr("Icon of SEMPQ (optional):"), this);
     iconVerticalLayout->addWidget(iconLabel);
@@ -141,7 +125,6 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
     iconSectionLayout->addLayout(iconVerticalLayout);
     layout->addLayout(iconSectionLayout);
 
-    // Make all browse buttons the same width
     int maxWidth = qMax(browseMPQButton   ->sizeHint().width(),
                    qMax(browseOutputButton->sizeHint().width(),
                         browseIconButton  ->sizeHint().width()));
@@ -151,13 +134,11 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
     layout->addStretch();
 
-    // Connect text changes to completeChanged signal for validation
     connect(sempqNameEdit,  &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
     connect(mpqPathEdit,    &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
     connect(outputPathEdit, &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
     connect(iconPathEdit,   &QLineEdit::textChanged, this, &SEMPQSettingsPage::completeChanged);
 
-    // Connect field changes to save settings
     connect(sempqNameEdit,  &QLineEdit::textChanged, this, &SEMPQSettingsPage::saveSettings);
     connect(mpqPathEdit,    &QLineEdit::textChanged, this, &SEMPQSettingsPage::saveSettings);
     connect(iconPathEdit,   &QLineEdit::textChanged, this, &SEMPQSettingsPage::saveSettings);
@@ -168,8 +149,7 @@ SEMPQSettingsPage::SEMPQSettingsPage(QWidget *parent)
 
 bool SEMPQSettingsPage::isComplete() const
 {
-    // Page is complete if all required fields are non-empty AND valid
-    // Note: MPQ path is optional - SEMPQs can be created with only plugins
+    // The MPQ is optional, as a SEMPQ can have only plugins
     return !sempqNameEdit ->text().trimmed().isEmpty() &&
            !outputPathEdit->text().trimmed().isEmpty() &&
            isMPQPathValid() &&
@@ -187,8 +167,6 @@ bool SEMPQSettingsPage::validatePage()
         return false;
     }
 
-    // Check if the output file already exists and prompt for overwriting
-
     if (outputFileInfo.exists()) {
         QMessageBox msgBox(this);
         msgBox.setIcon(QMessageBox::Warning);
@@ -201,12 +179,10 @@ bool SEMPQSettingsPage::validatePage()
         int result = msgBox.exec();
 
         if (result == QMessageBox::No) {
-            // User chose not to overwrite - stay on this page
             return false;
         }
     }
 
-    // Allow proceeding to next page
     return true;
 }
 
@@ -236,7 +212,6 @@ void SEMPQSettingsPage::loadSettings()
     const AppSettings::SEMPQSettingsPage page = AppSettings::sempqSettingsPage();
 
     {
-        // Block signals while loading to avoid triggering saves
         const QSignalBlocker blockName(sempqNameEdit), blockMPQ(mpqPathEdit), blockIcon(iconPathEdit), blockOutput(outputPathEdit);
         sempqNameEdit ->setText(page.sempqName);
         mpqPathEdit   ->setText(page.mpqPath);
@@ -244,7 +219,6 @@ void SEMPQSettingsPage::loadSettings()
         outputPathEdit->setText(page.outputPath);
     }
 
-    // Trigger validation and icon preview update
     onMPQPathChanged();
     onIconPathChanged();
     onOutputPathChanged();
@@ -386,12 +360,11 @@ bool SEMPQSettingsPage::isMPQPathValid() const
 {
     QString mpqPath = mpqPathEdit->text().trimmed();
 
-    // Empty MPQ path is valid - SEMPQs can be created with only plugins
+    // It's optional
     if (mpqPath.isEmpty()) {
         return true;
     }
 
-    // If a path is specified, it must exist and be a file
     QFileInfo fileInfo(mpqPath);
     if (!fileInfo.exists() || !fileInfo.isFile()) {
         return false;
@@ -410,7 +383,7 @@ void SEMPQSettingsPage::validateOutputPath()
         return;
     }
 
-    // If the file exists, show a warning style (yellow) but don't mark as invalid
+    // A file that's there is only a warning, in yellow, as it can be replaced
     QFileInfo fileInfo(outputPath);
     if (fileInfo.exists()) {
         outputPathEdit->setStyleSheet("QLineEdit { border: 2px solid #ffa500; background-color: #fff4e0; }");
@@ -429,8 +402,7 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
         return false;
     }
 
-    // Check for illegal characters in the path
-    // Windows: < > " | ? * and control characters (0-31)
+    // What Windows doesn't allow in a path: < > " | ? * and characters below 32
     QRegularExpression illegalChars;
     illegalChars.setPattern("[<>\"|?*\\x00-\\x1F]");
 
@@ -446,7 +418,6 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
         return false;
     }
 
-    // Check if the directory exists (not the file itself, just the parent directory)
     QFileInfo fileInfo(outputPath);
     QDir parentDir = fileInfo.absoluteDir();
 
@@ -458,7 +429,6 @@ bool SEMPQSettingsPage::isOutputPathValid(QString *errorMessage) const
     // Whether files can be made in the directory is tried in validatePage, so
     // that no file is made while the path is typed
 
-    // File existence is just a warning, not an error
     return true;
 }
 
@@ -466,7 +436,6 @@ void SEMPQSettingsPage::updateIconPreview()
 {
     QString iconPath = iconPathEdit->text().trimmed();
 
-    // Try to load custom icon, fall back to default StarDraft icon
     QPixmap pixmap(iconPath);
     if (pixmap.isNull()) {
         pixmap.load(":/icons/StarDraft.png");

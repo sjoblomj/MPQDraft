@@ -12,62 +12,59 @@
 #include "core/PatchTarget.h"
 #include "sempq/SEMPQParamsBuilder.h"
 
-// Command types
 enum class CommandType {
-	None,           // No command (help/version requested or error)
-	Patch,          // Patch and launch a game
-	SEMPQ,          // Create a Self-Executing MPQ
-	ListGames       // List supported games
+	None,           // Help or the version was asked for, or it's an error
+	Patch,
+	SEMPQ,
+	ListGames
 };
 
 // Parsed command line data for patch command
 struct PatchCommand {
-	std::string target;                 // Target executable path
-	std::string parameters;             // Command-line parameters for target
-	std::vector<std::string> mpqs;      // MPQ files to load
-	std::vector<std::string> plugins;   // Plugin files to load
-	std::vector<std::string> pluginOptions;  // Plugins' settings, as "name=value" or "id:name=value", in UTF-8
-	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
-	bool noSpawning = false;            // MPQD_NO_SPAWNING flag
-	bool waitForDebugger = false;       // MPQD_WAIT_FOR_DEBUGGER flag
-	std::string pluginLog;              // The file to keep what the plugins report in, or empty for none
-	int shuntCount = 0;                 // Shunt count
+	std::string target;
+	std::string parameters;
+	std::vector<std::string> mpqs;
+	std::vector<std::string> plugins;
+	std::vector<std::string> pluginOptions;  // "name=value" or "id:name=value", in UTF-8
+	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR
+	bool noSpawning = false;            // MPQD_NO_SPAWNING
+	bool waitForDebugger = false;       // MPQD_WAIT_FOR_DEBUGGER
+	std::string pluginLog;              // The file to keep what the plugins report in, or empty
+	int shuntCount = 0;
 };
 
 // The patching flags a patch command asks for, as the patcher takes them; see PatcherFlags.h
 unsigned long patchFlags(const PatchCommand& cmd);
 
-// Parsed command line data for SEMPQ command
 struct SEMPQCommand {
 	SEMPQTargetMode mode = SEMPQTargetMode::SupportedGame;
 
-	// Output
-	std::string outputPath;             // Output SEMPQ file path
+	std::string outputPath;
 	bool overwrite = false;             // Replace the output file even if it isn't a SEMPQ
-	std::string sempqName;              // Display name for the SEMPQ
+	std::string sempqName;
 
-	// Supported game mode
-	std::string gameName;               // Game alias (e.g., "Starcraft", "StarEdit")
+	// For a supported game
+	std::string gameName;               // An alias, such as "starcraft"
 
-	// Custom registry mode
-	std::string registryKey;            // Registry key
-	std::string registryValue;          // Registry value name
-	std::string exeFileName;            // Executable filename (spawn file)
-	std::string targetFileName;         // Target filename for patching
-	bool fullPath = false;              // Registry value is full path (MPQD_FULL_PATH)
+	// For a program found through a registry entry
+	std::string registryKey;
+	std::string registryValue;
+	std::string exeFileName;            // The program to start
+	std::string targetFileName;         // The program to patch
+	bool fullPath = false;              // Whether the value is the program, rather than its folder
 
-	// Custom target mode
-	std::string targetPath;             // Direct path to executable
+	// For a program by its path
+	std::string targetPath;
 
-	// Common options
-	std::string mpqPath;                // MPQ file to embed
-	std::vector<std::string> plugins;   // Plugin files to embed
-	std::vector<std::string> pluginOptions;  // Plugins' settings, as "name=value" or "id:name=value", in UTF-8
-	std::string parameters;             // Command-line parameters
-	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR flag
-	bool noSpawning = false;            // MPQD_NO_SPAWNING flag
-	int shuntCount = 0;                 // Shunt count
-	std::string iconPath;               // Custom icon path
+	// For any of them
+	std::string mpqPath;
+	std::vector<std::string> plugins;
+	std::vector<std::string> pluginOptions;  // As PatchCommand's
+	std::string parameters;
+	bool extendedRedir = true;          // MPQD_EXTENDED_REDIR
+	bool noSpawning = false;            // MPQD_NO_SPAWNING
+	int shuntCount = 0;
+	std::string iconPath;
 };
 
 // The patching flags a SEMPQ command asks for, as the patcher takes them; see PatcherFlags.h
@@ -89,24 +86,19 @@ public:
 	// file dropped on the exe or a shortcut's argument, is for the GUI.
 	static bool IsCommandLine(int argc, char** argv);
 
-	// Parse command line arguments
-	// Returns true on success, false on error
+	// Returns false on an error, which GetMessage then has
 	bool ParseCommandLine(int argc, char** argv);
 
-	// Get the command type
 	CommandType GetCommandType() const { return m_commandType; }
 
-	// Get parsed command data
 	const PatchCommand& GetPatchCommand() const { return m_patchCommand; }
 	const SEMPQCommand& GetSEMPQCommand() const { return m_sempqCommand; }
 	// The folder --debug-log names, in the system code page, or empty
 	const std::string& GetDebugLogFolder() const { return m_debugLogFolder; }
 
-	// Check status flags
 	bool IsHelpRequested() const { return m_helpRequested; }
 	bool IsVersionRequested() const { return m_versionRequested; }
 
-	// Get error/help message
 	const std::string& GetMessage() const { return m_message; }
 
 private:
