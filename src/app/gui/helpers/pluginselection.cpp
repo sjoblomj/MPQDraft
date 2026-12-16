@@ -133,6 +133,7 @@ bool PluginSelection::add(const QString &path, QString &error)
 
 void PluginSelection::restore(const QList<AppSettings::PluginEntry> &entries)
 {
+    manager.forgetRefusals();
     for (const AppSettings::PluginEntry &entry : entries) {
         const QString &path = entry.path;
         if (!entry.settings.empty()) {
@@ -266,8 +267,18 @@ CoreMessage PluginSelection::problem() const
     return result.valid ? CoreMessage() : result.errorMessage;
 }
 
+namespace {
+// Unloads the new-style plugins once they've been asked, however that went
+struct UnloadWhenDone
+{
+    PluginManager &manager;
+    ~UnloadWhenDone() { manager.unloadNewStylePlugins(); }
+};
+}
+
 PluginSelection::Outcome PluginSelection::prepare()
 {
+    const UnloadWhenDone unload{manager};
     Outcome outcome;
     const QStringList ticked = plugins.tickedPaths();
     updateCompatibility(true);
@@ -336,6 +347,7 @@ bool PluginSelection::modules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QStrin
         return true;
     }
 
+    const UnloadWhenDone unload{manager};
     PluginManager::Preparation now;
     if (!prepareTicked(now, error)) {
         if (error.isEmpty()) {

@@ -805,8 +805,8 @@ bool PatchWizard::startPatch(const PatchTarget &target, const QStringList &mpqs,
     for (const std::string& plugin : plugins.tickedPaths()) { qDebug() << "Plugin:" << fromAnsi(plugin); }
     qDebug() << "===========================";
 
-    // The selection keeps the plugins loaded, as they're promised, and the files
-    // carrying their settings, until the game has ended
+    // The selection keeps the old-style plugins loaded, as they're promised, and the
+    // files carrying the plugins' settings, until the game has ended
     std::vector<MPQDRAFTPLUGINMODULE> modules;
     QString modulesError;
     if (!plugins.modules(modules, modulesError))

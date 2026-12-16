@@ -267,6 +267,25 @@ void PluginManager::clear() {
     failedPlugins.clear();
 }
 
+void PluginManager::unloadNewStylePlugins() {
+    for (auto &plugin : loadedPlugins) {
+        PluginInfo &info = *plugin.second;
+        if (info.pPlugin && info.pPlugin->IsNewStyle()) {
+            delete info.pPlugin;
+            info.pPlugin = nullptr;
+            freeLibrary(info.hDLLModule);
+            info.hDLLModule = nullptr;
+        }
+    }
+}
+
+void PluginManager::forgetRefusals() {
+    for (auto &plugin : loadedPlugins) {
+        plugin.second->refusedProgram.clear();
+        plugin.second->refusal.clear();
+    }
+}
+
 const PluginInfo* PluginManager::getPluginInfo(const std::string &path) const {
     auto it = loadedPlugins.find(path);
     if (it != loadedPlugins.end()) {

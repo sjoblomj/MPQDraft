@@ -223,14 +223,22 @@ PluginManager::Compatibility PluginManager::checkCompatibility(const std::string
             return result;
         }
     }
-    std::string reason;
-    if (!program.empty() && (info->pPlugin || loadIfNeeded) && ensureLoaded(info)
-        && !info->pPlugin->CanPatchExecutable(program, reason)) {
+    if (program.empty()) {
+        return result;
+    }
+    if ((info->pPlugin || loadIfNeeded) && ensureLoaded(info)) {
+        std::string reason;
+        const bool bAccepted = info->pPlugin->CanPatchExecutable(program, reason);
+        info->refusedProgram = bAccepted ? std::string() : program;
+        info->refusal.clear();
+        if (!bAccepted && !reason.empty()) {
+            info->refusal = IsValidUtf8(reason) ? CoreMessage::plain(reason) : CoreMessage(CoreMessageCode::PluginMessageNotUtf8);
+        }
+    }
+    if (info->refusedProgram == program) {
         result.compatible = false;
         result.refusesProgram = true;
-        if (!reason.empty()) {
-            result.refusal = IsValidUtf8(reason) ? CoreMessage::plain(reason) : CoreMessage(CoreMessageCode::PluginMessageNotUtf8);
-        }
+        result.refusal = info->refusal;
     }
     return result;
 }

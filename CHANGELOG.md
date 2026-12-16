@@ -128,6 +128,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - An old plugin that reports the wrong number of files can no longer crash MPQDraft, one that can't say how many files it needs is refused, as in 2009, and one that doesn't fill in all of its file details no longer makes the game close.
 - Old plugins are only asked for their files once they've said they're ready, right before the game is started or the SEMPQ is made, as the plugin interface has always said, rather than each time the selection changes.
 - Old plugins are again only started in the game, as in 2009, and not also asked their name and number there, which some might not expect.
+- On Linux, with Wine, replacing a new plugin's file while a wizard is open, such as by building the plugin again, no longer crashes MPQDraft.
 - An old plugin that crashes MPQDraft as it's loaded no longer crashes it every time the plugin page opens after that. It's listed as having crashed, without being loaded, until it's removed or added again.
 
 #### Command line

@@ -52,6 +52,11 @@ struct PluginInfo
     bool bLoadFailed;
     CoreMessage loadError;
 
+    // The program a new-style plugin's CanPatchExecutable last refused, or
+    // empty, and why, for when it's unloaded again. See checkCompatibility.
+    std::string refusedProgram;
+    CoreMessage refusal;
+
     PluginInfo()
             : dwPluginID(0)
             , hDLLModule(nullptr)
@@ -114,6 +119,19 @@ public:
     bool removePlugin(const std::string &path);
 
     void clear();
+
+    /*	unloadNewStylePlugins
+            Frees the new-style plugins' DLLs, which are loaded again once
+            they're needed. The plugins stay added. The GUI does so once it has
+            asked them, as it may stay open for long: Wine, unlike Windows, lets
+            the file of a loaded DLL be written over, such as by its author's
+            build, and MPQDraft crashes if it is. Old-style plugins have to stay
+            loaded, as MPQDraftPlugin.h says. */
+    void unloadNewStylePlugins();
+
+    // Forgets which programs the plugins refused, for when the game or the
+    // plugins may have changed
+    void forgetRefusals();
 
     // Null if it isn't known. PluginManager owns it.
     const PluginInfo* getPluginInfo(const std::string &path) const;
@@ -211,7 +229,8 @@ public:
         given, or if none is, as the game isn't one MPQDraft knows. If
         program isn't empty, the plugin's CanPatchExecutable is also asked,
         but only if the plugin is loaded already, or loadIfNeeded is set, so
-        that checking doesn't run new-style plugins that aren't used. */
+        that checking doesn't run new-style plugins that aren't used. One that
+        isn't asked, but refused the same program before, is still refused. */
     Compatibility checkCompatibility(const std::string &path, const std::vector<std::string> &games,
                                      const std::string &program, bool loadIfNeeded);
 

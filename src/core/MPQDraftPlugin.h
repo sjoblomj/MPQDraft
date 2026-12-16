@@ -1503,8 +1503,8 @@ struct MPQDRAFTPLUGIN2
 	//   - It's called once for each start, however many processes the game
 	//     then runs in, and before any launcher of the game's.
 	//   - GetMPQDraftPlugin2 is called first, with MPQDRAFT_HOST_SETUP. In
-	//     MPQDraft itself, the plugin is usually loaded already, and gets
-	//     the same host again. A SEMPQ loads the plugin only for this call
+	//     MPQDraft itself, the plugin may be loaded already, and gets the
+	//     same host again. A SEMPQ loads the plugin only for this call
 	//     and CanPatchExecutable, and unloads it after, so a plugin mustn't
 	//     leave threads or hooks behind.
 	//   - Every plugin's GetMPQDraftPlugin2 and CanPatchExecutable have been

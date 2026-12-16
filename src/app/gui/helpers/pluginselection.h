@@ -98,7 +98,8 @@ public:
         bool isOnePluginsError = false;   // Rather than one of the whole selection
         std::vector<PluginManager::ReadinessMessage> messages;
     };
-    // Loads the ticked plugins, asks them whether they're ready, and makes their modules
+    // Loads the ticked plugins, asks them whether they're ready, and makes their
+    // modules. New-style plugins are unloaded again after.
     Outcome prepare();
     // The modules prepare made, or made now if anything has changed since.
     // Returns false with why in error if they can't be made. The files some of

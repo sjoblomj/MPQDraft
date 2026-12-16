@@ -385,6 +385,81 @@ private slots:
 		QVERIFY2(item->toolTip().contains("Wrong game version"), qPrintable(item->toolTip()));
 	}
 
+	// It isn't kept loaded to be asked again, but what it said is remembered
+	void aNewStylePluginThatRefusedTheProgramStaysUnticked()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		rememberPlugins({"TestPlugin2.dll", "TestPlugin2MSVC.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		std::string program = "C:\\Games\\StarCraft.exe";
+		w.page->setReadinessInput([&program]() { PluginManager::ReadinessInput input; input.targetPath = program; return input; });
+		w.page->initializePage();
+		list(w)->item(1)->setCheckState(Qt::Unchecked);
+		closeMessageBoxes();
+		const bool bWentOn = w.page->validatePage();
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		QVERIFY(!bWentOn);
+
+		// Which has the page look again at what can be used
+		list(w)->item(1)->setCheckState(Qt::Checked);
+		QListWidgetItem* item = list(w)->item(0);
+		QCOMPARE(item->checkState(), Qt::Unchecked);
+		QVERIFY(!(item->flags() & Qt::ItemIsUserCheckable));
+		QVERIFY2(item->toolTip().contains("Wrong game version"), qPrintable(item->toolTip()));
+
+		// It may accept another program
+		program = "C:\\Games\\Other.exe";
+		list(w)->item(1)->setCheckState(Qt::Unchecked);
+		QCOMPARE(item->checkState(), Qt::Checked);
+		program = "C:\\Games\\StarCraft.exe";
+		list(w)->item(1)->setCheckState(Qt::Checked);
+		QCOMPARE(item->checkState(), Qt::Unchecked);
+
+		// Or this one, if the game or the plugin has changed by the time the page is shown again
+		w.page->initializePage();
+		QCOMPARE(item->checkState(), Qt::Checked);
+	}
+
+	// So that its file can be replaced while the page is open, such as by its
+	// author. Wine lets a loaded DLL's file be written over, which crashed MPQDraft.
+	void aNewStylePluginIsOnlyLoadedWhileItsAsked()
+	{
+		rememberPlugins({"TestPlugin.dll", "TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->initializePage();
+		QVERIFY(!isLoaded("TestPlugin2.dll"));
+
+		QVERIFY(w.page->validatePage());
+		QVERIFY(!isLoaded("TestPlugin2.dll"));
+		std::vector<MPQDRAFTPLUGINMODULE> modules;
+		QString error;
+		QVERIFY2(w.page->selection().modules(modules, error), qPrintable(error));
+		QVERIFY(!modules.empty());
+
+		// Asked again, as the selection has changed
+		list(w)->item(0)->setCheckState(Qt::Unchecked);
+		QVERIFY2(w.page->selection().modules(modules, error), qPrintable(error));
+		QVERIFY(!isLoaded("TestPlugin2.dll"));
+
+		// Old-style plugins are promised to stay loaded
+		QVERIFY(isLoaded("TestPlugin.dll"));
+	}
+
+	// Also if it can't be used
+	void aNewStylePluginThatIsRefusedIsUnloaded()
+	{
+		qputenv("MPQDRAFT_TEST_CANT_PATCH", "1");
+		rememberPlugins({"TestPlugin2.dll"});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->setReadinessInput([]() { PluginManager::ReadinessInput input; input.targetPath = "C:\\Games\\StarCraft.exe"; return input; });
+		w.page->initializePage();
+		closeMessageBoxes();
+		const bool bWentOn = w.page->validatePage();
+		qunsetenv("MPQDRAFT_TEST_CANT_PATCH");
+		QVERIFY(!bWentOn);
+		QVERIFY(!isLoaded("TestPlugin2.dll"));
+	}
+
 	// Players may have another version of the game, which may not be installed here
 	void theSEMPQWizardOnlyChecksTheGames()
 	{
