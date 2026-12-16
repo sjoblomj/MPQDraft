@@ -12,6 +12,7 @@
 #include <windows.h>
 #include "core/MPQDraftPlugin.h"
 #include "common/QInjectDLL.h"
+#include "core/PatcherApi.h"
 #include "core/PatcherLimits.h"
 
 // The MPQDraft patcher forms an additional layer of patching outside of the patcher in QInjectDLL. It adds on all the features necessary to do the patching MPQDraft requires, as opposed to merely providing basic patching services.
@@ -57,37 +58,18 @@ struct MPQDRAFTPATCHCONTEXT
 	char szRunningName[64];
 };
 
-// Creates a patch context for a new patching session. This function is not to be used when creating a new process in an existing patching session (e.g. from inside a patched process).
-BOOL CreatePatchContext(
-	// Various patching flags
-	IN DWORD dwFlags,
-	// The directory that "MPQDraft" (the program that began the patching session) is running in
-	IN LPCSTR lpszMPQDraftDir,
-	// The path of the patch target. If we're only patching a single program, this will be the program we want to load the MPQs and plugins in. We have to inject into all processes, but only this one will have the custom stuff loaded.
-	IN LPCSTR lpszTargetPath,
-	// The shunt count for the target, or 0 if shunting is not to be used
-	IN OPTIONAL DWORD nShuntCount,
-	// The number of patch MPQs to load in the target
-	IN OPTIONAL DWORD nPatchMPQs,
-	// The number of auxiliary modules to register with the plugin server, and possibly load as plugins
-	IN OPTIONAL DWORD nAuxModules,
-	// The array of MPQ names to load
-	IN OPTIONAL LPCSTR *lplpszMPQNames, 
-	// The auxiliary modules to load. Modules that are flagged as executable will be loaded as plugins. Earlier ones have a lower priority.
-	IN OPTIONAL const MPQDRAFTPLUGINMODULE *lpAuxModules,
-	// The language plugins are told, or NULL or empty for the Windows display language, and the file that collects the game's reports, or NULL or empty for none. Checked by the caller.
-	IN OPTIONAL LPCSTR lpszLanguage,
-	IN OPTIONAL LPCSTR lpszReportFile,
-	// The folder for the game's debug logs, or NULL or empty for none
-	IN OPTIONAL LPCSTR lpszDebugLogFolder,
-
-	// The memory mapped file HANDLE for the patch context
-	OUT HANDLE &rhContext,
-	// The patch context itself
-	OUT MPQDRAFTPATCHCONTEXT **ppContext,
+// A patch context, as the process that created it has it
+struct OWNPATCHCONTEXT
+{
+	// The memory mapped file that holds it, and the context itself
+	HANDLE hContext = NULL;
+	MPQDRAFTPATCHCONTEXT *lpContext = NULL;
 	// The event the game's processes hold while they run, to pass to the first one. See WaitForContextClose.
-	OUT HANDLE &rhRunning
-);
+	HANDLE hRunning = NULL;
+};
+
+// Creates the patch context for a request, which the caller has checked. This is only for a new patching session, not for a new process in an existing one (e.g. from inside a patched process). lpszMPQDraftDir is the folder of the program that began the session.
+BOOL CreatePatchContext(IN const MPQDRAFTPATCHREQUEST &request, IN LPCSTR lpszMPQDraftDir, OUT OWNPATCHCONTEXT &context);
 
 // This is a little bit misleading of a name. All it does is inject the patch context handle into the child process, so that it can access it.
 BOOL DuplicatePatchContextInChild(
@@ -111,57 +93,46 @@ void WaitForContextClose(IN LPCSTR lpszRunningName);
 // The data passed to a patched process. Contains the information needed by the patcher to determine what to do with the process - how to access the patch context, and the number of shunts remaining for this level of the process tree.
 struct MPQDRAFTPATCHERDATA
 {
-	HANDLE hPatchContext;
+	HANDLE hPatchContext = NULL;
 	// The event that keeps MPQDraft waiting, or NULL if the process that started this one doesn't hold it. See WaitForContextClose.
-	HANDLE hRunning;
+	HANDLE hRunning = NULL;
 
-	DWORD nShuntRemaining;
+	DWORD nShuntRemaining = 0;
 
 	// How many patched processes there are between the one that began the patch and this one: 0 for the first process
-	DWORD nProcessDepth;
+	DWORD nProcessDepth = 0;
 	// How many of those were the patch target, so had the MPQs and plugins loaded
-	DWORD nEarlierTargets;
+	DWORD nEarlierTargets = 0;
 	// The program of the patched process that started this one, or empty for the first process
-	char szParentPath[MPQDRAFT_MAX_PATH];
+	char szParentPath[MPQDRAFT_MAX_PATH] = "";
 };
 
 // Whether the patcher was given data it can use in a new process: an MPQDRAFTPATCHERDATA of this DLL's size, with a patch section. Release builds have no asserts, so this is checked for real.
 BOOL IsValidPatcherData(IN LPCVOID lpData, IN DWORD nDataSize);
 
-// The common function called to patch a process by either of the two paths. As the two methods only differ by how the patch context is created, creation of the patch context must be done before this function is called to actually do the patching, either through CreatePatchContext or the patch context for the current process.
+// What to start, as CreateProcess's parameters
+struct NEWPROCESS
+{
+	LPCSTR lpszApplicationName = NULL;
+	LPSTR lpszCommandLine = NULL;
+	LPSECURITY_ATTRIBUTES lpProcessAttributes = NULL;
+	LPSECURITY_ATTRIBUTES lpThreadAttributes = NULL;
+	BOOL bInheritHandles = FALSE;
+	DWORD dwCreationFlags = 0;
+	LPVOID lpEnvironment = NULL;
+	LPCSTR lpszCurrentDirectory = NULL;
+	LPSTARTUPINFOA lpStartupInfo = NULL;
+};
+
+// Starts a process and puts the patcher in it. The patch context has to exist already, either from CreatePatchContext or as the current process's own.
 // A process of a 64-bit program that a patched game starts, such as a helper of its own, can't be patched, and is left to run as it is, which counts as success.
 BOOL CreateAndPatchProcess(
-	// These first 10 parameters are nothing other than the parameters passed to CreateProcess, and used for just that.
-	IN LPCSTR lpszApplicationName,
-	IN OUT LPSTR lpszCommandLine,
-
-	IN OPTIONAL LPSECURITY_ATTRIBUTES lpProcessAttributes,
-	IN OPTIONAL LPSECURITY_ATTRIBUTES lpThreadAttributes,
-
-	IN BOOL bInheritHandles,
-	IN DWORD dwCreationFlags,
-	IN OPTIONAL LPVOID lpszEnvironment,
-	IN OPTIONAL LPCSTR lpszCurrentDirectory,
-
-	IN LPSTARTUPINFOA lpStartupInfo,
-	OUT LPPROCESS_INFORMATION lpProcessInformation,
-
-	// The patch context to use
-	IN HANDLE hPatchContext,
-	// The event that keeps MPQDraft waiting, to pass on, or NULL
-	IN OPTIONAL HANDLE hRunning,
-
-	// Shunt counting remaining, or 0 if not using shunting
-	IN OPTIONAL DWORD nShuntRemaining,
-
-	// Where the new process is among those of this patch, as MPQDRAFTPATCHERDATA has it
-	IN DWORD nProcessDepth,
-	IN DWORD nEarlierTargets,
-	IN LPCSTR lpszParentPath,
-
+	IN const NEWPROCESS &process,
+	// What the new process's patcher is told, with the handles as they are in this process
+	IN const MPQDRAFTPATCHERDATA &patcherData,
 	// The MPQDraftDLL patching function - don't make this CPP include the MPQDraftDLL header
 	IN LPPATCHERENTRYPOINT pfnEntryPoint,
-
+	OUT LPPROCESS_INFORMATION lpProcessInformation,
 	// If it fails, how far it got: one of PATCH_FAILED_*. The error is left for GetLastError.
 	OUT OPTIONAL DWORD *lpdwFailedAt = NULL
 );

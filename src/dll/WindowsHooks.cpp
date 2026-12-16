@@ -33,14 +33,29 @@ BOOL WINAPI PatchCreateProcessA(
 		bInheritHandles, dwCreationFlags,
 		(lpCurrentDirectory ? lpCurrentDirectory : "NULL"));
 
-	// The child is told which program started it
-	char szOwnPath[MPQDRAFT_MAX_PATH] = "";
-	GetModuleFileNameA(NULL, szOwnPath, sizeof(szOwnPath));
-	szOwnPath[sizeof(szOwnPath) - 1] = '\0';
+	NEWPROCESS process;
+	process.lpszApplicationName = lpApplicationName;
+	process.lpszCommandLine = lpszCommandLine;
+	process.lpProcessAttributes = lpProcessAttributes;
+	process.lpThreadAttributes = lpThreadAttributes;
+	process.bInheritHandles = bInheritHandles;
+	process.dwCreationFlags = dwCreationFlags | CREATE_SUSPENDED;
+	process.lpEnvironment = lpEnvironment;
+	process.lpszCurrentDirectory = lpCurrentDirectory;
+	process.lpStartupInfo = lpStartupInfo;
 
+	MPQDRAFTPATCHERDATA patcherData;
+	patcherData.hPatchContext = g_patch.hPatchContext;
+	patcherData.hRunning = g_patch.hRunning;
 	// The shunt count is how often the game's own program starts again before it's patched, so other programs, such as a launcher, pass it on as it is
-	const DWORD nChildShunts = g_patch.bIsTargetProgram && g_patch.nShuntRemaining > 0 ? g_patch.nShuntRemaining - 1 : g_patch.nShuntRemaining;
-	BOOL bRetVal = CreateAndPatchProcess(lpApplicationName, lpszCommandLine, lpProcessAttributes, lpThreadAttributes, bInheritHandles, dwCreationFlags | CREATE_SUSPENDED, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation, g_patch.hPatchContext, g_patch.hRunning, nChildShunts, g_patch.nProcessDepth + 1, g_patch.nEarlierTargets + (g_patch.bIsThisPatchTarget ? 1 : 0), szOwnPath, (LPPATCHERENTRYPOINT)MPQDraftInitialize);
+	patcherData.nShuntRemaining = g_patch.bIsTargetProgram && g_patch.nShuntRemaining > 0 ? g_patch.nShuntRemaining - 1 : g_patch.nShuntRemaining;
+	patcherData.nProcessDepth = g_patch.nProcessDepth + 1;
+	patcherData.nEarlierTargets = g_patch.nEarlierTargets + (g_patch.bIsThisPatchTarget ? 1 : 0);
+	// The child is told which program started it
+	GetModuleFileNameA(NULL, patcherData.szParentPath, sizeof(patcherData.szParentPath));
+	patcherData.szParentPath[sizeof(patcherData.szParentPath) - 1] = '\0';
+
+	BOOL bRetVal = CreateAndPatchProcess(process, patcherData, (LPPATCHERENTRYPOINT)MPQDraftInitialize, lpProcessInformation);
 
 	QDebugWriteEntry("PatchCreateProcessA : CreateAndPatchProcess returned %d, process ID %lu, thread ID %lu", bRetVal, lpProcessInformation->dwProcessId, lpProcessInformation->dwThreadId);
 

@@ -283,13 +283,9 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 	}
 
 	// Create a new context from the request, which has been checked above
-	MPQDRAFTPATCHCONTEXT *pPatchContext;
-	HANDLE hContext;
-
-	HANDLE hGameRunning = NULL;
 	const std::string mpqDraftDir = CallerFolder();
-	if (!CreatePatchContext(request.dwFlags, mpqDraftDir.c_str(), lpszTargetPath, request.nShuntCount, request.nMPQs, request.nModules,
-		const_cast<LPCSTR *>(request.lplpszMPQs), request.lpModules, request.lpszLanguage, lpszReportFile, request.lpszDebugLogFolder, hContext, &pPatchContext, hGameRunning))
+	OWNPATCHCONTEXT context;
+	if (!CreatePatchContext(request, mpqDraftDir.c_str(), context))
 	{
 		const DWORD dwError = GetLastError();
 		ReportOwnError(lpszReportFile, "MPQDraft could not set up the patch.\n\n" + describeSystemError(dwError, SystemMessage(dwError)));
@@ -298,12 +294,12 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 
 	// The plugins get to prepare before the game's process exists, and may stop it from starting. Those the caller has loaded keep the host they got then.
 	SetSetupHost(request.lpHost);
-	const BOOL bPrepared = PrepareGame(pPatchContext, lpszTargetPath, request.nMPQs, request.lplpszMPQs);
+	const BOOL bPrepared = PrepareGame(context.lpContext, lpszTargetPath, request.nMPQs, request.lplpszMPQs);
 	SetSetupHost(NULL);
 	if (!bPrepared)
 	{
-		CloseContext(hContext, pPatchContext);
-		CloseHandle(hGameRunning);
+		CloseContext(context.hContext, context.lpContext);
+		CloseHandle(context.hRunning);
 		return PatchResult::StoppedByPlugin;
 	}
 
@@ -313,7 +309,7 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 	lpSession->nShuntCount = request.nShuntCount;
 	lpSession->hProcess = NULL;
 	lpSession->reportFile = lpszReportFile;
-	memcpy(lpSession->szRunningName, pPatchContext->szRunningName, sizeof(lpSession->szRunningName));
+	memcpy(lpSession->szRunningName, context.lpContext->szRunningName, sizeof(lpSession->szRunningName));
 	lpSession->szRunningName[sizeof(lpSession->szRunningName) - 1] = '\0';
 
 	// Now we have a context. Everything else that's part of the patching process will be done by CreateAndPatchProcess.
@@ -330,13 +326,24 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 	lpSession->dwShortestRunMs = request.dwShortestRunMs ? request.dwShortestRunMs : 2000;
 	DWORD dwFailedAt = 0;
 
-	BOOL bRetVal = CreateAndPatchProcess(request.lpszProgramPath, &commandLine[0], NULL, NULL, FALSE, 0, NULL, startFolder.c_str(), &si, &processInfo,
-		hContext, hGameRunning, request.nShuntCount, 0, 0, "", (LPPATCHERENTRYPOINT)MPQDraftInitialize, &dwFailedAt);
+	NEWPROCESS process;
+	process.lpszApplicationName = request.lpszProgramPath;
+	process.lpszCommandLine = &commandLine[0];
+	process.lpszCurrentDirectory = startFolder.c_str();
+	process.lpStartupInfo = &si;
+
+	// The first process of this patch
+	MPQDRAFTPATCHERDATA patcherData;
+	patcherData.hPatchContext = context.hContext;
+	patcherData.hRunning = context.hRunning;
+	patcherData.nShuntRemaining = request.nShuntCount;
+
+	const BOOL bRetVal = CreateAndPatchProcess(process, patcherData, (LPPATCHERENTRYPOINT)MPQDraftInitialize, &processInfo, &dwFailedAt);
 	const DWORD dwError = bRetVal ? ERROR_SUCCESS : GetLastError();
 
 	// We're going to close the handles here because if injecting it into the process succeeded, that process will now have a reference to the context, so it will stay put. If injection failed, we need to close the context anyway, as part of clean-up.
-	CloseContext(hContext, pPatchContext);
-	CloseHandle(hGameRunning);
+	CloseContext(context.hContext, context.lpContext);
+	CloseHandle(context.hRunning);
 
 	if (!bRetVal)
 	{
