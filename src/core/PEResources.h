@@ -60,6 +60,9 @@ bool findPEResource(const std::string &path, const PEResourceId &type, const PER
 bool readPEResource(const std::string &path, const PEResourceId &type, const PEResourceId &name,
 	size_t maxSize, bool &found, std::string &data);
 
+// Whether the file is a program or DLL with any resource of this type
+bool hasPEResourceOfType(const std::string &path, const PEResourceId &type);
+
 // The version a program's or DLL's version information gives, such as
 // "1.16.1.1", or an empty string if it has none, as getProgramVersion has it
 std::string readPEVersion(const std::string &path);

@@ -15,6 +15,7 @@
 #include "common/FunctionCast.h"
 #include "common/QDebug.h"
 #include <windows.h>
+#include <shellapi.h>
 #include <shlwapi.h>
 #include <stdio.h>
 #include <string.h>
@@ -153,6 +154,13 @@ std::string getProgramVersion(const std::string &path)
 		return std::string();
 	return std::to_string(HIWORD(lpInfo->dwFileVersionMS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionMS)) + "."
 		+ std::to_string(HIWORD(lpInfo->dwFileVersionLS)) + "." + std::to_string(LOWORD(lpInfo->dwFileVersionLS));
+}
+
+bool programHasIconUtf8(const std::string &path)
+{
+	// -1 asks how many there are, which is UINT_MAX for a file that can't be read
+	const UINT nIcons = path.empty() ? 0 : ExtractIconExW(utf8ToWide(path).c_str(), -1, NULL, NULL, 0);
+	return nIcons > 0 && nIcons != UINT_MAX;
 }
 
 LibraryHandle loadLibrary(const std::string &path, bool besideItFirst, unsigned long &error)

@@ -119,6 +119,11 @@ std::string getProgramVersion(const std::string &path)
 	return readPEVersion(path);
 }
 
+bool programHasIconUtf8(const std::string &path)
+{
+	return hasPEResourceOfType(path, 14);  // RT_GROUP_ICON
+}
+
 LibraryHandle loadLibrary(const std::string &, bool, unsigned long &error)
 {
 	error = NOT_FOUND;

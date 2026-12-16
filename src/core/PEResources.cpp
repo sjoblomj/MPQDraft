@@ -188,6 +188,13 @@ namespace
 			return (targetField & 0x80000000) == 0;
 		}
 
+		// Whether the directory at the offset has no entries, or isn't a whole one
+		bool isEmpty(uint32_t directory) const
+		{
+			uint32_t nNamed, nNumbered;
+			return !counts(directory, nNamed, nNumbered) || nNamed + nNumbered == 0;
+		}
+
 		// A data entry: where the data is, as an address in the image, and its size
 		bool dataEntry(uint32_t offset, uint32_t &rva, uint32_t &size) const
 		{
@@ -239,21 +246,40 @@ bool isWholeProgram(const std::string &path)
 	return PEFile(path).open();
 }
 
+// Reads the file's resource directory, which is empty if it has none. Returns false if it can't be.
+static bool readResourceDirectory(PEFile &file, std::vector<uint8_t> &data)
+{
+	data.clear();
+	if (!file.open())
+		return false;
+	if (!file.resourceRVA() || !file.resourceSize())
+		return true;
+
+	uint32_t directoryOffset;
+	const uint32_t directorySize = file.resourceSize() < MAX_RESOURCE_SECTION ? file.resourceSize() : MAX_RESOURCE_SECTION;
+	return file.fileOffsetOf(file.resourceRVA(), directorySize, directoryOffset) && file.read(directoryOffset, directorySize, data);
+}
+
+bool hasPEResourceOfType(const std::string &path, const PEResourceId &type)
+{
+	PEFile file(path);
+	std::vector<uint8_t> data;
+	if (!readResourceDirectory(file, data))
+		return false;
+	const ResourceDirectory directory(std::move(data));
+
+	uint32_t typeDirectory;
+	bool isDirectory;
+	return directory.find(0, type, typeDirectory, isDirectory) && isDirectory && !directory.isEmpty(typeDirectory);
+}
+
 bool findPEResource(const std::string &path, const PEResourceId &type, const PEResourceId &name,
 	bool &found, PEResourceLocation &location)
 {
 	found = false;
 	PEFile file(path);
-	if (!file.open())
-		return false;
-
-	// A program without resources has nothing to find
-	uint32_t directoryOffset;
-	if (!file.resourceRVA() || !file.resourceSize())
-		return true;
-	const uint32_t directorySize = file.resourceSize() < MAX_RESOURCE_SECTION ? file.resourceSize() : MAX_RESOURCE_SECTION;
 	std::vector<uint8_t> data;
-	if (!file.fileOffsetOf(file.resourceRVA(), directorySize, directoryOffset) || !file.read(directoryOffset, directorySize, data))
+	if (!readResourceDirectory(file, data))
 		return false;
 	const ResourceDirectory directory(std::move(data));
 

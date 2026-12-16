@@ -75,6 +75,9 @@ std::vector<std::string> registryStrings(const std::string &key, const std::stri
 // empty string if it has none
 std::string getProgramVersion(const std::string &path);
 
+// Whether a program, whose path is in UTF-8, has an icon of its own
+bool programHasIconUtf8(const std::string &path);
+
 // A DLL loaded into this process (an HMODULE on Windows), or NULL
 typedef void *LibraryHandle;
 

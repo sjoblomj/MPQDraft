@@ -15,8 +15,8 @@
 #include "app/gui/helpers/appsettings.h"
 
 // The icon the user gave it, or else its game's, or else the one in its program's
-// file, which only Windows can read, or else StarDraft's. One whose file is gone,
-// or isn't an image, is passed over.
+// file, or else StarDraft's. One whose file is gone, or isn't an image, is
+// passed over.
 QIcon quickLaunchIcon(const AppSettings::QuickLaunch &launch);
 
 #endif // QUICKLAUNCHICON_H

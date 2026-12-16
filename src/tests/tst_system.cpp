@@ -27,6 +27,7 @@
 #include "core/CodePageText.h"
 #include "core/LaunchPaths.h"
 #include "core/PluginDescription.h"
+#include "testpe.h"
 
 class SystemTests : public QObject
 {
@@ -188,6 +189,21 @@ private slots:
 	{
 		QCOMPARE(getProgramVersion(createFile("Game.exe", "not a program")), std::string());
 		QCOMPARE(getProgramVersion(""), std::string());
+	}
+
+	void aProgramHasAnIconIfItsResourcesHaveOne()
+	{
+		const unsigned int ICON = 3, GROUP_ICON = 14, RCDATA = 10;
+		// One icon of 32 by 32 in 24 bits: its group, which names the icon with ID 1, and the icon
+		const QByteArray group = QByteArray::fromHex("000001000100" "20200000" "0100" "1800" "a80c0000" "0100");
+		QByteArray icon = QByteArray::fromHex("28000000" "20000000" "40000000" "0100" "1800");
+		icon.append(QByteArray(0xca8 - icon.size(), '\0'));
+		QVERIFY(programHasIconUtf8(createFile("Icon.exe", makeTestPE({{ICON, 1, icon}, {GROUP_ICON, 1, group}}))));
+		QVERIFY(programHasIconUtf8(createFile("Named.exe", makeTestPE({{ICON, 1, icon}, {GROUP_ICON, "MAINICON", group}}))));
+		QVERIFY(!programHasIconUtf8(createFile("Plain.exe", makeTestPE({{RCDATA, "TEXT", "text"}}))));
+		QVERIFY(!programHasIconUtf8(createFile("Text.exe", "not a program")));
+		QVERIFY(!programHasIconUtf8(pathTo("Missing.exe")));
+		QVERIFY(!programHasIconUtf8(""));
 	}
 
 	void theSystemLanguageIsALanguageTag()

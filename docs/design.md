@@ -34,7 +34,7 @@ Where code that's built everywhere needs something only Windows has, it goes thr
 
 | Interface | Windows | Elsewhere |
 |---|---|---|
-| `core/System.h`: files, the registry, DLLs and their resources, programs' versions, errors, the user's language, the debug log | `core/System_win.cpp` | `core/System_other.cpp`, which reads resources and versions from the files themselves with `core/PEResources.h` |
+| `core/System.h`: files, the registry, DLLs and their resources, programs' versions and icons, errors, the user's language, the debug log | `core/System_win.cpp` | `core/System_other.cpp`, which reads resources and versions from the files themselves with `core/PEResources.h` |
 | `core/TextEncoding.h`: text in the system code page | `core/TextEncoding_win.cpp` | `core/TextEncoding_other.cpp` |
 | `sempq/SEMPQCreator.h`: writing SEMPQs, which needs Windows' functions for writing resources, to give the stub its icon | `sempq/SEMPQCreator_win.cpp` | `sempq/SEMPQCreator_other.cpp` |
 | `app/EmbeddedBinaries.h`: the patcher DLL and the stub that the program carries | `app/EmbeddedBinaries_win.cpp` | `app/EmbeddedBinaries_other.cpp` |

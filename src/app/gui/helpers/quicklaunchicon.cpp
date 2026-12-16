@@ -6,30 +6,17 @@
     The Initial Developer of the Original Code is Justin Olbrantz. The Original Code Copyright (C) 2008 Justin Olbrantz. All Rights Reserved.
 */
 
-#ifdef _WIN32
-#define NOMINMAX  // Otherwise windows.h's macros can clash with Qt's headers
-#include <windows.h>
-#include <shellapi.h>
-#endif
-
 #include "app/gui/helpers/quicklaunchicon.h"
 #include "app/gui/helpers/wizardwidgets.h"
+#include "core/System.h"
 #include <QDir>
 #include <QFileIconProvider>
 #include <QFileInfo>
 
-// Null if the program has no icon, for which Windows would give the one it shows for any program
+// Null if the program has no icon, for which the system would give the one it shows for any program
 static QIcon programIcon(const QString &path)
 {
-#ifdef _WIN32
-    const QString nativePath = QDir::toNativeSeparators(path);
-    if (!path.isEmpty() && ExtractIconExW(reinterpret_cast<const wchar_t *>(nativePath.utf16()), -1, NULL, NULL, 0) > 0) {
-        return QFileIconProvider().icon(QFileInfo(path));
-    }
-#else
-    Q_UNUSED(path);
-#endif
-    return QIcon();
+    return programHasIconUtf8(QDir::toNativeSeparators(path).toStdString()) ? QFileIconProvider().icon(QFileInfo(path)) : QIcon();
 }
 
 QIcon quickLaunchIcon(const AppSettings::QuickLaunch &launch)

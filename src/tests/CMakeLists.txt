@@ -90,6 +90,11 @@ set_tests_properties(CrashedTestsFail PROPERTIES PASS_REGULAR_EXPRESSION "stoppe
 # Tests on every system
 #############################################################################
 
+# The rules in docs/design.md for what each folder may include
+add_test(NAME DesignRules COMMAND ${CMAKE_COMMAND}
+    -DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/..
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckDesignRules.cmake)
+
 # What core asks of the system, and text in the system code page
 add_mpqdraft_test(SystemTests tst_system.cpp LIBRARIES mpqdraft_core)
 # Paths and file names, a character at a time in a code page

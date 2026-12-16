@@ -49,6 +49,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - For developers, MPQDraft is always built with Qt 5, even where Qt 6 is installed, as Qt 6 can't make 32-bit programs for Windows. Built with a MinGW other than MXE, it no longer needs MinGW's own DLLs. Everything is built with the same compiler warnings, which fail the build on GitHub, and the tests check that MPQDraft, its patcher and SEMPQs only use Windows' own DLLs and keep the protections Windows offers against attacks.
 - For developers, the parts of MPQDraft that read files from elsewhere, such as plugins, icons and SEMPQs, are now tested with large numbers of damaged and unusual files, on every build on GitHub.
 - For developers, releases are always built with the same recorded set of build tools, which can only be changed on purpose, so a release's files can't change because the tools did.
+- For developers, the tests now check some of the rules in `docs/design.md`, such as that only the windows use Qt, and that they don't use Windows directly.
 
 ### Fixed
 
