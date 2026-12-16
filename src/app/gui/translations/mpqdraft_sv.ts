@@ -547,6 +547,79 @@
     </message>
 </context>
 <context>
+    <name>PluginMessages</name>
+    <message>
+        <source>error</source>
+        <translation>fel</translation>
+    </message>
+    <message>
+        <source>warning</source>
+        <translation>varning</translation>
+    </message>
+    <message>
+        <source>Plugins Not Ready</source>
+        <translation>Insticksmoduler inte redo</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used as things are:</source>
+        <translation>De här insticksmodulerna kan inte användas som det ser ut nu:</translation>
+    </message>
+    <message>
+        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
+        <translation>Ändra det som är valt, konfigurera insticksmodulerna eller avmarkera dem.</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>Varningar från insticksmoduler</translation>
+    </message>
+    <message>
+        <source>These plugins warn about possible problems:</source>
+        <translation>De här insticksmodulerna varnar för möjliga problem:</translation>
+    </message>
+    <message>
+        <source>Do you want to continue?</source>
+        <translation>Vill du fortsätta?</translation>
+    </message>
+    <message>
+        <source>Failed to Load Plugin</source>
+        <translation>Misslyckades med att ladda insticksmodul</translation>
+    </message>
+    <message>
+        <source>Failed to load plugin from:
+%1
+
+%2</source>
+        <translation>Misslyckades med att ladda insticksmodul från:
+%1
+
+%2</translation>
+    </message>
+    <message>
+        <source>Plugins Can&apos;t Be Used</source>
+        <translation>Insticksmoduler kan inte användas</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
+        <translation>De här insticksmodulerna kan inte användas med det här programmet och har avmarkerats:</translation>
+    </message>
+    <message>
+        <source>%1 (crashed MPQDraft when it was loaded)</source>
+        <translation>%1 (kraschade MPQDraft när den laddades)</translation>
+    </message>
+    <message>
+        <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
+        <translation>Den laddas inte igen om den inte läggs till igen.</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program:</source>
+        <translation>De här insticksmodulerna kan inte användas med det här programmet:</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Fel</translation>
+    </message>
+</context>
+<context>
     <name>PluginPage</name>
     <message>
         <source>Select Plugins</source>
@@ -585,60 +658,12 @@
         <translation>Skapa &amp;SEMPQ</translation>
     </message>
     <message>
-        <source>A folder for temporary files couldn&apos;t be made.</source>
-        <translation>Det gick inte att skapa en mapp för temporära filer.</translation>
-    </message>
-    <message>
-        <source>Plugin &apos;%1&apos;: %2</source>
-        <translation>Insticksmodulen &apos;%1&apos;: %2</translation>
-    </message>
-    <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
         <source>Settings: %1</source>
         <translation>Inställningar: %1</translation>
-    </message>
-    <message>
-        <source>error</source>
-        <translation>fel</translation>
-    </message>
-    <message>
-        <source>warning</source>
-        <translation>varning</translation>
-    </message>
-    <message>
-        <source>Plugins Not Ready</source>
-        <translation>Insticksmoduler inte redo</translation>
-    </message>
-    <message>
-        <source>These plugins can&apos;t be used as things are:</source>
-        <translation>De här insticksmodulerna kan inte användas som det ser ut nu:</translation>
-    </message>
-    <message>
-        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
-        <translation>Ändra det som är valt, konfigurera insticksmodulerna eller avmarkera dem.</translation>
-    </message>
-    <message>
-        <source>Plugin Warnings</source>
-        <translation>Varningar från insticksmoduler</translation>
-    </message>
-    <message>
-        <source>These plugins warn about possible problems:</source>
-        <translation>De här insticksmodulerna varnar för möjliga problem:</translation>
-    </message>
-    <message>
-        <source>Do you want to continue?</source>
-        <translation>Vill du fortsätta?</translation>
-    </message>
-    <message>
-        <source>can&apos;t be used with this program</source>
-        <translation>kan inte användas med det här programmet</translation>
-    </message>
-    <message>
-        <source>only for %1</source>
-        <translation>endast för %1</translation>
     </message>
     <message>
         <source>%1 - %2</source>
@@ -648,34 +673,6 @@
     <message>
         <source>%1 (failed to load)</source>
         <translation>%1 (kunde inte laddas)</translation>
-    </message>
-    <message>
-        <source>Failed to Load Plugin</source>
-        <translation>Misslyckades med att ladda insticksmodul</translation>
-    </message>
-    <message>
-        <source>Failed to load plugin from:
-%1
-
-%2</source>
-        <translation>Misslyckades med att ladda insticksmodul från:
-%1
-
-%2</translation>
-    </message>
-    <message>
-        <source>%1 %2</source>
-        <comment>A plugin&apos;s name and version</comment>
-        <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>%1 (%2)</source>
-        <comment>A plugin and its file name</comment>
-        <translation>%1 (%2)</translation>
-    </message>
-    <message>
-        <source>By %1</source>
-        <translation>Av %1</translation>
     </message>
     <message>
         <source>%1 (not found)</source>
@@ -706,14 +703,6 @@
         <translation>Varning:</translation>
     </message>
     <message>
-        <source>Plugins Can&apos;t Be Used</source>
-        <translation>Insticksmoduler kan inte användas</translation>
-    </message>
-    <message>
-        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
-        <translation>De här insticksmodulerna kan inte användas med det här programmet och har avmarkerats:</translation>
-    </message>
-    <message>
         <source>%1 (crashed MPQDraft when it was loaded)</source>
         <translation>%1 (kraschade MPQDraft när den laddades)</translation>
     </message>
@@ -721,17 +710,42 @@
         <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
         <translation>Den laddas inte igen om den inte läggs till igen.</translation>
     </message>
+</context>
+<context>
+    <name>PluginSelection</name>
     <message>
-        <source>These plugins can&apos;t be used with this program:</source>
-        <translation>De här insticksmodulerna kan inte användas med det här programmet:</translation>
+        <source>A folder for temporary files couldn&apos;t be made.</source>
+        <translation>Det gick inte att skapa en mapp för temporära filer.</translation>
+    </message>
+    <message>
+        <source>Plugin &apos;%1&apos;: %2</source>
+        <translation>Insticksmodulen &apos;%1&apos;: %2</translation>
+    </message>
+    <message>
+        <source>can&apos;t be used with this program</source>
+        <translation>kan inte användas med det här programmet</translation>
+    </message>
+    <message>
+        <source>only for %1</source>
+        <translation>endast för %1</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>A plugin&apos;s name and version</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>A plugin and its file name</comment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Av %1</translation>
     </message>
     <message>
         <source>The plugins can&apos;t be used as things are.</source>
         <translation>Insticksmodulerna kan inte användas som det ser ut nu.</translation>
-    </message>
-    <message>
-        <source>Error</source>
-        <translation>Fel</translation>
     </message>
 </context>
 <context>

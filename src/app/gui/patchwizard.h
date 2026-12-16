@@ -33,10 +33,12 @@
 #include "core/GameDetection.h"
 #include "core/PatchTarget.h"
 #include "core/PluginManager.h"
+#include <memory>
 #include <vector>
 
 // Forward declarations
 class PluginPage;
+class PluginSelection;
 class QuickLaunchWidget;
 
 //=============================================================================
@@ -157,7 +159,7 @@ private:
     MPQSelectionPage *mpqPage;
     PluginPage *pluginPage;
     // The plugins of the quick launch that was last started, which have to outlast its game
-    PluginPage *quickLaunchPlugins;
+    std::unique_ptr<PluginSelection> quickLaunchPlugins;
 
     // The game that was started, until waitForGame has seen it end
     struct RunningGame;
@@ -167,7 +169,7 @@ private:
     // about it first. The first MPQ has the highest priority. The plugins have
     // been checked by their page. Returns false, having told the user why, if
     // it couldn't be started.
-    bool startPatch(const PatchTarget &target, const QStringList &mpqs, PluginPage &pluginSource);
+    bool startPatch(const PatchTarget &target, const QStringList &mpqs, PluginSelection &plugins);
     // The same with what's chosen on the pages
     bool startPatch();
 
@@ -178,6 +180,8 @@ private:
     void addQuickLaunch();
     // Starts a saved launch, as accept does what's chosen on the pages, which are left as they are
     void startQuickLaunch(const AppSettings::QuickLaunch &launch);
+    // Loads its plugins. Returns false, having told the user why, if one can't be.
+    bool loadQuickLaunchPlugins(const QList<AppSettings::PluginEntry> &entries);
     // The last page has the button that saves a quick launch
     void updateQuickLaunchButton();
 };

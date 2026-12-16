@@ -268,7 +268,7 @@ private slots:
 		// It can still be selected, to be removed
 		QVERIFY(diablo->flags() & Qt::ItemIsEnabled);
 		QCOMPARE(list(w)->item(1)->checkState(), Qt::Checked);
-		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+		QCOMPARE((int)w.page->selection().tickedPaths().size(), 1);
 
 		// The tick comes back with the game
 		game = "d2";
@@ -276,7 +276,7 @@ private slots:
 		QCOMPARE(diablo->checkState(), Qt::Checked);
 		QVERIFY(diablo->flags() & Qt::ItemIsUserCheckable);
 		QCOMPARE(diablo->text().section('\n', 0, 0), QString("Test plugin for Diablo II (TestPluginDiablo.dll)"));
-		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 2);
+		QCOMPARE((int)w.page->selection().tickedPaths().size(), 2);
 	}
 
 	// Whether any of an item's text is drawn in red
@@ -325,7 +325,7 @@ private slots:
 		w.page->initializePage();
 
 		QStringList names;
-		for (const std::string& path : w.page->getSelectedPluginPaths())
+		for (const std::string& path : w.page->selection().tickedPaths())
 			names << QFileInfo(QString::fromStdString(path).replace('\\', '/')).fileName();
 		QCOMPARE(names, QStringList({"TestPluginOutput.dll", "TestPlugin.dll", "TestPlugin2.dll"}));
 		QVERIFY(w.page->isComplete());
@@ -427,7 +427,7 @@ private slots:
 
 		Wizard w(PluginPage::Mode::Patch, "Anything");
 		QCOMPARE(list(w)->count(), 2);
-		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+		QCOMPARE((int)w.page->selection().tickedPaths().size(), 1);
 		list(w)->item(1)->setCheckState(Qt::Unchecked);  // Which saves the list
 		QVERIFY(rememberedTick(0));
 	}
@@ -443,7 +443,7 @@ private slots:
 		QCOMPARE(list(w)->count(), 2);
 		QVERIFY2(list(w)->item(0)->text().contains("Away.dll"), qPrintable(list(w)->item(0)->text()));
 		QVERIFY(!(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable));
-		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+		QCOMPARE((int)w.page->selection().tickedPaths().size(), 1);
 
 		list(w)->item(1)->setCheckState(Qt::Unchecked);  // Which saves the list
 		QCOMPARE(rememberedPluginPaths(), QStringList({away, besideTests("TestPlugin2.dll")}));
@@ -468,8 +468,8 @@ private slots:
 		QCOMPARE(list(w)->count(), 1);
 		QVERIFY(!(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable));
 		QVERIFY(list(w)->item(0)->data(Qt::CheckStateRole).isNull());
-		QVERIFY(w.page->getSelectedPluginPaths().empty());
-		QVERIFY(!w.page->isComplete() || w.page->getSelectedPluginPaths().empty());
+		QVERIFY(w.page->selection().tickedPaths().empty());
+		QVERIFY(!w.page->isComplete() || w.page->selection().tickedPaths().empty());
 	}
 
 	// It's loaded once it's there, the next time the page is shown, with its tick
@@ -486,7 +486,7 @@ private slots:
 		QCOMPARE(list(w)->count(), 1);
 		QVERIFY(list(w)->item(0)->flags() & Qt::ItemIsUserCheckable);
 		QCOMPARE(list(w)->item(0)->checkState(), Qt::Checked);
-		QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+		QCOMPARE((int)w.page->selection().tickedPaths().size(), 1);
 	}
 
 	// Back and Next used to list it once more each time
@@ -539,7 +539,7 @@ private slots:
 			QListWidgetItem* crashed = list(w)->item(0);
 			QVERIFY2(crashed->text().contains("TestPlugin.dll") && crashed->text().contains("crashed"), qPrintable(crashed->text()));
 			QVERIFY(!(crashed->flags() & Qt::ItemIsUserCheckable));
-			QCOMPARE((int)w.page->getSelectedPluginPaths().size(), 1);
+			QCOMPARE((int)w.page->selection().tickedPaths().size(), 1);
 
 			// Its tick is kept, for when it's tried again
 			list(w)->item(1)->setCheckState(Qt::Unchecked);

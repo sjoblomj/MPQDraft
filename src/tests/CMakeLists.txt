@@ -155,6 +155,9 @@ if(BUILD_GUI)
     # The plugin page's rows, without widgets
     add_mpqdraft_test(PluginListTests tst_pluginlist.cpp LIBRARIES mpqdraft_gui)
 
+    # The plugins listed and ticked, without the page that shows them
+    add_mpqdraft_test(PluginSelectionTests tst_pluginselection.cpp testpe.h LIBRARIES mpqdraft_gui)
+
     # The dialog for new-style plugins' settings
     add_mpqdraft_test(SettingsDialogTests tst_settingsdialog.cpp LIBRARIES mpqdraft_gui)
 

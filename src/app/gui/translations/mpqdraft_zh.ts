@@ -547,6 +547,79 @@
     </message>
 </context>
 <context>
+    <name>PluginMessages</name>
+    <message>
+        <source>error</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <source>warning</source>
+        <translation>警告</translation>
+    </message>
+    <message>
+        <source>Plugins Not Ready</source>
+        <translation>插件未就绪</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used as things are:</source>
+        <translation>以下插件在当前情况下无法使用：</translation>
+    </message>
+    <message>
+        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
+        <translation>请更改所选内容、配置插件或取消勾选它们。</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>插件警告</translation>
+    </message>
+    <message>
+        <source>These plugins warn about possible problems:</source>
+        <translation>以下插件提示可能存在问题：</translation>
+    </message>
+    <message>
+        <source>Do you want to continue?</source>
+        <translation>是否继续？</translation>
+    </message>
+    <message>
+        <source>Failed to Load Plugin</source>
+        <translation>插件加载失败</translation>
+    </message>
+    <message>
+        <source>Failed to load plugin from:
+%1
+
+%2</source>
+        <translation>从以下位置加载插件失败：
+%1
+
+%2</translation>
+    </message>
+    <message>
+        <source>Plugins Can&apos;t Be Used</source>
+        <translation>插件无法使用</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
+        <translation>以下插件无法用于此程序，已取消勾选：</translation>
+    </message>
+    <message>
+        <source>%1 (crashed MPQDraft when it was loaded)</source>
+        <translation>%1（加载时导致 MPQDraft 崩溃）</translation>
+    </message>
+    <message>
+        <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
+        <translation>除非重新添加，否则不会再次加载。</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program:</source>
+        <translation>以下插件无法用于此程序：</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>错误</translation>
+    </message>
+</context>
+<context>
     <name>PluginPage</name>
     <message>
         <source>Select Plugins</source>
@@ -585,60 +658,12 @@
         <translation>创建 SEMPQ(&amp;S)</translation>
     </message>
     <message>
-        <source>A folder for temporary files couldn&apos;t be made.</source>
-        <translation>无法创建用于存放临时文件的文件夹。</translation>
-    </message>
-    <message>
-        <source>Plugin &apos;%1&apos;: %2</source>
-        <translation>插件“%1”：%2</translation>
-    </message>
-    <message>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
         <source>Settings: %1</source>
         <translation>设置：%1</translation>
-    </message>
-    <message>
-        <source>error</source>
-        <translation>错误</translation>
-    </message>
-    <message>
-        <source>warning</source>
-        <translation>警告</translation>
-    </message>
-    <message>
-        <source>Plugins Not Ready</source>
-        <translation>插件未就绪</translation>
-    </message>
-    <message>
-        <source>These plugins can&apos;t be used as things are:</source>
-        <translation>以下插件在当前情况下无法使用：</translation>
-    </message>
-    <message>
-        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
-        <translation>请更改所选内容、配置插件或取消勾选它们。</translation>
-    </message>
-    <message>
-        <source>Plugin Warnings</source>
-        <translation>插件警告</translation>
-    </message>
-    <message>
-        <source>These plugins warn about possible problems:</source>
-        <translation>以下插件提示可能存在问题：</translation>
-    </message>
-    <message>
-        <source>Do you want to continue?</source>
-        <translation>是否继续？</translation>
-    </message>
-    <message>
-        <source>can&apos;t be used with this program</source>
-        <translation>无法用于此程序</translation>
-    </message>
-    <message>
-        <source>only for %1</source>
-        <translation>仅适用于 %1</translation>
     </message>
     <message>
         <source>%1 - %2</source>
@@ -648,34 +673,6 @@
     <message>
         <source>%1 (failed to load)</source>
         <translation>%1（加载失败）</translation>
-    </message>
-    <message>
-        <source>Failed to Load Plugin</source>
-        <translation>插件加载失败</translation>
-    </message>
-    <message>
-        <source>Failed to load plugin from:
-%1
-
-%2</source>
-        <translation>从以下位置加载插件失败：
-%1
-
-%2</translation>
-    </message>
-    <message>
-        <source>%1 %2</source>
-        <comment>A plugin&apos;s name and version</comment>
-        <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>%1 (%2)</source>
-        <comment>A plugin and its file name</comment>
-        <translation>%1（%2）</translation>
-    </message>
-    <message>
-        <source>By %1</source>
-        <translation>作者：%1</translation>
     </message>
     <message>
         <source>%1 (not found)</source>
@@ -706,14 +703,6 @@
         <translation>警告：</translation>
     </message>
     <message>
-        <source>Plugins Can&apos;t Be Used</source>
-        <translation>插件无法使用</translation>
-    </message>
-    <message>
-        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
-        <translation>以下插件无法用于此程序，已取消勾选：</translation>
-    </message>
-    <message>
         <source>%1 (crashed MPQDraft when it was loaded)</source>
         <translation>%1（加载时导致 MPQDraft 崩溃）</translation>
     </message>
@@ -721,17 +710,42 @@
         <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
         <translation>除非重新添加，否则不会再次加载。</translation>
     </message>
+</context>
+<context>
+    <name>PluginSelection</name>
     <message>
-        <source>These plugins can&apos;t be used with this program:</source>
-        <translation>以下插件无法用于此程序：</translation>
+        <source>A folder for temporary files couldn&apos;t be made.</source>
+        <translation>无法创建用于存放临时文件的文件夹。</translation>
+    </message>
+    <message>
+        <source>Plugin &apos;%1&apos;: %2</source>
+        <translation>插件“%1”：%2</translation>
+    </message>
+    <message>
+        <source>can&apos;t be used with this program</source>
+        <translation>无法用于此程序</translation>
+    </message>
+    <message>
+        <source>only for %1</source>
+        <translation>仅适用于 %1</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>A plugin&apos;s name and version</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>A plugin and its file name</comment>
+        <translation>%1（%2）</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>作者：%1</translation>
     </message>
     <message>
         <source>The plugins can&apos;t be used as things are.</source>
         <translation>插件在当前情况下无法使用。</translation>
-    </message>
-    <message>
-        <source>Error</source>
-        <translation>错误</translation>
     </message>
 </context>
 <context>

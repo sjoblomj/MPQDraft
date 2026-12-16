@@ -970,7 +970,7 @@ private slots:
 		QCOMPARE(list->count(), 1);
 		QCOMPARE(list->item(0)->data(Qt::UserRole).toString(), plugin);
 		QCOMPARE(list->item(0)->checkState(), Qt::Checked);
-		QCOMPARE(page->getSelectedPluginPaths().size(), (size_t)1);
+		QCOMPARE(page->selection().tickedPaths().size(), (size_t)1);
 	}
 
 	void patchWizardPassesDroppedFilesToItsPages()
@@ -996,7 +996,7 @@ private slots:
 		QCOMPARE(list->topLevelItemCount(), 2);
 		QCOMPARE(list->topLevelItem(1)->text(0), folder);
 		QCOMPARE(list->topLevelItem(1)->child(0)->data(0, Qt::UserRole).toString(), inFolder);
-		QCOMPARE(pluginPage->getSelectedPluginPaths(), std::vector<std::string>({files.plugins[0].toStdString()}));
+		QCOMPARE(pluginPage->selection().tickedPaths(), std::vector<std::string>({files.plugins[0].toStdString()}));
 	}
 
 	void droppedFilesAreOnlyAddedOnce()

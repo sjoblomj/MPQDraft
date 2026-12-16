@@ -359,6 +359,8 @@ if(BUILD_GUI)
         app/gui/helpers/patchoptionswidget.cpp
         app/gui/helpers/pluginitemdelegate.cpp
         app/gui/helpers/pluginlist.cpp
+        app/gui/helpers/pluginmessages.cpp
+        app/gui/helpers/pluginselection.cpp
         app/gui/helpers/qttranslations.cpp
         app/gui/helpers/quicklaunchicon.cpp
         app/gui/helpers/quicklaunchwidget.cpp

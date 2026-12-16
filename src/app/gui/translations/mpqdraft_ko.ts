@@ -547,6 +547,79 @@
     </message>
 </context>
 <context>
+    <name>PluginMessages</name>
+    <message>
+        <source>error</source>
+        <translation>오류</translation>
+    </message>
+    <message>
+        <source>warning</source>
+        <translation>경고</translation>
+    </message>
+    <message>
+        <source>Plugins Not Ready</source>
+        <translation>플러그인 준비 안 됨</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used as things are:</source>
+        <translation>현재 상태로는 다음 플러그인을 사용할 수 없습니다:</translation>
+    </message>
+    <message>
+        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
+        <translation>선택 항목을 변경하거나, 플러그인을 설정하거나, 선택을 해제하십시오.</translation>
+    </message>
+    <message>
+        <source>Plugin Warnings</source>
+        <translation>플러그인 경고</translation>
+    </message>
+    <message>
+        <source>These plugins warn about possible problems:</source>
+        <translation>다음 플러그인이 발생할 수 있는 문제를 경고합니다:</translation>
+    </message>
+    <message>
+        <source>Do you want to continue?</source>
+        <translation>계속하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>Failed to Load Plugin</source>
+        <translation>플러그인 로드 실패</translation>
+    </message>
+    <message>
+        <source>Failed to load plugin from:
+%1
+
+%2</source>
+        <translation>다음 위치에서 플러그인 로드 실패:
+%1
+
+%2</translation>
+    </message>
+    <message>
+        <source>Plugins Can&apos;t Be Used</source>
+        <translation>플러그인을 사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
+        <translation>다음 플러그인은 이 프로그램에서 사용할 수 없어 선택이 해제되었습니다:</translation>
+    </message>
+    <message>
+        <source>%1 (crashed MPQDraft when it was loaded)</source>
+        <translation>%1 (로드할 때 MPQDraft를 중단시킴)</translation>
+    </message>
+    <message>
+        <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
+        <translation>다시 추가하지 않으면 다시 로드되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>These plugins can&apos;t be used with this program:</source>
+        <translation>다음 플러그인은 이 프로그램에서 사용할 수 없습니다:</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>오류</translation>
+    </message>
+</context>
+<context>
     <name>PluginPage</name>
     <message>
         <source>Select Plugins</source>
@@ -585,60 +658,12 @@
         <translation>SEMPQ 생성(&amp;S)</translation>
     </message>
     <message>
-        <source>A folder for temporary files couldn&apos;t be made.</source>
-        <translation>임시 파일용 폴더를 만들 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>Plugin &apos;%1&apos;: %2</source>
-        <translation>플러그인 &apos;%1&apos;: %2</translation>
-    </message>
-    <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
         <source>Settings: %1</source>
         <translation>설정: %1</translation>
-    </message>
-    <message>
-        <source>error</source>
-        <translation>오류</translation>
-    </message>
-    <message>
-        <source>warning</source>
-        <translation>경고</translation>
-    </message>
-    <message>
-        <source>Plugins Not Ready</source>
-        <translation>플러그인 준비 안 됨</translation>
-    </message>
-    <message>
-        <source>These plugins can&apos;t be used as things are:</source>
-        <translation>현재 상태로는 다음 플러그인을 사용할 수 없습니다:</translation>
-    </message>
-    <message>
-        <source>Change what&apos;s selected, configure the plugins, or untick them.</source>
-        <translation>선택 항목을 변경하거나, 플러그인을 설정하거나, 선택을 해제하십시오.</translation>
-    </message>
-    <message>
-        <source>Plugin Warnings</source>
-        <translation>플러그인 경고</translation>
-    </message>
-    <message>
-        <source>These plugins warn about possible problems:</source>
-        <translation>다음 플러그인이 발생할 수 있는 문제를 경고합니다:</translation>
-    </message>
-    <message>
-        <source>Do you want to continue?</source>
-        <translation>계속하시겠습니까?</translation>
-    </message>
-    <message>
-        <source>can&apos;t be used with this program</source>
-        <translation>이 프로그램에서 사용할 수 없음</translation>
-    </message>
-    <message>
-        <source>only for %1</source>
-        <translation>%1 전용</translation>
     </message>
     <message>
         <source>%1 - %2</source>
@@ -648,34 +673,6 @@
     <message>
         <source>%1 (failed to load)</source>
         <translation>%1 (로드 실패)</translation>
-    </message>
-    <message>
-        <source>Failed to Load Plugin</source>
-        <translation>플러그인 로드 실패</translation>
-    </message>
-    <message>
-        <source>Failed to load plugin from:
-%1
-
-%2</source>
-        <translation>다음 위치에서 플러그인 로드 실패:
-%1
-
-%2</translation>
-    </message>
-    <message>
-        <source>%1 %2</source>
-        <comment>A plugin&apos;s name and version</comment>
-        <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>%1 (%2)</source>
-        <comment>A plugin and its file name</comment>
-        <translation>%1 (%2)</translation>
-    </message>
-    <message>
-        <source>By %1</source>
-        <translation>제작자: %1</translation>
     </message>
     <message>
         <source>%1 (not found)</source>
@@ -706,14 +703,6 @@
         <translation>경고:</translation>
     </message>
     <message>
-        <source>Plugins Can&apos;t Be Used</source>
-        <translation>플러그인을 사용할 수 없음</translation>
-    </message>
-    <message>
-        <source>These plugins can&apos;t be used with this program, and have been unticked:</source>
-        <translation>다음 플러그인은 이 프로그램에서 사용할 수 없어 선택이 해제되었습니다:</translation>
-    </message>
-    <message>
         <source>%1 (crashed MPQDraft when it was loaded)</source>
         <translation>%1 (로드할 때 MPQDraft를 중단시킴)</translation>
     </message>
@@ -721,17 +710,42 @@
         <source>It isn&apos;t loaded again unless it&apos;s added again.</source>
         <translation>다시 추가하지 않으면 다시 로드되지 않습니다.</translation>
     </message>
+</context>
+<context>
+    <name>PluginSelection</name>
     <message>
-        <source>These plugins can&apos;t be used with this program:</source>
-        <translation>다음 플러그인은 이 프로그램에서 사용할 수 없습니다:</translation>
+        <source>A folder for temporary files couldn&apos;t be made.</source>
+        <translation>임시 파일용 폴더를 만들 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Plugin &apos;%1&apos;: %2</source>
+        <translation>플러그인 &apos;%1&apos;: %2</translation>
+    </message>
+    <message>
+        <source>can&apos;t be used with this program</source>
+        <translation>이 프로그램에서 사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>only for %1</source>
+        <translation>%1 전용</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <comment>A plugin&apos;s name and version</comment>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>A plugin and its file name</comment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>제작자: %1</translation>
     </message>
     <message>
         <source>The plugins can&apos;t be used as things are.</source>
         <translation>현재 상태로는 플러그인을 사용할 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>Error</source>
-        <translation>오류</translation>
     </message>
 </context>
 <context>

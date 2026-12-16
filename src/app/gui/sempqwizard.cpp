@@ -140,7 +140,7 @@ bool SEMPQWizard::buildCreationParams(SEMPQCreationParams &params, QString &erro
 
     // Get plugin modules with full metadata (component IDs, module IDs, etc.)
     std::vector<MPQDRAFTPLUGINMODULE> pluginModules;
-    if (!pluginPage->getSelectedPluginModules(pluginModules, errorMessage)) {
+    if (!pluginPage->selection().modules(pluginModules, errorMessage)) {
         return false;
     }
 
@@ -216,7 +216,7 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     // What the progress page shows, and makes the SEMPQ from
     progressPage->setSummary([this]() {
         SEMPQSummary summary;
-        for (const std::string &plugin : pluginPage->getSelectedPluginPaths()) {
+        for (const std::string &plugin : pluginPage->selection().tickedPaths()) {
             summary.pluginNames << QFileInfo(fromAnsi(plugin)).fileName();
         }
         summary.hasMPQ = !settingsPage->getMPQPath().trimmed().isEmpty();
@@ -235,7 +235,6 @@ SEMPQWizard::SEMPQWizard(QWidget *parent)
     // Its players' copies of the game may differ from the one installed here.
     pluginPage->setReadinessInput([this]() {
         PluginManager::ReadinessInput input;
-        input.forSEMPQ = true;
         std::string mpq;
         if (!settingsPage->getMPQPath().trimmed().isEmpty() && toAnsiPath(settingsPage->getMPQPath().trimmed(), mpq)) {
             input.mpqs.push_back(mpq);

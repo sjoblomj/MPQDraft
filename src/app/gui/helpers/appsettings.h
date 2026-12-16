@@ -120,7 +120,7 @@ namespace AppSettings
 
     // The plugins that crashed MPQDraft as they were loaded, which both wizards
     // share, and the one being loaded, which is written out at once, as MPQDraft
-    // may not get to write it later (see pluginpage.cpp)
+    // may not get to write it later (see PluginSelection::hasCrashed)
     QStringList crashedPlugins();
     void setCrashedPlugins(const QStringList &paths);
     QString loadingPlugin();

@@ -12,10 +12,8 @@
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/pluginitemdelegate.h"
 #include "app/gui/pluginsettingsdialog.h"
-#include "app/gui/helpers/ansitext.h"
-#include "app/gui/helpers/samepath.h"
 #include "app/gui/helpers/coremessagetext.h"
-#include "core/PatcherLimits.h"
+#include "app/gui/helpers/pluginmessages.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -30,8 +28,8 @@
 
 PluginPage::PluginPage(Mode mode, QWidget *parent)
     : QWizardPage(parent),
-      pluginManager(new PluginManager()),
-      mode(mode)
+      mode(mode),
+      plugins(mode == Mode::SEMPQ)
 {
     setTitle(tr("Select Plugins"));
     setSubTitle(tr("Choose plugins to load. Plugins can add custom patching functionality."));
@@ -103,189 +101,16 @@ PluginPage::PluginPage(Mode mode, QWidget *parent)
     }
 }
 
-PluginPage::~PluginPage()
-{
-    // PluginManager handles cleanup automatically
-    delete pluginManager;
-}
-
-/*
-    Plugins that crash MPQDraft as they're loaded. An old-style plugin has to be
-    loaded, which runs its code, to learn its name, and every plugin on the page's
-    list was loaded each time it opened. So one that crashed MPQDraft as it was
-    loaded crashed it each time after that, and could only be taken off the list
-    in the registry. So the path of each plugin is noted in the settings while
-    it's loaded. If it's still there next time, MPQDraft crashed then, and the
-    plugin is kept on a list of those that did, which both wizards share. They
-    list it without loading it, until the user removes it or adds it again, which
-    is taken as wanting to try it again.
-*/
-
-// A warning under the list, in red. The text is shown as it is, not as HTML.
-static QString warningHtml(const QString &text)
-{
-    return QString("<font color='#d32f2f'><b>%1</b> %2</font>").arg(PluginPage::tr("Warning:"), text.toHtmlEscaped());
-}
-
-// The plugins that crashed MPQDraft as they were loaded, including one being loaded when it last ended
-static QStringList crashedPlugins()
-{
-    QStringList crashed = AppSettings::crashedPlugins();
-    const QString loading = AppSettings::loadingPlugin();
-    if (!loading.isEmpty()) {
-        crashed << loading;
-        AppSettings::setCrashedPlugins(crashed);
-        AppSettings::setLoadingPlugin(QString());
-    }
-    return crashed;
-}
-
-static bool hasCrashed(const QString &path)
-{
-    for (const QString &crashed : crashedPlugins()) {
-        if (isSamePath(crashed, path)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void forgetCrash(const QString &path)
-{
-    QStringList crashed = crashedPlugins();
-    for (int i = crashed.size() - 1; i >= 0; --i) {
-        if (isSamePath(crashed[i], path)) {
-            crashed.removeAt(i);
-        }
-    }
-    AppSettings::setCrashedPlugins(crashed);
-}
-
-// Marks the plugin as being loaded, or with an empty path, that it's done, written out at once, as MPQDraft may not get to write it later
-static void noteLoading(const QString &path)
-{
-    AppSettings::setLoadingPlugin(path);
-}
-
-// A plugin's text, shown as it is rather than as HTML, a line for each of its lines
-static QString plainHtml(const QString &text)
-{
-    return text.toHtmlEscaped().replace('\n', "<br>");
-}
-
-// PluginManager identifies plugins by the ANSI path it loaded them from. A path
-// that can't be converted never loads, so its key simply won't be found.
-static std::string pluginKey(const QString &path)
-{
-    std::string key;
-    toAnsiPath(path, key);
-    return key;
-}
-
-std::vector<std::string> PluginPage::getSelectedPluginPaths() const
-{
-    std::vector<std::string> selectedPaths;
-    for (const QString &path : plugins.tickedPaths()) {
-        selectedPaths.push_back(pluginKey(path));
-    }
-    return selectedPaths;
-}
-
-QList<AppSettings::PluginEntry> PluginPage::selectedPlugins() const
-{
-    QList<AppSettings::PluginEntry> selected;
-    for (const QString &path : plugins.tickedPaths()) {
-        AppSettings::PluginEntry entry;
-        entry.path = path;
-        entry.settings = getSettingValues(pluginKey(path));
-        selected << entry;
-    }
-    return selected;
-}
-
-bool PluginPage::loadQuickLaunchPlugins(const QList<AppSettings::PluginEntry> &entries)
-{
-    for (const AppSettings::PluginEntry &entry : entries) {
-        if (hasCrashed(entry.path)) {
-            QMessageBox::critical(this, tr("Plugins Can't Be Used"),
-                                  tr("%1 (crashed MPQDraft when it was loaded)").arg(QFileInfo(entry.path).fileName()).toHtmlEscaped()
-                                  + "<br><br>" + tr("It isn't loaded again unless it's added again."));
-            return false;
-        }
-        if (!loadPlugin(entry.path, true, true)) {
-            return false;
-        }
-        if (!entry.settings.empty()) {
-            settingValues[pluginKey(entry.path)] = entry.settings;
-        }
-    }
-    return true;
-}
-
-bool PluginPage::prepareSelection(PluginManager::Preparation &result, QString &error)
-{
-    std::string folder;
-    if (!getSettingsFolder(folder)) {
-        error = tr("A folder for temporary files couldn't be made.");
-        return false;
-    }
-
-    PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
-    input.settings = settingValues;
-    if (pluginManager->prepare(getSelectedPluginPaths(), input, folder, result)) {
-        return true;
-    }
-    if (!result.error.empty()) {
-        error = result.errorPlugin.empty() ? coreMessageText(result.error)
-            : tr("Plugin '%1': %2").arg(QString::fromUtf8(result.errorPlugin.c_str()), coreMessageText(result.error));
-    }
-    return false;
-}
-
-bool PluginPage::getSelectedPluginModules(std::vector<MPQDRAFTPLUGINMODULE> &modules, QString &error)
-{
-    modules.clear();
-    if (isPrepared && preparedSelection == getSelectedPluginPaths() && preparedSettings == settingValues) {
-        modules = prepared.modules;
-        return true;
-    }
-
-    PluginManager::Preparation now;
-    if (!prepareSelection(now, error)) {
-        if (error.isEmpty()) {
-            error = tr("The plugins can't be used as things are.");
-        }
-        return false;
-    }
-    modules = now.modules;
-    return true;
-}
-
-PluginManager::SettingValues PluginPage::getSettingValues(const std::string &path) const
-{
-    auto it = settingValues.find(path);
-    return it == settingValues.end() ? PluginManager::SettingValues() : it->second;
-}
-
-bool PluginPage::getSettingsFolder(std::string &folder)
-{
-    if (!settingsFolder) {
-        settingsFolder.reset(new QTemporaryDir());
-    }
-    return settingsFolder->isValid() && toAnsiPath(settingsFolder->path(), folder);
-}
-
 void PluginPage::updateSettingsSummary()
 {
     QListWidgetItem *item = pluginListWidget->selectedItems().count() == 1 ? pluginListWidget->selectedItems().first() : nullptr;
-    const std::string key = item ? pluginKey(pathOf(item)) : std::string();
-    const PluginInfo *info = item ? pluginManager->getPluginInfo(key) : nullptr;
+    const PluginInfo *info = item ? plugins.info(pathOf(item)) : nullptr;
     if (!info || info->description.settings.empty()) {
         settingsSummary->hide();
         return;
     }
 
-    const PluginManager::SettingValues values = getSettingValues(key);
+    const PluginManager::SettingValues values = plugins.settingValues(pathOf(item));
     QStringList parts;
     for (const PluginSetting &setting : info->description.settings) {
         auto given = values.find(setting.name);
@@ -296,18 +121,14 @@ void PluginPage::updateSettingsSummary()
     settingsSummary->show();
 }
 
-// QWizardPage override. Returns true if the page is complete and the user can proceed.
-// Validates that the selected plugins don't exceed MPQDraft limits.
-// For SEMPQ wizard: also validates that at least one plugin is selected if no MPQ was specified.
+bool PluginPage::isPluginMissing() const
+{
+    return pluginRequired && pluginRequired() && plugins.tickedPaths().empty();
+}
+
 bool PluginPage::isComplete() const
 {
-    // Without running plugins that haven't been: validatePage does once they're used
-    PluginManager::ValidationResult result = pluginManager->validateSelection(getSelectedPluginPaths(), false);
-    if (!result.valid) {
-        return false;
-    }
-
-    return !(pluginRequired && pluginRequired() && getSelectedPluginPaths().empty());
+    return plugins.problem().empty() && !isPluginMissing();
 }
 
 AppSettings::Wizard PluginPage::settingsWizard() const
@@ -332,29 +153,18 @@ void PluginPage::initializePage()
     }
 
     // The game may have changed since the page was last shown
-    updateCompatibility();
-
-    // Validate plugin selection to show any warnings (e.g., no MPQ and no plugins)
-    validatePluginSelection();
+    plugins.updateCompatibility();
+    drawList();
+    updateWarning();
 
     QWizardPage::initializePage();
 }
 
 void PluginPage::saveSettings()
 {
-    if (mode == Mode::QuickLaunch) {
-        return;
-    }
     AppSettings::PluginPage page;
     page.lastDirectory = lastPluginDirectory;
-    for (int i = 0; i < plugins.size(); ++i) {
-        AppSettings::PluginEntry entry;
-        entry.path = plugins.at(i).path;
-        // A plugin that can't be used now keeps the tick the user gave it
-        entry.checked = plugins.at(i).wanted;
-        entry.settings = getSettingValues(pluginKey(entry.path));
-        page.plugins << entry;
-    }
+    page.plugins = plugins.entries();
     AppSettings::setPluginPage(settingsWizard(), page);
 }
 
@@ -362,180 +172,53 @@ void PluginPage::loadSettings()
 {
     const AppSettings::PluginPage page = AppSettings::pluginPage(settingsWizard());
     lastPluginDirectory = page.lastDirectory;
-
-    for (const AppSettings::PluginEntry &entry : page.plugins) {
-        const QString &path = entry.path;
-        if (!entry.settings.empty()) {
-            settingValues[pluginKey(path)] = entry.settings;
-        }
-
-        // A plugin that's missing, crashed MPQDraft, or fails to load, keeps its place and its tick, for when it's back
-        const int row = plugins.find(path);
-        if (row >= 0 && !plugins.needsLoading(path, false)) {
-            plugins.setWanted(row, entry.checked);
-        } else if (!QFileInfo::exists(path)) {
-            plugins.list(PluginList::Row::of(path, PluginList::State::Missing, entry.checked));
-        } else if (hasCrashed(path)) {
-            PluginList::Row crashed = PluginList::Row::of(path, PluginList::State::Crashed, entry.checked);
-            crashed.oldStyle = true;  // New-style plugins aren't run as they're loaded
-            plugins.list(crashed);
-        } else {
-            loadPlugin(path, entry.checked, false);
-        }
-    }
+    plugins.restore(page.plugins);
     drawList();
 }
 
 bool PluginPage::validatePage()
 {
-    // The ticked plugins are about to be used, so they're run now, and asked whether they can be used with the program
-    const std::vector<std::string> ticked = getSelectedPluginPaths();
-    updateCompatibility(true);
-    const std::vector<std::string> selected = getSelectedPluginPaths();
-    if (selected.size() != ticked.size()) {
-        QString refused;
-        for (const std::string &path : ticked) {
-            if (std::find(selected.begin(), selected.end(), path) == selected.end()) {
-                const PluginInfo *info = pluginManager->getPluginInfo(path);
-                const QString name = (info && !info->strPluginName.empty()
-                    ? QString::fromStdString(info->strPluginName) : fromAnsi(path)).toHtmlEscaped();
-                // With the plugin's own reason, such as the versions it's for
-                const int row = plugins.find(fromAnsi(path));
-                const QString refusal = row >= 0 ? plugins.at(row).refusal : QString();
-                refused += refusal.isEmpty() ? QString("<li>%1</li>").arg(name)
-                    : QString("<li><b>%1</b>: %2</li>").arg(name, plainHtml(refusal));
-            }
-        }
-        validatePluginSelection();
-        emit completeChanged();
-        QMessageBox::critical(this, tr("Plugins Can't Be Used"),
-                              (mode == Mode::QuickLaunch ? tr("These plugins can't be used with this program:")
-                                  : tr("These plugins can't be used with this program, and have been unticked:"))
-                              + "<ul>" + refused + "</ul>");
-        return false;
-    }
-    if (selected.empty()) {
-        return true;
-    }
-
-    // Ordered, checked, asked whether they're ready, and their modules made, in one go
-    isPrepared = false;
-    QString error;
-    const bool ready = prepareSelection(prepared, error);
-    if (!ready && !prepared.error.empty()) {
-        // Such as too many plugins once their own files are counted, which is shown on the page
-        validatePluginSelection();
-        if (prepared.errorPlugin.empty() && mode != Mode::QuickLaunch) {
-            warningText->setText(warningHtml(error));
-            warningText->show();
-            emit completeChanged();
-        } else {
-            QMessageBox::critical(this, tr("Error"), error);
-        }
-        return false;
-    }
-    if (ready) {
-        preparedSelection = selected;
-        preparedSettings = settingValues;
-        isPrepared = true;
-    }
-    const std::vector<PluginManager::ReadinessMessage> &messages = prepared.messages;
-    if (messages.empty() && !ready) {
-        // The plugins became unusable with the program since they were last checked
-        validatePluginSelection();
-        emit completeChanged();
-        QMessageBox::critical(this, tr("Plugins Can't Be Used"), tr("The plugins can't be used as things are."));
-        return false;
-    }
-    if (messages.empty()) {
-        return true;
-    }
-
-    // Every message, errors first, each with its plugin's name. Plugins' text is
-    // shown as it is, not as HTML.
-    QString list;
-    for (bool errors : {true, false}) {
-        for (const PluginManager::ReadinessMessage &message : messages) {
-            if (message.error != errors) {
-                continue;
-            }
-            list += QString("<li><b>%1</b> (%2): %3</li>")
-                .arg(QString::fromStdString(message.pluginName).toHtmlEscaped(),
-                     message.error ? tr("error") : tr("warning"),
-                     coreMessageText(message.text).toHtmlEscaped());
-        }
-    }
-    list = "<ul>" + list + "</ul>";
-
-    if (!ready) {
-        QMessageBox::critical(this, tr("Plugins Not Ready"),
-                              tr("These plugins can't be used as things are:") + list
-                              + (mode == Mode::QuickLaunch ? QString() : tr("Change what's selected, configure the plugins, or untick them.")));
-        return false;
-    }
-
-    return QMessageBox::warning(this, tr("Plugin Warnings"),
-                                tr("These plugins warn about possible problems:") + list
-                                + tr("Do you want to continue?"),
-                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
-}
-
-void PluginPage::validatePluginSelection()
-{
-    PluginManager::ValidationResult result = pluginManager->validateSelection(getSelectedPluginPaths(), false);
-
-    // Update UI based on validation result
-    if (!result.valid) {
-        warningText->setText(warningHtml(coreMessageText(result.errorMessage)));
-        warningText->show();
-        return;
-    }
-
-    // Such as for a SEMPQ without an MPQ
-    if (pluginRequired && pluginRequired() && getSelectedPluginPaths().empty()) {
-        warningText->setText(warningHtml(tr("No MPQ specified. At least one MPQ or one plugin must be selected.")));
-        warningText->show();
-        return;
-    }
-
-    warningText->hide();
-}
-
-void PluginPage::updateCompatibility(bool askPlugins)
-{
-    // Players of a SEMPQ may have another version of the game than this one, if
-    // any, so only the games the plugins are for are checked then
-    const PluginManager::ReadinessInput input = readinessInput ? readinessInput() : PluginManager::ReadinessInput();
-    const std::string program = mode == Mode::SEMPQ ? std::string() : input.targetPath;
-
-    for (int i = 0; i < plugins.size(); ++i) {
-        const PluginList::Row &row = plugins.at(i);
-        if (row.state != PluginList::State::Loaded && row.state != PluginList::State::Incompatible) {
-            continue;
-        }
-
-        // Plugins aren't run only to show the page: a new-style plugin is asked once it's used, and an old-style one is loaded already
-        const PluginManager::Compatibility compatibility = pluginManager->checkCompatibility(
-            pluginKey(row.path), input.gamesItMayBe(), program, askPlugins && row.isTicked());
-        QStringList games;
-        for (const std::string &game : compatibility.otherGames) {
-            games << QString::fromStdString(game);
-        }
-        plugins.setCompatible(i, compatibility.compatible, compatibility.refusesProgram
-            ? tr("can't be used with this program") : tr("only for %1").arg(games.join(", ")),
-            coreMessageText(compatibility.refusal));
-    }
+    const PluginSelection::Outcome outcome = plugins.prepare();
     drawList();
+    if (outcome.state != PluginSelection::Outcome::Ready && outcome.state != PluginSelection::Outcome::Warned) {
+        updateWarning();
+        emit completeChanged();
+    }
+    // Such as too many plugins once their own files are counted
+    if (outcome.state == PluginSelection::Outcome::Failed && !outcome.isOnePluginsError) {
+        showWarning(outcome.error);
+        return false;
+    }
+    return confirmPlugins(this, outcome, true);
+}
+
+void PluginPage::showWarning(const QString &text)
+{
+    warningText->setText(QString("<font color='#d32f2f'><b>%1</b> %2</font>").arg(tr("Warning:"), text.toHtmlEscaped()));
+    warningText->show();
+}
+
+void PluginPage::updateWarning()
+{
+    const CoreMessage problem = plugins.problem();
+    if (!problem.empty()) {
+        showWarning(coreMessageText(problem));
+    } else if (isPluginMissing()) {
+        showWarning(tr("No MPQ specified. At least one MPQ or one plugin must be selected."));
+    } else {
+        warningText->hide();
+    }
 }
 
 void PluginPage::onItemChanged(QListWidgetItem *item)
 {
     const int row = pluginListWidget->row(item);
-    if (row >= 0 && row < plugins.size() && plugins.at(row).isTickable()) {
+    if (row >= 0 && row < plugins.list().size() && plugins.list().at(row).isTickable()) {
         plugins.setWanted(row, item->checkState() == Qt::Checked);
     }
-    updateCompatibility();
-    validatePluginSelection();
+    plugins.updateCompatibility();
+    drawList();
+    updateWarning();
     emit completeChanged();
     saveSettings();  // Save whenever items change (check state, etc.)
 }
@@ -543,13 +226,13 @@ void PluginPage::onItemChanged(QListWidgetItem *item)
 QString PluginPage::pathOf(QListWidgetItem *item) const
 {
     const int row = pluginListWidget->row(item);
-    return row >= 0 && row < plugins.size() ? plugins.at(row).path : QString();
+    return row >= 0 && row < plugins.list().size() ? plugins.list().at(row).path : QString();
 }
 
 void PluginPage::drawList()
 {
     const QSignalBlocker blocker(pluginListWidget);
-    while (pluginListWidget->count() < plugins.size()) {
+    while (pluginListWidget->count() < plugins.list().size()) {
         new QListWidgetItem(pluginListWidget);
     }
 
@@ -559,8 +242,8 @@ void PluginPage::drawList()
         return row.details.isEmpty() ? heading : heading + "\n" + row.details;
     };
 
-    for (int i = 0; i < plugins.size(); ++i) {
-        const PluginList::Row &row = plugins.at(i);
+    for (int i = 0; i < plugins.list().size(); ++i) {
+        const PluginList::Row &row = plugins.list().at(i);
         QListWidgetItem *item = pluginListWidget->item(i);
         const QString fileName = QFileInfo(row.path).fileName();
         const QString nativePath = QDir::toNativeSeparators(row.path).toHtmlEscaped();
@@ -609,87 +292,6 @@ void PluginPage::drawList()
     }
 }
 
-void PluginPage::addPlugin(const QString &path)
-{
-    // A plugin that's already loaded is ticked, if it can be
-    int row = plugins.find(path);
-    if (!plugins.needsLoading(path, true)) {
-        if (plugins.at(row).isTickable()) {
-            plugins.setWanted(row, true);
-        }
-    } else {
-        // One that crashed MPQDraft is tried again, as the user asks for it
-        forgetCrash(path);
-        loadPlugin(path, true, true);
-        row = plugins.find(path);
-    }
-    drawList();
-    pluginListWidget->setCurrentRow(row);
-}
-
-bool PluginPage::loadPlugin(const QString &path, bool wanted, bool showMessages)
-{
-    // One that failed to load, or wasn't found, is tried again, as it may have been put
-    // right meanwhile. The manager remembers the failure, so it forgets it first.
-    if (plugins.find(path) >= 0) {
-        pluginManager->removePlugin(pluginKey(path));
-    }
-
-    std::string stdPath;
-    QString errorText;
-    bool success = toAnsiPath(path, stdPath);
-    if (success) {
-        CoreMessage errorMessage;
-        noteLoading(path);
-        success = pluginManager->addPlugin(stdPath, errorMessage);
-        noteLoading(QString());
-        errorText = coreMessageText(errorMessage);
-    } else {
-        errorText = unsupportedTextMessage(path);
-    }
-    const PluginInfo *info = success ? pluginManager->getPluginInfo(stdPath) : nullptr;
-
-    if (!info) {
-        plugins.list(PluginList::Row::of(path, PluginList::State::Failed, wanted));
-        if (showMessages) {
-            QMessageBox::warning(this, tr("Failed to Load Plugin"),
-                               tr("Failed to load plugin from:\n%1\n\n%2")
-                               .arg(path)
-                               .arg(errorText));
-        }
-        return false;
-    }
-
-    PluginList::Row row = PluginList::Row::of(path, PluginList::State::Loaded, wanted);
-    // Only new-style plugins have a description, which always has an ID
-    row.oldStyle = info->description.id.empty();
-
-    // The name, its version and its file, so two versions of a plugin can be told apart.
-    // Plugins' text is always UTF-8.
-    const QString fileName = QFileInfo(path).fileName();
-    row.name = QString::fromStdString(info->strPluginName);
-    if (row.name.isEmpty()) {
-        row.name = fileName;
-        row.heading = fileName;
-    } else {
-        row.heading = row.name;
-        if (!info->description.version.empty()) {
-            row.heading = tr("%1 %2", "A plugin's name and version").arg(row.heading, QString::fromStdString(info->description.version));
-        }
-        row.heading = tr("%1 (%2)", "A plugin and its file name").arg(row.heading, fileName);
-    }
-    QStringList details;
-    if (!info->description.author.empty()) {
-        details << tr("By %1").arg(QString::fromStdString(info->description.author));
-    }
-    if (!info->description.description.empty()) {
-        details << QString::fromStdString(info->description.description);
-    }
-    row.details = details.join("\n");
-    plugins.list(row);
-    return true;
-}
-
 void PluginPage::onBrowseClicked()
 {
     // Use last directory if available
@@ -715,7 +317,13 @@ void PluginPage::onBrowseClicked()
 void PluginPage::addPlugins(const QStringList &paths)
 {
     for (const QString &path : paths) {
-        addPlugin(path);
+        QString error;
+        const bool added = plugins.add(path, error);
+        drawList();
+        pluginListWidget->setCurrentRow(plugins.list().find(path));
+        if (!added) {
+            showPluginLoadError(this, path, error);
+        }
     }
 
     saveSettings();
@@ -731,14 +339,11 @@ void PluginPage::onRemoveClicked()
     std::sort(rows.begin(), rows.end(), std::greater<int>());
 
     for (int row : rows) {
-        const QString pluginPath = plugins.at(row).path;
-        pluginManager->removePlugin(pluginKey(pluginPath));
-        forgetCrash(pluginPath);
         plugins.remove(row);
         delete pluginListWidget->item(row);
     }
 
-    validatePluginSelection();
+    updateWarning();
     saveSettings();  // Save after removing plugins
     emit completeChanged();
 }
@@ -750,45 +355,27 @@ void PluginPage::onConfigureClicked()
     if (selectedItems.size() != 1) {
         return;
     }
-    QListWidgetItem *currentItem = selectedItems.first();
-
-    const QString pluginPath = pathOf(currentItem);
-    const std::string key = pluginKey(pluginPath);
+    const QString path = pathOf(selectedItems.first());
 
     // New-style plugins describe their settings, and MPQDraft shows them
-    const PluginInfo *info = pluginManager->getPluginInfo(key);
+    const PluginInfo *info = plugins.info(path);
     if (info && !info->description.id.empty()) {
         if (info->description.settings.empty()) {
             QMessageBox::information(this, tr("No Settings"), tr("This plugin has no settings."));
             return;
         }
-        PluginManager *manager = pluginManager;
-        PluginSettingsDialog dialog(QString::fromStdString(info->strPluginName), info->description.settings, getSettingValues(key),
-            [manager, key](const PluginManager::SettingValues &values) {
-                std::vector<std::pair<std::string, std::string>> resolved;
-                std::vector<PluginManager::ReadinessMessage> messages;
-                QStringList problems;
-                if (!manager->resolveSettings(key, values, resolved, messages)) {
-                    for (const PluginManager::ReadinessMessage &message : messages) {
-                        problems << coreMessageText(message.text);
-                    }
-                }
-                return problems.join("\n");
-            }, this);
+        PluginSettingsDialog dialog(QString::fromStdString(info->strPluginName), info->description.settings, plugins.settingValues(path),
+            [this, path](const PluginManager::SettingValues &values) { return plugins.settingsProblem(path, values); }, this);
         if (dialog.exec() == QDialog::Accepted) {
-            settingValues[key] = dialog.values();
+            plugins.setSettingValues(path, dialog.values());
             saveSettings();
             updateSettingsSummary();
         }
         return;
     }
 
-    // The wizard's own window, for the plugin's dialog to belong to. The page's winId() would make the page,
-    // and every widget above it, native windows of their own.
-    void *hwnd = (void*)window()->winId();
-
-    // Delegate to PluginManager
-    if (!pluginManager->configurePlugin(pluginKey(pluginPath), hwnd)) {
+    // The wizard's own window, as the page's winId() would make the page, and every widget above it, native windows
+    if (!plugins.configure(path, (void*)window()->winId())) {
         QMessageBox::warning(this, tr("Configuration Failed"),
                            tr("Failed to configure the plugin."));
     }
@@ -808,7 +395,7 @@ void PluginPage::onItemSelectionChanged()
         QListWidgetItem *item = pluginListWidget->selectedItems().first();
         const QString pluginPath = pathOf(item);
         // Only enable if the plugin loaded successfully
-        enableConfigure = pluginManager->isPluginLoaded(pluginKey(pluginPath));
+        enableConfigure = plugins.info(pluginPath) != nullptr;
     }
     configureButton->setEnabled(enableConfigure);
     updateSettingsSummary();

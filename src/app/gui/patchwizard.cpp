@@ -10,6 +10,7 @@
 
 #include "app/gui/patchwizard.h"
 #include "app/gui/helpers/appsettings.h"
+#include "app/gui/helpers/pluginmessages.h"
 #include "app/gui/helpers/quicklaunchwidget.h"
 #include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/pluginpage.h"
@@ -608,7 +609,6 @@ void PatchWizard::addDroppedFiles(const DroppedFiles &files)
 
 PatchWizard::PatchWizard(QWidget *parent)
     : QWizard(parent)
-    , quickLaunchPlugins(nullptr)
     , runningGame(nullptr)
 {
     setWindowTitle(tr("MPQDraft Patch Wizard"));
@@ -772,7 +772,7 @@ void PatchWizard::addQuickLaunch()
     AppSettings::QuickLaunch launch;
     launch.program = targetPage->currentProgram();
     launch.mpqs = mpqPage->getSelectedMPQs();
-    launch.plugins = pluginPage->selectedPlugins();
+    launch.plugins = pluginPage->selection().tickedEntries();
 
     QuickLaunchDialog dialog(launch, this);
     if (dialog.exec() == QDialog::Accepted) {
@@ -797,16 +797,31 @@ void PatchWizard::startQuickLaunch(const AppSettings::QuickLaunch &launch)
         return;
     }
 
-    // A page of its own, as the wizard's keeps the plugins the user has listed there
-    delete quickLaunchPlugins;
-    quickLaunchPlugins = new PluginPage(PluginPage::Mode::QuickLaunch, this);
-    quickLaunchPlugins->hide();
+    // The last one's are unloaded first, as both may have the same plugin
+    quickLaunchPlugins.reset();
+    quickLaunchPlugins.reset(new PluginSelection());
     quickLaunchPlugins->setReadinessInput([target, launch]() { return readinessInput(target, launch.mpqs); });
-    if (!quickLaunchPlugins->loadQuickLaunchPlugins(launch.plugins) || !quickLaunchPlugins->validatePage()
-            || !startPatch(target, launch.mpqs, *quickLaunchPlugins)) {
-        return;
+    if (loadQuickLaunchPlugins(launch.plugins) && confirmPlugins(this, quickLaunchPlugins->prepare(), false)
+            && startPatch(target, launch.mpqs, *quickLaunchPlugins)) {
+        QDialog::done(QDialog::Accepted);
     }
-    QDialog::done(QDialog::Accepted);
+}
+
+bool PatchWizard::loadQuickLaunchPlugins(const QList<AppSettings::PluginEntry> &entries)
+{
+    for (const AppSettings::PluginEntry &entry : entries) {
+        if (PluginSelection::hasCrashed(entry.path)) {
+            showPluginCrashed(this, entry.path);
+            return false;
+        }
+        QString error;
+        if (!quickLaunchPlugins->load(entry.path, true, error)) {
+            showPluginLoadError(this, entry.path, error);
+            return false;
+        }
+        quickLaunchPlugins->setSettingValues(entry.path, entry.settings);
+    }
+    return true;
 }
 
 bool PatchWizard::startPatch()
@@ -820,13 +835,11 @@ bool PatchWizard::startPatch()
             QMessageBox::critical(this, tr("Error"), problem);
         return false;
     }
-    return startPatch(target, mpqPage->getSelectedMPQs(), *pluginPage);
+    return startPatch(target, mpqPage->getSelectedMPQs(), pluginPage->selection());
 }
 
-bool PatchWizard::startPatch(const PatchTarget &target, const QStringList &mpqs, PluginPage &pluginSource)
+bool PatchWizard::startPatch(const PatchTarget &target, const QStringList &mpqs, PluginSelection &plugins)
 {
-    const std::vector<std::string> plugins = pluginSource.getSelectedPluginPaths();
-
     // Print all user choices to console
     qDebug() << "=== Patch Configuration ===";
     qDebug() << "Target:"         << fromAnsi(target.programPath);
@@ -835,20 +848,17 @@ bool PatchWizard::startPatch(const PatchTarget &target, const QStringList &mpqs,
     qDebug() << "No Spawning:"    << ((target.flags & MPQD_NO_SPAWNING) ? "Yes" : "No");
     qDebug() << "Shunt Count:"    << target.shuntCount;
     qDebug() << "MPQs:"           << mpqs;
-    for (const std::string& plugin : plugins) { qDebug() << "Plugin:" << fromAnsi(plugin); }
+    for (const std::string& plugin : plugins.tickedPaths()) { qDebug() << "Plugin:" << fromAnsi(plugin); }
     qDebug() << "===========================";
 
-    // The plugins' modules, from the plugin page, which keeps the plugins loaded, as they're
-    // promised, and the files carrying their settings, until the game has ended
+    // The selection keeps the plugins loaded, as they're promised, and the files
+    // carrying their settings, until the game has ended
     std::vector<MPQDRAFTPLUGINMODULE> modules;
-    if (!plugins.empty())
+    QString modulesError;
+    if (!plugins.modules(modules, modulesError))
     {
-        QString modulesError;
-        if (!pluginSource.getSelectedPluginModules(modules, modulesError))
-        {
-            QMessageBox::critical(this, tr("Error"), modulesError);
-            return false;
-        }
+        QMessageBox::critical(this, tr("Error"), modulesError);
+        return false;
     }
 
     // MPQs higher up in the list take priority, but the patcher gives later
