@@ -117,6 +117,10 @@ namespace AppSettings
     // Replaces one saved under the same name, in its place
     void saveQuickLaunch(const QuickLaunch &launch);
     void removeQuickLaunch(const QString &name);
+    // The name of the one last selected, which may have been removed since, or
+    // empty if none was
+    QString selectedQuickLaunch();
+    void setSelectedQuickLaunch(const QString &name);
 
     // The plugins that crashed MPQDraft as they were loaded, which both wizards
     // share, and the one being loaded, which is written out at once, as MPQDraft

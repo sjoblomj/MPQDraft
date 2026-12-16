@@ -91,7 +91,7 @@ QuickLaunchWidget::QuickLaunchWidget(QWidget *parent)
     connect(launchButton, &QPushButton::clicked, this, &QuickLaunchWidget::onLaunchClicked);
     connect(removeButton, &QPushButton::clicked, this, &QuickLaunchWidget::onRemoveClicked);
 
-    reload();
+    reload(AppSettings::selectedQuickLaunch());
 }
 
 void QuickLaunchWidget::paintEvent(QPaintEvent *event)
@@ -138,6 +138,8 @@ void QuickLaunchWidget::showSelected()
         summary->clear();
         return;
     }
+    // To be selected again next time
+    AppSettings::setSelectedQuickLaunch(launch->name);
 
     // A file by this name, in red if it's missing
     const auto shown = [](const QString &name, const QString &path) {

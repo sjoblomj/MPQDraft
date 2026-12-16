@@ -182,6 +182,38 @@ private slots:
 		QCOMPARE(launched, QString("second"));
 	}
 
+	// Whether the user chose it in the list or has just saved it
+	void theSelectedLaunchIsSelectedNextTime()
+	{
+		for (const char* name : {"first", "second", "third"})
+			AppSettings::saveQuickLaunch(launchOf(name));
+		{
+			QuickLaunchWidget widget;
+			widget.findChild<QComboBox*>("quickLaunchCombo")->setCurrentIndex(1);
+		}
+		{
+			QuickLaunchWidget widget;
+			QCOMPARE(widget.findChild<QComboBox*>("quickLaunchCombo")->currentText(), QString("second"));
+			QVERIFY(widget.findChild<QLabel*>("quickLaunchSummary")->text().contains("second1.mpq"));
+			widget.reload("third");
+		}
+		QuickLaunchWidget widget;
+		QCOMPARE(widget.findChild<QComboBox*>("quickLaunchCombo")->currentText(), QString("third"));
+	}
+
+	void theFirstLaunchIsSelectedIfTheLastSelectedIsGone()
+	{
+		for (const char* name : {"first", "second", "third"})
+			AppSettings::saveQuickLaunch(launchOf(name));
+		{
+			QuickLaunchWidget widget;
+			widget.findChild<QComboBox*>("quickLaunchCombo")->setCurrentIndex(1);
+		}
+		AppSettings::removeQuickLaunch("second");
+		QuickLaunchWidget widget;
+		QCOMPARE(widget.findChild<QComboBox*>("quickLaunchCombo")->currentText(), QString("first"));
+	}
+
 	// Names are the user's, not HTML
 	void namesAreShownAsTheyAre()
 	{

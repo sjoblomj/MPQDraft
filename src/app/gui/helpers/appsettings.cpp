@@ -18,6 +18,8 @@ static const char *const PATCH_TARGET_GROUP = "PatchWizard/Target";
 static const char *const PATCH_MPQ_GROUP = "PatchWizard/MPQ";
 static const char *const PATCH_PLUGIN_GROUP = "PatchWizard/Plugin";
 static const char *const QUICK_LAUNCHES_GROUP = "PatchWizard/QuickLaunches";
+// Outside their group, which is written anew with every change to them
+static const char *const SELECTED_QUICK_LAUNCH_KEY = "PatchWizard/selectedQuickLaunch";
 static const char *const SEMPQ_SETTINGS_GROUP = "SEMPQWizard/Settings";
 static const char *const SEMPQ_TARGET_GROUP = "SEMPQWizard/Target";
 static const char *const SEMPQ_PLUGIN_GROUP = "SEMPQWizard/Plugin";
@@ -384,6 +386,16 @@ void removeQuickLaunch(const QString &name)
         }
     }
     writeQuickLaunches(launches);
+}
+
+QString selectedQuickLaunch()
+{
+    return QSettings().value(SELECTED_QUICK_LAUNCH_KEY).toString();
+}
+
+void setSelectedQuickLaunch(const QString &name)
+{
+    QSettings().setValue(SELECTED_QUICK_LAUNCH_KEY, name);
 }
 
 QStringList crashedPlugins()
