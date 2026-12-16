@@ -39,6 +39,18 @@
         <translation>该文件可能不是有效的 MPQDraft 插件，或者缺少所需的依赖项。</translation>
     </message>
     <message>
+        <source>The plugin has a description, which only new-style plugins have, but doesn&apos;t export GetMPQDraftPlugin2.</source>
+        <translation>该插件带有只有新式插件才有的说明，但没有导出 GetMPQDraftPlugin2。</translation>
+    </message>
+    <message>
+        <source>The plugin is a new-style plugin, but has no description.</source>
+        <translation>该插件是新式插件，但没有说明。</translation>
+    </message>
+    <message>
+        <source>The plugin needs MPQDraft from %1 or later.</source>
+        <translation>该插件需要 %1 或更新版本的 MPQDraft。</translation>
+    </message>
+    <message>
         <source>Failed to load plugin &apos;%1&apos;.</source>
         <translation>加载插件“%1”失败。</translation>
     </message>

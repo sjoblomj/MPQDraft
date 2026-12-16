@@ -263,7 +263,7 @@ private slots:
 
 		bool found = false;
 		std::string text;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(ReadPluginDescriptionText(newStylePluginPath(), found, text, error));
 		QVERIFY(found);
 		QVERIFY(QString::fromStdString(text).contains("org.mpqdraft.test2"));
@@ -516,7 +516,7 @@ private slots:
 	{
 		bool found = true;
 		std::string text;
-		std::string error;
+		CoreMessage error;
 		QVERIFY(ReadPluginDescriptionText(pluginPath(), found, text, error));
 		QVERIFY(!found);
 	}
@@ -590,7 +590,9 @@ private slots:
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(!manager.addPlugin(pluginPath("TestPlugin2NoDescription.dll"), errorMessage));
-		QVERIFY(QString::fromStdString(errorMessage.text()).contains("description"));
+		// As a code, so that it's translated
+		QCOMPARE(errorMessage.details.size(), size_t(1));
+		QCOMPARE(errorMessage.details[0].code, CoreMessageCode::PluginWithoutDescription);
 	}
 
 	// TestPluginFuture says it needs MPQDraft from 9999-12-31
@@ -602,6 +604,8 @@ private slots:
 		PluginManager manager;
 		CoreMessage errorMessage;
 		QVERIFY(!manager.addPlugin(pluginPath("TestPluginFuture.dll"), errorMessage));
+		QCOMPARE(errorMessage.details.size(), size_t(1));
+		QCOMPARE(errorMessage.details[0].code, CoreMessageCode::PluginNeedsNewerMPQDraft);
 		QVERIFY(QString::fromStdString(errorMessage.text()).contains("9999-12-31"));
 		QVERIFY(!QFile::exists(dir.filePath("report.txt")));
 	}

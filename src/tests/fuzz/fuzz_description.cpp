@@ -20,7 +20,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
 	const std::string text = fuzzText(data, size);
 	PluginDescription description;
-	std::string error;
+	CoreMessage error;
 	// A version late enough that a description is never refused for being newer
 	if (!ParsePluginDescription(text, 99991231, description, error))
 	{

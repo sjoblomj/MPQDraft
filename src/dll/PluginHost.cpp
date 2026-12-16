@@ -75,7 +75,8 @@ void DescribePlugins(IN const MPQDRAFTPLUGINMODULE *lpModules, IN DWORD nModules
 
 		PLUGINTEXT text;
 		bool bFound = false;
-		std::string descriptionText, error;
+		std::string descriptionText;
+		CoreMessage error;
 		PluginDescription description;
 		if (ReadPluginDescriptionText(lpModules[iModule].szModuleFileName, bFound, descriptionText, error) && bFound
 			&& ParsePluginDescription(descriptionText, GetMPQDraftVersion(), description, error))

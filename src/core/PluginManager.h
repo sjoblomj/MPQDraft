@@ -387,7 +387,7 @@ private:
 
     // Helper function to load a plugin DLL and retrieve its information. error
     // receives why it failed, or is left empty if there's nothing to add.
-    static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error);
+    static bool LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, CoreMessage &error);
 
     // Non-copyable
     PluginManager(const PluginManager&) = delete;

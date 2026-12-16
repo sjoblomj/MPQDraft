@@ -22,7 +22,7 @@ private:
 	static std::vector<PluginSetting> settings()
 	{
 		PluginDescription description;
-		std::string error;
+		CoreMessage error;
 		if (!ParsePluginDescription("id=a\nname=A\n"
 			"[setting mod_file]\ntype=file\nlabel=Mod file\nextensions=mpq\n"
 			"[setting player]\ntype=text\nlabel=Player\ndefault=Raynor\n"
@@ -30,7 +30,7 @@ private:
 			"[setting quality]\ntype=choice\nlabel=Quality\nchoice.low=Low\nchoice.high=High\ndefault=high\n"
 			"[setting colour]\ntype=choice\nlabel=Colour\nchoice.red=Red\n"
 			"[setting log]\ntype=output\nlabel=Log\ndefault=a.log\n", 99999999, description, error))
-			qFatal("%s", error.c_str());
+			qFatal("%s", error.text().c_str());
 		return description.settings;
 	}
 

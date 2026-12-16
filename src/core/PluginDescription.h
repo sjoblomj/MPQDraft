@@ -81,9 +81,10 @@ struct PluginDescription
 	ParsePluginDescription
 	Reads a description from its text, in UTF-8. Returns false if the text
 	isn't a valid description, or the plugin needs a version of MPQDraft newer
-	than mpqdraftVersion, with the reason in error, in English.
+	than mpqdraftVersion, with the reason in error. Mistakes in the text are
+	for the plugin's author, and only in English.
 */
-bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, std::string &error);
+bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, CoreMessage &error);
 
 /*
 	LocalizePluginDescription
@@ -104,9 +105,9 @@ bool IsValidUtf8(const std::string &text);
 	Reads the description resource from a plugin's DLL, without running any of
 	the plugin's code. The path is in the system code page. Returns false if
 	the DLL can't be read, or its description is larger than
-	PLUGIN_DESCRIPTION_MAX_SIZE, with error saying which, in UTF-8. Otherwise
+	PLUGIN_DESCRIPTION_MAX_SIZE, with error saying which. Otherwise
 	found says whether it has one, and text receives it.
 */
-bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text, std::string &error);
+bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text, CoreMessage &error);
 
 #endif // PLUGINDESCRIPTION_H

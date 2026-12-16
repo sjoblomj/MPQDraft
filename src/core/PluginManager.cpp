@@ -55,10 +55,10 @@ static CoreMessage removeRepeatedModules(std::vector<MPQDRAFTPLUGINMODULE> &modu
     return CoreMessage();
 }
 
-static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error);
+static bool LoadPluginCode(PluginInfo &pluginInfo, CoreMessage &error);
 
 // Helper function to load a plugin and retrieve its information
-bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, std::string &error) {
+bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo, CoreMessage &error) {
     // A new-style plugin's description is read first, without running any of its
     // code, so a plugin MPQDraft can't use is refused before it runs
     bool hasDescription = false;
@@ -85,7 +85,7 @@ bool PluginManager::LoadPluginInfo(const char* fileName, PluginInfo &pluginInfo,
 }
 
 // Loads the plugin's DLL, which runs its code
-static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
+static bool LoadPluginCode(PluginInfo &pluginInfo, CoreMessage &error) {
 	const bool hasDescription = !pluginInfo.description.id.empty();
 
 	// The DLLs the plugin imports are looked for beside it first, as it may ship some of its own
@@ -93,16 +93,14 @@ static bool LoadPluginCode(PluginInfo &pluginInfo, std::string &error) {
 	pluginInfo.hDLLModule = loadLibrary(pluginInfo.strFileName, true, systemError);
 	if (!pluginInfo.hDLLModule) {
 		// Windows knows why, such as a DLL the plugin needs that isn't there
-		error = ansiToUtf8(describeSystemError(systemError, systemErrorText(systemError, pluginInfo.strFileName)));
+		error = CoreMessage::plain(ansiToUtf8(describeSystemError(systemError, systemErrorText(systemError, pluginInfo.strFileName))));
 		return false;
 	}
 
 	// Get the plugin, of either style
 	pluginInfo.pPlugin = LoadPlugin(pluginInfo.hDLLModule, MPQDRAFT_HOST_SETUP, nullptr, nullptr);
 	if (pluginInfo.pPlugin && pluginInfo.pPlugin->IsNewStyle() != hasDescription) {
-		error = hasDescription
-			? "The plugin has a description, which only new-style plugins have, but doesn't export GetMPQDraftPlugin2."
-			: "The plugin is a new-style plugin, but has no description.";
+		error = CoreMessage(hasDescription ? CoreMessageCode::PluginWithoutEntryPoint : CoreMessageCode::PluginWithoutDescription);
 		delete pluginInfo.pPlugin;
 		pluginInfo.pPlugin = nullptr;
 	}
@@ -135,13 +133,13 @@ bool PluginManagerDetail::ensureLoaded(PluginInfo *info) {
 		return false;
 	}
 
-	std::string error;
+	CoreMessage error;
 	if (LoadPluginCode(*info, error)) {
 		return true;
 	}
 	info->bLoadFailed = true;
 	info->loadError = CoreMessage(CoreMessageCode::PluginNotLoaded, {info->strPluginName},
-		{error.empty() ? CoreMessage(CoreMessageCode::PluginNotLoadedReason) : CoreMessage::plain(error)});
+		{error.empty() ? CoreMessage(CoreMessageCode::PluginNotLoadedReason) : error});
 	return false;
 }
 
@@ -245,10 +243,10 @@ bool PluginManager::addPlugin(const std::string &path, CoreMessage &errorMessage
     }
 
     std::unique_ptr<PluginInfo> info(new PluginInfo());
-    std::string reason;
+    CoreMessage reason;
     if (!LoadPluginInfo(path.c_str(), *info, reason)) {
         errorMessage = CoreMessage(CoreMessageCode::FailedToLoadPlugin, {utf8Path(path)},
-            {reason.empty() ? CoreMessage(CoreMessageCode::PluginNotLoadedReason) : CoreMessage::plain(reason)});
+            {reason.empty() ? CoreMessage(CoreMessageCode::PluginNotLoadedReason) : reason});
         failedPlugins[path] = errorMessage;
         return false;
     }

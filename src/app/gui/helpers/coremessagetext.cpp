@@ -31,6 +31,9 @@ QString coreMessageTemplate(CoreMessageCode code)
     case CoreMessageCode::PluginMessageNotUtf8: return CoreMessages::tr("(The plugin gave a message that isn't valid UTF-8 text.)");
     case CoreMessageCode::PluginNotLoaded: return CoreMessages::tr("The plugin '%1' could not be loaded.");
     case CoreMessageCode::PluginNotLoadedReason: return CoreMessages::tr("The file may not be a valid MPQDraft plugin, or it may be missing required dependencies.");
+    case CoreMessageCode::PluginWithoutEntryPoint: return CoreMessages::tr("The plugin has a description, which only new-style plugins have, but doesn't export GetMPQDraftPlugin2.");
+    case CoreMessageCode::PluginWithoutDescription: return CoreMessages::tr("The plugin is a new-style plugin, but has no description.");
+    case CoreMessageCode::PluginNeedsNewerMPQDraft: return CoreMessages::tr("The plugin needs MPQDraft from %1 or later.");
     case CoreMessageCode::FailedToLoadPlugin: return CoreMessages::tr("Failed to load plugin '%1'.");
     case CoreMessageCode::PluginFilesFailed: return CoreMessages::tr("The plugin couldn't give the files it needs in the game.");
     case CoreMessageCode::PluginFilesNotDistinct: return CoreMessages::tr("The plugin's files can't be told apart in the game.");

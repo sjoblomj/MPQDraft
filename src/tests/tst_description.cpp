@@ -23,7 +23,10 @@ class DescriptionTests : public QObject
 private:
 	static bool parse(const std::string &text, PluginDescription &description, std::string &error)
 	{
-		return ParsePluginDescription(text, THIS_VERSION, description, error);
+		CoreMessage message;
+		const bool parsed = ParsePluginDescription(text, THIS_VERSION, description, message);
+		error = message.text();
+		return parsed;
 	}
 
 	static bool parses(const std::string &text)

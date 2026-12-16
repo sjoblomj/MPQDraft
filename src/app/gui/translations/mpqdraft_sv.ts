@@ -39,6 +39,18 @@
         <translation>Filen är kanske inte en giltig insticksmodul för MPQDraft, eller så saknas filer som den behöver.</translation>
     </message>
     <message>
+        <source>The plugin has a description, which only new-style plugins have, but doesn&apos;t export GetMPQDraftPlugin2.</source>
+        <translation>Insticksmodulen har en beskrivning, vilket bara insticksmoduler av den nya sorten har, men exporterar inte GetMPQDraftPlugin2.</translation>
+    </message>
+    <message>
+        <source>The plugin is a new-style plugin, but has no description.</source>
+        <translation>Insticksmodulen är av den nya sorten, men har ingen beskrivning.</translation>
+    </message>
+    <message>
+        <source>The plugin needs MPQDraft from %1 or later.</source>
+        <translation>Insticksmodulen kräver MPQDraft från %1 eller senare.</translation>
+    </message>
+    <message>
         <source>Failed to load plugin &apos;%1&apos;.</source>
         <translation>Misslyckades med att ladda insticksmodulen &apos;%1&apos;.</translation>
     </message>

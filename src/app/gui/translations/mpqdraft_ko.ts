@@ -39,6 +39,18 @@
         <translation>올바른 MPQDraft 플러그인이 아니거나, 필요한 파일이 없을 수 있습니다.</translation>
     </message>
     <message>
+        <source>The plugin has a description, which only new-style plugins have, but doesn&apos;t export GetMPQDraftPlugin2.</source>
+        <translation>이 플러그인에는 새 방식의 플러그인에만 있는 설명이 있지만, GetMPQDraftPlugin2를 내보내지 않습니다.</translation>
+    </message>
+    <message>
+        <source>The plugin is a new-style plugin, but has no description.</source>
+        <translation>이 플러그인은 새 방식의 플러그인이지만 설명이 없습니다.</translation>
+    </message>
+    <message>
+        <source>The plugin needs MPQDraft from %1 or later.</source>
+        <translation>이 플러그인에는 %1 이후의 MPQDraft가 필요합니다.</translation>
+    </message>
+    <message>
         <source>Failed to load plugin &apos;%1&apos;.</source>
         <translation>플러그인 &apos;%1&apos;을(를) 로드하지 못했습니다.</translation>
     </message>

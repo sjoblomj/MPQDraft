@@ -231,7 +231,7 @@ PluginDescription LocalizePluginDescription(const PluginDescription &description
 typedef std::map<std::string, PluginTranslations> ChoiceTranslations;
 
 // Reads one field of a [setting] section into the setting. Unknown fields are left for later versions of MPQDraft.
-static bool parseSettingField(PluginSetting &setting, std::set<std::string> &seen, ChoiceTranslations &choiceLabels, const std::string &key, const std::string &value, std::string &error)
+static bool parseSettingField(PluginSetting &setting, std::set<std::string> &seen, ChoiceTranslations &choiceLabels, const std::string &key, const std::string &value, CoreMessage &error)
 {
 	const std::string where = "The plugin's setting '" + setting.name + "'";
 	const bool bChoice = key.compare(0, 7, "choice.") == 0;
@@ -257,7 +257,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 	{
 		if (!seen.insert(key.substr(0, key.length() - language.length()) + language).second)
 		{
-			error = where + " gives '" + key + "' more than once.";
+			error = CoreMessage::plain(where + " gives '" + key + "' more than once.");
 			return false;
 		}
 		// An empty one is as good as none
@@ -270,7 +270,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 
 	if (!seen.insert(key).second)
 	{
-		error = where + " gives '" + key + "' more than once.";
+		error = CoreMessage::plain(where + " gives '" + key + "' more than once.");
 		return false;
 	}
 
@@ -283,7 +283,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 		else if (value == "output") setting.type = PluginSetting::Output;
 		else
 		{
-			error = where + " has the type '" + value + "', which this version of MPQDraft doesn't know.";
+			error = CoreMessage::plain(where + " has the type '" + value + "', which this version of MPQDraft doesn't know.");
 			return false;
 		}
 	}
@@ -295,7 +295,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 	{
 		if (!parseYesNo(value, setting.required))
 		{
-			error = where + " gives 'required' as '" + value + "', rather than 'yes' or 'no'.";
+			error = CoreMessage::plain(where + " gives 'required' as '" + value + "', rather than 'yes' or 'no'.");
 			return false;
 		}
 	}
@@ -305,7 +305,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 	{
 		if (!splitExtensions(value, setting.extensions))
 		{
-			error = where + " has an extension that isn't only English letters and digits, without a '.'.";
+			error = CoreMessage::plain(where + " has an extension that isn't only English letters and digits, without a '.'.");
 			return false;
 		}
 	}
@@ -316,7 +316,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 		choice.label = value;
 		if (!isValidSettingName(choice.value) || choice.label.empty())
 		{
-			error = where + " has the choice '" + choice.value + "', which needs a label, and a name like a setting's.";
+			error = CoreMessage::plain(where + " has the choice '" + choice.value + "', which needs a label, and a name like a setting's.");
 			return false;
 		}
 		setting.choices.push_back(choice);
@@ -325,7 +325,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 }
 
 // Checks a setting once its section has been read, and fills in its default
-static bool checkSetting(PluginSetting &setting, const std::set<std::string> &seen, const ChoiceTranslations &choiceLabels, std::string &error)
+static bool checkSetting(PluginSetting &setting, const std::set<std::string> &seen, const ChoiceTranslations &choiceLabels, CoreMessage &error)
 {
 	const std::string where = "The plugin's setting '" + setting.name + "'";
 	for (ChoiceTranslations::const_iterator translated = choiceLabels.begin(); translated != choiceLabels.end(); ++translated)
@@ -341,28 +341,28 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 		}
 		if (!bFound)
 		{
-			error = where + " translates the choice '" + translated->first + "', which it hasn't got.";
+			error = CoreMessage::plain(where + " translates the choice '" + translated->first + "', which it hasn't got.");
 			return false;
 		}
 	}
 	if (!seen.count("type"))
 	{
-		error = where + " has no 'type'.";
+		error = CoreMessage::plain(where + " has no 'type'.");
 		return false;
 	}
 	if (setting.label.empty())
 	{
-		error = where + " has no 'label'.";
+		error = CoreMessage::plain(where + " has no 'label'.");
 		return false;
 	}
 	if (!setting.extensions.empty() && setting.type != PluginSetting::File && setting.type != PluginSetting::Output)
 	{
-		error = where + " has 'extensions', which only file and output settings can have.";
+		error = CoreMessage::plain(where + " has 'extensions', which only file and output settings can have.");
 		return false;
 	}
 	if (!setting.choices.empty() && setting.type != PluginSetting::Choice)
 	{
-		error = where + " has choices, which only choice settings can have.";
+		error = CoreMessage::plain(where + " has choices, which only choice settings can have.");
 		return false;
 	}
 
@@ -371,7 +371,7 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 	case PluginSetting::File:
 		if (seen.count("default"))
 		{
-			error = where + " is a file, which can't have a 'default'.";
+			error = CoreMessage::plain(where + " is a file, which can't have a 'default'.");
 			return false;
 		}
 		break;
@@ -379,14 +379,14 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 	{
 		if (seen.count("required"))
 		{
-			error = where + " is yes or no, which always has a value, so it can't have 'required'.";
+			error = CoreMessage::plain(where + " is yes or no, which always has a value, so it can't have 'required'.");
 			return false;
 		}
 		// Also as the plugin is given it, "1" or "0"
 		bool bDefault = setting.defaultValue == "1";
 		if (seen.count("default") && setting.defaultValue != "1" && setting.defaultValue != "0" && !parseYesNo(setting.defaultValue, bDefault))
 		{
-			error = where + " gives 'default' as '" + setting.defaultValue + "', rather than 'yes' or 'no'.";
+			error = CoreMessage::plain(where + " gives 'default' as '" + setting.defaultValue + "', rather than 'yes' or 'no'.");
 			return false;
 		}
 		setting.defaultValue = bDefault ? "1" : "0";
@@ -396,7 +396,7 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 	{
 		if (setting.choices.empty())
 		{
-			error = where + " is a choice, but has no choices.";
+			error = CoreMessage::plain(where + " is a choice, but has no choices.");
 			return false;
 		}
 		bool bFound = !seen.count("default");
@@ -404,7 +404,7 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 			bFound = bFound || setting.choices[i].value == setting.defaultValue;
 		if (!bFound)
 		{
-			error = where + " has the default '" + setting.defaultValue + "', which isn't one of its choices.";
+			error = CoreMessage::plain(where + " has the default '" + setting.defaultValue + "', which isn't one of its choices.");
 			return false;
 		}
 		break;
@@ -440,14 +440,14 @@ static uint32_t neededMPQDraftVersion(const std::string &text, size_t position)
 	return needed;
 }
 
-bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, std::string &error)
+bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, CoreMessage &error)
 {
 	description = PluginDescription();
 	error.clear();
 
 	if (!IsValidUtf8(text))
 	{
-		error = "The plugin's description isn't valid UTF-8 text.";
+		error = CoreMessage::plain("The plugin's description isn't valid UTF-8 text.");
 		return false;
 	}
 
@@ -459,7 +459,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 	const uint32_t needed = neededMPQDraftVersion(text, position);
 	if (needed > mpqdraftVersion)
 	{
-		error = "The plugin needs MPQDraft from " + formatDate(needed) + " or later.";
+		error = CoreMessage(CoreMessageCode::PluginNeedsNewerMPQDraft, {formatDate(needed)});
 		return false;
 	}
 
@@ -499,18 +499,18 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 			setting.name = trim(header.substr(7));
 			if (!isValidSettingName(setting.name))
 			{
-				error = "The plugin's setting '" + setting.name + "' needs a name of at most " + std::to_string(PLUGIN_SETTING_NAME_MAX_LENGTH)
-					+ " lower-case English letters, digits and '_', starting with a letter.";
+				error = CoreMessage::plain("The plugin's setting '" + setting.name + "' needs a name of at most " + std::to_string(PLUGIN_SETTING_NAME_MAX_LENGTH)
+					+ " lower-case English letters, digits and '_', starting with a letter.");
 				return false;
 			}
 			if (!settingNames.insert(setting.name).second)
 			{
-				error = "The plugin declares the setting '" + setting.name + "' more than once.";
+				error = CoreMessage::plain("The plugin declares the setting '" + setting.name + "' more than once.");
 				return false;
 			}
 			if (description.settings.size() >= PLUGIN_MAX_SETTINGS)
 			{
-				error = "The plugin has more than " + std::to_string(PLUGIN_MAX_SETTINGS) + " settings.";
+				error = CoreMessage::plain("The plugin has more than " + std::to_string(PLUGIN_MAX_SETTINGS) + " settings.");
 				return false;
 			}
 			description.settings.push_back(setting);
@@ -525,7 +525,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 		const size_t equals = line.find('=');
 		if (equals == std::string::npos)
 		{
-			error = "Line " + std::to_string(lineNumber) + " of the plugin's description has no '='.";
+			error = CoreMessage::plain("Line " + std::to_string(lineNumber) + " of the plugin's description has no '='.");
 			return false;
 		}
 
@@ -546,12 +546,12 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 		{
 			if (!seen.insert((bName ? "name." : "description.") + language).second)
 			{
-				error = "The plugin's description gives '" + key + "' more than once.";
+				error = CoreMessage::plain("The plugin's description gives '" + key + "' more than once.");
 				return false;
 			}
 			if (bName && value.length() > PLUGIN_NAME_MAX_LENGTH)
 			{
-				error = "The plugin's name in '" + key + "' is longer than " + std::to_string(PLUGIN_NAME_MAX_LENGTH) + " bytes.";
+				error = CoreMessage::plain("The plugin's name in '" + key + "' is longer than " + std::to_string(PLUGIN_NAME_MAX_LENGTH) + " bytes.");
 				return false;
 			}
 			// An empty one is as good as none
@@ -571,7 +571,7 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 
 		if (!seen.insert(key).second)
 		{
-			error = "The plugin's description gives '" + key + "' more than once.";
+			error = CoreMessage::plain("The plugin's description gives '" + key + "' more than once.");
 			return false;
 		}
 
@@ -581,13 +581,13 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 		{
 			if (!splitGames(value, description.games))
 			{
-				error = "The plugin's description has an empty name in 'games'.";
+				error = CoreMessage::plain("The plugin's description has an empty name in 'games'.");
 				return false;
 			}
 		}
 		else if (!parseDate(value, description.minMPQDraftVersion))
 		{
-			error = "The plugin's description gives 'mpqdraft' as '" + value + "', which isn't a date written as YYYYMMDD.";
+			error = CoreMessage::plain("The plugin's description gives 'mpqdraft' as '" + value + "', which isn't a date written as YYYYMMDD.");
 			return false;
 		}
 	}
@@ -597,34 +597,34 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 
 	if (description.id.empty())
 	{
-		error = "The plugin's description has no 'id'.";
+		error = CoreMessage::plain("The plugin's description has no 'id'.");
 		return false;
 	}
 	if (!isValidID(description.id))
 	{
-		error = "The plugin's 'id' may only have lower-case English letters, digits, and '.', '-' and '_' after the first letter or digit, and be at most "
-			+ std::to_string(PLUGIN_ID_MAX_LENGTH) + " long.";
+		error = CoreMessage::plain("The plugin's 'id' may only have lower-case English letters, digits, and '.', '-' and '_' after the first letter or digit, and be at most "
+			+ std::to_string(PLUGIN_ID_MAX_LENGTH) + " long.");
 		return false;
 	}
 	if (description.name.empty())
 	{
-		error = "The plugin's description has no 'name'.";
+		error = CoreMessage::plain("The plugin's description has no 'name'.");
 		return false;
 	}
 	if (description.name.length() > PLUGIN_NAME_MAX_LENGTH)
 	{
-		error = "The plugin's name is longer than " + std::to_string(PLUGIN_NAME_MAX_LENGTH) + " bytes.";
+		error = CoreMessage::plain("The plugin's name is longer than " + std::to_string(PLUGIN_NAME_MAX_LENGTH) + " bytes.");
 		return false;
 	}
 	if (description.minMPQDraftVersion > mpqdraftVersion)
 	{
-		error = "The plugin needs MPQDraft from " + formatDate(description.minMPQDraftVersion) + " or later.";
+		error = CoreMessage(CoreMessageCode::PluginNeedsNewerMPQDraft, {formatDate(description.minMPQDraftVersion)});
 		return false;
 	}
 	return true;
 }
 
-bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text, std::string &error)
+bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text, CoreMessage &error)
 {
 	unsigned long systemError = 0;
 	if (readLibraryResource(path, PLUGIN_DESCRIPTION_RESOURCE, 10, PLUGIN_DESCRIPTION_MAX_SIZE, found, text, systemError))  // RT_RCDATA
@@ -632,7 +632,7 @@ bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string
 		error.clear();
 		return true;
 	}
-	error = systemError ? ansiToUtf8(describeSystemError(systemError, systemErrorText(systemError, path)))
-		: "The plugin's description is larger than " + std::to_string(PLUGIN_DESCRIPTION_MAX_SIZE) + " bytes.";
+	error = CoreMessage::plain(systemError ? ansiToUtf8(describeSystemError(systemError, systemErrorText(systemError, path)))
+		: "The plugin's description is larger than " + std::to_string(PLUGIN_DESCRIPTION_MAX_SIZE) + " bytes.");
 	return false;
 }

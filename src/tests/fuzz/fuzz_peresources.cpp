@@ -45,7 +45,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	fclose(file);
 
 	bool found = false;
-	std::string text, error;
+	std::string text;
+	CoreMessage error;
 	if (!ReadPluginDescriptionText(path, found, text, error))
 		FUZZ_CHECK(!error.empty());
 	else if (found)

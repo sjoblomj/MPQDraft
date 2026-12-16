@@ -34,6 +34,9 @@
 	X(PluginMessageNotUtf8, "(The plugin gave a message that isn't valid UTF-8 text.)") \
 	X(PluginNotLoaded, "The plugin '%1' could not be loaded.") \
 	X(PluginNotLoadedReason, "The file may not be a valid MPQDraft plugin, or it may be missing required dependencies.") \
+	X(PluginWithoutEntryPoint, "The plugin has a description, which only new-style plugins have, but doesn't export GetMPQDraftPlugin2.") \
+	X(PluginWithoutDescription, "The plugin is a new-style plugin, but has no description.") \
+	X(PluginNeedsNewerMPQDraft, "The plugin needs MPQDraft from %1 or later.") \
 	X(FailedToLoadPlugin, "Failed to load plugin '%1'.") \
 	X(PluginFilesFailed, "The plugin couldn't give the files it needs in the game.") \
 	X(PluginFilesNotDistinct, "The plugin's files can't be told apart in the game.") \
