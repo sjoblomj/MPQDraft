@@ -390,25 +390,35 @@ BOOL LocateStorm()
 	return FALSE;
 }
 
+// One of Storm's functions: by name in Diablo's Storm, which has them, and by ordinal in later ones, which have only those
+static FARPROC StormFunction(IN BOOL bByName, IN LPCSTR lpszName, IN DWORD nOrdinal)
+{
+	return GetProcAddress(g_storm.hStormDLL, bByName ? lpszName : (LPCSTR)(ULONG_PTR)nOrdinal);
+}
+
 // Finds Storm's functions
 BOOL GetFunctionPointers()
 {
 	QDebugWriteEntry("GetFunctionPointers()");
 
-	g_storm.SFileOpenArchive = FunctionCast<SFileOpenArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenArchiveOrd));
-	g_storm.SFileCloseArchive = FunctionCast<SFileCloseArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nCloseArchiveOrd));
+	// A Storm with names has other ordinals, which may be other functions there, so it's gone by names only
+	const BOOL bByName = GetProcAddress(g_storm.hStormDLL, "SFileOpenArchive") != NULL;
+	QDebugWriteEntry("GetFunctionPointers : Storm has names %d", bByName);
 
-	g_storm.SFileOpenFileEx = FunctionCast<SFileOpenFileExPtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenFileExOrd));
+	g_storm.SFileOpenArchive = FunctionCast<SFileOpenArchivePtr>(StormFunction(bByName, "SFileOpenArchive", nOpenArchiveOrd));
+	g_storm.SFileCloseArchive = FunctionCast<SFileCloseArchivePtr>(StormFunction(bByName, "SFileCloseArchive", nCloseArchiveOrd));
 
-	g_storm.SFileGetFileSize = FunctionCast<SFileGetFileSizePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nGetFileSizeOrd));
-	g_storm.SFileReadFile = FunctionCast<SFileReadFilePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nReadFileOrd));
-	g_storm.SFileCloseFile = FunctionCast<SFileCloseFilePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nCloseFileOrd));
+	g_storm.SFileOpenFileEx = FunctionCast<SFileOpenFileExPtr>(StormFunction(bByName, "SFileOpenFileEx", nOpenFileExOrd));
 
-	g_storm.SFileLoadFileEx = FunctionCast<SFileLoadFileExPtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nLoadFileExOrd));
-	g_storm.SFileLoadFileEx2 = FunctionCast<SFileLoadFileEx2Ptr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)g_storm.nLoadFileEx2Ord));
+	g_storm.SFileGetFileSize = FunctionCast<SFileGetFileSizePtr>(StormFunction(bByName, "SFileGetFileSize", nGetFileSizeOrd));
+	g_storm.SFileReadFile = FunctionCast<SFileReadFilePtr>(StormFunction(bByName, "SFileReadFile", nReadFileOrd));
+	g_storm.SFileCloseFile = FunctionCast<SFileCloseFilePtr>(StormFunction(bByName, "SFileCloseFile", nCloseFileOrd));
 
-	g_storm.SFileOpenFileAsArchive = FunctionCast<SFileOpenFileAsArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenFileAsArchiveOrd));
-	g_storm.SFileOpenPathAsArchive = FunctionCast<SFileOpenPathAsArchivePtr>(GetProcAddress(g_storm.hStormDLL, (LPCSTR)nOpenPathAsArchiveOrd));
+	g_storm.SFileLoadFileEx = FunctionCast<SFileLoadFileExPtr>(StormFunction(bByName, "SFileLoadFileEx", nLoadFileExOrd));
+	g_storm.SFileLoadFileEx2 = FunctionCast<SFileLoadFileEx2Ptr>(StormFunction(bByName, "SFileLoadFileEx2", g_storm.nLoadFileEx2Ord));
+
+	g_storm.SFileOpenFileAsArchive = FunctionCast<SFileOpenFileAsArchivePtr>(StormFunction(bByName, "SFileOpenFileAsArchive", nOpenFileAsArchiveOrd));
+	g_storm.SFileOpenPathAsArchive = FunctionCast<SFileOpenPathAsArchivePtr>(StormFunction(bByName, "SFileOpenPathAsArchive", nOpenPathAsArchiveOrd));
 
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenArchive);
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileCloseArchive);

@@ -53,6 +53,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - For developers, the tests now check some of the rules in `docs/design.md`, such as that only the windows use Qt, and that they don't use Windows directly.
 
 ### Fixed
+- Mods now load in Diablo 1.00, the game as first released, whose Storm library is older than the other games'. The game used to close with "The game does not appear to use MPQs".
 
 #### Patching games
 - Diablo II and Warcraft III can be patched again from the patch wizard, and now also from the command line. MPQDraft patched their launchers instead of the games, so mods gave an error and plugins had no effect. SEMPQs weren't affected.

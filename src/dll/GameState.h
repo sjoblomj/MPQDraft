@@ -93,7 +93,7 @@ struct MPQTELLING
 	std::vector<std::pair<MPQNOTICE, DWORD> > nested;
 };
 
-// Storm's functions have no names, only ordinals. These are in every version of Storm, with the same ordinals in all seen so far, and are needed to load MPQs.
+// Storm's functions have no names, only ordinals, except in Diablo's Storm, which has names and other ordinals (see GetFunctionPointers). These are in every version of Storm, with the same ordinals in all later ones seen so far, and are needed to load MPQs.
 const DWORD nOpenArchiveOrd = 0x10A;
 const DWORD nCloseArchiveOrd = 0xFC;
 const DWORD nOpenFileExOrd = 0x10C;
@@ -213,7 +213,7 @@ struct PROCESSPATCH
 };
 extern PROCESSPATCH g_patch;
 
-// Storm, and its functions, found by ordinal (see GetFunctionPointers): as the
+// Storm, and its functions, found by ordinal or name (see GetFunctionPointers): as the
 // process starts, or when the game loads it later. Constant once found.
 struct STORMSTATE
 {

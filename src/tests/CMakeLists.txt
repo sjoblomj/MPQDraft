@@ -373,15 +373,32 @@ set(FAKE_STORM_OPTIONAL
     "SFileOpenFileAsArchive 20 293" "SFileOpenPathAsArchive 20 300"
 )
 
-# The DLL is named <dll_name>.dll, as Storm has other names in some builds of the games
+# Diablo's Storm, from before the ordinals above, exports its functions by name
+set(FAKE_STORM_DIABLO
+    "SFileCloseArchive 4 63" "SFileCloseFile 4 64" "SFileGetFileSize 8 76" "SFileOpenArchive 16 77"
+    "SFileOpenFileEx 16 79" "SFileReadFile 20 80"
+)
+
+# The DLL is named <dll_name>.dll, as Storm has other names in some builds of the games.
+# With BY_NAME first among the entries, the functions are exported by name too.
 function(add_fake_storm target dll_name)
     set(def "LIBRARY ${dll_name}\nEXPORTS\n")
-    foreach(entry ${ARGN})
+    set(entries ${ARGN})
+    set(by_name FALSE)
+    if(entries AND "${ARGV2}" STREQUAL "BY_NAME")
+        set(by_name TRUE)
+        list(REMOVE_AT entries 0)
+    endif()
+    foreach(entry ${entries})
         separate_arguments(parts UNIX_COMMAND "${entry}")
         list(GET parts 0 name)
         list(GET parts 1 size)
         list(GET parts 2 ordinal)
-        if(MINGW)
+        if(by_name AND MINGW)
+            string(APPEND def "    ${name}@${size} @${ordinal}\n")
+        elseif(by_name)
+            string(APPEND def "    ${name} @${ordinal}\n")
+        elseif(MINGW)
             string(APPEND def "    ${name}@${size} @${ordinal} NONAME\n")
         else()
             string(APPEND def "    ${name} @${ordinal} NONAME\n")
@@ -394,11 +411,16 @@ function(add_fake_storm target dll_name)
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target}
         ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${target})
     target_link_libraries(${target} PRIVATE mpqdraft_headers)
+    # Exported as Storm names them, without the size the compiler adds
+    if(by_name AND MINGW)
+        target_link_options(${target} PRIVATE -Wl,--kill-at)
+    endif()
 endfunction()
 
 add_fake_storm(FakeStormFull Storm ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
 add_fake_storm(FakeStormMinimal Storm ${FAKE_STORM_REQUIRED})
 add_fake_storm(FakeStormAE StormAE ${FAKE_STORM_REQUIRED} ${FAKE_STORM_OPTIONAL})
+add_fake_storm(FakeStormDiablo Storm BY_NAME ${FAKE_STORM_DIABLO})
 
 # It has version information, as a game's program would
 # A DLL the dummy game imports, which is unloaded after MPQDraft's when the game exits
@@ -415,6 +437,20 @@ add_executable(DummyGameAE kernel/dummygame.cpp kernel/dummygame.rc)
 target_link_libraries(DummyGameAE PRIVATE mpqdraft_headers FakeStormAE ExitCloser)
 set_target_properties(DummyGameAE PROPERTIES OUTPUT_NAME DummyGame
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/DummyGameAE)
+
+# The same game with Diablo's Storm
+add_executable(DummyGameDiablo kernel/dummygame.cpp kernel/dummygame.rc)
+
+# Linked to the DLL itself, as its import library has lost the sizes the compiler adds to the names
+if(MINGW)
+    target_link_libraries(DummyGameDiablo PRIVATE mpqdraft_headers $<TARGET_FILE:FakeStormDiablo> ExitCloser)
+    target_link_options(DummyGameDiablo PRIVATE -Wl,--enable-stdcall-fixup)
+    add_dependencies(DummyGameDiablo FakeStormDiablo)
+else()
+    target_link_libraries(DummyGameDiablo PRIVATE mpqdraft_headers FakeStormDiablo ExitCloser)
+endif()
+set_target_properties(DummyGameDiablo PROPERTIES OUTPUT_NAME DummyGame
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/DummyGameDiablo)
 
 # A DLL the dummy game loads while it runs
 add_library(LateReader SHARED kernel/latereader.c)
@@ -440,18 +476,20 @@ add_custom_target(MPQDraftTestFiles ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/nostorm
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/stormae
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/latestorm
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/diablo
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/full
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGame> $<TARGET_FILE:FakeStormMinimal> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/minimal
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/nostorm
     # The game without Storm, which loads it with LateReader.dll
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoStormGame> $<TARGET_FILE:FakeStormFull> $<TARGET_FILE:LateReader> $<TARGET_FILE:TestPluginStorm> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/latestorm
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameAE> $<TARGET_FILE:FakeStormAE> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/stormae
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:DummyGameDiablo> $<TARGET_FILE:FakeStormDiablo> $<TARGET_FILE:ExitCloser> $<TARGET_FILE_DIR:KernelPluginsTests>/kernel/diablo
     # Under a name without the version, so the tests can run its command line
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraft> $<TARGET_FILE_DIR:KernelPluginsTests>/MPQDraft.exe
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MPQDraftDLL> $<TARGET_FILE:MPQStub> $<TARGET_FILE:TestPlugin> $<TARGET_FILE:TestPlugin2> $<TARGET_FILE:TestPlugin2MSVC> $<TARGET_FILE:TestPlugin2NoDescription> $<TARGET_FILE:TestPluginFuture> $<TARGET_FILE:TestPluginRequired> $<TARGET_FILE:TestPluginDiablo> $<TARGET_FILE:TestPluginOutput> $<TARGET_FILE:TestPluginC> $<TARGET_FILE:TestPluginBoth> $<TARGET_FILE:SamplePlugin> $<TARGET_FILE_DIR:KernelPluginsTests>
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:KernelPluginsTests>/helped
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:TestHelper> $<TARGET_FILE:TestPluginHelped> $<TARGET_FILE_DIR:KernelPluginsTests>/helped
-    DEPENDS TestHelper TestPluginHelped TestPluginStorm MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginOutput TestPluginC TestPluginBoth SamplePlugin MPQDraft DummyGame DummyGameAE LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE ${KERNEL_TESTS}
+    DEPENDS TestHelper TestPluginHelped TestPluginStorm MPQDraftDLL MPQStub TestPlugin TestPlugin2 TestPlugin2MSVC TestPlugin2NoDescription TestPluginFuture TestPluginRequired TestPluginDiablo TestPluginOutput TestPluginC TestPluginBoth SamplePlugin MPQDraft DummyGame DummyGameAE DummyGameDiablo LateReader ExitCloser NoStormGame FakeStormFull FakeStormMinimal FakeStormAE FakeStormDiablo ${KERNEL_TESTS}
 )
 add_dependencies(MPQDraftAllTests MPQDraftTestFiles)
 

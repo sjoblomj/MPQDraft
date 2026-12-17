@@ -286,6 +286,15 @@ private slots:
 
 	// --- Storm by another name ----------------------------------------------
 
+	// Diablo's Storm exports its functions by name, with other ordinals than later ones
+	void aModLoadsWithDiablosStorm()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("diablo", {"open:" + writeBaseArchive(), "read:patch.txt"}, {mod});
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+	}
+
 	// Some builds of the games have StormAE.dll, which has to be hooked as Storm.dll is
 	void extendedRedirectionWorksWithStormAE()
 	{
