@@ -98,7 +98,13 @@ void PluginPage::updateSettingsSummary()
 
     const PluginManager::SettingValues values = plugins.settingValues(pathOf(item));
     QStringList parts;
-    for (const PluginSetting &setting : info->description.settings) {
+    const std::vector<PluginSetting> &settings = info->description.settings;
+    for (size_t i = 0; i < settings.size(); i++) {
+        // One that's greyed in the dialog isn't used
+        if (!IsSettingEnabled(settings, i, values)) {
+            continue;
+        }
+        const PluginSetting &setting = settings[i];
         auto given = values.find(setting.name);
         const std::string value = given == values.end() ? setting.defaultValue : given->second;
         parts << tr("%1: %2").arg(QString::fromStdString(setting.label), PluginSettingsDialog::displayValue(setting, value));
@@ -348,6 +354,10 @@ void PluginPage::onConfigureClicked()
         }
         PluginSettingsDialog dialog(QString::fromStdString(info->strPluginName), info->description.settings, plugins.settingValues(path),
             [this, path](const PluginManager::SettingValues &values) { return plugins.settingsProblem(path, values); }, this);
+        std::string image;
+        if (plugins.image(path, image)) {
+            dialog.showImage(QByteArray::fromStdString(image));
+        }
         if (dialog.exec() == QDialog::Accepted) {
             plugins.setSettingValues(path, dialog.values());
             saveSettings();

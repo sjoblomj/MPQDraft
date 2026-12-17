@@ -235,7 +235,12 @@ bool PluginManager::resolveSettings(const std::string &path, const SettingValues
         }
     }
 
-    for (const PluginSetting &setting : settings) {
+    for (size_t i = 0; i < settings.size(); i++) {
+        const PluginSetting &setting = settings[i];
+        if (!IsSettingEnabled(settings, i, given)) {
+            values.push_back({setting.name, setting.type == PluginSetting::Output ? std::string() : setting.defaultValue});
+            continue;
+        }
         auto value = given.find(setting.name);
         std::string text = value == given.end() ? setting.defaultValue : value->second;
 

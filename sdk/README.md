@@ -79,6 +79,24 @@ The ID tells the plugin apart from all others, so choose your own, and keep it b
 
 A plugin declares its settings in the description, and MPQDraft shows them, checks them, remembers them and passes them on, also in SEMPQs. A setting is a file to read, which MPQDraft packs into SEMPQs, a file to write, such as a log, a line of text, a yes or no, or a choice. The plugin never shows a window for them. See "PLUGIN SETTINGS" in the header, and `GetSetting` in the sample.
 
+A setting that only matters with a certain value of another can be greyed out otherwise, with `enabled_if`:
+```
+[setting write_log]
+type=bool
+label=Write a log
+
+[setting log_file]
+type=output
+label=Log file
+enabled_if=write_log:yes
+```
+The plugin is then given the greyed setting's default, or no file, whatever the user had chosen, also if it's given with `--plugin-option`.
+
+An image can be shown above the settings, such as a banner with the plugin's name. It's a PNG, which the `.rc` file adds beside the description. See "PLUGIN IMAGE" in the header.
+```
+MPQDRAFT_PLUGIN_IMAGE RCDATA "banner.png"
+```
+
 ### Translations
 
 The name, the description and the settings' texts can be given in more languages, as `name.sv=`. See "TRANSLATED DESCRIPTIONS" in the header. For its own messages, the plugin is told the user's language in `MPQDRAFTHOST2::szLanguage`.

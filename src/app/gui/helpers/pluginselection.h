@@ -71,6 +71,8 @@ public:
     void setSettingValues(const QString &path, const PluginManager::SettingValues &values);
     // What's wrong with the values, if anything
     QString settingsProblem(const QString &path, const PluginManager::SettingValues &values) const;
+    // The image a plugin has for above its settings, as ReadPluginImage gives it
+    bool image(const QString &path, std::string &data) const;
     // Shows an old-style plugin's own dialog
     bool configure(const QString &path, void *window);
 

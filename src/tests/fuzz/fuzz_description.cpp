@@ -30,6 +30,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	FUZZ_CHECK(IsValidUtf8(description.name));
 	FUZZ_CHECK(!description.id.empty() && description.id.size() <= PLUGIN_ID_MAX_LENGTH);
 	FUZZ_CHECK(description.settings.size() <= PLUGIN_MAX_SETTINGS);
+	// Ends, whatever the settings depend on
+	for (size_t i = 0; i < description.settings.size(); i++)
+		IsSettingEnabled(description.settings, i, {});
 
 	for (const char *language : { "sv", "zh-CN", "ko", "" })
 	{

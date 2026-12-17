@@ -67,6 +67,12 @@ private:
 		return read == readBySystem && found == foundBySystem && data == bySystem && read;
 	}
 
+	static bool readImage(const std::string &path, std::string &data)
+	{
+		data = "left over";
+		return ReadPluginImage(path, data);
+	}
+
 private slots:
 	void init()
 	{
@@ -296,6 +302,27 @@ private slots:
 		QVERIFY(readPEResource(QDir::toNativeSeparators(folder + "/MPQStub.exe").toStdString(), "BIN", "STUBDATA", 1024 * 1024, found, data));
 		QVERIFY(found);
 		QVERIFY(data.size() >= STUBDATASIZE);
+	}
+
+	// The image is read as the description is
+	void aPluginsImageIsRead()
+	{
+		std::string data;
+		QVERIFY(!readImage(writePlugin("without.qdp"), data));
+		QVERIFY(data.empty());
+		QVERIFY(!readImage(tempDir->path().toStdString() + "/missing.qdp", data));
+
+		const QByteArray image("\x89PNG\0data", 9);
+		QVERIFY(readImage(write("with.qdp", makeTestPE({{RCDATA, PLUGIN_DESCRIPTION_RESOURCE, DESCRIPTION}, {RCDATA, PLUGIN_IMAGE_RESOURCE, image}})), data));
+		QCOMPARE(QByteArray::fromStdString(data), image);
+	}
+
+	// It's there, so its author is told, but it isn't read
+	void anImageThatsTooLargeIsFoundWithoutItsData()
+	{
+		std::string data;
+		QVERIFY(readImage(write("large.qdp", makeTestPE({{RCDATA, PLUGIN_IMAGE_RESOURCE, QByteArray(PLUGIN_IMAGE_MAX_SIZE + 1, 'x')}})), data));
+		QVERIFY(data.empty());
 	}
 };
 

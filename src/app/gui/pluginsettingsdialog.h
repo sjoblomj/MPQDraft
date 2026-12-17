@@ -12,12 +12,14 @@
 #ifndef PLUGINSETTINGSDIALOG_H
 #define PLUGINSETTINGSDIALOG_H
 
+#include <QByteArray>
 #include <QDialog>
 #include <QList>
 #include <functional>
 #include "core/PluginDescription.h"
 #include "core/PluginManager.h"
 
+class QLabel;
 class QWidget;
 
 class PluginSettingsDialog : public QDialog
@@ -33,7 +35,12 @@ public:
     PluginSettingsDialog(const QString &pluginName, const std::vector<PluginSetting> &settings,
                          const PluginManager::SettingValues &values, Validator validator, QWidget *parent = nullptr);
 
-    // A value for every setting, in UTF-8. File settings are full paths.
+    // Shows the plugin's image above the settings, smaller if it's large, or
+    // why it can't be shown. It's from the plugin, so it may be anything.
+    void showImage(const QByteArray &png);
+
+    // A value for every setting, in UTF-8, also for those that are greyed, so
+    // they're kept. File settings are full paths.
     PluginManager::SettingValues values() const;
 
     // How a setting's value is shown to the user, such as "Yes" or a choice's label
@@ -43,8 +50,13 @@ public slots:
     void accept() override;
 
 private:
+    // Greys the settings that can't be used with the values of those they depend on
+    void updateEnabled();
+
     std::vector<PluginSetting> settings;
     QList<QWidget *> editors;  // One for each setting, in order
+    QList<QLabel *> labels;    // Likewise
+    QList<QWidget *> rows;     // Likewise: the editor, or what it's in with its Browse button
     Validator validator;
 };
 

@@ -790,6 +790,10 @@
         <source>Settings Not Valid</source>
         <translation>Ogiltiga inställningar</translation>
     </message>
+    <message>
+        <source>The plugin&apos;s image can&apos;t be shown. It has to be a PNG of at most %1 x %1 pixels and %2 KB.</source>
+        <translation>Insticksprogrammets bild kan inte visas. Den måste vara en PNG på högst %1 x %1 bildpunkter och %2 KB.</translation>
+    </message>
 </context>
 <context>
     <name>QuickLaunchDialog</name>

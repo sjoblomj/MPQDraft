@@ -14,8 +14,10 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QSettings>
+#include "tests/testpe.h"
 #include "tests/testsettings.h"
 #include <QWizard>
+#include <QLabel>
 #include <QListWidget>
 #include <QDir>
 #include <QFile>
@@ -709,6 +711,44 @@ private slots:
 		});
 		QMetaObject::invokeMethod(w.page, "onConfigureClicked");
 		QCOMPARE(shown, QString("PluginSettingsDialog"));
+	}
+
+	// The image comes from the plugin's DLL, and a greyed setting isn't listed, as it isn't used
+	void aPluginsImageAndOnlyItsEnabledSettingsAreShown()
+	{
+		QTemporaryDir dir;
+		const QString path = QDir::toNativeSeparators(dir.filePath("Banner.dll"));
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(makeTestPE({{10, PLUGIN_DESCRIPTION_RESOURCE, "id=test.banner\nname=Banner\n"
+			"[setting write_log]\ntype=bool\nlabel=Write a log\n"
+			"[setting log_file]\ntype=output\nlabel=Log file\ndefault=a.log\nenabled_if=write_log:yes\n"},
+			{10, PLUGIN_IMAGE_RESOURCE, "not a PNG, which is said in its place"}}));
+		file.close();
+		seedPlugins(AppSettings::Wizard::Patch, {{path, false}});
+		Wizard w(PluginPage::Mode::Patch, "Anything");
+		w.page->initializePage();
+		list(w)->setCurrentItem(list(w)->item(0));
+
+		const auto isListed = [&w](const QString& text) {
+			for (const QLabel* label : w.page->findChildren<QLabel*>()) {
+				if (label->text().contains(text))
+					return true;
+			}
+			return false;
+		};
+		QVERIFY(isListed("Write a log"));
+		QVERIFY(!isListed("a.log"));
+
+		bool hasImage = false;
+		QTimer::singleShot(50, [&hasImage]() {
+			if (QWidget* modal = QApplication::activeModalWidget()) {
+				hasImage = modal->findChild<QLabel*>("pluginImage") != nullptr;
+				modal->close();
+			}
+		});
+		QMetaObject::invokeMethod(w.page, "onConfigureClicked");
+		QVERIFY(hasImage);
 	}
 
 	// The SEMPQ wizard needs a plugin when it has no MPQ

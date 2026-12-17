@@ -22,6 +22,12 @@
 // The name of the resource in a plugin's DLL that holds its description
 #define PLUGIN_DESCRIPTION_RESOURCE "MPQDRAFT_PLUGIN"
 
+// The name of the resource that holds the image shown above its settings
+#define PLUGIN_IMAGE_RESOURCE "MPQDRAFT_PLUGIN_IMAGE"
+
+// The most that image may hold, in bytes
+#define PLUGIN_IMAGE_MAX_SIZE (1024 * 1024)
+
 // The most a description may hold, in bytes
 #define PLUGIN_DESCRIPTION_MAX_SIZE 65536
 
@@ -61,6 +67,8 @@ struct PluginSetting
 	std::string defaultValue;   // "1" or "0" for Bool, which always has one. Empty if none, and always for File.
 	std::vector<PluginSettingChoice> choices;  // For Choice, in order
 	std::vector<std::string> extensions;       // For File and Output, such as "mpq". Empty for any file.
+	std::string enabledBy;      // The Bool or Choice setting this one depends on, or empty
+	std::vector<std::string> enabledValues;    // The values of that one this one can be used with, "1" or "0" for Bool
 	PluginTranslations labels, descriptions;
 };
 
@@ -87,6 +95,15 @@ struct PluginDescription
 bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, PluginDescription &description, CoreMessage &error);
 
 /*
+	IsSettingEnabled
+	Whether the user can give a setting a value: the setting it depends on, if
+	any, has one of the values it names, and is enabled itself. values are by
+	name, with a Bool as "1" and "0" or "yes" and "no", and a setting without
+	one has its default. The settings are those of a description that was read.
+*/
+bool IsSettingEnabled(const std::vector<PluginSetting> &settings, size_t index, const std::map<std::string, std::string> &values);
+
+/*
 	LocalizePluginDescription
 	The description with the texts shown to the user in a language, given as a
 	language tag such as "sv" or "zh-CN", where the plugin has them in it:
@@ -109,5 +126,14 @@ bool IsValidUtf8(const std::string &text);
 	found says whether it has one, and text receives it.
 */
 bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string &text, CoreMessage &error);
+
+/*
+	ReadPluginImage
+	Reads the image resource from a plugin's DLL, without running any of the
+	plugin's code. The path is in the system code page. Returns whether it has
+	one. data receives it as it's in the DLL, which needn't be a valid image,
+	or nothing if it's larger than PLUGIN_IMAGE_MAX_SIZE.
+*/
+bool ReadPluginImage(const std::string &path, std::string &data);
 
 #endif // PLUGINDESCRIPTION_H

@@ -790,6 +790,10 @@
         <source>Settings Not Valid</source>
         <translation>잘못된 설정</translation>
     </message>
+    <message>
+        <source>The plugin&apos;s image can&apos;t be shown. It has to be a PNG of at most %1 x %1 pixels and %2 KB.</source>
+        <translation>플러그인의 이미지를 표시할 수 없습니다. 최대 %1 x %1 픽셀, %2KB의 PNG여야 합니다.</translation>
+    </message>
 </context>
 <context>
     <name>QuickLaunchDialog</name>

@@ -247,6 +247,43 @@ private slots:
 		selection.setSettingValues(path, {{"player", "Raynor"}});
 		QCOMPARE(selection.settingValues(path).at("player"), std::string("Raynor"));
 	}
+
+	// A setting that's greyed is as if the user hadn't given it, however it was left
+	void aDisabledSettingIsNeitherCheckedNorUsed()
+	{
+		const QByteArray settings =
+			"[setting log]\ntype=bool\nlabel=Log\n"
+			"[setting player]\ntype=text\nlabel=Player\nrequired=yes\nenabled_if=log:yes\n"
+			"[setting colour]\ntype=text\nlabel=Colour\ndefault=red\nenabled_if=log:yes\n"
+			"[setting mod_file]\ntype=file\nlabel=Mod file\nenabled_if=log:yes\n"
+			"[setting log_file]\ntype=output\nlabel=Log file\ndefault=logs/a.log\nenabled_if=log:yes\n";
+		const QString path = createPlugin("set.qdp", settings);
+		PluginManager::SettingValues given = {{"log", "no"}, {"colour", "blue"}, {"mod_file", "missing.mpq"}, {"log_file", "b.log"}};
+
+		PluginManager manager;
+		CoreMessage error;
+		QVERIFY2(manager.addPlugin(path.toStdString(), error), error.text().c_str());
+		std::vector<std::pair<std::string, std::string>> values;
+		std::vector<PluginManager::ReadinessMessage> messages;
+		QVERIFY(manager.resolveSettings(path.toStdString(), given, values, messages));
+		const std::vector<std::pair<std::string, std::string>> expected =
+			{{"log", "0"}, {"player", ""}, {"colour", "red"}, {"mod_file", ""}, {"log_file", ""}};
+		QCOMPARE(values, expected);
+
+		// The player and the file are then missing
+		given["log"] = "yes";
+		QVERIFY(!manager.resolveSettings(path.toStdString(), given, values, messages));
+		QCOMPARE((int)messages.size(), 2);
+	}
+
+	void aPluginsImageIsFoundByItsPath()
+	{
+		PluginSelection selection;
+		std::string data;
+		QVERIFY(!selection.image(createPlugin("without.qdp"), data));
+		QVERIFY(selection.image(createFile("with.qdp", makeTestPE({{10, PLUGIN_IMAGE_RESOURCE, "png"}})), data));
+		QCOMPARE(data, std::string("png"));
+	}
 };
 
 QTEST_GUILESS_MAIN(PluginSelectionTests)

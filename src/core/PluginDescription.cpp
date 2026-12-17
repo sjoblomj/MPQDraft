@@ -14,6 +14,7 @@
 #include <stdio.h>
 
 #include "core/System.h"
+#include <algorithm>
 #include "core/LaunchErrors.h"
 #include "core/TextEncoding.h"
 
@@ -265,7 +266,7 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 			(*lpTranslations)[language] = value;
 		return true;
 	}
-	if (!bChoice && key != "type" && key != "label" && key != "description" && key != "required" && key != "default" && key != "extensions")
+	if (!bChoice && key != "type" && key != "label" && key != "description" && key != "required" && key != "default" && key != "extensions" && key != "enabled_if")
 		return true;
 
 	if (!seen.insert(key).second)
@@ -306,6 +307,18 @@ static bool parseSettingField(PluginSetting &setting, std::set<std::string> &see
 		if (!splitExtensions(value, setting.extensions))
 		{
 			error = CoreMessage::plain(where + " has an extension that isn't only English letters and digits, without a '.'.");
+			return false;
+		}
+	}
+	else if (key == "enabled_if")
+	{
+		// What the values may be is checked once every setting has been read, as the other may come later
+		const size_t colon = value.find(':');
+		if (colon != std::string::npos)
+			setting.enabledBy = trim(value.substr(0, colon));
+		if (setting.enabledBy.empty() || !splitGames(value.substr(colon + 1), setting.enabledValues))
+		{
+			error = CoreMessage::plain(where + " gives 'enabled_if' as '" + value + "', rather than a setting, a ':', and its values separated by commas.");
 			return false;
 		}
 	}
@@ -412,6 +425,92 @@ static bool checkSetting(PluginSetting &setting, const std::set<std::string> &se
 	case PluginSetting::Text:
 	case PluginSetting::Output:
 		break;
+	}
+	return true;
+}
+
+static const PluginSetting *findSetting(const std::vector<PluginSetting> &settings, const std::string &name)
+{
+	for (size_t i = 0; i < settings.size(); i++)
+	{
+		if (settings[i].name == name)
+			return &settings[i];
+	}
+	return NULL;
+}
+
+// Checks what the settings depend on, once all have been read, and writes yes and no as plugins are given them
+static bool checkDependencies(std::vector<PluginSetting> &settings, CoreMessage &error)
+{
+	for (size_t i = 0; i < settings.size(); i++)
+	{
+		PluginSetting &setting = settings[i];
+		if (setting.enabledBy.empty())
+			continue;
+		const std::string where = "The plugin's setting '" + setting.name + "'";
+		const PluginSetting *lpOther = findSetting(settings, setting.enabledBy);
+		if (!lpOther)
+		{
+			error = CoreMessage::plain(where + " depends on the setting '" + setting.enabledBy + "', which the plugin hasn't got.");
+			return false;
+		}
+		if (lpOther->type != PluginSetting::Bool && lpOther->type != PluginSetting::Choice)
+		{
+			error = CoreMessage::plain(where + " depends on the setting '" + setting.enabledBy + "', which is neither yes or no nor a choice.");
+			return false;
+		}
+		for (size_t j = 0; j < setting.enabledValues.size(); j++)
+		{
+			std::string &value = setting.enabledValues[j];
+			bool bFound = false;
+			if (lpOther->type == PluginSetting::Bool)
+			{
+				bool bYes = value == "1";
+				bFound = value == "1" || value == "0" || parseYesNo(value, bYes);
+				if (bFound)
+					value = bYes ? "1" : "0";
+			}
+			for (size_t k = 0; k < lpOther->choices.size(); k++)
+				bFound = bFound || lpOther->choices[k].value == value;
+			if (!bFound)
+			{
+				error = CoreMessage::plain(where + " depends on the setting '" + setting.enabledBy + "' being '" + value + "', which it can't be.");
+				return false;
+			}
+		}
+	}
+
+	// Following what each depends on ends within as many steps as there are settings, unless they go in a circle
+	for (size_t i = 0; i < settings.size(); i++)
+	{
+		const PluginSetting *lpSetting = &settings[i];
+		for (size_t nSteps = 0; !lpSetting->enabledBy.empty(); nSteps++)
+		{
+			if (nSteps == settings.size())
+			{
+				error = CoreMessage::plain("The plugin's setting '" + settings[i].name + "' depends on itself, or on settings that depend on each other.");
+				return false;
+			}
+			lpSetting = findSetting(settings, lpSetting->enabledBy);
+		}
+	}
+	return true;
+}
+
+bool IsSettingEnabled(const std::vector<PluginSetting> &settings, size_t index, const std::map<std::string, std::string> &values)
+{
+	const PluginSetting *lpSetting = &settings[index];
+	while (!lpSetting->enabledBy.empty())
+	{
+		const PluginSetting *lpOther = findSetting(settings, lpSetting->enabledBy);
+		const std::map<std::string, std::string>::const_iterator given = values.find(lpOther->name);
+		std::string value = given == values.end() ? lpOther->defaultValue : given->second;
+		bool bYes = false;
+		if (lpOther->type == PluginSetting::Bool && parseYesNo(value, bYes))
+			value = bYes ? "1" : "0";
+		if (std::find(lpSetting->enabledValues.begin(), lpSetting->enabledValues.end(), value) == lpSetting->enabledValues.end())
+			return false;
+		lpSetting = lpOther;
 	}
 	return true;
 }
@@ -594,6 +693,8 @@ bool ParsePluginDescription(const std::string &text, uint32_t mpqdraftVersion, P
 
 	if (section == SETTING && !checkSetting(description.settings.back(), seenInSetting, choiceLabels, error))
 		return false;
+	if (!checkDependencies(description.settings, error))
+		return false;
 
 	if (description.id.empty())
 	{
@@ -635,4 +736,15 @@ bool ReadPluginDescriptionText(const std::string &path, bool &found, std::string
 	error = CoreMessage::plain(systemError ? ansiToUtf8(describeSystemError(systemError, systemErrorText(systemError, path)))
 		: "The plugin's description is larger than " + std::to_string(PLUGIN_DESCRIPTION_MAX_SIZE) + " bytes.");
 	return false;
+}
+
+bool ReadPluginImage(const std::string &path, std::string &data)
+{
+	bool bFound = false;
+	unsigned long systemError = 0;
+	data.clear();
+	if (readLibraryResource(path, PLUGIN_IMAGE_RESOURCE, 10, PLUGIN_IMAGE_MAX_SIZE, bFound, data, systemError))  // RT_RCDATA
+		return bFound;
+	data.clear();
+	return systemError == 0;  // Too large
 }

@@ -7,6 +7,7 @@
 */
 
 #include "app/gui/pluginsettingsdialog.h"
+#include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -15,11 +16,17 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QPushButton>
 #include <QVBoxLayout>
+
+// The largest image a plugin may have, in pixels, and the largest it's shown
+static const int MAX_IMAGE_SIDE = 2048;
+static const QSize MAX_SHOWN_IMAGE(600, 200);
 
 PluginSettingsDialog::PluginSettingsDialog(const QString &pluginName, const std::vector<PluginSetting> &settings,
                                            const PluginManager::SettingValues &values, Validator validator, QWidget *parent)
@@ -80,6 +87,7 @@ PluginSettingsDialog::PluginSettingsDialog(const QString &pluginName, const std:
         case PluginSetting::Bool: {
             QCheckBox *check = new QCheckBox(this);
             check->setChecked(value == "1");
+            connect(check, &QCheckBox::toggled, this, &PluginSettingsDialog::updateEnabled);
             editor = check;
             break;
         }
@@ -94,6 +102,7 @@ PluginSettingsDialog::PluginSettingsDialog(const QString &pluginName, const std:
             }
             const int index = combo->findData(value);
             combo->setCurrentIndex(index >= 0 ? index : 0);
+            connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PluginSettingsDialog::updateEnabled);
             editor = combo;
             break;
         }
@@ -112,12 +121,59 @@ PluginSettingsDialog::PluginSettingsDialog(const QString &pluginName, const std:
             form->addRow(QString(), helpLabel);
         }
         editors.append(editor);
+        labels.append(labelWidget);
+        rows.append(row ? row : editor);
     }
+    updateEnabled();
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &PluginSettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &PluginSettingsDialog::reject);
     layout->addWidget(buttons);
+}
+
+void PluginSettingsDialog::updateEnabled()
+{
+    const PluginManager::SettingValues current = values();
+    for (int i = 0; i < rows.size(); i++) {
+        const bool enabled = IsSettingEnabled(settings, i, current);
+        labels[i]->setEnabled(enabled);
+        rows[i]->setEnabled(enabled);
+    }
+}
+
+void PluginSettingsDialog::showImage(const QByteArray &png)
+{
+    QLabel *label = new QLabel(this);
+    label->setObjectName("pluginImage");
+    label->setAlignment(Qt::AlignCenter);
+
+    QBuffer buffer;
+    buffer.setData(png);
+    buffer.open(QIODevice::ReadOnly);
+    QImageReader reader(&buffer, "png");
+    reader.setAutoDetectImageFormat(false);
+    // Its size is known before it's read, so a small file can't take up much memory
+    const QSize size = reader.size();
+    const QImage image = size.isValid() && size.width() <= MAX_IMAGE_SIDE && size.height() <= MAX_IMAGE_SIDE ? reader.read() : QImage();
+    if (image.isNull()) {
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        label->setEnabled(false);
+        label->setText(tr("The plugin's image can't be shown. It has to be a PNG of at most %1 x %1 pixels and %2 KB.")
+                           .arg(MAX_IMAGE_SIDE).arg(PLUGIN_IMAGE_MAX_SIZE / 1024));
+    } else {
+        QSize shown = size;
+        if (size.width() > MAX_SHOWN_IMAGE.width() || size.height() > MAX_SHOWN_IMAGE.height()) {
+            shown = size.scaled(MAX_SHOWN_IMAGE, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+        }
+        // At the screen's own density, so a large image is as sharp as it can be
+        const qreal density = devicePixelRatioF();
+        QPixmap pixmap = QPixmap::fromImage(image.scaled((QSizeF(shown) * density).toSize(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+        pixmap.setDevicePixelRatio(density);
+        label->setPixmap(pixmap);
+    }
+    static_cast<QVBoxLayout *>(layout())->insertWidget(0, label);
 }
 
 PluginManager::SettingValues PluginSettingsDialog::values() const

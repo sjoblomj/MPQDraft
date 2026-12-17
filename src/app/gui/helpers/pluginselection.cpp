@@ -225,6 +225,11 @@ QString PluginSelection::settingsProblem(const QString &path, const PluginManage
     return problems.join("\n");
 }
 
+bool PluginSelection::image(const QString &path, std::string &data) const
+{
+    return ReadPluginImage(pluginKey(path), data);
+}
+
 bool PluginSelection::configure(const QString &path, void *window)
 {
     return manager.configurePlugin(pluginKey(path), window);

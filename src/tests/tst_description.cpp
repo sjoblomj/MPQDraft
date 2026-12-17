@@ -360,6 +360,90 @@ private slots:
 		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=file\nlabel=S\nextensions=*\n"));
 	}
 
+	// --- Settings that depend on others ---------------------------------------
+
+	// A description with a yes or no, a choice, and a text setting with this line
+	static std::string dependingOn(const std::string &enabledIf)
+	{
+		return "id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nenabled_if=" + enabledIf + "\n"
+			"[setting fast]\ntype=bool\nlabel=Fast\n"
+			"[setting quality]\ntype=choice\nlabel=Quality\nchoice.low=Low\nchoice.medium=Medium\nchoice.high=High\n";
+	}
+
+	// The setting it depends on may be declared after it
+	void aSettingCanDependOnAnother()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse(dependingOn("quality: medium, high"), description, error), error.c_str());
+		QCOMPARE(description.settings.at(0).enabledBy, std::string("quality"));
+		QCOMPARE(description.settings.at(0).enabledValues, std::vector<std::string>({"medium", "high"}));
+		QVERIFY(description.settings.at(1).enabledBy.empty());
+
+		// A yes or no is kept as plugins are given it
+		QVERIFY2(parse(dependingOn("fast:yes"), description, error), error.c_str());
+		QCOMPARE(description.settings.at(0).enabledValues, std::vector<std::string>({"1"}));
+		QVERIFY2(parse(dependingOn("fast:0"), description, error), error.c_str());
+		QCOMPARE(description.settings.at(0).enabledValues, std::vector<std::string>({"0"}));
+	}
+
+	void mistakesInWhatASettingDependsOnAreRefused_data()
+	{
+		QTest::addColumn<QString>("enabledIf");
+		QTest::addColumn<QString>("inError");
+		QTest::newRow("empty") << "" << "enabled_if";
+		QTest::newRow("no value") << "fast" << "enabled_if";
+		QTest::newRow("empty value") << "quality:low,,high" << "enabled_if";
+		QTest::newRow("no such setting") << "slow:yes" << "slow";
+		QTest::newRow("not a choice") << "quality:best" << "best";
+		QTest::newRow("not yes or no") << "fast:maybe" << "maybe";
+		QTest::newRow("itself") << "s:yes" << "'s'";
+	}
+
+	void mistakesInWhatASettingDependsOnAreRefused()
+	{
+		QFETCH(QString, enabledIf);
+		QFETCH(QString, inError);
+		const QString error = QString::fromStdString(errorFor(dependingOn(enabledIf.toStdString())));
+		QVERIFY2(error.contains(inError), qPrintable(error));
+	}
+
+	// Only those have values known beforehand
+	void aSettingCanOnlyDependOnAYesOrNoOrAChoice()
+	{
+		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel=S\nenabled_if=t:x\n[setting t]\ntype=text\nlabel=T\n"));
+	}
+
+	void settingsThatDependOnEachOtherAreRefused()
+	{
+		const std::string a = "[setting a]\ntype=bool\nlabel=A\nenabled_if=b:yes\n", c = "[setting c]\ntype=bool\nlabel=C\nenabled_if=a:yes\n";
+		QVERIFY(parses("id=a\nname=Example\n" + a + "[setting b]\ntype=bool\nlabel=B\n" + c));
+		QVERIFY(QString::fromStdString(errorFor("id=a\nname=Example\n" + a + "[setting b]\ntype=bool\nlabel=B\nenabled_if=c:yes\n" + c)).contains("each other"));
+	}
+
+	void aSettingIsEnabledByTheValueOfTheOther()
+	{
+		PluginDescription description;
+		std::string error;
+		QVERIFY2(parse("id=a\nname=Example\n"
+			"[setting log]\ntype=bool\nlabel=Log\ndefault=yes\n"
+			"[setting format]\ntype=choice\nlabel=Format\nchoice.plain=Plain\nchoice.own=My own\ndefault=own\nenabled_if=log:yes\n"
+			"[setting pattern]\ntype=text\nlabel=Pattern\nenabled_if=format:own\n", description, error), error.c_str());
+		const std::vector<PluginSetting> &settings = description.settings;
+
+		// By the defaults, where there's no value
+		QVERIFY(IsSettingEnabled(settings, 0, {}));
+		QVERIFY(IsSettingEnabled(settings, 1, {}));
+		QVERIFY(IsSettingEnabled(settings, 2, {}));
+		QVERIFY(!IsSettingEnabled(settings, 2, {{"format", "plain"}}));
+		// As the command line gives them, or as plugins get them
+		QVERIFY(!IsSettingEnabled(settings, 1, {{"log", "no"}}));
+		QVERIFY(!IsSettingEnabled(settings, 1, {{"log", "0"}}));
+		QVERIFY(IsSettingEnabled(settings, 1, {{"log", "yes"}}));
+		// Nor is one that depends on one that isn't
+		QVERIFY(!IsSettingEnabled(settings, 2, {{"log", "0"}, {"format", "own"}}));
+	}
+
 	void aLineWithoutAnEqualsSignInASettingIsRefused()
 	{
 		QVERIFY(!parses("id=a\nname=Example\n[setting s]\ntype=text\nlabel S\n"));

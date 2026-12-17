@@ -260,7 +260,9 @@ public:
     /*	resolveSettings
         The values a plugin's settings will have, in the order the plugin
         declares them: those given, with yes and no as "1" and "0", and the
-        defaults of the rest, as MPQDRAFTSETTING2 describes. Adds an error to
+        defaults of the rest, as MPQDRAFTSETTING2 describes. A setting that
+        isn't enabled (see IsSettingEnabled) isn't checked, and gets its
+        default, or no file, whatever was given. Adds an error to
         messages for each problem: a value that isn't valid, a required
         setting without one, or a setting the plugin doesn't have. Returns
         true if there were none. Old-style plugins have no settings. */

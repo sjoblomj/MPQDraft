@@ -10,8 +10,16 @@
 // settings, without showing it.
 
 #include <QtTest>
+#include <QBuffer>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
 #include <QApplication>
+#include <QImage>
+#include <QLabel>
+#include <QLayout>
+#include <QLineEdit>
+#include <QPushButton>
 #include "app/gui/pluginsettingsdialog.h"
 
 class SettingsDialogTests : public QObject
@@ -74,6 +82,112 @@ private slots:
 		QCOMPARE(QString::fromStdString(dialog.values().at("log")), QString("a.log"));
 		PluginSettingsDialog given("A", settings(), {{"log", " logs\\b.log "}}, nullptr);
 		QCOMPARE(QString::fromStdString(given.values().at("log")), QString("logs\\b.log"));
+	}
+
+	static std::vector<PluginSetting> dependentSettings()
+	{
+		PluginDescription description;
+		CoreMessage error;
+		if (!ParsePluginDescription("id=a\nname=A\n"
+			"[setting log]\ntype=bool\nlabel=Log\n"
+			"[setting format]\ntype=choice\nlabel=Format\nchoice.plain=Plain\nchoice.own=My own\ndefault=plain\nenabled_if=log:yes\n"
+			"[setting pattern]\ntype=text\nlabel=Pattern\nenabled_if=format:own\n"
+			"[setting log_file]\ntype=output\nlabel=Log file\nenabled_if=log:yes\n", 99999999, description, error))
+			qFatal("%s", error.text().c_str());
+		return description.settings;
+	}
+
+	void aSettingIsGreyedWhileTheOneItDependsOnSaysSo()
+	{
+		PluginSettingsDialog dialog("A", dependentSettings(), {{"pattern", "%f"}}, nullptr);
+		QCheckBox *log = dialog.findChild<QCheckBox *>();
+		QComboBox *format = dialog.findChild<QComboBox *>();
+		QLineEdit *pattern = dialog.findChildren<QLineEdit *>().at(0);
+		QLineEdit *logFile = dialog.findChildren<QLineEdit *>().at(1);
+		QPushButton *browse = nullptr;
+		QLabel *formatLabel = nullptr;
+		for (QPushButton *button : dialog.findChildren<QPushButton *>())
+			browse = button->text() == "Browse..." ? button : browse;
+		for (QLabel *label : dialog.findChildren<QLabel *>())
+			formatLabel = label->text() == "Format" ? label : formatLabel;
+		QVERIFY(browse && formatLabel);
+
+		QVERIFY(log->isEnabled());
+		QVERIFY(!format->isEnabled() && !formatLabel->isEnabled() && !pattern->isEnabled() && !logFile->isEnabled() && !browse->isEnabled());
+
+		log->setChecked(true);
+		QVERIFY(format->isEnabled() && formatLabel->isEnabled() && logFile->isEnabled() && browse->isEnabled());
+		QVERIFY(!pattern->isEnabled());
+
+		format->setCurrentIndex(1);
+		QVERIFY(pattern->isEnabled());
+
+		// A setting that's greyed greys those that depend on it, and all keep their values
+		log->setChecked(false);
+		QVERIFY(!format->isEnabled() && !pattern->isEnabled());
+		QCOMPARE(dialog.values().at("format"), std::string("own"));
+		QCOMPARE(dialog.values().at("pattern"), std::string("%f"));
+	}
+
+	static QByteArray png(int width, int height)
+	{
+		QImage image(width, height, QImage::Format_RGB32);
+		image.fill(Qt::red);
+		QByteArray data;
+		QBuffer buffer(&data);
+		buffer.open(QIODevice::WriteOnly);
+		image.save(&buffer, "PNG");
+		return data;
+	}
+
+	// The size the dialog shows it at, on a screen of any density
+	static QSize shownSize(const QByteArray &data)
+	{
+		PluginSettingsDialog dialog("A", settings(), {}, nullptr);
+		dialog.showImage(data);
+		const QLabel *label = dialog.findChild<QLabel *>("pluginImage");
+		if (!label)
+			return QSize();
+		const QPixmap pixmap = label->pixmap(Qt::ReturnByValue);
+		return (QSizeF(pixmap.size()) / pixmap.devicePixelRatio()).toSize();
+	}
+
+	void aPluginsImageIsShownAboveItsSettings()
+	{
+		PluginSettingsDialog dialog("A", settings(), {}, nullptr);
+		QVERIFY(!dialog.findChild<QLabel *>("pluginImage"));
+		dialog.showImage(png(300, 100));
+		QVERIFY(dialog.findChild<QLabel *>("pluginImage"));
+		QCOMPARE(dialog.layout()->itemAt(0)->widget(), (QWidget *)dialog.findChild<QLabel *>("pluginImage"));
+	}
+
+	// Never enlarged, but made to fit, in its own shape
+	void aLargeImageIsMadeToFit()
+	{
+		QCOMPARE(shownSize(png(300, 100)), QSize(300, 100));
+		QCOMPARE(shownSize(png(1200, 200)), QSize(600, 100));
+		QCOMPARE(shownSize(png(400, 400)), QSize(200, 200));
+		QCOMPARE(shownSize(png(2048, 1)), QSize(600, 1));
+	}
+
+	// So the plugin's author sees it, while its settings can still be used
+	void anImageThatCantBeShownIsSaidToBe_data()
+	{
+		QTest::addColumn<QByteArray>("data");
+		QTest::newRow("nothing") << QByteArray();
+		QTest::newRow("not an image") << QByteArray("GIF89a");
+		QTest::newRow("another format") << QByteArray("P3 1 1 255 255 0 0\n");
+		QTest::newRow("too wide") << png(2049, 1);
+	}
+
+	void anImageThatCantBeShownIsSaidToBe()
+	{
+		QFETCH(QByteArray, data);
+		PluginSettingsDialog dialog("A", settings(), {}, nullptr);
+		dialog.showImage(data);
+		const QLabel *label = dialog.findChild<QLabel *>("pluginImage");
+		QVERIFY(label && label->pixmap(Qt::ReturnByValue).isNull());
+		QVERIFY2(label->text().contains("PNG") && label->text().contains("2048"), qPrintable(label->text()));
 	}
 
 	void valuesAreShownAsTheUserKnowsThem()

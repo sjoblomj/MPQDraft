@@ -814,6 +814,26 @@ MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlu
 	choice.<name>: For choice settings, which need at least one. The label
 	of a choice, shown to the user, in the order given. The name is what
 	the plugin is given, and follows the rules of setting names.
+	enabled_if: Optional, as "<name>:<value>" or "<name>:<value>,<value>...".
+	The setting can only be given a value while another of the plugin's
+	settings, a bool or a choice, has one of these values: "yes" or "no",
+	or names of its choices. Otherwise it's greyed:
+		[setting write_log]
+		type=bool
+		label=Write a log
+
+		[setting log_file]
+		type=output
+		label=Log file
+		required=yes
+		enabled_if=write_log:yes
+	While it's greyed, so are the settings that depend on it, whatever its
+	value. The value of a greyed setting is remembered, but isn't checked
+	or used, and the setting isn't required: the plugin is given its
+	default, if it's text, a bool or a choice, and "" if it's a file or
+	output, which then isn't packed into SEMPQs or looked for. The other
+	setting may be declared before or after this one, but they can't
+	depend on each other.
 	label.<language>, description.<language>, choice.<name>.<language>:
 	Optional. Those texts in another language; see TRANSLATED DESCRIPTIONS.
 	The plugin is given the same names and values in every language.
@@ -822,6 +842,22 @@ MPQDRAFT_EXTERN_C BOOL WINAPI GetMPQDraftPlugin(IMPQDraftPlugin **lppMPQDraftPlu
 	later versions can add more. A plugin using a type that a version of
 	MPQDraft doesn't know is refused by it, so a plugin using a type added
 	later should say so with "mpqdraft".
+
+	- PLUGIN IMAGE -
+	A plugin can have an image, such as a banner with its name, which
+	MPQDraft shows above its settings. It's a PNG, in another resource of
+	type RCDATA in the plugin's DLL, named MPQDRAFT_PLUGIN_IMAGE:
+
+		MPQDRAFT_PLUGIN_IMAGE RCDATA "banner.png"
+
+	It may be at most 2048 pixels wide and high, and 1 MB. One of more than
+	600 x 200 pixels is made smaller to fit that, in the same proportions,
+	and a smaller one is shown as it is. On screens with a higher density,
+	a larger one is sharper. MPQDraft's windows may be light or dark, so
+	see that it can be seen on both if it's transparent. An image that
+	can't be shown doesn't keep the plugin from being used: MPQDraft says
+	so in its place. A plugin without settings has nowhere to show one. It's
+	part of the DLL, so it's in SEMPQs too, and makes them larger.
 */
 
 // The lowest module ID a new-style plugin's own modules can't have
@@ -1196,7 +1232,9 @@ struct MPQDRAFTPLUGININFO2
 	  - output: The file's full path, in the game's folder unless one was
 	    given, or "" if none was chosen. In CheckReady when a SEMPQ is
 	    made, it's as given, as the game's folder is the players'.
-	A required setting is never "". MPQDraft checks the values before the
+	A required setting is never "", unless it's greyed by another (see
+	"enabled_if" there), as a greyed setting has its default, or "" for a
+	file or output. MPQDraft checks the values before the
 	plugin is told them: that files exist and have one of the extensions
 	given, and that choices are among those given.
 */

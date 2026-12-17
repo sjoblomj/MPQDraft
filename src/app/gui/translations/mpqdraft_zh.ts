@@ -790,6 +790,10 @@
         <source>Settings Not Valid</source>
         <translation>设置无效</translation>
     </message>
+    <message>
+        <source>The plugin&apos;s image can&apos;t be shown. It has to be a PNG of at most %1 x %1 pixels and %2 KB.</source>
+        <translation>无法显示插件的图像。它必须是不超过 %1 x %1 像素且不超过 %2 KB 的 PNG。</translation>
+    </message>
 </context>
 <context>
     <name>QuickLaunchDialog</name>
