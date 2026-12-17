@@ -56,7 +56,8 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 #### Patching games
 - Diablo II and Warcraft III can be patched again from the patch wizard, and now also from the command line. MPQDraft patched their launchers instead of the games, so mods gave an error and plugins had no effect. SEMPQs weren't affected.
-- Diablo, Hellfire and Lords of Magic SE are patched again when started from the patch wizard, as in 2009. The wizard waited for the game to restart itself, so nothing was patched if it didn't.
+- Diablo and Hellfire are patched again when started from the patch wizard, as in 2009. The wizard waited for the game to restart itself, so nothing was patched if it didn't.
+- Mods now work in Lords of Magic SE, from the patch wizard, the command line and SEMPQs. The game starts itself again through another program, which MPQDraft couldn't follow, so it ran without the mod. SEMPQs made for it earlier have to be made again.
 - Mods now load in StarCraft 1.05 and Brood War 1.05 to 1.07, which refused MPQDraft's way of opening MPQs. The game used to close with "the patch MPQs could not be loaded".
 - Builds of the games whose Storm library has another name, such as some beta versions, now work fully with mods and plugins.
 - A game that loads Storm only once it's running can now be patched. It used to be closed straight away, as if it didn't use MPQs. A game that really doesn't use them now runs as normal, and MPQDraft says so when it has ended.

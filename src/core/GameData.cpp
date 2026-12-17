@@ -184,7 +184,10 @@ static std::vector<SupportedGame> buildSupportedGames() {
         comp.componentName = "Lords of Magic SE";
         comp.fileName = "LOMSE.exe";
         comp.targetFileName = "LOMSE.exe";
-        comp.shuntCount = 1;
+        comp.shuntCount = 0;
+        // Without these, it starts DPStub.exe, which starts it again with them,
+        // and ends. Both use ShellExecuteEx, which MPQDraft can't follow.
+        comp.parameters = "/*";
         comp.iconName = "sierra/lomse";
         comp.extendedRedir = true;
         comp.flags = 0;
@@ -227,6 +230,26 @@ std::vector<std::string> gamesForProgram(const std::string& path) {
         }
     }
     return found;
+}
+
+std::string parametersForProgram(const std::string& path, const std::string& given) {
+    const std::string fileName = fileNameOf(path, 0);
+    for (const SupportedGame& game : getSupportedGames()) {
+        for (const GameComponent& component : game.components) {
+            if (component.parameters.empty() || !equalsIgnoringCase(component.fileName.c_str(), fileName.c_str(), 0)) {
+                continue;
+            }
+            if (given.empty()) {
+                return component.parameters;
+            }
+            const size_t start = given.find_first_not_of(' ');
+            if (start != std::string::npos && given.compare(start, component.parameters.size(), component.parameters) == 0) {
+                return given;
+            }
+            return component.parameters + " " + given;
+        }
+    }
+    return given;
 }
 
 bool findComponentByAlias(const std::string& alias, const SupportedGame*& game, const GameComponent*& component) {

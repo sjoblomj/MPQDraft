@@ -12,6 +12,7 @@ struct GameComponent {
     std::string iconName;           // Such as "blizzard/Starcraft", which the GUI has (see gamedata_qt.h)
     bool extendedRedir;             // MPQD_EXTENDED_REDIR
     unsigned int flags;
+    std::string parameters;         // What it always has to be started with, before the user's own, or empty
     std::vector<std::string> aliases;
 };
 
@@ -48,5 +49,10 @@ std::string gameForProgram(const std::string& path);
 // Every game a program may be, by its file name, each by its first alias, such
 // as "warcraft3" and "frozenthrone" for War3.exe. Empty if it's no game's.
 std::vector<std::string> gamesForProgram(const std::string& path);
+
+// What to start a program with: the given parameters, after those its game
+// always needs (see GameComponent::parameters), unless they start with them
+// already. The program is known by its file name.
+std::string parametersForProgram(const std::string& path, const std::string& given);
 
 #endif // GAMEDATA_H

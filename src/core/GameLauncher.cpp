@@ -8,6 +8,7 @@
 
 #include "core/GameLauncher.h"
 #include "common/FunctionCast.h"
+#include "core/GameData.h"
 #include "core/PatchLimits.h"
 #include "core/LaunchErrors.h"
 #include "core/PluginLoader.h"
@@ -159,11 +160,14 @@ bool GameLauncher::start()
 	if (m_launch.collectReports)
 		m_reportFile = createGameReportFile();
 
+	// Here, so that it's the same however the game was chosen, and for one remembered earlier
+	const std::string parameters = parametersForProgram(m_launch.programPath.str(), m_launch.parameters);
+
 	MPQDRAFTPATCHREQUEST request;
 	memset(&request, 0, sizeof(request));
 	request.cbSize = sizeof(request);
 	request.lpszProgramPath = m_launch.programPath.c_str();
-	request.lpszParameters = m_launch.parameters.c_str();
+	request.lpszParameters = parameters.c_str();
 	request.lpszStartFolder = m_launch.startFolder.empty() ? NULL : m_launch.startFolder.c_str();
 	request.lpszTargetPath = m_launch.targetPath.empty() ? NULL : m_launch.targetPath.c_str();
 	request.dwFlags = m_launch.flags;

@@ -67,6 +67,38 @@ private slots:
 		QVERIFY(!gameOf(&copy));
 		QVERIFY(!gameOf(nullptr));
 	}
+
+	// Lords of Magic SE is started again by another program, which MPQDraft
+	// can't follow, unless its parameters start with these
+	void aGamesOwnParametersComeBeforeTheUsers()
+	{
+		QCOMPARE(parametersForProgram("C:\\Sierra\\lomse.exe", ""), std::string("/*"));
+		QCOMPARE(parametersForProgram("LOMSE.EXE", "-x \"a b\""), std::string("/* -x \"a b\""));
+	}
+
+	// As someone who knew of them has given
+	void aGamesOwnParametersArentGivenTwice()
+	{
+		QCOMPARE(parametersForProgram("LOMSE.exe", "/*"), std::string("/*"));
+		QCOMPARE(parametersForProgram("LOMSE.exe", "/* -x"), std::string("/* -x"));
+		QCOMPARE(parametersForProgram("LOMSE.exe", "  /* -x"), std::string("  /* -x"));
+	}
+
+	void otherProgramsGetTheirParametersAsTheyAre()
+	{
+		QCOMPARE(parametersForProgram("C:\\LOMSE\\StarCraft.exe", "-x"), std::string("-x"));
+		QCOMPARE(parametersForProgram("Other.exe", ""), std::string());
+		QCOMPARE(parametersForProgram("", "-x"), std::string("-x"));
+	}
+
+	// With its own parameters it doesn't start itself again, so it's the first one that's patched
+	void lordsOfMagicIsntShunted()
+	{
+		const SupportedGame* game = nullptr;
+		const GameComponent* component = nullptr;
+		QVERIFY(findComponentByAlias("lomse", game, component));
+		QCOMPARE(component->shuntCount, 0);
+	}
 };
 
 QTEST_GUILESS_MAIN(GameDataTests)

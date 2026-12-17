@@ -35,7 +35,7 @@ struct GameLaunch
 	bool deletePatcherDLL = false;
 
 	AnsiPath programPath;		// The program to start
-	std::string parameters;		// What it's started with after its own path
+	std::string parameters;		// What it's started with after its own path, and after what its game always needs
 	AnsiPath startFolder;		// The folder it's started in, or empty for its own
 	// The program the MPQs and plugins are for, which the one started may start
 	// in turn, or empty for the same

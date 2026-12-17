@@ -67,6 +67,7 @@
 //   readatexit:<name>  Has ExitCloser.dll read a file from whichever archive
 //                    Storm chooses while it's unloaded, after MPQDraft's DLL,
 //                    when the game exits, and report "exitread.<name>"
+//   commandline      Reports "commandline=<the whole command line>"
 //   startupinfo      Reports "startupinfo=<flags>", the STARTUPINFO flags the
 //                    game was started with
 //   exit             Reports "exiting=1", then ends the game with ExitProcess,
@@ -414,6 +415,8 @@ int main(int argc, char** argv)
 			int* volatile lpNoAccess = (int*)VirtualAlloc(NULL, 4096, MEM_COMMIT, PAGE_NOACCESS);
 			*lpNoAccess = 1;
 		}
+		else if (name == "commandline")
+			report("commandline", GetCommandLineA());
 		else if (name == "cwd")
 		{
 			char szDirectory[MAX_PATH] = "";

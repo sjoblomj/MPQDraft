@@ -117,6 +117,27 @@ private slots:
 		QVERIFY(report.readAll().contains("finished"));
 	}
 
+	// However it was chosen, and in a SEMPQ too, as they're all started here
+	void lordsOfMagicGetsItsOwnParameters()
+	{
+		const QDir games(QString::fromLocal8Bit(besideTests("kernel/full").c_str()));
+		for (const QString& name : games.entryList(QDir::Files))
+			QVERIFY(QFile::copy(games.filePath(name), tempDir->filePath(name == "DummyGame.exe" ? "LOMSE.exe" : name)));
+
+		GameLaunch launch = dummyGame("commandline");
+		launch.programPath = AnsiPath(inTemp("LOMSE.exe"));
+		const QString given = QString::fromLocal8Bit(launch.parameters.c_str());
+		GameLauncher launcher(launch);
+		QVERIFY2(launcher.start(), qPrintable(problemOf(launcher)));
+		launcher.wait();
+		QVERIFY2(launcher.succeeded(), qPrintable(problemOf(launcher)));
+
+		QFile report(QString::fromLocal8Bit(inTemp("report.txt").c_str()));
+		QVERIFY(report.open(QIODevice::ReadOnly));
+		const QString contents = QString::fromLocal8Bit(report.readAll());
+		QVERIFY2(contents.contains("LOMSE.exe\" /* " + given), qPrintable(contents));
+	}
+
 	// As the wizard does, on a thread of its own
 	void waitingCanBeOnAnotherThread()
 	{
