@@ -408,6 +408,7 @@ BOOL GetFunctionPointers()
 	g_storm.SFileOpenArchive = FunctionCast<SFileOpenArchivePtr>(StormFunction(bByName, "SFileOpenArchive", nOpenArchiveOrd));
 	g_storm.SFileCloseArchive = FunctionCast<SFileCloseArchivePtr>(StormFunction(bByName, "SFileCloseArchive", nCloseArchiveOrd));
 
+	g_storm.SFileOpenFile = FunctionCast<SFileOpenFilePtr>(StormFunction(bByName, "SFileOpenFile", nOpenFileOrd));
 	g_storm.SFileOpenFileEx = FunctionCast<SFileOpenFileExPtr>(StormFunction(bByName, "SFileOpenFileEx", nOpenFileExOrd));
 
 	g_storm.SFileGetFileSize = FunctionCast<SFileGetFileSizePtr>(StormFunction(bByName, "SFileGetFileSize", nGetFileSizeOrd));
@@ -423,7 +424,7 @@ BOOL GetFunctionPointers()
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenArchive);
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileCloseArchive);
 
-	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileOpenFileEx);
+	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p, %p", g_storm.SFileOpenFile, g_storm.SFileOpenFileEx);
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p, %p, %p for reading files", g_storm.SFileGetFileSize, g_storm.SFileReadFile, g_storm.SFileCloseFile);
 
 	QDebugWriteEntry("GetFunctionPointers : GetProcAddress returned %p", g_storm.SFileLoadFileEx);

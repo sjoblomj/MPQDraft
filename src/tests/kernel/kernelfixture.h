@@ -515,6 +515,7 @@ protected slots:
 		deleteTestRegistryKeys();
 		qunsetenv("MPQDRAFT_TEST_ABORT");
 		qunsetenv("MPQDRAFT_TEST_STORM_REFUSES_FLAGS");
+		qunsetenv("MPQDRAFT_TEST_STORM_NEEDS_ARCHIVE");
 		qunsetenv("MPQDRAFT_TEST_ON_EXIT");
 		qunsetenv("MPQDRAFT_TEST_INIT_READ");
 		qunsetenv("MPQDRAFT_TEST_INIT_ARCHIVE");

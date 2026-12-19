@@ -57,6 +57,7 @@
 // Storm's functions
 typedef BOOL (WINAPI *SFileOpenArchivePtr)(IN LPCSTR lpFileName, IN DWORD dwPriority, IN DWORD dwFlags, OUT HANDLE *lphMPQ);
 typedef BOOL (WINAPI *SFileCloseArchivePtr)(IN HANDLE hMPQ);
+typedef BOOL (WINAPI *SFileOpenFilePtr)(IN LPCSTR lpFileName, OUT HANDLE *lphFile);
 typedef BOOL (WINAPI *SFileOpenFileExPtr)(IN HANDLE hMPQ, IN LPCSTR lpFileName, IN DWORD dwSearchScope, OUT HANDLE *lphFile);
 typedef DWORD (WINAPI *SFileGetFileSizePtr)(IN HANDLE hFile, OUT OPTIONAL LPDWORD lpFileSizeHigh);
 typedef BOOL (WINAPI *SFileReadFilePtr)(IN HANDLE hFile, OUT LPVOID lpBuffer, IN DWORD nBytes, OUT LPDWORD lpnBytesRead, IN OPTIONAL LPVOID lpOverlapped);
@@ -102,6 +103,9 @@ const DWORD nOpenFileExOrd = 0x10C;
 const DWORD nGetFileSizeOrd = 0x109;
 const DWORD nReadFileOrd = 0x10D;
 const DWORD nCloseFileOrd = 0xFD;
+
+// Only used where Storm needs an MPQ in SFileOpenFileEx, as in Diablo 1.00 and Hellfire, to search them all (see PatchOpenFileEx)
+const DWORD nOpenFileOrd = 0x10B;
 
 // Not in every version of Storm, so only hooked if they're there
 const DWORD nLoadFileExOrd = 0x119;
@@ -227,6 +231,7 @@ struct STORMSTATE
 
 	SFileOpenArchivePtr SFileOpenArchive = NULL;
 	SFileCloseArchivePtr SFileCloseArchive = NULL;
+	SFileOpenFilePtr SFileOpenFile = NULL;
 	SFileOpenFileExPtr SFileOpenFileEx = NULL;
 	SFileGetFileSizePtr SFileGetFileSize = NULL;
 	SFileReadFilePtr SFileReadFile = NULL;

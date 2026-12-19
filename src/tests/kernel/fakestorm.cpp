@@ -118,7 +118,14 @@ BOOL WINAPI SFileCloseArchive(HANDLE hMPQ)
 	return TRUE;
 }
 
-BOOL WINAPI SFileOpenFileEx(HANDLE hMPQ, LPCSTR lpFileName, DWORD, HANDLE* lphFile)
+// The Storms of Diablo 1.00 and Hellfire need an archive here, and only search them all in SFileOpenFile
+static bool needsArchive()
+{
+	const char* lpszNeeds = getenv("MPQDRAFT_TEST_STORM_NEEDS_ARCHIVE");
+	return lpszNeeds && *lpszNeeds;
+}
+
+static BOOL openFile(HANDLE hMPQ, LPCSTR lpFileName, HANDLE* lphFile)
 {
 	const std::string* pContents = findFile(hMPQ, lpFileName);
 	if (!pContents)
@@ -129,6 +136,21 @@ BOOL WINAPI SFileOpenFileEx(HANDLE hMPQ, LPCSTR lpFileName, DWORD, HANDLE* lphFi
 
 	*lphFile = (HANDLE)new FakeFile{*pContents, 0};
 	return TRUE;
+}
+
+BOOL WINAPI SFileOpenFileEx(HANDLE hMPQ, LPCSTR lpFileName, DWORD, HANDLE* lphFile)
+{
+	if (!hMPQ && needsArchive())
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	return openFile(hMPQ, lpFileName, lphFile);
+}
+
+BOOL WINAPI SFileOpenFile(LPCSTR lpFileName, HANDLE* lphFile)
+{
+	return openFile(NULL, lpFileName, lphFile);
 }
 
 DWORD WINAPI SFileGetFileSize(HANDLE hFile, LPDWORD lpFileSizeHigh)

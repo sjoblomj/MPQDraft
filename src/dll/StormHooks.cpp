@@ -283,6 +283,13 @@ BOOL WINAPI PatchOpenFileEx(IN OPTIONAL HANDLE hMPQ, IN LPCSTR lpFileName, IN DW
 
 	BOOL bRetVal = g_storm.SFileOpenFileEx(NULL, lpFileName, dwSearchScope, lphFile);
 
+	// The Storms of Diablo 1.00 and Hellfire need an MPQ here, and refuse NULL with this error. They search every MPQ in SFileOpenFile instead, which has no search scope; Hellfire only ever passes 0.
+	if (!bRetVal && GetLastError() == ERROR_INVALID_PARAMETER && g_storm.SFileOpenFile)
+	{
+		QDebugWriteEntry("PatchOpenFileEx : Storm needs an MPQ; searching them all with SFileOpenFile");
+		bRetVal = g_storm.SFileOpenFile(lpFileName, lphFile);
+	}
+
 	QDebugWriteEntry("PatchOpenFileEx : g_storm.SFileOpenFileEx returned %d, handle %p", bRetVal, OutputIfSet(bRetVal, lphFile));
 
 	return bRetVal;

@@ -207,6 +207,18 @@ private slots:
 		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-mod"));
 	}
 
+	// As Diablo 1.00 and Hellfire do, whose Storms refuse to open a file without an archive
+	void extendedRedirectionWorksWithAStormThatNeedsAnArchive()
+	{
+		qputenv("MPQDRAFT_TEST_STORM_NEEDS_ARCHIVE", "1");
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive(), "readfrom:patch.txt", "readfrom:only-base.txt"},
+			{mod}, {}, MPQD_EXTENDED_REDIR);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("readfrom.patch.txt"), QString("from-mod"));
+		QCOMPARE(run.value("readfrom.only-base.txt"), QString("base-only"));
+	}
+
 	void withoutExtendedRedirectionASpecificArchiveIsRespected()
 	{
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});

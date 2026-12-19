@@ -54,6 +54,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 
 ### Fixed
 - Mods now load in Diablo 1.00, the game as first released, whose Storm library is older than the other games'. The game used to close with "The game does not appear to use MPQs".
+- Hellfire and Diablo 1.00 can now be played with mods when "extended redirection" is on, as it is for them in the list of games. They couldn't read their own save files, so heroes couldn't be loaded.
 
 #### Patching games
 - Diablo II and Warcraft III can be patched again from the patch wizard, and now also from the command line. MPQDraft patched their launchers instead of the games, so mods gave an error and plugins had no effect. SEMPQs weren't affected.

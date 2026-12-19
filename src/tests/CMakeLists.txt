@@ -366,7 +366,7 @@ add_plugin_description(TestPluginHelped testpluginhelped.ini)
 # size of its parameters (which MinGW's linker needs) and the ordinal.
 set(FAKE_STORM_REQUIRED
     "SFileCloseArchive 4 252" "SFileCloseFile 4 253" "SFileGetFileSize 8 265" "SFileOpenArchive 16 266"
-    "SFileOpenFileEx 16 268" "SFileReadFile 20 269"
+    "SFileOpenFile 8 267" "SFileOpenFileEx 16 268" "SFileReadFile 20 269"
 )
 set(FAKE_STORM_OPTIONAL
     "SFileLoadFileEx 28 281" "SFileLoadFileEx2 32 292"
@@ -376,7 +376,7 @@ set(FAKE_STORM_OPTIONAL
 # Diablo's Storm, from before the ordinals above, exports its functions by name
 set(FAKE_STORM_DIABLO
     "SFileCloseArchive 4 63" "SFileCloseFile 4 64" "SFileGetFileSize 8 76" "SFileOpenArchive 16 77"
-    "SFileOpenFileEx 16 79" "SFileReadFile 20 80"
+    "SFileOpenFile 8 78" "SFileOpenFileEx 16 79" "SFileReadFile 20 80"
 )
 
 # The DLL is named <dll_name>.dll, as Storm has other names in some builds of the games.
