@@ -43,6 +43,25 @@ private slots:
 		QCOMPARE(QString::fromStdString(game->gameName), QString("Starcraft"));
 	}
 
+	// The expansions' short aliases end in x
+	void expansionsAndWarcraftIIBNEHaveTheirShortAliases()
+	{
+		const SupportedGame* game = nullptr;
+		const GameComponent* component = nullptr;
+		QVERIFY(findComponentByAlias("d1x", game, component));
+		QCOMPARE(QString::fromStdString(component->aliases[0]), QString("hellfire"));
+		QVERIFY(findComponentByAlias("war3x", game, component));
+		QCOMPARE(QString::fromStdString(component->aliases[0]), QString("frozenthrone"));
+		QVERIFY(findComponentByAlias("wc3x", game, component));
+		QCOMPARE(QString::fromStdString(component->aliases[0]), QString("frozenthrone"));
+		QVERIFY(findComponentByAlias("bne", game, component));
+		QCOMPARE(QString::fromStdString(game->gameName), QString("Warcraft II BNE"));
+
+		QVERIFY(!findComponentByAlias("d1e", game, component));
+		QVERIFY(!findComponentByAlias("war3e", game, component));
+		QVERIFY(!findComponentByAlias("wc3e", game, component));
+	}
+
 	void anUnknownAliasIsntFound()
 	{
 		const SupportedGame* game = nullptr;

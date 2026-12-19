@@ -45,7 +45,7 @@ static std::vector<SupportedGame> buildSupportedGames() {
         comp.iconName = "sierra/hellfire";
         comp.extendedRedir = true;
         comp.flags = 0;
-        comp.aliases = {"hellfire", "d1e"};
+        comp.aliases = {"hellfire", "d1x"};
         game.components.push_back(comp);
 
         games.push_back(game);
@@ -122,7 +122,7 @@ static std::vector<SupportedGame> buildSupportedGames() {
         comp.iconName = "blizzard/War2BNE";
         comp.extendedRedir = true;
         comp.flags = 0;
-        comp.aliases = {"warcraft2", "war2", "war2bne", "wc2", "wc2bne"};
+        comp.aliases = {"warcraft2", "war2", "war2bne", "wc2", "wc2bne", "bne"};
         game.components.push_back(comp);
 
         games.push_back(game);
@@ -155,7 +155,7 @@ static std::vector<SupportedGame> buildSupportedGames() {
         comp2.iconName = "blizzard/War3x";
         comp2.extendedRedir = true;
         comp2.flags = 0;
-        comp2.aliases = {"frozenthrone", "war3tft", "wc3tft", "war3e", "wc3e", "tft"};
+        comp2.aliases = {"frozenthrone", "war3tft", "wc3tft", "war3x", "wc3x", "tft"};
         game.components.push_back(comp2);
 
         GameComponent comp3;
