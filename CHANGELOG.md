@@ -64,6 +64,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - Mods now load in StarCraft 1.05 and Brood War 1.05 to 1.07, which refused MPQDraft's way of opening MPQs. The game used to close with "the patch MPQs could not be loaded".
 - Builds of the games whose Storm library has another name, such as some beta versions, now work fully with mods and plugins.
 - A game that loads Storm only once it's running can now be patched. It used to be closed straight away, as if it didn't use MPQs. A game that really doesn't use them now runs as normal, and MPQDraft says so when it has ended.
+- Diablo II 1.14 can't be patched with MPQs, as it no longer has a Storm library of its own that MPQDraft can use. MPQDraft now says so instead of starting the game, which used to run without the mod.
 - MPQs higher up in the patch wizard's list now take priority over those below them, as the wizard says. Saved lists may need reordering.
 - A mod now also reaches the parts of a game that it loads in less common ways, which used to read the game's own files instead of the mod's.
 - When a game opens an MPQ that's inside one of its own MPQs, it now gets the mod's copy only if extended file redirection is on, as with other files. It used to depend on how the game was built.

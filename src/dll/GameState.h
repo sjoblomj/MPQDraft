@@ -44,6 +44,7 @@
 #include "dll/MPQDraftDLL.h"
 #include "dll/CrashLog.h"
 #include "core/PatchLimits.h"
+#include "core/BuiltInStorm.h"
 #include "core/LaunchErrors.h"
 #include "core/PluginLoader.h"
 #include "core/TextEncoding.h"

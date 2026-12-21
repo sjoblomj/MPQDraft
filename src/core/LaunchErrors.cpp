@@ -48,6 +48,12 @@ std::string describe64BitProgram(const std::string& programPath)
 	return "The program is a 64-bit program, which MPQDraft can't patch. It only works with 32-bit programs.\n\n" + programPath;
 }
 
+std::string describeBuiltInStorm(const std::string& programPath)
+{
+	return "This version of the game can't be patched with MPQs, so it wasn't started. It has Storm, the library that reads MPQs, built into its program, and MPQDraft can only use Storm as a DLL of its own (Storm.dll)."
+		" Diablo II is like this from version 1.14. An earlier version of the game may work.\n\n" + programPath;
+}
+
 std::string describeInjectionError(const std::string& programPath, unsigned long error, const std::string& systemMessage)
 {
 	return "The program was started, but MPQDraft could not get into it to patch it, so it was closed again. Security software may have stopped MPQDraft.\n\n"

@@ -281,6 +281,14 @@ extern "C" PatchResult WINAPI MPQDraftPatchStart(IN const MPQDRAFTPATCHREQUEST *
 		return PatchResult::InvalidRequest;
 	}
 
+	// Such a game would run without the mod. One that merely doesn't show that it uses Storm is started, as it may load it later: see LocateLateStorm.
+	if (request.nMPQs && hasBuiltInStorm(lpszTargetPath))
+	{
+		QDebugWriteEntry("MPQDraftPatchStart : Storm is built into \"%s\"", lpszTargetPath);
+		ReportOwnError(lpszReportFile, describeBuiltInStorm(lpszTargetPath));
+		return PatchResult::Failed;
+	}
+
 	const std::string mpqDraftDir = CallerFolder();
 	OWNPATCHCONTEXT context;
 	if (!CreatePatchContext(request, mpqDraftDir.c_str(), context))

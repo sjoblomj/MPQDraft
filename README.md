@@ -9,11 +9,11 @@ MPQDraft supports two modes:
 
 
 ## Supported games
-There is built in-support for the following games. Other 32-bit games that use MPQs and Storm.dll should theoretically also work.
+There is built in-support for the following games. Other 32-bit games that use MPQs and Storm.dll should theoretically also work. A game with Storm built into its program, instead of a Storm.dll, can't be patched with MPQs, and MPQDraft says so instead of starting it.
 
 - Diablo
 - Diablo: Hellfire
-- Diablo II
+- Diablo II (before version 1.14, which has no Storm.dll)
 - Starcraft
 - Starcraft Campaign Editor (StarEdit)
 - Warcraft II: Battle.net Edition

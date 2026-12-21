@@ -19,6 +19,7 @@
 #include <vector>
 #include "tests/testhelpers.h"
 #include "core/PatchLimits.h"
+#include "core/BuiltInStorm.h"
 #include "core/LaunchErrors.h"
 #include "core/PatcherApi.h"
 #include "core/PatcherFlags.h"
@@ -338,6 +339,39 @@ private slots:
 			std::string("The plugin Some plugin could not be loaded.\n\nThe specified module could not be found. (error 126)"));
 		// Not every step has an error of Windows' to give
 		QCOMPARE(describePluginLoadError("plugin.qdp", "started", 0, ""), std::string("The plugin plugin.qdp could not be started."));
+	}
+
+	void aProgramWithStormBuiltInIsTold_data()
+	{
+		QTest::addColumn<QByteArray>("contents");
+		QTest::addColumn<bool>("builtIn");
+		const QByteArray storm = QByteArray("Blizzard_Storm") + '\0' + ".\\SOURCE\\SFILE.CPP" + '\0';
+		QTest::newRow("built in") << QByteArray("MZ") + storm << true;
+		QTest::newRow("far into a large program") << QByteArray(3000000, '\0') + storm << true;
+		QTest::newRow("uses the DLL") << QByteArray("storm.dll") + '\0' + storm << false;
+		QTest::newRow("uses the DLL of a beta") << storm + "StormBE.dll" << false;
+		// StarEdit has the one, and Warcraft II BNE the other, and both use Storm.dll
+		QTest::newRow("only the window class") << QByteArray("Blizzard_Storm") << false;
+		QTest::newRow("only the source file") << QByteArray(".\\SOURCE\\SFILE.CPP") << false;
+		QTest::newRow("neither") << QByteArray("MZ") << false;
+		QTest::newRow("empty") << QByteArray() << false;
+	}
+
+	void aProgramWithStormBuiltInIsTold()
+	{
+		QFETCH(QByteArray, contents);
+		QFETCH(bool, builtIn);
+		const QString path = createFile("Game.exe");
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		QCOMPARE(file.write(contents), (qint64)contents.size());
+		file.close();
+		QCOMPARE(hasBuiltInStorm(path.toStdString()), builtIn);
+	}
+
+	void aProgramThatCantBeReadIsNotTakenToHaveStormBuiltIn()
+	{
+		QVERIFY(!hasBuiltInStorm(QDir::toNativeSeparators(tempDir->path() + "/missing.exe").toStdString()));
 	}
 
 	// The game ran, but nothing says that anything was patched or what went wrong

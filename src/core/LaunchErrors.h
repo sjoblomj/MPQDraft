@@ -34,6 +34,10 @@ std::string describeStartError(const std::string& programPath, unsigned long err
 // A program that can't be patched because it's a 64-bit one
 std::string describe64BitProgram(const std::string& programPath);
 
+// A program whose MPQs can't be patched because it has Storm built in (see
+// BuiltInStorm.h)
+std::string describeBuiltInStorm(const std::string& programPath);
+
 // A program that was started, but that MPQDraft's patcher couldn't be put in
 std::string describeInjectionError(const std::string& programPath, unsigned long error, const std::string& systemMessage);
 

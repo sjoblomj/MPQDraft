@@ -450,6 +450,40 @@ private slots:
 		QVERIFY2(!ownErrors(run).contains("will now close"), qPrintable(ownErrors(run)));
 	}
 
+	// As Diablo II from 1.14. It's the program to patch that counts, whichever program starts it.
+	QString gameWithStormBuiltIn() const
+	{
+		const QString path = inTemp("BuiltIn.exe");
+		QFile game(path);
+		if (!QFile::copy(besideTests("kernel/nostorm/DummyGame.exe"), path) || !game.open(QIODevice::Append))
+			qFatal("Could not copy the dummy game");
+		game.write("Blizzard_Storm .\\SOURCE\\SFILE.CPP");
+		return path;
+	}
+
+	void aGameWithStormBuiltInIsNotStartedWithPatchMPQs()
+	{
+		programOverride = gameWithStormBuiltIn();
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGameCollecting("nostorm", {}, {mod}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QVERIFY(!run.bPatcherResult);
+		QVERIFY(!run.bFinished);
+		QCOMPARE(run.report.count("plugin.initialized"), 0);
+		QVERIFY2(ownErrors(run).contains("built into its program"), qPrintable(ownErrors(run)));
+		QVERIFY2(ownErrors(run).contains("BuiltIn.exe"), qPrintable(ownErrors(run)));
+	}
+
+	void pluginsAloneWorkInAGameWithStormBuiltIn()
+	{
+		programOverride = gameWithStormBuiltIn();
+		const GameRun run = runGameCollecting("nostorm", {}, {}, {besideTests("TestPlugin2.dll")});
+		QVERIFY(!run.bHung);
+		QVERIFY(run.bFinished);
+		QVERIFY2(run.bPatcherResult, qPrintable(ownErrors(run)));
+		QCOMPARE(run.report.count("plugin.initialized"), 1);
+	}
+
 	void aGameThatLoadsStormLaterIsPatchedWithoutErrors()
 	{
 		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});

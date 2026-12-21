@@ -137,6 +137,7 @@ set(MPQDRAFT_CORE_SOURCES
     core/GameReports.cpp
     core/LaunchPaths.cpp
     core/ModuleNames.cpp
+    core/BuiltInStorm.cpp
     core/LaunchErrors.cpp
     core/PatchLimits.cpp
     core/PatchTarget.cpp
