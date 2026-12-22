@@ -38,6 +38,7 @@ All notable changes to this project from 2009 and onwards will be documented in 
 - That a plugin needs a newer MPQDraft, or that a plugin of the new kind is missing a part it needs, is now said in Swedish, Korean and Chinese too.
 - The patch wizard is now wider and less tall, so its welcome text fits without scrolling. The SEMPQ wizard is less tall too, and both now open at the same height.
 - The list of games to choose a name from, under Remember Application in the patch wizard, now shows each game's icon.
+- Every game in the patch wizard's Detected Games list now has an icon: one that says it wasn't found, if it has none of its own or its icon file is gone.
 - The icon of an application remembered in the patch wizard has to be a PNG, BMP, SVG or ICO file, and can no longer be a JPEG or GIF. A file that MPQDraft can't show is refused as soon as it's chosen.
 - The main screen's buttons now underline the letter that can be pressed instead of clicking them, in every language.
 - The plugin list now shows each plugin on several lines, with its author and description under its name. Plugins of the new kind have a green icon, and old ones a brown one.

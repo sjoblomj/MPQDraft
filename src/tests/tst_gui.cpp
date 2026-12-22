@@ -544,19 +544,37 @@ private slots:
 		QVERIFY2(!names.contains("AC"), qPrintable(names.join(", ")));
 	}
 
-	// The list used to show an application without an icon with the one for a missing file
-	void aRememberedApplicationWithoutAnIconIsListedWithoutOne()
+	static QImage iconImage(const QIcon& icon)
 	{
-		AppSettings::RememberedApplication application;
-		application.name = "My Own Game";
-		application.executablePath = tempDir.filePath("Own.exe");
-		AppSettings::rememberApplication(application);
+		return icon.pixmap(32, 32).toImage();
+	}
+
+	// Every listed game has an icon: one without, or whose icon file is gone,
+	// has the one for a missing file
+	void aRememberedApplicationWithoutAnIconIsListedWithTheMissingOne()
+	{
+		AppSettings::RememberedApplication withNone;
+		withNone.name = "My Own Game";
+		withNone.executablePath = tempDir.filePath("Own.exe");
+		AppSettings::rememberApplication(withNone);
+		AppSettings::RememberedApplication withMissing;
+		withMissing.name = "My Other Game";
+		withMissing.executablePath = tempDir.filePath("Other.exe");
+		withMissing.iconPath = tempDir.filePath("Gone.png");
+		AppSettings::rememberApplication(withMissing);
 
 		TargetSelectionPage page;
 		QListWidget* games = child<QListWidget>(page, "gameList");
-		const QList<QListWidgetItem*> items = games->findItems("My Own Game", Qt::MatchExactly);
-		QCOMPARE(items.size(), 1);
-		QVERIFY(items[0]->icon().isNull());
+		const QImage missing = iconImage(QIcon(":/icons/not-found.svg"));
+		QVERIFY(!missing.isNull());
+		for (const char* name : {"My Own Game", "My Other Game"})
+		{
+			const QList<QListWidgetItem*> items = games->findItems(name, Qt::MatchExactly);
+			QCOMPARE(items.size(), 1);
+			QVERIFY2(iconImage(items[0]->icon()) == missing, name);
+		}
+		for (int i = 0; i < games->count(); ++i)
+			QVERIFY2(!iconImage(games->item(i)->icon()).isNull(), qPrintable(games->item(i)->text()));
 	}
 
 	// Removing the selected application leaves nothing selected, so Next is

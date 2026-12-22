@@ -439,10 +439,10 @@ void TargetSelectionPage::populateInstalledGames()
         QListWidgetItem *item = new QListWidgetItem(gameList);
         item->setText(QString::fromStdString(app.displayText));
 
-        // A supported game's, or the one the user gave an application of their own
-        if (!applicationIconPath(app).isEmpty()) {
-            item->setIcon(QIcon(applicationIconPath(app)));
-        }
+        // A supported game's, or the one the user gave an application of their
+        // own, or else, as for one without or whose file can't be shown, the missing one
+        const QIcon icon(applicationIconPath(app));
+        item->setIcon(icon.pixmap(gameList->iconSize()).isNull() ? QIcon(":/icons/not-found.svg") : icon);
 
         if (pathInvalid) {
             QFont font = item->font();
