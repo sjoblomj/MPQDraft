@@ -16,6 +16,7 @@
 #include "app/gui/helpers/ansitext.h"
 #include "app/gui/helpers/mpqfiles.h"
 #include "app/gui/helpers/samepath.h"
+#include "app/gui/helpers/pathlabel.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -224,6 +225,10 @@ void TargetSelectionPage::addDetectedGamesTab()
     connect(gameList, &QListWidget::customContextMenuRequested, this, &TargetSelectionPage::onGameListContextMenu);
     detectedLayout->addWidget(gameList);
 
+    gamePathLabel = new PathLabel(detectedGamesTab);
+    gamePathLabel->setObjectName("gamePathLabel");
+    detectedLayout->addWidget(gamePathLabel);
+
     populateInstalledGames();
 
     tabWidget->addTab(detectedGamesTab, tr("Detected &Games"));
@@ -393,6 +398,7 @@ void TargetSelectionPage::loadSettings()
     }
 
     // The signals that would have done this were blocked
+    updateGamePath();
     validateTargetPath();
     rememberApplication->validate();
     emit completeChanged();
@@ -476,12 +482,32 @@ void TargetSelectionPage::populateInstalledGames()
         item->setFlags(Qt::NoItemFlags);
         item->setForeground(Qt::gray);
     }
+    updateGamePath();
+}
+
+void TargetSelectionPage::updateGamePath()
+{
+    const ApplicationEntry *application = currentApplication();
+    if (!application) {
+        gamePathLabel->setPath(QString());
+        return;
+    }
+
+    // The game that's patched, as for a launcher it's the game beside it, or
+    // the path as it is if it can't be used
+    AppSettings::RememberedApplication program;
+    program.executablePath = QString::fromStdString(application->data.target.programPath);
+    PatchTarget target;
+    QString problem;
+    gamePathLabel->setPath(targetOf(program, target, problem)
+        ? fromAnsi(targetProgramPath(target)) : QDir::toNativeSeparators(program.executablePath));
 }
 
 void TargetSelectionPage::onGameSelectionChanged(QListWidgetItem *current, QListWidgetItem *previous)
 {
     Q_UNUSED(previous);
 
+    updateGamePath();
     if (!current) {
         return;
     }

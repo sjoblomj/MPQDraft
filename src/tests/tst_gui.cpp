@@ -40,6 +40,10 @@
 #include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/helpers/patchoptionswidget.h"
 #include "app/gui/helpers/rememberapplicationwidget.h"
+#include "app/gui/helpers/pathlabel.h"
+#include <QClipboard>
+#include <QMenu>
+#include <memory>
 #include "core/PatcherFlags.h"
 #include <QCheckBox>
 #include <QLabel>
@@ -575,6 +579,78 @@ private slots:
 		}
 		for (int i = 0; i < games->count(); ++i)
 			QVERIFY2(!iconImage(games->item(i)->icon()).isNull(), qPrintable(games->item(i)->text()));
+	}
+
+	// --- Patch wizard: the selected game's path -----------------------------
+
+	void theSelectedGamesPathIsShownBelowTheList()
+	{
+		const QString exe = createFileIn(createFolder("shown"), "Shown.exe");
+		AppSettings::RememberedApplication application;
+		application.name = "Shown Game";
+		application.executablePath = exe;
+		AppSettings::rememberApplication(application);
+
+		TargetSelectionPage page;
+		page.findChild<QTabWidget*>()->setCurrentIndex(TargetSelectionPage::DetectedTab);
+		PathLabel* label = child<PathLabel>(page, "gamePathLabel");
+		QCOMPARE(label->path(), QString());
+		select(child<QListWidget>(page, "gameList"), "Shown Game");
+		QCOMPARE(label->path(), QDir::toNativeSeparators(exe));
+	}
+
+	// The path of the game that's patched, rather than of its launcher
+	void aLaunchersGameIsThePathShown()
+	{
+		const QString folder = createFolder("launcher");
+		const QString launcher = createFileIn(folder, "Diablo II.exe");
+		const QString game = createFileIn(folder, "Game.exe");
+		AppSettings::RememberedApplication application;
+		application.name = "Launched Game";
+		application.executablePath = launcher;
+		AppSettings::rememberApplication(application);
+
+		TargetSelectionPage page;
+		page.findChild<QTabWidget*>()->setCurrentIndex(TargetSelectionPage::DetectedTab);
+		select(child<QListWidget>(page, "gameList"), "Launched Game");
+		QCOMPARE(child<PathLabel>(page, "gamePathLabel")->path(), QDir::toNativeSeparators(game));
+	}
+
+	// A path that doesn't fit is cut short, and is whole in the tooltip
+	void aPathThatDoesntFitIsWholeInTheTooltip()
+	{
+		const QString path = "C:\\Games\\" + QString("Long Folder\\").repeated(10) + "Game.exe";
+		PathLabel label;
+		label.setPath(path);
+		label.show();
+		label.resize(2000, label.sizeHint().height());
+		QCOMPARE(label.text(), path);
+		QCOMPARE(label.toolTip(), QString());
+
+		label.resize(100, label.sizeHint().height());
+		QVERIFY(label.text() != path);
+		QVERIFY(label.fontMetrics().horizontalAdvance(label.text()) <= label.contentsRect().width());
+		QCOMPARE(label.toolTip(), path);
+		QCOMPARE(label.path(), path);
+	}
+
+	void aPathCanBeCopiedFromItsMenu()
+	{
+		PathLabel label;
+		label.setPath("C:\\Games\\Game.exe");
+		QApplication::clipboard()->clear();
+		std::unique_ptr<QMenu> menu(label.createContextMenu());
+		QCOMPARE(menu->actions().size(), 1);
+		QCOMPARE(menu->actions()[0]->text(), QString("Copy path"));
+		menu->actions()[0]->trigger();
+		QCOMPARE(QApplication::clipboard()->text(), QString("C:\\Games\\Game.exe"));
+	}
+
+	// Nothing to copy without a path
+	void noPathHasNoMenu()
+	{
+		PathLabel label;
+		QVERIFY(!label.createContextMenu());
 	}
 
 	// Removing the selected application leaves nothing selected, so Next is

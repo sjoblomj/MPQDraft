@@ -32,6 +32,7 @@
 #include <memory>
 #include <vector>
 
+class PathLabel;
 class PluginPage;
 class PluginSelection;
 class QuickLaunchWidget;
@@ -98,6 +99,8 @@ private:
 
     void validateTargetPath();
     void populateInstalledGames();
+    // Shows the selected game's path below the list
+    void updateGamePath();
     void saveSettings();
     void loadSettings();
 
@@ -106,6 +109,8 @@ private:
     // Detected Games tab, and the applications it lists, row for row
     QListWidget *gameList;
     std::vector<ApplicationEntry> applications;
+    // The path of the selected one's program, as it's patched
+    PathLabel *gamePathLabel;
 
     QLineEdit *customTargetPathEdit;
     PatchOptionsWidget *customOptions;

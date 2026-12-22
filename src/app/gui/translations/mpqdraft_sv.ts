@@ -504,6 +504,13 @@
     </message>
 </context>
 <context>
+    <name>PathLabel</name>
+    <message>
+        <source>Copy path</source>
+        <translation>Kopiera sökväg</translation>
+    </message>
+</context>
+<context>
     <name>PatchWizard</name>
     <message>
         <source>MPQDraft Patch Wizard</source>
