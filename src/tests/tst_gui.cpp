@@ -553,13 +553,51 @@ private slots:
 		return icon.pixmap(32, 32).toImage();
 	}
 
-	// Every listed game has an icon: one without, or whose icon file is gone,
-	// has the one for a missing file
-	void aRememberedApplicationWithoutAnIconIsListedWithTheMissingOne()
+	// A program whose icon is all green
+	QString createProgramWithIcon(const QString& folder, const QString& name)
+	{
+		const QString path = QDir::toNativeSeparators(folder + "/" + name);
+		QFile file(path);
+		if (!file.open(QIODevice::WriteOnly))
+			qFatal("Could not create a test program");
+		file.write(makeTestProgramWithIcon(0, 255, 0));
+		return path;
+	}
+
+	// An application of the user's own is listed with the icon they gave it,
+	// or else its program's
+	void aRememberedApplicationIsListedWithItsProgramsIcon()
+	{
+		const QString folder = createFolder("listedicon");
+		AppSettings::RememberedApplication own;
+		own.name = "My Own Game";
+		own.executablePath = createProgramWithIcon(folder, "Own.exe");
+		AppSettings::rememberApplication(own);
+		AppSettings::RememberedApplication overridden = own;
+		overridden.name = "My Other Game";
+		QImage image(32, 32, QImage::Format_RGB32);
+		image.fill(Qt::red);
+		overridden.iconPath = folder + "/Red.png";
+		QVERIFY(image.save(overridden.iconPath));
+		AppSettings::rememberApplication(overridden);
+
+		TargetSelectionPage page;
+		QListWidget* games = child<QListWidget>(page, "gameList");
+		const QList<QListWidgetItem*> owns = games->findItems("My Own Game", Qt::MatchExactly);
+		QCOMPARE(owns.size(), 1);
+		QCOMPARE(iconImage(owns[0]->icon()).pixelColor(16, 16), QColor(Qt::green));
+		const QList<QListWidgetItem*> others = games->findItems("My Other Game", Qt::MatchExactly);
+		QCOMPARE(others.size(), 1);
+		QCOMPARE(iconImage(others[0]->icon()).pixelColor(16, 16), QColor(Qt::red));
+	}
+
+	// One without an icon, whose icon file is gone, or whose program has none,
+	// is listed with a blank one, so the names stay in line
+	void aRememberedApplicationWithoutAnIconIsListedWithABlankOne()
 	{
 		AppSettings::RememberedApplication withNone;
 		withNone.name = "My Own Game";
-		withNone.executablePath = tempDir.filePath("Own.exe");
+		withNone.executablePath = createFileIn(createFolder("blankicon"), "Own.exe");
 		AppSettings::rememberApplication(withNone);
 		AppSettings::RememberedApplication withMissing;
 		withMissing.name = "My Other Game";
@@ -569,16 +607,56 @@ private slots:
 
 		TargetSelectionPage page;
 		QListWidget* games = child<QListWidget>(page, "gameList");
-		const QImage missing = iconImage(QIcon(":/icons/not-found.svg"));
-		QVERIFY(!missing.isNull());
 		for (const char* name : {"My Own Game", "My Other Game"})
 		{
 			const QList<QListWidgetItem*> items = games->findItems(name, Qt::MatchExactly);
 			QCOMPARE(items.size(), 1);
-			QVERIFY2(iconImage(items[0]->icon()) == missing, name);
+			const QImage image = iconImage(items[0]->icon());
+			QVERIFY2(!image.isNull(), name);
+			for (int y = 0; y < image.height(); ++y)
+				for (int x = 0; x < image.width(); ++x)
+					QVERIFY2(image.pixelColor(x, y).alpha() == 0, name);
 		}
 		for (int i = 0; i < games->count(); ++i)
 			QVERIFY2(!iconImage(games->item(i)->icon()).isNull(), qPrintable(games->item(i)->text()));
+	}
+
+	// Remember Application shows a supported game's own icon, or else the one
+	// the user gives, or else the program's
+	void rememberApplicationShowsTheProgramsIconUnlessAnotherIsGiven()
+	{
+		const QString folder = createFolder("previewicon");
+		TargetSelectionPage page;
+		QComboBox* name = child<QComboBox>(page, "appNameCombo");
+		QLineEdit* path = child<QLineEdit>(page, "customTargetPathEdit");
+		QLineEdit* icon = child<QLineEdit>(page, "appIconEdit");
+		QLabel* preview = child<QLabel>(page, "appIconPreview");
+		const auto shown = [preview]() { return preview->grab().toImage().pixelColor(preview->rect().center()); };
+
+		name->setCurrentText("My Game");
+		path->setText(createProgramWithIcon(folder, "Game.exe"));
+		QCOMPARE(shown(), QColor(Qt::green));
+
+		QImage image(64, 64, QImage::Format_RGB32);
+		image.fill(Qt::red);
+		const QString png = folder + "/icon.png";
+		QVERIFY(image.save(png));
+		icon->setText(png);
+		QCOMPARE(shown(), QColor(Qt::red));
+		icon->clear();
+		QCOMPARE(shown(), QColor(Qt::green));
+
+		// Not that of a program it was given before
+		path->setText(createFileIn(folder, "Plain.exe"));
+		QVERIFY(shown() != QColor(Qt::green));
+		path->setText(folder + "/Game.exe");
+		QCOMPARE(shown(), QColor(Qt::green));
+
+		// A supported game has its own, whatever its program's
+		name->setCurrentText(name->itemText(0));
+		QVERIFY(shown() != QColor(Qt::green));
+		name->setCurrentText("My Game");
+		QCOMPARE(shown(), QColor(Qt::green));
 	}
 
 	// --- Patch wizard: the selected game's path -----------------------------

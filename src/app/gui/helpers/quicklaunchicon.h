@@ -14,6 +14,10 @@
 #include <QIcon>
 #include "app/gui/helpers/appsettings.h"
 
+// The icon in the program's file, or null if it has none, for which the system
+// would give the one it shows for any program
+QIcon programIcon(const QString &path);
+
 // The icon the user gave it, or else its game's, or else the one in its program's
 // file, or else StarDraft's. One whose file is gone, or isn't an image, is
 // passed over.

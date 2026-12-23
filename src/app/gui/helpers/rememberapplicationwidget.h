@@ -47,8 +47,10 @@ signals:
     void saved(const QString &name);
 
 private:
-    // Shows the icon of the supported game named, or the user's own
+    // Asks for an icon of the user's own unless a supported game is named
     void onNameChanged(const QString &name);
+    // Shows the supported game's icon, or else the user's own, or else the program's
+    void showIcon();
     void onBrowseIconClicked();
 
     QLineEdit *programPath;

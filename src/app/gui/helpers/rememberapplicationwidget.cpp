@@ -10,6 +10,7 @@
 #include "appsettings.h"
 #include "gamedata_qt.h"
 #include "patchoptionswidget.h"
+#include "quicklaunchicon.h"
 #include "wizardwidgets.h"
 #include "core/GameData.h"
 
@@ -230,42 +231,48 @@ void RememberApplicationWidget::validate()
     const QString iconPath = iconPathEdit->text().trimmed();
     const QString problem = iconPath.isEmpty() ? QString() : iconFileProblem(iconPath);
     markField(iconPathEdit, problem);
-    if (!problem.isEmpty()) {
-        imageLabel->clear();
+    showIcon();
+    saveButton->setEnabled(canSave());
+}
+
+void RememberApplicationWidget::showIcon()
+{
+    QString gameIcon;
+    const QString iconPath = iconPathEdit->text().trimmed();
+    QPixmap pixmap;
+    if (supportedGameIcon(applicationName(), gameIcon)) {
+        pixmap = QPixmap(gameIcon);
     } else if (!iconPath.isEmpty()) {
-        const QPixmap pixmap(iconPath);
-        if (!pixmap.isNull()) {
-            imageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        // One that can't be used isn't passed over, as it won't be saved
+        if (iconFileProblem(iconPath).isEmpty()) {
+            pixmap = QPixmap(iconPath);
+        }
+    } else {
+        const QString program = programPath->text().trimmed();
+        if (QFileInfo(program).isFile()) {
+            pixmap = programIcon(program).pixmap(64, 64);
         }
     }
 
-    saveButton->setEnabled(canSave());
+    if (pixmap.isNull()) {
+        imageLabel->clear();
+    } else {
+        imageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
 }
 
 void RememberApplicationWidget::onNameChanged(const QString &name)
 {
+    // An application of the user's own can have an icon of its own
     QString gameIcon;
-    if (supportedGameIcon(name, gameIcon)) {
-        const QPixmap pixmap(gameIcon);
-        if (!pixmap.isNull()) {
-            imageLabel->setPixmap(pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        }
-        iconPathLabel->hide();
-        iconPathEdit->hide();
-        browseIconButton->hide();
+    const bool isSupportedGame = supportedGameIcon(name.trimmed(), gameIcon);
+    iconPathLabel->setVisible(!isSupportedGame);
+    iconPathEdit->setVisible(!isSupportedGame);
+    browseIconButton->setVisible(!isSupportedGame);
+    if (isSupportedGame) {
         iconPathEdit->clear();
-        return;
     }
-
-    // An application of the user's own, which can have an icon of its own
-    iconPathLabel->show();
-    iconPathEdit->show();
-    browseIconButton->show();
-    if (iconPathEdit->text().trimmed().isEmpty()) {
-        imageLabel->clear();
-    } else {
-        validate();
-    }
+    showIcon();
 }
 
 void RememberApplicationWidget::onBrowseIconClicked()

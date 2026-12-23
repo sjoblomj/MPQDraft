@@ -13,8 +13,7 @@
 #include <QFileIconProvider>
 #include <QFileInfo>
 
-// Null if the program has no icon, for which the system would give the one it shows for any program
-static QIcon programIcon(const QString &path)
+QIcon programIcon(const QString &path)
 {
     return programHasIconUtf8(QDir::toNativeSeparators(path).toStdString()) ? QFileIconProvider().icon(QFileInfo(path)) : QIcon();
 }

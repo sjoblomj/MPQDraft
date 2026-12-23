@@ -2,6 +2,7 @@
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/pluginmessages.h"
 #include "app/gui/helpers/quicklaunchwidget.h"
+#include "app/gui/helpers/quicklaunchicon.h"
 #include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/pluginpage.h"
 #include "app/gui/quicklaunchdialog.h"
@@ -446,9 +447,18 @@ void TargetSelectionPage::populateInstalledGames()
         item->setText(QString::fromStdString(app.displayText));
 
         // A supported game's, or the one the user gave an application of their
-        // own, or else, as for one without or whose file can't be shown, the missing one
-        const QIcon icon(applicationIconPath(app));
-        item->setIcon(icon.pixmap(gameList->iconSize()).isNull() ? QIcon(":/icons/not-found.svg") : icon);
+        // own, or else its program's, or else, as for one whose file can't be
+        // shown, a blank one, so the names stay in line
+        QIcon icon(applicationIconPath(app));
+        if (icon.pixmap(gameList->iconSize()).isNull()) {
+            icon = programIcon(QString::fromStdString(app.target.programPath));
+        }
+        if (icon.pixmap(gameList->iconSize()).isNull()) {
+            QPixmap blank(gameList->iconSize());
+            blank.fill(Qt::transparent);
+            icon = QIcon(blank);
+        }
+        item->setIcon(icon);
 
         if (pathInvalid) {
             QFont font = item->font();

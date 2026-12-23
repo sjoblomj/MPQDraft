@@ -266,4 +266,19 @@ inline QByteArray makeTestVersionInfo(uint16_t a, uint16_t b, uint16_t c, uint16
 	return info;
 }
 
+// A program whose icon is a square of 32 by 32, all of one colour
+inline QByteArray makeTestProgramWithIcon(uint8_t red, uint8_t green, uint8_t blue)
+{
+	const unsigned int ICON = 3, GROUP_ICON = 14;
+	// Its group, which names the icon with ID 1, of 24 bits and 0xca8 bytes
+	const QByteArray group = QByteArray::fromHex("000001000100" "20200000" "0100" "1800" "a80c0000" "0100");
+	// Its header, its colours from the bottom row up, and a mask that hides none of them
+	QByteArray icon = QByteArray::fromHex("28000000" "20000000" "40000000" "0100" "1800");
+	icon.append(QByteArray(40 - icon.size(), '\0'));
+	for (int i = 0; i < 32 * 32; i++)
+		icon.append((char)blue).append((char)green).append((char)red);
+	icon.append(QByteArray(32 * 4, '\0'));
+	return makeTestPE({{ICON, 1, icon}, {GROUP_ICON, 1, group}});
+}
+
 #endif // TESTPE_H
