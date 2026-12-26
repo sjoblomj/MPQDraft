@@ -30,6 +30,9 @@
 #include <QImage>
 #include <QImageReader>
 #include <QSignalSpy>
+#include <QMessageBox>
+#include <QAbstractButton>
+#include <functional>
 #include "app/gui/patchwizard.h"
 #include "app/gui/sempqwizard.h"
 #include "app/gui/pluginpage.h"
@@ -39,7 +42,7 @@
 #include "app/gui/helpers/highdpi.h"
 #include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/helpers/patchoptionswidget.h"
-#include "app/gui/helpers/rememberapplicationwidget.h"
+#include "app/gui/rememberapplicationdialog.h"
 #include "app/gui/helpers/pathlabel.h"
 #include <QClipboard>
 #include <QMenu>
@@ -55,6 +58,16 @@
 #include "app/gui/helpers/gamedata_qt.h"
 #include "tests/testpe.h"
 
+// A supported game's component as it's named in the GUI: "Game - Component",
+// or the game's name alone for a game of one component
+static QString componentName(const SupportedGame& game, const GameComponent& component)
+{
+	QString name = QString::fromStdString(game.gameName);
+	if (game.components.size() != 1)
+		name += " - " + QString::fromStdString(component.componentName);
+	return name;
+}
+
 // The display name of the first supported game component with this shunt count
 static QString gameWithShuntCount(int shuntCount)
 {
@@ -62,12 +75,8 @@ static QString gameWithShuntCount(int shuntCount)
 	{
 		for (const GameComponent& component : game.components)
 		{
-			if (component.shuntCount != shuntCount)
-				continue;
-			QString name = QString::fromStdString(game.gameName);
-			if (game.components.size() != 1)
-				name += " - " + QString::fromStdString(component.componentName);
-			return name;
+			if (component.shuntCount == shuntCount)
+				return componentName(game, component);
 		}
 	}
 	return QString();
@@ -192,6 +201,52 @@ private:
 		item->setSelected(true);
 	}
 
+	// The wizard on its program page, with the custom tab
+	static void showCustomTab(PatchWizard& wizard)
+	{
+		wizard.setAttribute(Qt::WA_DontShowOnScreen);
+		wizard.show();
+		wizard.next();
+		child<QTabWidget>(wizard, "targetTabs")->setCurrentIndex(TargetSelectionPage::CustomTab);
+	}
+
+	// Opens the dialog of the button, and does this in it once it's open
+	static void inRememberDialog(PatchWizard& wizard, const std::function<void(RememberApplicationDialog&)>& action)
+	{
+		QTimer::singleShot(0, &wizard, [&wizard, action]() {
+			RememberApplicationDialog* dialog = wizard.findChild<RememberApplicationDialog*>();
+			if (!dialog)
+				qFatal("No Remember Application dialog");
+			action(*dialog);
+			if (dialog->isVisible())
+				dialog->reject();
+		});
+		wizard.button(QWizard::CustomButton2)->click();
+	}
+
+	// Answers the next message box, and says whether there was one
+	static void answer(QMessageBox::StandardButton button, bool* asked = nullptr)
+	{
+		QTimer::singleShot(0, [button, asked]() {
+			QMessageBox* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+			if (asked)
+				*asked = box != nullptr;
+			if (box)
+				box->button(button)->click();
+		});
+	}
+
+	static AppSettings::RememberedApplication programAt(const QString& path)
+	{
+		AppSettings::RememberedApplication application;
+		application.executablePath = path;
+		application.parameters = "-kept";
+		application.shuntCount = 3;
+		application.extendedRedir = false;
+		application.noSpawning = true;
+		return application;
+	}
+
 private slots:
 	// Every icon the game table names is among the GUI's resources
 	void everyGameIconIsAResource()
@@ -232,71 +287,343 @@ private slots:
 		QSettings().clear();
 	}
 
-	// --- Patch wizard: remembering an application ---------------------------
+	// --- Patch wizard: the custom tab's game defaults -----------------------
 
-	void rememberingASupportedGameNeedsAnExecutable()
+	// None first, with a blank icon so the names stay in line, then every
+	// supported game with its own
+	void theCustomTabOffersEveryGamesDefaults()
 	{
 		TargetSelectionPage page;
-		QLineEdit* path = child<QLineEdit>(page, "customTargetPathEdit");
-		QComboBox* name = child<QComboBox>(page, "appNameCombo");
-		QPushButton* save = child<QPushButton>(page, "saveAppButton");
+		QComboBox* games = child<QComboBox>(page, "customDefaultsCombo");
+		QCOMPARE(games->currentIndex(), 0);
+		QCOMPARE(games->itemText(0), QString("None"));
+		const QImage none = games->itemIcon(0).pixmap(16, 16).toImage();
+		QVERIFY(!none.isNull());
+		for (int y = 0; y < none.height(); ++y)
+			for (int x = 0; x < none.width(); ++x)
+				QCOMPARE(none.pixelColor(x, y).alpha(), 0);
 
-		name->setCurrentText(gameWithShuntCount(1));
+		int row = 1;
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			for (const GameComponent& component : game.components)
+			{
+				QCOMPARE(games->itemText(row), componentName(game, component));
+				QCOMPARE(games->itemIcon(row).pixmap(16, 16).toImage(), QIcon(getIconPath(component)).pixmap(16, 16).toImage());
+				row++;
+			}
+		}
+		QCOMPARE(games->count(), row);
+	}
+
+	// As the Detected Games tab has the game, so with a shunt count of 0, as the
+	// table's is for SEMPQs, and the parameters it always has to be started with
+	void choosingAGameFillsInItsDefaults()
+	{
+		TargetSelectionPage page;
+		QComboBox* games = child<QComboBox>(page, "customDefaultsCombo");
+		PatchOptionsWidget* options = child<PatchOptionsWidget>(page, "customOptions");
+
+		int row = 1;
+		for (const SupportedGame& game : getSupportedGames())
+		{
+			for (const GameComponent& component : game.components)
+			{
+				const PatchTarget detected = supportedGameApplication(game, component, "Game.exe").target;
+				const bool noSpawning = (detected.flags & MPQD_NO_SPAWNING) != 0;
+				const bool extendedRedir = (detected.flags & MPQD_EXTENDED_REDIR) != 0;
+				options->setParameters("-mine");
+				options->setShuntCount(component.shuntCount + 1);
+				options->setNoSpawning(!noSpawning);
+				options->setExtendedRedir(!extendedRedir);
+
+				games->setCurrentIndex(row);
+				const QString name = componentName(game, component);
+				QCOMPARE(options->parameters(), QString::fromStdString(component.parameters));
+				QVERIFY2(options->shuntCount() == 0, qPrintable(name));
+				QVERIFY2(options->noSpawning() == noSpawning, qPrintable(name));
+				QVERIFY2(options->extendedRedir() == extendedRedir, qPrintable(name));
+				QCOMPARE(games->currentIndex(), row);
+				row++;
+			}
+		}
+	}
+
+	// The game stays chosen only while its defaults are what's entered, and
+	// None leaves what's entered as it is
+	void changingAnOptionLeavesTheGamesDefaults()
+	{
+		TargetSelectionPage page;
+		QComboBox* games = child<QComboBox>(page, "customDefaultsCombo");
+		PatchOptionsWidget* options = child<PatchOptionsWidget>(page, "customOptions");
+
+		games->setCurrentIndex(1);
+		const int shuntCount = options->shuntCount();
+		options->setShuntCount(shuntCount + 1);
+		QCOMPARE(games->currentIndex(), 0);
+		QCOMPARE(options->shuntCount(), shuntCount + 1);
+
+		games->setCurrentIndex(1);
+		games->setCurrentIndex(0);
+		QCOMPARE(options->shuntCount(), shuntCount);
+	}
+
+	// Beside the dropdown, as the options below have theirs
+	void theGameDefaultsAreExplainedByAHelpButton()
+	{
+		TargetSelectionPage page;
+		QComboBox* games = child<QComboBox>(page, "customDefaultsCombo");
+		QLabel* help = child<QLabel>(page, "customDefaultsHelp");
+		QVERIFY(!help->toolTip().isEmpty());
+		QCOMPARE(games->toolTip(), QString());
+		QCOMPARE(help->parentWidget(), games->parentWidget());
+	}
+
+	// --- Patch wizard: remembering an application ---------------------------
+
+	// On the custom tab only, for a program that's there, left of the buttons
+	// that go through the pages, as Add to Quick Launch is
+	void theRememberButtonIsOnTheCustomTabForAProgramThatIsThere()
+	{
+		PatchWizard wizard;
+		wizard.setAttribute(Qt::WA_DontShowOnScreen);
+		wizard.show();
+		QAbstractButton* button = wizard.button(QWizard::CustomButton2);
+		QVERIFY(!button->isVisible());
+
+		wizard.next();
+		QTabWidget* tabs = child<QTabWidget>(wizard, "targetTabs");
+		tabs->setCurrentIndex(TargetSelectionPage::DetectedTab);
+		QVERIFY(!button->isVisible());
+		tabs->setCurrentIndex(TargetSelectionPage::CustomTab);
+		QVERIFY(button->isVisible());
+
+		QLineEdit* path = child<QLineEdit>(wizard, "customTargetPathEdit");
 		path->setText("");
-		QVERIFY(!save->isEnabled());
-
+		QVERIFY(!button->isEnabled());
 		path->setText(tempDir.filePath("Missing.exe"));
-		QVERIFY(!save->isEnabled());
+		QVERIFY(!button->isEnabled());
+		path->setText(createFile("Game.exe"));
+		QVERIFY(button->isEnabled());
 
-		const QString exe = tempDir.filePath("Game.exe");
-		QFile file(exe);
-		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.close();
-		path->setText(exe);
-		QVERIFY(save->isEnabled());
+		QCoreApplication::processEvents();
+		QVERIFY(button->geometry().right() < wizard.button(QWizard::BackButton)->geometry().left());
+
+		wizard.next();
+		QVERIFY(!button->isVisible());
 	}
 
 	// The path is restored with the page, and Save used to stay disabled until it was edited
 	void aRestoredPathCanBeRemembered()
 	{
-		const QString exe = tempDir.filePath("Restored.exe");
-		QFile file(exe);
-		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.close();
 		AppSettings::PatchTargetPage saved;
 		saved.currentTab = TargetSelectionPage::CustomTab;
-		saved.customTargetPath = exe;
+		saved.customTargetPath = createFile("Restored.exe");
 		AppSettings::setPatchTargetPage(saved);
 
-		TargetSelectionPage page;
-		page.initializePage();
-		QVERIFY(!child<QComboBox>(page, "appNameCombo")->currentText().trimmed().isEmpty());
-		QCOMPARE(child<QLineEdit>(page, "customTargetPathEdit")->text(), exe);
-		QVERIFY(child<QPushButton>(page, "saveAppButton")->isEnabled());
+		PatchWizard wizard;
+		wizard.setAttribute(Qt::WA_DontShowOnScreen);
+		wizard.show();
+		wizard.next();
+		QCOMPARE(child<QLineEdit>(wizard, "customTargetPathEdit")->text(), saved.customTargetPath);
+		QVERIFY(wizard.button(QWizard::CustomButton2)->isVisible());
+		QVERIFY(wizard.button(QWizard::CustomButton2)->isEnabled());
 	}
 
-	void rememberingACustomApplicationNeedsAnExecutable()
+	// Both save what's chosen for later
+	void rememberingAndAddingToQuickLaunchHaveTheSameIcon()
 	{
-		TargetSelectionPage page;
-		QLineEdit* path = child<QLineEdit>(page, "customTargetPathEdit");
-		QComboBox* name = child<QComboBox>(page, "appNameCombo");
-		QPushButton* save = child<QPushButton>(page, "saveAppButton");
+		PatchWizard wizard;
+		const QImage wanted = QIcon(":/icons/save-to-list.svg").pixmap(32, 32).toImage();
+		QVERIFY(!wanted.isNull());
+		QCOMPARE(wizard.button(QWizard::CustomButton1)->icon().pixmap(32, 32).toImage(), wanted);
+		QCOMPARE(wizard.button(QWizard::CustomButton2)->icon().pixmap(32, 32).toImage(), wanted);
+	}
 
-		name->setCurrentText("My Game");
-		path->setText("");
+	// The game whose defaults are chosen, if any
+	void theRememberedNameStartsAsTheChosenGames()
+	{
+		PatchWizard wizard;
+		showCustomTab(wizard);
+		child<QLineEdit>(wizard, "customTargetPathEdit")->setText(createFile("Named.exe"));
+		QComboBox* games = child<QComboBox>(wizard, "customDefaultsCombo");
+
+		QString name = "unset";
+		inRememberDialog(wizard, [&name](RememberApplicationDialog& dialog) {
+			name = child<QComboBox>(dialog, "appNameCombo")->currentText();
+		});
+		QCOMPARE(name, QString());
+
+		games->setCurrentIndex(1);
+		inRememberDialog(wizard, [&name](RememberApplicationDialog& dialog) {
+			name = child<QComboBox>(dialog, "appNameCombo")->currentText();
+		});
+		QCOMPARE(name, games->itemText(1));
+	}
+
+	// What's entered on the tab, under the name given, and listed with the
+	// detected games at once. A slash or backslash in the name used to store
+	// the application under groups of its own.
+	void aRememberedApplicationIsSavedAndListed()
+	{
+		PatchWizard wizard;
+		showCustomTab(wizard);
+		const QString exe = createFile("Slashed.exe");
+		child<QLineEdit>(wizard, "customTargetPathEdit")->setText(exe);
+		PatchOptionsWidget* options = child<PatchOptionsWidget>(wizard, "customOptions");
+		options->setParameters("-kept");
+		options->setShuntCount(3);
+		options->setExtendedRedir(false);
+		options->setNoSpawning(true);
+
+		const QStringList appNames = {"AC/DC Game", "Back\\slash Game", "100% Game"};
+		for (const QString& appName : appNames)
+		{
+			inRememberDialog(wizard, [appName](RememberApplicationDialog& dialog) {
+				child<QComboBox>(dialog, "appNameCombo")->setCurrentText(appName);
+				QPushButton* save = child<QPushButton>(dialog, "saveAppButton");
+				QVERIFY(save->isEnabled());
+				save->click();
+			});
+		}
+
+		QStringList names;
+		for (const AppSettings::RememberedApplication& application : AppSettings::rememberedApplications())
+		{
+			names << application.name;
+			QCOMPARE(application.executablePath, exe);
+			QCOMPARE(application.parameters, QString("-kept"));
+			QCOMPARE(application.shuntCount, 3);
+			QVERIFY(!application.extendedRedir);
+			QVERIFY(application.noSpawning);
+		}
+		names.sort();
+		QStringList wanted = appNames;
+		wanted.sort();
+		QCOMPARE(names, wanted);
+
+		QListWidget* listed = child<QListWidget>(wizard, "gameList");
+		for (const QString& appName : appNames)
+			QCOMPARE(listed->findItems(appName, Qt::MatchExactly).size(), 1);
+		QCOMPARE(listed->findItems("AC", Qt::MatchExactly).size(), 0);
+
+		// One that's listed now is only replaced if the user says so
+		bool asked = false;
+		inRememberDialog(wizard, [&asked](RememberApplicationDialog& dialog) {
+			child<QComboBox>(dialog, "appNameCombo")->setCurrentText("ac/dc game");
+			answer(QMessageBox::No, &asked);
+			child<QPushButton>(dialog, "saveAppButton")->click();
+			QVERIFY(dialog.isVisible());
+		});
+		QVERIFY(asked);
+	}
+
+	// --- The Remember Application dialog ------------------------------------
+
+	void theDialogKeepsTheProgramAndItsOptions()
+	{
+		const QString folder = createFolder("keptapp");
+		const AppSettings::RememberedApplication program = programAt(createFileIn(folder, "Kept.exe"));
+		RememberApplicationDialog dialog(program);
+		child<QComboBox>(dialog, "appNameCombo")->setCurrentText("  Kept Game ");
+		QImage image(16, 16, QImage::Format_RGB32);
+		image.fill(Qt::red);
+		const QString png = folder + "/icon.png";
+		QVERIFY(image.save(png));
+		child<QLineEdit>(dialog, "appIconEdit")->setText(png);
+
+		const AppSettings::RememberedApplication application = dialog.application();
+		QCOMPARE(application.name, QString("Kept Game"));
+		QCOMPARE(application.iconPath, png);
+		QCOMPARE(application.executablePath, program.executablePath);
+		QCOMPARE(application.parameters, QString("-kept"));
+		QCOMPARE(application.shuntCount, 3);
+		QVERIFY(!application.extendedRedir);
+		QVERIFY(application.noSpawning);
+	}
+
+	void rememberingNeedsANameAndAProgram()
+	{
+		RememberApplicationDialog dialog(programAt(createFile("Named.exe")));
+		QComboBox* name = child<QComboBox>(dialog, "appNameCombo");
+		QPushButton* save = child<QPushButton>(dialog, "saveAppButton");
+		name->setCurrentText("  ");
 		QVERIFY(!save->isEnabled());
+		name->setCurrentText("Named Game");
+		QVERIFY(save->isEnabled());
+		name->setCurrentText(gameWithShuntCount(1));
+		QVERIFY(save->isEnabled());
+
+		RememberApplicationDialog missing(programAt(tempDir.filePath("Missing.exe")));
+		child<QComboBox>(missing, "appNameCombo")->setCurrentText("Named Game");
+		QVERIFY(!child<QPushButton>(missing, "saveAppButton")->isEnabled());
+	}
+
+	// Whatever its case, as the registry doesn't tell them apart
+	void aListedNameIsOnlyReplacedIfTheUserSaysSo()
+	{
+		RememberApplicationDialog dialog(programAt(createFile("Listed.exe")), {"My Game", "Other Game"});
+		dialog.setAttribute(Qt::WA_DontShowOnScreen);
+		dialog.show();
+		QComboBox* name = child<QComboBox>(dialog, "appNameCombo");
+		QPushButton* save = child<QPushButton>(dialog, "saveAppButton");
+
+		name->setCurrentText("MY GAME");
+		bool asked = false;
+		answer(QMessageBox::No, &asked);
+		save->click();
+		QVERIFY(asked);
+		QVERIFY(dialog.isVisible());
+
+		answer(QMessageBox::Yes, &asked);
+		save->click();
+		QVERIFY(asked);
+		QCOMPARE(dialog.result(), (int)QDialog::Accepted);
+
+		RememberApplicationDialog unlisted(programAt(createFile("Unlisted.exe")), {"My Game"});
+		unlisted.setAttribute(Qt::WA_DontShowOnScreen);
+		unlisted.show();
+		child<QComboBox>(unlisted, "appNameCombo")->setCurrentText("New Game");
+		answer(QMessageBox::No, &asked);
+		child<QPushButton>(unlisted, "saveAppButton")->click();
+		QCOMPARE(unlisted.result(), (int)QDialog::Accepted);
+		QCoreApplication::processEvents();
+		QVERIFY(!asked);
+	}
+
+	// A supported game's too, which is then listed with it
+	void anIconCanBeChosenForAnyName()
+	{
+		const QString folder = createFolder("anyicon");
+		RememberApplicationDialog dialog(programAt(createFileIn(folder, "Game.exe")));
+		QComboBox* name = child<QComboBox>(dialog, "appNameCombo");
+		QLineEdit* icon = child<QLineEdit>(dialog, "appIconEdit");
+		QLabel* preview = child<QLabel>(dialog, "appIconPreview");
+		QImage image(64, 64, QImage::Format_RGB32);
+		image.fill(Qt::red);
+		const QString png = folder + "/icon.png";
+		QVERIFY(image.save(png));
+
+		name->setCurrentText(name->itemText(0));
+		QVERIFY(icon->isVisibleTo(&dialog));
+		QVERIFY(child<QPushButton>(dialog, "saveAppButton")->isEnabled());
+		icon->setText(png);
+		QCOMPARE(preview->grab().toImage().pixelColor(preview->rect().center()), QColor(Qt::red));
+		name->setCurrentText("My Game");
+		name->setCurrentText(name->itemText(0));
+		QCOMPARE(icon->text(), png);
+		QCOMPARE(dialog.application().iconPath, png);
 	}
 
 	// It used to be saved, and the application listed with an empty icon
 	void anApplicationsIconHasToBeAnImage()
 	{
 		const QString folder = createFolder("appicon");
-		TargetSelectionPage page;
-		child<QComboBox>(page, "appNameCombo")->setCurrentText("My Game");
-		child<QLineEdit>(page, "customTargetPathEdit")->setText(createFileIn(folder, "Game.exe"));
-		QPushButton* save = child<QPushButton>(page, "saveAppButton");
-		QLineEdit* icon = child<QLineEdit>(page, "appIconEdit");
-		QLabel* preview = child<QLabel>(page, "appIconPreview");
+		RememberApplicationDialog dialog(programAt(createFileIn(folder, "Game.exe")));
+		child<QComboBox>(dialog, "appNameCombo")->setCurrentText("My Game");
+		QPushButton* save = child<QPushButton>(dialog, "saveAppButton");
+		QLineEdit* icon = child<QLineEdit>(dialog, "appIconEdit");
+		QLabel* preview = child<QLabel>(dialog, "appIconPreview");
 		QVERIFY(save->isEnabled());
 
 		QImage image(64, 64, QImage::Format_RGB32);
@@ -321,8 +648,8 @@ private slots:
 	// The chosen game's icon is already shown beside the name
 	void theSupportedGamesNamesHaveIconsOnlyInTheDropdown()
 	{
-		TargetSelectionPage page;
-		QComboBox* name = child<QComboBox>(page, "appNameCombo");
+		RememberApplicationDialog dialog(programAt(createFile("Game.exe")));
+		QComboBox* name = child<QComboBox>(dialog, "appNameCombo");
 
 		int row = 0;
 		for (const SupportedGame& game : getSupportedGames())
@@ -453,101 +780,6 @@ private slots:
 		QVERIFY(problem.isEmpty());
 	}
 
-	// --- Remembering an application, without the page ------------------------
-
-	void rememberingKeepsTheProgramAndItsOptions()
-	{
-		const QString exe = QDir::toNativeSeparators(tempDir.filePath("Kept.exe"));
-		QFile file(exe);
-		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.close();
-
-		QLineEdit path;
-		PatchOptionsWidget options;
-		RememberApplicationWidget remember(&path, &options);
-		path.setText(exe);
-		options.setParameters("-kept");
-		options.setShuntCount(3);
-		options.setExtendedRedir(false);
-		options.setNoSpawning(true);
-		remember.setApplicationName("Kept Game");
-		QVERIFY(remember.canSave());
-
-		QSignalSpy saved(&remember, &RememberApplicationWidget::saved);
-		QVERIFY(remember.save());
-		QCOMPARE(saved.count(), 1);
-		QCOMPARE(saved[0][0].toString(), QString("Kept Game"));
-
-		bool found = false;
-		for (const AppSettings::RememberedApplication& application : AppSettings::rememberedApplications())
-		{
-			if (application.name != "Kept Game")
-				continue;
-			found = true;
-			QCOMPARE(application.executablePath, exe);
-			QCOMPARE(application.parameters, QString("-kept"));
-			QCOMPARE(application.shuntCount, 3);
-			QVERIFY(!application.extendedRedir);
-			QVERIFY(application.noSpawning);
-		}
-		QVERIFY(found);
-	}
-
-	void rememberingNeedsANameAndAProgram()
-	{
-		const QString exe = QDir::toNativeSeparators(tempDir.filePath("Named.exe"));
-		QFile file(exe);
-		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.close();
-
-		QLineEdit path;
-		PatchOptionsWidget options;
-		RememberApplicationWidget remember(&path, &options);
-		remember.setApplicationName("  ");
-		path.setText(exe);
-		QVERIFY(!remember.canSave());
-		QVERIFY(!remember.save());
-		remember.setApplicationName("Named Game");
-		QVERIFY(remember.canSave());
-		path.setText(tempDir.filePath("Missing.exe"));
-		QVERIFY(!remember.canSave());
-	}
-
-	// A slash or backslash in the name used to store the application under groups of its own
-	void rememberedApplicationsKeepSlashesInTheirNames()
-	{
-		const QString exe = tempDir.filePath("Slashed.exe");
-		QFile file(exe);
-		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.close();
-
-		for (const QString& appName : {QString("AC/DC Game"), QString("Back\\slash Game"), QString("100% Game")})
-		{
-			TargetSelectionPage page;
-			child<QComboBox>(page, "appNameCombo")->setCurrentText(appName);
-			child<QLineEdit>(page, "customTargetPathEdit")->setText(exe);
-			QPushButton* save = child<QPushButton>(page, "saveAppButton");
-			QVERIFY(save->isEnabled());
-
-			// It says it's been saved
-			QTimer::singleShot(0, []() {
-				if (QWidget* box = QApplication::activeModalWidget())
-					box->close();
-			});
-			save->click();
-		}
-
-		TargetSelectionPage page;
-		QListWidget* games = child<QListWidget>(page, "gameList");
-		QStringList names;
-		for (int i = 0; i < games->count(); ++i)
-			names << games->item(i)->text();
-		QVERIFY2(names.contains("AC/DC Game"), qPrintable(names.join(", ")));
-		QVERIFY2(names.contains("Back\\slash Game"), qPrintable(names.join(", ")));
-		QVERIFY2(names.contains("100% Game"), qPrintable(names.join(", ")));
-		QVERIFY2(!names.contains("AC"), qPrintable(names.join(", ")));
-	}
-
 	static QImage iconImage(const QIcon& icon)
 	{
 		return icon.pixmap(32, 32).toImage();
@@ -621,20 +853,18 @@ private slots:
 			QVERIFY2(!iconImage(games->item(i)->icon()).isNull(), qPrintable(games->item(i)->text()));
 	}
 
-	// Remember Application shows a supported game's own icon, or else the one
-	// the user gives, or else the program's
+	// The dialog shows the icon the user gives, or else a supported game's
+	// own, or else the program's
 	void rememberApplicationShowsTheProgramsIconUnlessAnotherIsGiven()
 	{
 		const QString folder = createFolder("previewicon");
-		TargetSelectionPage page;
-		QComboBox* name = child<QComboBox>(page, "appNameCombo");
-		QLineEdit* path = child<QLineEdit>(page, "customTargetPathEdit");
-		QLineEdit* icon = child<QLineEdit>(page, "appIconEdit");
-		QLabel* preview = child<QLabel>(page, "appIconPreview");
+		RememberApplicationDialog dialog(programAt(createProgramWithIcon(folder, "Game.exe")));
+		QComboBox* name = child<QComboBox>(dialog, "appNameCombo");
+		QLineEdit* icon = child<QLineEdit>(dialog, "appIconEdit");
+		QLabel* preview = child<QLabel>(dialog, "appIconPreview");
 		const auto shown = [preview]() { return preview->grab().toImage().pixelColor(preview->rect().center()); };
 
 		name->setCurrentText("My Game");
-		path->setText(createProgramWithIcon(folder, "Game.exe"));
 		QCOMPARE(shown(), QColor(Qt::green));
 
 		QImage image(64, 64, QImage::Format_RGB32);
@@ -646,19 +876,18 @@ private slots:
 		icon->clear();
 		QCOMPARE(shown(), QColor(Qt::green));
 
-		// Not that of a program it was given before
-		path->setText(createFileIn(folder, "Plain.exe"));
-		QVERIFY(shown() != QColor(Qt::green));
-		path->setText(folder + "/Game.exe");
-		QCOMPARE(shown(), QColor(Qt::green));
-
 		// A supported game has its own, whatever its program's
 		name->setCurrentText(name->itemText(0));
 		QVERIFY(shown() != QColor(Qt::green));
 		name->setCurrentText("My Game");
 		QCOMPARE(shown(), QColor(Qt::green));
-	}
 
+		// Without a program's, a blank one
+		RememberApplicationDialog plain(programAt(createFileIn(folder, "Plain.exe")));
+		child<QComboBox>(plain, "appNameCombo")->setCurrentText("My Game");
+		QLabel* plainPreview = child<QLabel>(plain, "appIconPreview");
+		QVERIFY(plainPreview->grab().toImage().pixelColor(plainPreview->rect().center()) != QColor(Qt::green));
+	}
 	// --- Patch wizard: the selected game's path -----------------------------
 
 	void theSelectedGamesPathIsShownBelowTheList()

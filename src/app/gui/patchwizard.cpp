@@ -6,6 +6,7 @@
 #include "app/gui/helpers/wizardwidgets.h"
 #include "app/gui/pluginpage.h"
 #include "app/gui/quicklaunchdialog.h"
+#include "app/gui/rememberapplicationdialog.h"
 #include "core/PatcherLimits.h"
 #include "core/GameData.h"
 #include "core/GameDetection.h"
@@ -123,6 +124,7 @@ TargetSelectionPage::TargetSelectionPage(QWidget *parent)
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
     tabWidget = new QTabWidget(this);
+    tabWidget->setObjectName("targetTabs");
     mainLayout->addWidget(tabWidget);
 
     addDetectedGamesTab();
@@ -188,15 +190,6 @@ void TargetSelectionPage::addCustomExecutableTab()
 
     addAdvancedSettings(customScrollWidget, customLayout);
 
-    rememberApplication = new RememberApplicationWidget(customTargetPathEdit, customOptions, customScrollWidget);
-    connect(rememberApplication, &RememberApplicationWidget::saved, this, [this](const QString &appName) {
-        // Listed with the detected games now
-        populateInstalledGames();
-        QMessageBox::information(this, tr("Application Saved"),
-            tr("'%1' has been saved successfully and added to the Detected Games list.").arg(appName));
-    });
-    customLayout->addWidget(rememberApplication);
-
     customLayout->addStretch();
 
     tabWidget->addTab(customExeTab, tr("Custom &Executable"));
@@ -258,12 +251,124 @@ void TargetSelectionPage::addAdvancedSettings(QWidget *customScrollWidget, QVBox
             isVisible ? QStyle::SP_ArrowRight : QStyle::SP_ArrowDown));
     });
 
+    addGameDefaults(advancedWidget, advancedLayout);
+
     customOptions = new PatchOptionsWidget(advancedWidget);
     customOptions->setObjectName("customOptions");
     advancedLayout->addWidget(customOptions);
+    connect(customOptions, &PatchOptionsWidget::changed, this, &TargetSelectionPage::onCustomOptionsChanged);
 
     customLayout->addWidget(advancedWidget);
     customLayout->addSpacing(15);
+}
+
+// A dropdown of None and the supported games, at the top of the advanced settings
+void TargetSelectionPage::addGameDefaults(QWidget *parent, QVBoxLayout *layout)
+{
+    QHBoxLayout *row = new QHBoxLayout();
+    QLabel *label = new QLabel(tr("Use &defaults of:"), parent);
+    customDefaultsCombo = new QComboBox(parent);
+    customDefaultsCombo->setObjectName("customDefaultsCombo");
+    label->setBuddy(customDefaultsCombo);
+
+    // None has a blank icon, so the names stay in line
+    QPixmap blank(customDefaultsCombo->iconSize());
+    blank.fill(Qt::transparent);
+    customDefaultsCombo->addItem(QIcon(blank), tr("None"));
+    defaultsComponents.push_back(nullptr);
+    for (const SupportedGame &game : getSupportedGames()) {
+        for (const GameComponent &component : game.components) {
+            customDefaultsCombo->addItem(QIcon(getIconPath(component)), componentDisplayName(game, component));
+            defaultsComponents.push_back(&component);
+        }
+    }
+    connect(customDefaultsCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &TargetSelectionPage::onGameDefaultsChosen);
+
+    QLabel *help = createHelpLabel(
+        tr("<b>Defaults</b><br><br>"
+        "Fills in the parameters, the shunt count and the flags below with those MPQDraft uses for a "
+        "supported game when it's chosen on the Detected Games tab.<br><br>"
+        "Choosing None leaves them as they are, and changing one of them afterwards sets this back to None."), parent);
+    help->setObjectName("customDefaultsHelp");
+
+    row->addWidget(label);
+    row->addWidget(customDefaultsCombo, 1);
+    row->addWidget(help);
+    layout->addLayout(row);
+    layout->addSpacing(10);
+}
+
+// The options of a game's component as the Detected Games tab has them: the
+// shunt count is 0, as the table's is for SEMPQs, and the parameters are those
+// the game always has to be started with
+static AppSettings::RememberedApplication defaultsOf(const GameComponent &component)
+{
+    const PatchTarget detected = supportedGameApplication(*gameOf(&component), component, std::string()).target;
+    AppSettings::RememberedApplication defaults;
+    defaults.parameters = QString::fromStdString(component.parameters);
+    defaults.shuntCount = detected.shuntCount;
+    defaults.noSpawning = (detected.flags & MPQD_NO_SPAWNING) != 0;
+    defaults.extendedRedir = (detected.flags & MPQD_EXTENDED_REDIR) != 0;
+    return defaults;
+}
+
+void TargetSelectionPage::onGameDefaultsChosen(int index)
+{
+    // None leaves the options as they are
+    const GameComponent *component = index > 0 && index < (int)defaultsComponents.size() ? defaultsComponents[index] : nullptr;
+    if (!component) {
+        return;
+    }
+    const AppSettings::RememberedApplication defaults = defaultsOf(*component);
+    customOptions->setParameters(defaults.parameters);
+    customOptions->setShuntCount(defaults.shuntCount);
+    customOptions->setNoSpawning(defaults.noSpawning);
+    customOptions->setExtendedRedir(defaults.extendedRedir);
+    // The setters above left the game chosen, as the options were its own only once all were set
+    const QSignalBlocker block(customDefaultsCombo);
+    customDefaultsCombo->setCurrentIndex(index);
+}
+
+void TargetSelectionPage::onCustomOptionsChanged()
+{
+    const int index = customDefaultsCombo->currentIndex();
+    const GameComponent *component = index > 0 && index < (int)defaultsComponents.size() ? defaultsComponents[index] : nullptr;
+    if (!component) {
+        return;
+    }
+    const AppSettings::RememberedApplication defaults = defaultsOf(*component);
+    if (customOptions->parameters() != defaults.parameters || customOptions->shuntCount() != defaults.shuntCount
+            || customOptions->noSpawning() != defaults.noSpawning || customOptions->extendedRedir() != defaults.extendedRedir) {
+        const QSignalBlocker block(customDefaultsCombo);
+        customDefaultsCombo->setCurrentIndex(0);
+    }
+}
+
+bool TargetSelectionPage::canRememberApplication() const
+{
+    return tabWidget->currentIndex() == CustomTab && isComplete();
+}
+
+void TargetSelectionPage::rememberApplication()
+{
+    if (!canRememberApplication()) {
+        return;
+    }
+    AppSettings::RememberedApplication program = currentProgram();
+    // Named as the game whose defaults are chosen, if any
+    program.name = customDefaultsCombo->currentIndex() > 0 ? customDefaultsCombo->currentText() : QString();
+
+    // Those it would replace
+    QStringList listedNames;
+    for (const ApplicationEntry &listed : applications) {
+        listedNames << QString::fromStdString(listed.data.displayText);
+    }
+    RememberApplicationDialog dialog(program, listedNames, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        AppSettings::rememberApplication(dialog.application());
+        // Listed with the detected games now
+        populateInstalledGames();
+    }
 }
 
 bool TargetSelectionPage::isComplete() const
@@ -401,7 +506,6 @@ void TargetSelectionPage::loadSettings()
     // The signals that would have done this were blocked
     updateGamePath();
     validateTargetPath();
-    rememberApplication->validate();
     emit completeChanged();
 }
 
@@ -638,19 +742,31 @@ PatchWizard::PatchWizard(QWidget *parent)
     // On the left, away from the buttons that go through the pages
     setOption(QWizard::HaveCustomButton1);
     setButtonText(QWizard::CustomButton1, tr("Add to &Quick Launch..."));
-    setButtonLayout({QWizard::CustomButton1, QWizard::Stretch, QWizard::BackButton, QWizard::NextButton,
-                     QWizard::FinishButton, QWizard::CancelButton});
+    // Where the program is chosen, the same for the program alone
+    setOption(QWizard::HaveCustomButton2);
+    setButtonText(QWizard::CustomButton2, tr("&Remember Application..."));
+    // Both save what's chosen for later
+    const QIcon saveIcon(":/icons/save-to-list.svg");
+    button(QWizard::CustomButton1)->setIcon(saveIcon);
+    button(QWizard::CustomButton2)->setIcon(saveIcon);
+    setButtonLayout({QWizard::CustomButton1, QWizard::CustomButton2, QWizard::Stretch, QWizard::BackButton,
+                     QWizard::NextButton, QWizard::FinishButton, QWizard::CancelButton});
     connect(button(QWizard::CustomButton1), &QAbstractButton::clicked, this, &PatchWizard::addQuickLaunch);
+    connect(button(QWizard::CustomButton2), &QAbstractButton::clicked, targetPage, &TargetSelectionPage::rememberApplication);
+    // Its page says when the tab or the program changes
+    connect(targetPage, &QWizardPage::completeChanged, this, &PatchWizard::updateRememberButton);
     connect(introPage->quickLaunches(), &QuickLaunchWidget::launchRequested, this, &PatchWizard::startQuickLaunch);
     connect(pluginPage, &QWizardPage::completeChanged, this, &PatchWizard::updateQuickLaunchButton);
     connect(this, &QWizard::currentIdChanged, this, [this]() {
         updateQuickLaunchButton();
+        updateRememberButton();
         // Files may have come or gone since the first page was last shown
         if (currentPage() == introPage) {
             introPage->quickLaunches()->reload();
         }
     });
     updateQuickLaunchButton();
+    updateRememberButton();
 
     // Wide rather than tall, which suits wide screens and the intro text.
     // The side image sets the lowest height.
@@ -756,6 +872,13 @@ void PatchWizard::updateQuickLaunchButton()
 {
     button(QWizard::CustomButton1)->setVisible(currentPage() == pluginPage);
     button(QWizard::CustomButton1)->setEnabled(pluginPage->isComplete());
+}
+
+void PatchWizard::updateRememberButton()
+{
+    const bool onCustomTab = currentPage() == targetPage && targetPage->currentTabIndex() == TargetSelectionPage::CustomTab;
+    button(QWizard::CustomButton2)->setVisible(onCustomTab);
+    button(QWizard::CustomButton2)->setEnabled(onCustomTab && targetPage->canRememberApplication());
 }
 
 void PatchWizard::addQuickLaunch()

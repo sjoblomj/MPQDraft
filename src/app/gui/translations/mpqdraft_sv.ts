@@ -504,13 +504,6 @@
     </message>
 </context>
 <context>
-    <name>PathLabel</name>
-    <message>
-        <source>Copy path</source>
-        <translation>Kopiera sökväg</translation>
-    </message>
-</context>
-<context>
     <name>PatchWizard</name>
     <message>
         <source>MPQDraft Patch Wizard</source>
@@ -551,6 +544,17 @@
     <message>
         <source>Add to &amp;Quick Launch...</source>
         <translation>Lägg till i s&amp;nabbstart...</translation>
+    </message>
+    <message>
+        <source>&amp;Remember Application...</source>
+        <translation>&amp;Kom ihåg programmet...</translation>
+    </message>
+</context>
+<context>
+    <name>PathLabel</name>
+    <message>
+        <source>Copy path</source>
+        <translation>Kopiera sökväg</translation>
     </message>
 </context>
 <context>
@@ -889,23 +893,7 @@
     </message>
 </context>
 <context>
-    <name>RememberApplicationWidget</name>
-    <message>
-        <source>&amp;Remember Application</source>
-        <translation>&amp;Kom ihåg programmet</translation>
-    </message>
-    <message>
-        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
-        <translation>Spara inställningarna ovan för att få programmet att dyka upp i listan över hittade spel. Du kan skriva över inställningar för förkonfigurerade spel eller lägga till helt nya. Datan sparas i Windows-registret.&lt;br&gt;&lt;br&gt;Välj ett befintligt spel för att ändra dess inställningar, eller skriv ett nytt namn för att lägga till en egen applikation.</translation>
-    </message>
-    <message>
-        <source>Application Name:</source>
-        <translation>Programnamn:</translation>
-    </message>
-    <message>
-        <source>Application icon (optional):</source>
-        <translation>Programikon (valfritt):</translation>
-    </message>
+    <name>RememberApplicationDialog</name>
     <message>
         <source>Path to icon file</source>
         <translation>Sökväg till ikonfil</translation>
@@ -915,12 +903,32 @@
         <translation>Bläddra efter &amp;ikon...</translation>
     </message>
     <message>
-        <source>Save</source>
-        <translation>Spara</translation>
-    </message>
-    <message>
         <source>Select Icon</source>
         <translation>Välj ikon</translation>
+    </message>
+    <message>
+        <source>Remember Application</source>
+        <translation>Kom ihåg programmet</translation>
+    </message>
+    <message>
+        <source>Saves the program and the settings you&apos;ve chosen, so it&apos;s listed with the Detected Games. Choose a game&apos;s name to change how MPQDraft starts that game, or type a name of your own to add another application.</source>
+        <translation>Sparar programmet och inställningarna du har valt, så att det visas bland de hittade spelen. Välj ett spels namn för att ändra hur MPQDraft startar det spelet, eller skriv ett eget namn för att lägga till ett annat program.</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Namn:</translation>
+    </message>
+    <message>
+        <source>Icon (optional):</source>
+        <translation>Ikon (valfritt):</translation>
+    </message>
+    <message>
+        <source>Replace Application</source>
+        <translation>Ersätt programmet</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is already in the Detected Games list. Do you want to replace it?</source>
+        <translation>&quot;%1&quot; finns redan i listan över hittade spel. Vill du ersätta det?</translation>
     </message>
 </context>
 <context>
@@ -1307,14 +1315,6 @@
         <translation>Sökväg till spelets .exe-fil (t.ex. StarCraft.exe)</translation>
     </message>
     <message>
-        <source>Application Saved</source>
-        <translation>Programmet sparat</translation>
-    </message>
-    <message>
-        <source>&apos;%1&apos; has been saved successfully and added to the Detected Games list.</source>
-        <translation>&apos;%1&apos; har sparats och lagts till i listan över hittade spel.</translation>
-    </message>
-    <message>
         <source>Executable not found - Right click to reset</source>
         <translation>Körbar fil hittades inte - Högerklicka för att återställa</translation>
     </message>
@@ -1345,6 +1345,18 @@
     <message>
         <source>Remove from list</source>
         <translation>Ta bort från listan</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Inget</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Defaults&lt;/b&gt;&lt;br&gt;&lt;br&gt;Fills in the parameters, the shunt count and the flags below with those MPQDraft uses for a supported game when it&apos;s chosen on the Detected Games tab.&lt;br&gt;&lt;br&gt;Choosing None leaves them as they are, and changing one of them afterwards sets this back to None.</source>
+        <translation>&lt;b&gt;Standardvärden&lt;/b&gt;&lt;br&gt;&lt;br&gt;Fyller i parametrarna, shunt-räknaren och flaggorna nedan med dem som MPQDraft använder för ett spel som stöds när det väljs under fliken Hittade spel.&lt;br&gt;&lt;br&gt;Inget lämnar dem som de är, och om någon av dem ändras efteråt blir valet Inget igen.</translation>
+    </message>
+    <message>
+        <source>Use &amp;defaults of:</source>
+        <translation>Använd standard&amp;värden för:</translation>
     </message>
 </context>
 <context>

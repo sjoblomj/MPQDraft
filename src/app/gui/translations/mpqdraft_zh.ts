@@ -504,13 +504,6 @@
     </message>
 </context>
 <context>
-    <name>PathLabel</name>
-    <message>
-        <source>Copy path</source>
-        <translation>复制路径</translation>
-    </message>
-</context>
-<context>
     <name>PatchWizard</name>
     <message>
         <source>MPQDraft Patch Wizard</source>
@@ -551,6 +544,17 @@
     <message>
         <source>Add to &amp;Quick Launch...</source>
         <translation>添加到快速启动(&amp;Q)...</translation>
+    </message>
+    <message>
+        <source>&amp;Remember Application...</source>
+        <translation>记住应用程序(&amp;R)...</translation>
+    </message>
+</context>
+<context>
+    <name>PathLabel</name>
+    <message>
+        <source>Copy path</source>
+        <translation>复制路径</translation>
     </message>
 </context>
 <context>
@@ -889,23 +893,7 @@
     </message>
 </context>
 <context>
-    <name>RememberApplicationWidget</name>
-    <message>
-        <source>&amp;Remember Application</source>
-        <translation>记住应用程序(&amp;R)</translation>
-    </message>
-    <message>
-        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
-        <translation>保存上述自定义可执行文件配置，使其显示在检测到的游戏列表中。您可以覆盖预配置游戏的设置或添加全新的应用程序。数据将保存到 Windows 注册表中。&lt;br&gt;&lt;br&gt;从下拉列表中选择现有游戏以覆盖其设置，或输入新名称以添加自定义应用程序。</translation>
-    </message>
-    <message>
-        <source>Application Name:</source>
-        <translation>应用程序名称：</translation>
-    </message>
-    <message>
-        <source>Application icon (optional):</source>
-        <translation>应用程序图标（可选）：</translation>
-    </message>
+    <name>RememberApplicationDialog</name>
     <message>
         <source>Path to icon file</source>
         <translation>图标文件路径</translation>
@@ -915,12 +903,32 @@
         <translation>浏览图标(&amp;I)...</translation>
     </message>
     <message>
-        <source>Save</source>
-        <translation>保存</translation>
-    </message>
-    <message>
         <source>Select Icon</source>
         <translation>选择图标</translation>
+    </message>
+    <message>
+        <source>Remember Application</source>
+        <translation>记住应用程序</translation>
+    </message>
+    <message>
+        <source>Saves the program and the settings you&apos;ve chosen, so it&apos;s listed with the Detected Games. Choose a game&apos;s name to change how MPQDraft starts that game, or type a name of your own to add another application.</source>
+        <translation>保存您选择的程序和设置，使其显示在检测到的游戏列表中。选择一个游戏的名称可更改 MPQDraft 启动该游戏的方式，输入您自己的名称则可添加其他应用程序。</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>名称(&amp;N)：</translation>
+    </message>
+    <message>
+        <source>Icon (optional):</source>
+        <translation>图标（可选）：</translation>
+    </message>
+    <message>
+        <source>Replace Application</source>
+        <translation>替换应用程序</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is already in the Detected Games list. Do you want to replace it?</source>
+        <translation>&quot;%1&quot; 已在检测到的游戏列表中。是否要替换它？</translation>
     </message>
 </context>
 <context>
@@ -1306,14 +1314,6 @@
         <translation>游戏可执行文件路径（例如：StarCraft.exe）</translation>
     </message>
     <message>
-        <source>Application Saved</source>
-        <translation>应用程序已保存</translation>
-    </message>
-    <message>
-        <source>&apos;%1&apos; has been saved successfully and added to the Detected Games list.</source>
-        <translation>&apos;%1&apos; 已成功保存并添加到游戏列表中。</translation>
-    </message>
-    <message>
         <source>Executable not found - Right click to reset</source>
         <translation>未找到可执行文件 — 右键单击重置</translation>
     </message>
@@ -1344,6 +1344,18 @@
     <message>
         <source>Remove from list</source>
         <translation>从列表中移除</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Defaults&lt;/b&gt;&lt;br&gt;&lt;br&gt;Fills in the parameters, the shunt count and the flags below with those MPQDraft uses for a supported game when it&apos;s chosen on the Detected Games tab.&lt;br&gt;&lt;br&gt;Choosing None leaves them as they are, and changing one of them afterwards sets this back to None.</source>
+        <translation>&lt;b&gt;默认值&lt;/b&gt;&lt;br&gt;&lt;br&gt;用 MPQDraft 在“检测到的游戏”选项卡中选择受支持游戏时所用的值，填写下面的参数、分流计数和选项。&lt;br&gt;&lt;br&gt;选择“无”会保持它们不变，之后更改其中任何一项都会使此处恢复为“无”。</translation>
+    </message>
+    <message>
+        <source>Use &amp;defaults of:</source>
+        <translation>使用默认值(&amp;D)：</translation>
     </message>
 </context>
 <context>

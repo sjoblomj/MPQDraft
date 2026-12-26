@@ -352,6 +352,7 @@ if(BUILD_GUI)
         app/gui/mpqpage.cpp
         app/gui/pluginsettingsdialog.cpp
         app/gui/quicklaunchdialog.cpp
+        app/gui/rememberapplicationdialog.cpp
         app/gui/helpers/appsettings.cpp
         app/gui/helpers/buttoncaption.cpp
         app/gui/helpers/coremessagetext.cpp
@@ -366,7 +367,6 @@ if(BUILD_GUI)
         app/gui/helpers/qttranslations.cpp
         app/gui/helpers/quicklaunchicon.cpp
         app/gui/helpers/quicklaunchwidget.cpp
-        app/gui/helpers/rememberapplicationwidget.cpp
         app/gui/helpers/wizardwidgets.cpp
     )
     target_link_libraries(mpqdraft_gui PUBLIC

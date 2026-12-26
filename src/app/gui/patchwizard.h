@@ -25,7 +25,6 @@
 #include "app/gui/mpqpage.h"
 #include "app/gui/helpers/appsettings.h"
 #include "app/gui/helpers/patchoptionswidget.h"
-#include "app/gui/helpers/rememberapplicationwidget.h"
 #include "core/GameDetection.h"
 #include "core/PatchTarget.h"
 #include "core/PluginManager.h"
@@ -33,6 +32,8 @@
 #include <vector>
 
 class PathLabel;
+class QComboBox;
+struct GameComponent;
 class PluginPage;
 class PluginSelection;
 class QuickLaunchWidget;
@@ -76,6 +77,15 @@ public:
     // reset to how MPQDraft has it, and stays selected, and another is removed
     void forgetApplication(const QString &appName);
 
+    // Whether the custom tab's program can be remembered, with its options,
+    // which it can on that tab if it's there
+    bool canRememberApplication() const;
+    // The tab that's shown
+    Tab currentTabIndex() const { return (Tab)tabWidget->currentIndex(); }
+    // Asks for a name and an icon, and remembers the custom tab's program, with
+    // its options, so it's listed with the detected games
+    void rememberApplication();
+
     bool isComplete() const override;
     void initializePage() override;
     void cleanupPage() override;
@@ -91,6 +101,12 @@ private:
     void addDetectedGamesTab();
     void addCustomExecutableTab();
     void addAdvancedSettings(QWidget *customScrollWidget, QVBoxLayout *customLayout);
+    // The supported games whose options can be filled in on the custom tab
+    void addGameDefaults(QWidget *parent, QVBoxLayout *layout);
+    // Fills in the options of the game chosen there, if any
+    void onGameDefaultsChosen(int index);
+    // Leaves the chosen game once the options aren't its own
+    void onCustomOptionsChanged();
 
     // The selected application on the detected games' tab, if any
     const ApplicationEntry *currentApplication() const;
@@ -114,9 +130,11 @@ private:
 
     QLineEdit *customTargetPathEdit;
     PatchOptionsWidget *customOptions;
+    // None, and then the supported games' components, row for row
+    QComboBox *customDefaultsCombo;
+    std::vector<const GameComponent *> defaultsComponents;
     QPushButton *customBrowseButton;
     QWidget *advancedWidget;
-    RememberApplicationWidget *rememberApplication;
 };
 
 class PatchWizard : public QWizard
@@ -173,6 +191,8 @@ private:
     bool loadQuickLaunchPlugins(const QList<AppSettings::PluginEntry> &entries);
     // The last page has the button that saves a quick launch
     void updateQuickLaunchButton();
+    // The program page's custom tab has the one that remembers the application
+    void updateRememberButton();
 };
 
 #endif // PATCHWIZARD_H

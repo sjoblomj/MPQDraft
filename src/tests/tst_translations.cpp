@@ -24,6 +24,8 @@
 #include <QWizard>
 #include "app/gui/patchwizard.h"
 #include "app/gui/sempqwizard.h"
+#include "app/gui/quicklaunchdialog.h"
+#include "app/gui/rememberapplicationdialog.h"
 #include "app/gui/helpers/qttranslations.h"
 #include "translationlanguages.h"
 
@@ -90,6 +92,9 @@ static QStringList wizardClashes(const QWizard& wizard)
 			texts << page->buttonText(QWizard::NextButton);
 		else
 			texts << page->buttonText(QWizard::FinishButton) << wizard.button(QWizard::CustomButton1)->text();
+		// The program page's own button, beside the others
+		if (qobject_cast<const TargetSelectionPage*>(page))
+			texts << wizard.button(QWizard::CustomButton2)->text();
 		texts << page->buttonText(QWizard::CancelButton);
 
 		QStringList found = clashes(texts);
@@ -167,7 +172,16 @@ private slots:
 		SEMPQWizard sempqWizard;
 		// Otherwise no shortcut may have been looked at
 		QVERIFY(!QKeySequence::mnemonic(patchWizard.buttonText(QWizard::NextButton)).isEmpty());
-		const QStringList found = wizardClashes(patchWizard) + wizardClashes(sempqWizard);
+		// And the dialogs that save what's chosen
+		AppSettings::QuickLaunch launch;
+		QuickLaunchDialog quickLaunch(launch);
+		RememberApplicationDialog remember{AppSettings::RememberedApplication()};
+		QStringList found = wizardClashes(patchWizard) + wizardClashes(sempqWizard);
+		for (const QDialog* dialog : {(const QDialog*)&quickLaunch, (const QDialog*)&remember})
+		{
+			for (const QString& clash : clashes(shortcutTexts(dialog)))
+				found << QString("%1, %2").arg(dialog->metaObject()->className(), clash);
+		}
 		QVERIFY2(found.isEmpty(), qPrintable("\n" + found.join("\n")));
 	}
 };

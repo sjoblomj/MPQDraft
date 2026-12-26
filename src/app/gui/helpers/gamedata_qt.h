@@ -37,6 +37,12 @@ inline QString getGameName(const SupportedGame& game) {
     return QString::fromStdString(game.gameName);
 }
 
+// A game's component as the GUI names it: "Game - Component", or the game's
+// name alone for a game of one component
+inline QString componentDisplayName(const SupportedGame& game, const GameComponent& component) {
+    return game.components.size() == 1 ? getGameName(game) : getGameName(game) + " - " + getComponentName(component);
+}
+
 inline QString getRegistryKey(const SupportedGame& game) {
     return QString::fromStdString(game.registryKey);
 }

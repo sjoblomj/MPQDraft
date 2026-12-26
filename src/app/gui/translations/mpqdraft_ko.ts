@@ -504,13 +504,6 @@
     </message>
 </context>
 <context>
-    <name>PathLabel</name>
-    <message>
-        <source>Copy path</source>
-        <translation>경로 복사</translation>
-    </message>
-</context>
-<context>
     <name>PatchWizard</name>
     <message>
         <source>MPQDraft Patch Wizard</source>
@@ -551,6 +544,17 @@
     <message>
         <source>Add to &amp;Quick Launch...</source>
         <translation>빠른 실행에 추가(&amp;Q)...</translation>
+    </message>
+    <message>
+        <source>&amp;Remember Application...</source>
+        <translation>애플리케이션 기억(&amp;R)...</translation>
+    </message>
+</context>
+<context>
+    <name>PathLabel</name>
+    <message>
+        <source>Copy path</source>
+        <translation>경로 복사</translation>
     </message>
 </context>
 <context>
@@ -889,23 +893,7 @@
     </message>
 </context>
 <context>
-    <name>RememberApplicationWidget</name>
-    <message>
-        <source>&amp;Remember Application</source>
-        <translation>애플리케이션 기억(&amp;R)</translation>
-    </message>
-    <message>
-        <source>Save the above custom executable configuration to make it appear in the Detected Games list. You can override settings for pre-configured games or add entirely new applications. The data is saved to the Windows Registry.&lt;br&gt;&lt;br&gt;Choose an existing game from the dropdown to override its settings, or type a new name to add a custom application.</source>
-        <translation>위의 사용자 지정 실행 파일 설정을 저장하여 감지된 게임 리스트에 표시되도록 합니다. 미리 설정된 게임의 설정을 덮어쓰거나 완전히 새로운 애플리케이션을 추가할 수 있습니다. 데이터는 Windows 레지스트리에 저장됩니다.&lt;br&gt;&lt;br&gt;드롭다운에서 기존 게임을 선택하여 설정을 덮어쓰거나, 새 이름을 입력하여 사용자 지정 애플리케이션을 추가하십시오.</translation>
-    </message>
-    <message>
-        <source>Application Name:</source>
-        <translation>애플리케이션 이름:</translation>
-    </message>
-    <message>
-        <source>Application icon (optional):</source>
-        <translation>애플리케이션 아이콘 (선택 사항):</translation>
-    </message>
+    <name>RememberApplicationDialog</name>
     <message>
         <source>Path to icon file</source>
         <translation>아이콘 파일 경로</translation>
@@ -915,12 +903,32 @@
         <translation>아이콘 찾아보기(&amp;I)...</translation>
     </message>
     <message>
-        <source>Save</source>
-        <translation>저장</translation>
-    </message>
-    <message>
         <source>Select Icon</source>
         <translation>아이콘 선택</translation>
+    </message>
+    <message>
+        <source>Remember Application</source>
+        <translation>애플리케이션 기억</translation>
+    </message>
+    <message>
+        <source>Saves the program and the settings you&apos;ve chosen, so it&apos;s listed with the Detected Games. Choose a game&apos;s name to change how MPQDraft starts that game, or type a name of your own to add another application.</source>
+        <translation>선택한 프로그램과 설정을 저장하여 감지된 게임 리스트에 표시되도록 합니다. 게임 이름을 선택하면 MPQDraft가 그 게임을 시작하는 방식이 바뀌고, 직접 이름을 입력하면 다른 애플리케이션이 추가됩니다.</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>이름(&amp;N):</translation>
+    </message>
+    <message>
+        <source>Icon (optional):</source>
+        <translation>아이콘 (선택 사항):</translation>
+    </message>
+    <message>
+        <source>Replace Application</source>
+        <translation>애플리케이션 교체</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is already in the Detected Games list. Do you want to replace it?</source>
+        <translation>&quot;%1&quot;은(는) 이미 감지된 게임 리스트에 있습니다. 교체하시겠습니까?</translation>
     </message>
 </context>
 <context>
@@ -1306,14 +1314,6 @@
         <translation>게임 실행 파일 경로 (예: StarCraft.exe)</translation>
     </message>
     <message>
-        <source>Application Saved</source>
-        <translation>애플리케이션 저장됨</translation>
-    </message>
-    <message>
-        <source>&apos;%1&apos; has been saved successfully and added to the Detected Games list.</source>
-        <translation>&apos;%1&apos;이(가) 성공적으로 저장되었으며 감지된 게임 리스트에 추가되었습니다.</translation>
-    </message>
-    <message>
         <source>Executable not found - Right click to reset</source>
         <translation>실행 파일을 찾을 수 없음 - 우클릭하여 초기화</translation>
     </message>
@@ -1344,6 +1344,18 @@
     <message>
         <source>Remove from list</source>
         <translation>리스트에서 제거</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Defaults&lt;/b&gt;&lt;br&gt;&lt;br&gt;Fills in the parameters, the shunt count and the flags below with those MPQDraft uses for a supported game when it&apos;s chosen on the Detected Games tab.&lt;br&gt;&lt;br&gt;Choosing None leaves them as they are, and changing one of them afterwards sets this back to None.</source>
+        <translation>&lt;b&gt;기본값&lt;/b&gt;&lt;br&gt;&lt;br&gt;아래의 파라미터, 션트 카운트와 플래그를 감지된 게임 탭에서 지원되는 게임을 선택했을 때 MPQDraft가 사용하는 값으로 채웁니다.&lt;br&gt;&lt;br&gt;없음을 선택하면 그대로 두며, 나중에 그중 하나를 바꾸면 다시 없음으로 돌아갑니다.</translation>
+    </message>
+    <message>
+        <source>Use &amp;defaults of:</source>
+        <translation>기본값 사용(&amp;D):</translation>
     </message>
 </context>
 <context>
