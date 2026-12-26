@@ -208,11 +208,11 @@ private slots:
 		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--no-spawning"), parser.GetMessage().c_str());
 	}
 
-	// Diablo has a shunt count of its own
+	// Hellfire has a shunt count of its own
 	void sempqRejectsNoSpawningForAGameWithAShuntCount()
 	{
 		CommandParser parser;
-		QVERIFY(!parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--game", "diablo", "--mpq", createFile("mod.mpq"),
+		QVERIFY(!parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--game", "hellfire", "--mpq", createFile("mod.mpq"),
 			"--no-spawning"}));
 		QVERIFY2(QString::fromStdString(parser.GetMessage()).contains("--no-spawning"), parser.GetMessage().c_str());
 	}

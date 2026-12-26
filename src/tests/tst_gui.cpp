@@ -1094,7 +1094,7 @@ private slots:
 	// Loading the page used to store the selected game's defaults in place of these three
 	void loadingTheTargetPageKeepsWhatWasSaved()
 	{
-		// Diablo: a shunt count of 1, and extended redirection
+		// Hellfire: a shunt count of 1, and extended redirection
 		const QString game = gameWithShuntCount(1);
 		const bool gameDefault = true;
 		AppSettings::SEMPQTargetPage saved;

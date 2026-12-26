@@ -905,12 +905,13 @@ private slots:
 		QCOMPARE(&getSupportedGames(), &getSupportedGames());
 	}
 
-	void diabloIsShuntedInSEMPQs()
+	// Diablo 1.09 restarts itself, but 1.00 doesn't, and with 0 both are
+	// patched. The table value is what a SEMPQ for Diablo uses.
+	void diabloIsntShuntedInSEMPQs()
 	{
-		// The table value is what a SEMPQ for Diablo uses
 		const std::vector<SupportedGame> games = getSupportedGames();
 		QCOMPARE(games[0].gameName, std::string("Diablo"));
-		QCOMPARE(games[0].components[0].shuntCount, 1);
+		QCOMPARE(games[0].components[0].shuntCount, 0);
 	}
 
 	// --- Extended redirection -----------------------------------------------

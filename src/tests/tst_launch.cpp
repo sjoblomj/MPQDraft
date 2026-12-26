@@ -281,12 +281,12 @@ private slots:
 		verifyTooLong({"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq, "--icon", tooLongPath(), "--target", "Game.exe"});
 	}
 
-	// Diablo restarts itself once, so its shunt count is 1
+	// Hellfire restarts itself once, so its shunt count is 1
 	void sempqGameUsesItsOwnShuntCount()
 	{
 		CommandParser parser;
 		QVERIFY(parseArguments(parser, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", createFile("mod.mpq"),
-			"--game", "diablo"}));
+			"--game", "hellfire"}));
 
 		QCOMPARE(parser.GetSEMPQCommand().shuntCount, 1);
 	}
@@ -297,12 +297,12 @@ private slots:
 
 		CommandParser zero;
 		QVERIFY(parseArguments(zero, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq,
-			"--game", "diablo", "--shunt-count", "0"}));
+			"--game", "hellfire", "--shunt-count", "0"}));
 		QCOMPARE(zero.GetSEMPQCommand().shuntCount, 0);
 
 		CommandParser two;
 		QVERIFY(parseArguments(two, {"sempq", "--output", "mod.exe", "--name", "Mod", "--mpq", mpq,
-			"--game", "diablo", "--shunt-count", "2"}));
+			"--game", "hellfire", "--shunt-count", "2"}));
 		QCOMPARE(two.GetSEMPQCommand().shuntCount, 2);
 	}
 

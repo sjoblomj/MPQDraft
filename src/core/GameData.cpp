@@ -19,7 +19,9 @@ static std::vector<SupportedGame> buildSupportedGames() {
         comp.componentName = "Diablo";
         comp.fileName = "Diablo.exe";
         comp.targetFileName = "Diablo.exe";
-        comp.shuntCount = 1;
+        // 1.09 starts itself again and ends, but 1.00 doesn't. With 0, every
+        // copy is patched, which works for both.
+        comp.shuntCount = 0;
         comp.iconName = "blizzard/Diablo";
         comp.extendedRedir = true;
         comp.flags = 0;
