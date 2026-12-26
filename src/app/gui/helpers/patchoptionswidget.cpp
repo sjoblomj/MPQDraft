@@ -63,10 +63,11 @@ PatchOptionsWidget::PatchOptionsWidget(QWidget *parent)
     layout->addLayout(row(shuntCountLabel, createHelpLabel(
         tr("<b>Shunt Count</b><br><br>"
         "The number of times the game restarts itself before MPQDraft activates patching.<br><br>"
-        "<b>0 (default):</b> Activate immediately when the game starts. Use this for most games.<br><br>"
-        "<b>1:</b> Wait for the game to restart itself once before activating. Some games with "
-        "copy protection (like Diablo) restart themselves after checking the CD, so MPQDraft "
-        "needs to wait for this restart.<br><br>"
+        "<b>0 (default):</b> Patch every copy of the game that's started. Use this for most games. "
+        "It also works for games that restart themselves.<br><br>"
+        "<b>1:</b> Wait for the game to restart itself once before activating, so that only the restarted game "
+        "is patched. Some games, such as Hellfire and Diablo 1.09, restart themselves once as soon as they're "
+        "started. If the game doesn't restart itself, as Diablo 1.00 doesn't, nothing is patched.<br><br>"
         "<b>Higher values:</b> Rarely needed, but available if a game restarts multiple times "
         "during its startup sequence."), this)));
     shuntCountSpinBox = new QSpinBox(this);
