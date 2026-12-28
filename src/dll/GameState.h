@@ -193,7 +193,7 @@ struct PROCESSPATCH
 	// NULL once MPQDraftTerminate has closed it. The hooks don't read it, as they can still be called then.
 	HANDLE hPatchContext = NULL;
 	const MPQDRAFTPATCHCONTEXT *lpPatchContext = NULL;
-	// Whether the game is patched in this process only, from the context's MPQD_NO_SPAWNING
+	// Whether other programs the game starts are left as they are, from the context's MPQD_NO_SPAWNING
 	BOOL bNoSpawning = FALSE;
 
 	DWORD nShuntRemaining = 0;
@@ -312,7 +312,6 @@ extern PLUGINHOOKTABLE g_hooks;
 enum OWNHOOKKIND
 {
 	OWNHOOK_ALWAYS,		// Kernel32's, in every process of the game
-	OWNHOOK_SPAWNING,	// Starting processes, unless they're left as they are (MPQD_NO_SPAWNING)
 	OWNHOOK_STORM,		// Storm's that open and close archives, while Storm is watched
 	OWNHOOK_REDIRECT	// Storm's that open and read files, with extended redirection too
 };

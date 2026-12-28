@@ -116,10 +116,12 @@ struct NEWPROCESS
 	LPVOID lpEnvironment = NULL;
 	LPCSTR lpszCurrentDirectory = NULL;
 	LPSTARTUPINFOA lpStartupInfo = NULL;
+	// With MPQD_NO_SPAWNING: only put the patcher in it if it runs the same program as this process, as a game that restarts itself does, and otherwise leave it to run as it is
+	BOOL bOnlyThisProgram = FALSE;
 };
 
 // Starts a process and puts the patcher in it.
-// A process of a 64-bit program that a patched game starts, such as a helper of its own, can't be patched, and is left to run as it is, which counts as success.
+// A process of a 64-bit program that a patched game starts, such as a helper of its own, can't be patched, and is left to run as it is, which counts as success. So is one of another program with bOnlyThisProgram.
 BOOL CreateAndPatchProcess(
 	IN const NEWPROCESS &process,
 	// What the new process's patcher is told, with the handles as they are in this process
@@ -130,6 +132,11 @@ BOOL CreateAndPatchProcess(
 	// If it fails, how far it got: one of PATCH_FAILED_*. The error is left for GetLastError.
 	OUT OPTIONAL DWORD *lpdwFailedAt = NULL
 );
+
+// Whether two open files are the same one, whatever paths they were opened by. FALSE if either is INVALID_HANDLE_VALUE. Closes both.
+BOOL AreSameFile(IN HANDLE hFile1, IN HANDLE hFile2);
+// Opens a program's file for AreSameFile, which needs no right to read it
+HANDLE OpenForIdentity(IN LPCWSTR lpszPath);
 
 // Where CreateAndPatchProcess failed
 #define PATCH_FAILED_AT_START 1		// The program couldn't be started

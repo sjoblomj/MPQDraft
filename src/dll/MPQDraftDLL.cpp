@@ -282,16 +282,6 @@ BOOL LoadContext()
 	return TRUE;
 }
 
-// Which file a handle is of, as its volume and its index there
-static BOOL GetFileIdentity(IN HANDLE hFile, OUT BY_HANDLE_FILE_INFORMATION &info)
-{
-	if (hFile == INVALID_HANDLE_VALUE)
-		return FALSE;
-	const BOOL bRetVal = GetFileInformationByHandle(hFile, &info);
-	CloseHandle(hFile);
-	return bRetVal;
-}
-
 // Whether this process runs the game's program. If the path isn't written the way Windows wrote it, the files are compared: the target may have been given by its short name, through a junction, or from a subst drive.
 static BOOL IsTargetProgram()
 {
@@ -304,13 +294,8 @@ static BOOL IsTargetProgram()
 	if (!nSelf || nSelf > MAX_PATH)
 		return FALSE;
 
-	const DWORD dwShare = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-	BY_HANDLE_FILE_INFORMATION self, target;
-	if (!GetFileIdentity(CreateFileW(szSelf, 0, dwShare, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL), self)
-		|| !GetFileIdentity(CreateFileA(lpszTarget, 0, dwShare, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL), target))
-		return FALSE;
-	return self.dwVolumeSerialNumber == target.dwVolumeSerialNumber
-		&& self.nFileIndexHigh == target.nFileIndexHigh && self.nFileIndexLow == target.nFileIndexLow;
+	return AreSameFile(OpenForIdentity(szSelf),
+		CreateFileA(lpszTarget, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL));
 }
 
 // Whether this is the process to patch (see Patcher.h)
@@ -318,7 +303,7 @@ BOOL IsPatchTarget()
 {
 	QDebugWriteEntry("IsPatchTarget()");
 
-	// Then it's the first process, whichever it is
+	// Then it's the first process, whichever program it runs, and those it restarts itself as, which are the only others we're in
 	if (g_patch.bNoSpawning)
 		return TRUE;
 

@@ -37,9 +37,8 @@ const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCST
 
 // Returns NULL if the flags and the shunt count can be used together, and
 // otherwise a description of the problem. With a shunt count, the game is only
-// patched once it has restarted itself, as a process of its own, and with
-// MPQD_NO_SPAWNING the patcher doesn't follow the game into the processes it
-// starts, so the two together would patch nothing.
+// patched once it has restarted itself, and with MPQD_NO_SPAWNING it's always
+// patched from its first process on, so the shunt count would do nothing.
 const char* checkPatchFlags(DWORD dwFlags, DWORD nShuntCount);
 
 #endif // PATCHLIMITS_H

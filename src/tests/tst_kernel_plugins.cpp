@@ -82,13 +82,75 @@ private slots:
 		QCOMPARE(run.report.values("game.parent"), QStringList({"DummyGame.exe", ""}));
 	}
 
-	// The game isn't patched again when it starts itself, however it finds CreateProcessA
-	void withNoSpawningAGameStartedThroughGetProcAddressIsNotPatched()
+	// --- Do not inject into child processes (MPQD_NO_SPAWNING) ---------------
+
+	// The game that starts itself again is still the game, however it finds CreateProcessA
+	void withNoSpawningAGameThatRestartsItselfIsStillPatched_data()
 	{
-		const GameRun run = runGame("full", {"spawnvia", "open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, MPQD_NO_SPAWNING);
+		QTest::addColumn<QString>("command");
+		QTest::newRow("imported") << "spawn";
+		QTest::newRow("from GetProcAddress") << "spawnvia";
+	}
+
+	void withNoSpawningAGameThatRestartsItselfIsStillPatched()
+	{
+		QFETCH(QString, command);
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {command, "open:" + writeBaseArchive(), "read:patch.txt"}, {mod}, {besideTests("TestPlugin2.dll")}, MPQD_NO_SPAWNING);
 		QVERIFY(run.bFinished);
-		QCOMPARE(run.value("spawnvia"), QString("1"));
-		QCOMPARE(run.report.count("plugin.initialized"), 1);
+		QCOMPARE(run.value(command), QString("1"));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		// The latest first
+		QCOMPARE(run.report.values("game.depth"), QStringList({"1", "0"}));
+	}
+
+	// As Diablo 1.09 does: the first process ends while the second is the game.
+	// Its path is written another way, as it's the file that counts.
+	void withNoSpawningMPQDraftWaitsForTheRestartedGame()
+	{
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"startexe:" + besideTests("kernel/full/../full/DummyGame.exe"), "sleep:1500", "open:" + writeBaseArchive(), "read:patch.txt"},
+			{mod}, {}, MPQD_NO_SPAWNING);
+		QCOMPARE(run.value("startexe"), QString("1"));
+		QCOMPARE(run.value("read.patch.txt"), QString("from-mod"));
+		QCOMPARE(run.report.count("finished"), 2);
+	}
+
+	// Another program is left alone, also one with the game's name, or the same contents
+	void withNoSpawningOtherProgramsAreNotPatched_data()
+	{
+		QTest::addColumn<QString>("fileName");
+		QTest::newRow("another name") << "Helper.exe";
+		QTest::newRow("the game's name") << "DummyGame.exe";
+	}
+
+	void withNoSpawningOtherProgramsAreNotPatched()
+	{
+		QFETCH(QString, fileName);
+		QVERIFY(QDir().mkpath(inTemp("helper")));
+		const QString helper = inTemp("helper/" + fileName);
+		QVERIFY(QFile::copy(besideTests("kernel/full/DummyGame.exe"), helper));
+		QVERIFY(QFile::copy(besideTests("kernel/full/Storm.dll"), inTemp("helper/Storm.dll")));
+		QVERIFY(QFile::copy(besideTests("kernel/full/ExitCloser.dll"), inTemp("helper/ExitCloser.dll")));
+
+		const QString mod = writeArchive("mod.mpq", {{"patch.txt", "from-mod"}});
+		const GameRun run = runGame("full", {"spawnexe:" + helper, "open:" + writeBaseArchive(), "read:patch.txt"}, {mod}, {besideTests("TestPlugin2.dll")}, MPQD_NO_SPAWNING);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("spawnexe"), QString("1"));
+		// Read by the helper
+		QCOMPARE(run.value("read.patch.txt"), QString("from-base"));
+		QCOMPARE(run.report.values("game.depth"), QStringList({"0"}));
+	}
+
+	// Nor is the game a launcher starts: the launcher is the program that's patched
+	void withNoSpawningALaunchersGameIsNotPatched()
+	{
+		gameName = "StarCraft.exe";
+		launcherName = "Launcher.exe";
+		const GameRun run = runGame("full", {"open:" + writeBaseArchive()}, {}, {besideTests("TestPlugin2.dll")}, MPQD_NO_SPAWNING);
+		QVERIFY(run.bFinished);
+		QCOMPARE(run.value("spawnexe"), QString("1"));
+		QCOMPARE(run.report.values("game.depth"), QStringList({"0"}));
 	}
 
 	void aPluginInAGameThatRestartedItselfTwiceIsToldSo()

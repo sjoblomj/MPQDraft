@@ -13,7 +13,7 @@
 
 HMODULE hKernel32 = NULL;
 
-// Puts the patcher in the processes the game starts
+// Puts the patcher in the processes the game starts, or with MPQD_NO_SPAWNING only in those it restarts itself as
 BOOL WINAPI PatchCreateProcessA(
   LPCSTR lpApplicationName,
   LPSTR lpszCommandLine,
@@ -43,6 +43,7 @@ BOOL WINAPI PatchCreateProcessA(
 	process.lpEnvironment = lpEnvironment;
 	process.lpszCurrentDirectory = lpCurrentDirectory;
 	process.lpStartupInfo = lpStartupInfo;
+	process.bOnlyThisProgram = g_patch.bNoSpawning;
 
 	MPQDRAFTPATCHERDATA patcherData;
 	patcherData.hPatchContext = g_patch.hPatchContext;

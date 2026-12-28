@@ -94,7 +94,8 @@ PatchOptionsWidget::PatchOptionsWidget(QWidget *parent)
         "This ensures that patches work even if the game launches additional executables.<br><br>"
         "<b>When to enable:</b> Some games launch helper processes (updaters, launchers, "
         "crash reporters) that don't need patching and may cause issues if MPQDraft injects "
-        "into them. Enable this flag to prevent injection into child processes.<br><br>"
+        "into them. Enable this flag to prevent injection into child processes. A game that "
+        "restarts itself is still patched.<br><br>"
         "<b>When to disable (default):</b> Most games work fine with child process injection, "
         "and some games require it for patches to work correctly."), this), noSpawningReference));
 

@@ -101,9 +101,9 @@ public:
 	}
 };
 
-// With a shunt count, the game is only patched once it has restarted itself, and with --no-spawning the game it restarts as isn't reached
+// With a shunt count, the game is only patched once it has restarted itself, and with --no-spawning it's always patched from its first process on
 static const std::string noSpawningWithShuntCountError =
-	"Error: --no-spawning can't be used with a shunt count (--shunt-count). With a shunt count, the game is only patched once it has restarted itself, and the game it restarts as wouldn't be patched.\n\n";
+	"Error: --no-spawning can't be used with a shunt count (--shunt-count). With --no-spawning, the game is patched as soon as it starts, and again if it restarts itself, so the shunt count should be 0.\n\n";
 
 // The supported games, for the help
 static std::string buildGameList() {
@@ -475,8 +475,8 @@ bool CommandParser::ParseCommandLine(int argc, char** argv)
 				m_sempqCommand.shuntCount = component->shuntCount;
 
 			if (m_sempqCommand.noSpawning && m_sempqCommand.shuntCount > 0) {
-				m_message = "Error: --no-spawning can't be used with " + component->componentName + ", which is only patched once it has restarted itself (a shunt count of "
-					+ std::to_string(m_sempqCommand.shuntCount) + "), and the game it restarts as wouldn't be patched.\n\n" + sempq->help();
+				m_message = "Error: --no-spawning can't be used with " + component->componentName + "'s shunt count of "
+					+ std::to_string(m_sempqCommand.shuntCount) + ". Add --shunt-count 0, and the game is patched as soon as it starts, and again when it restarts itself.\n\n" + sempq->help();
 				return false;
 			}
 		} else if (hasRegistry) {

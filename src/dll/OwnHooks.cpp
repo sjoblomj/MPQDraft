@@ -42,8 +42,8 @@ static const OWNHOOK ownHooks[] =
 	KERNEL32_HOOK(LoadLibraryExW, OWNHOOK_ALWAYS),
 	KERNEL32_HOOK(GetProcAddress, OWNHOOK_ALWAYS),
 	KERNEL32_HOOK(ExitProcess, OWNHOOK_ALWAYS),
-	// So that MPQDraft goes on into the processes the game starts
-	KERNEL32_HOOK(CreateProcessA, OWNHOOK_SPAWNING),
+	// So that MPQDraft goes on into the processes the game starts, or with MPQD_NO_SPAWNING into those it restarts itself as
+	KERNEL32_HOOK(CreateProcessA, OWNHOOK_ALWAYS),
 
 	// The functions that open archives. The last two aren't in every Storm. Their hooks only redirect with extended redirection.
 	STORM_HOOK(OpenArchive, OWNHOOK_STORM),
@@ -64,8 +64,6 @@ static BOOL IsOn(IN OWNHOOKKIND kind)
 	{
 		case OWNHOOK_ALWAYS:
 			return TRUE;
-		case OWNHOOK_SPAWNING:
-			return !g_patch.bNoSpawning;
 		case OWNHOOK_STORM:
 			return g_storm.bWatchStorm;
 		case OWNHOOK_REDIRECT:

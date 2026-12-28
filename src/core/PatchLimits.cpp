@@ -84,7 +84,7 @@ const char* checkPatchPaths(LPCSTR lpszTargetPath, DWORD nPatchMPQs, const LPCST
 const char* checkPatchFlags(DWORD dwFlags, DWORD nShuntCount)
 {
 	if ((dwFlags & MPQD_NO_SPAWNING) && nShuntCount)
-		return "\"Do not inject into child processes\" (no spawning) can't be used with a shunt count. With a shunt count, the game is only patched once it has restarted itself, which it does as a child process.";
+		return "\"Do not inject into child processes\" (no spawning) can't be used with a shunt count. With that option, the game is patched as soon as it starts, and again if it restarts itself, so the shunt count should be 0.";
 
 	return NULL;
 }

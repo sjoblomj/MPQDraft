@@ -211,6 +211,49 @@ static BOOL Is64BitProcess(IN HANDLE hProcess)
 	return IsWow64Process(hProcess, &bUnderWow64) && !bUnderWow64;
 }
 
+HANDLE OpenForIdentity(IN LPCWSTR lpszPath)
+{
+	return CreateFileW(lpszPath, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+}
+
+// Which file a handle is of, as its volume and its index there. Closes the handle.
+static BOOL GetFileIdentity(IN HANDLE hFile, OUT BY_HANDLE_FILE_INFORMATION &info)
+{
+	if (hFile == INVALID_HANDLE_VALUE)
+		return FALSE;
+	const BOOL bRetVal = GetFileInformationByHandle(hFile, &info);
+	CloseHandle(hFile);
+	return bRetVal;
+}
+
+BOOL AreSameFile(IN HANDLE hFile1, IN HANDLE hFile2)
+{
+	BY_HANDLE_FILE_INFORMATION info1, info2;
+	const BOOL bGot1 = GetFileIdentity(hFile1, info1);
+	const BOOL bGot2 = GetFileIdentity(hFile2, info2);
+	return bGot1 && bGot2 && info1.dwVolumeSerialNumber == info2.dwVolumeSerialNumber
+		&& info1.nFileIndexHigh == info2.nFileIndexHigh && info1.nFileIndexLow == info2.nFileIndexLow;
+}
+
+// Whether a process runs the same program as this one. Windows is asked, as what CreateProcess was given can name a program in many ways.
+static BOOL RunsThisProgram(IN HANDLE hProcess)
+{
+	// Looked up, as it's new in Windows Vista, and the DLL wouldn't load without it. There, no process counts as this program.
+	typedef BOOL (WINAPI *QUERYIMAGENAMEPTR)(HANDLE, DWORD, LPWSTR, PDWORD);
+	const QUERYIMAGENAMEPTR pfnQueryImageName = (QUERYIMAGENAMEPTR)(LPVOID)GetProcAddress(GetModuleHandleA("Kernel32"), "QueryFullProcessImageNameW");
+	if (!pfnQueryImageName)
+		return FALSE;
+
+	WCHAR szThis[MAX_PATH + 1], szOther[MAX_PATH + 1];
+	DWORD nThis = MAX_PATH + 1, nOther = MAX_PATH + 1;
+	if (!pfnQueryImageName(GetCurrentProcess(), 0, szThis, &nThis) || !pfnQueryImageName(hProcess, 0, szOther, &nOther))
+	{
+		QDebugWriteEntry("RunsThisProgram : QueryFullProcessImageName failed, error %lu", GetLastError());
+		return FALSE;
+	}
+	return AreSameFile(OpenForIdentity(szThis), OpenForIdentity(szOther));
+}
+
 BOOL CreateAndPatchProcess(
 	IN const NEWPROCESS &process,
 	IN const MPQDRAFTPATCHERDATA &patcherData,
@@ -233,6 +276,14 @@ BOOL CreateAndPatchProcess(
 		if (lpdwFailedAt)
 			*lpdwFailedAt = dwFailedAt;
 		return FALSE;
+	}
+
+	if (process.bOnlyThisProgram && !RunsThisProgram(lpProcessInformation->hProcess))
+	{
+		QDebugWriteEntry("CreateAndPatchProcess : Process %lu runs another program, and is left as it is", lpProcessInformation->dwProcessId);
+		if (!(process.dwCreationFlags & CREATE_SUSPENDED))
+			ResumeThread(lpProcessInformation->hThread);
+		return TRUE;
 	}
 
 	// Our loader is 32-bit code, so a 64-bit process can't be patched
