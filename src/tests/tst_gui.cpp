@@ -785,6 +785,17 @@ private slots:
 		return icon.pixmap(32, 32).toImage();
 	}
 
+	// Whether the color is that of the icon createProgramWithIcon gives a
+	// program. Only Windows can show it; elsewhere Qt has one for any file.
+	static bool isProgramsIcon(const QColor& color)
+	{
+#ifdef _WIN32
+		return color == QColor(Qt::green);
+#else
+		return color.alpha() == 255 && color != QColor(Qt::red);
+#endif
+	}
+
 	// A program whose icon is all green
 	QString createProgramWithIcon(const QString& folder, const QString& name)
 	{
@@ -817,7 +828,7 @@ private slots:
 		QListWidget* games = child<QListWidget>(page, "gameList");
 		const QList<QListWidgetItem*> owns = games->findItems("My Own Game", Qt::MatchExactly);
 		QCOMPARE(owns.size(), 1);
-		QCOMPARE(iconImage(owns[0]->icon()).pixelColor(16, 16), QColor(Qt::green));
+		QVERIFY(isProgramsIcon(iconImage(owns[0]->icon()).pixelColor(16, 16)));
 		const QList<QListWidgetItem*> others = games->findItems("My Other Game", Qt::MatchExactly);
 		QCOMPARE(others.size(), 1);
 		QCOMPARE(iconImage(others[0]->icon()).pixelColor(16, 16), QColor(Qt::red));
@@ -865,7 +876,7 @@ private slots:
 		const auto shown = [preview]() { return preview->grab().toImage().pixelColor(preview->rect().center()); };
 
 		name->setCurrentText("My Game");
-		QCOMPARE(shown(), QColor(Qt::green));
+		QVERIFY(isProgramsIcon(shown()));
 
 		QImage image(64, 64, QImage::Format_RGB32);
 		image.fill(Qt::red);
@@ -874,13 +885,13 @@ private slots:
 		icon->setText(png);
 		QCOMPARE(shown(), QColor(Qt::red));
 		icon->clear();
-		QCOMPARE(shown(), QColor(Qt::green));
+		QVERIFY(isProgramsIcon(shown()));
 
 		// A supported game has its own, whatever its program's
 		name->setCurrentText(name->itemText(0));
 		QVERIFY(shown() != QColor(Qt::green));
 		name->setCurrentText("My Game");
-		QCOMPARE(shown(), QColor(Qt::green));
+		QVERIFY(isProgramsIcon(shown()));
 
 		// Without a program's, a blank one
 		RememberApplicationDialog plain(programAt(createFileIn(folder, "Plain.exe")));

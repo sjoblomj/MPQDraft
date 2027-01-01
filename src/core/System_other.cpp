@@ -142,10 +142,15 @@ void freeLibrary(LibraryHandle)
 bool readLibraryResource(const std::string &path, const char *lpszName, unsigned int type,
 	size_t maxSize, bool &found, std::string &data, unsigned long &error)
 {
-	// readPEResource doesn't say why it failed, so every failure is given as one
-	const bool read = readPEResource(path, type, lpszName, maxSize, found, data);
-	error = read ? 0 : BAD_FORMAT;
-	return read;
+	error = 0;
+	if (readPEResource(path, type, lpszName, maxSize, found, data))
+		return true;
+	// It doesn't say why it failed, but one that's too large can be found
+	bool isThere = false;
+	PEResourceLocation location;
+	if (!findPEResource(path, type, lpszName, isThere, location) || !isThere || location.size <= maxSize)
+		error = BAD_FORMAT;
+	return false;
 }
 
 // --- Errors ---------------------------------------------------------------
@@ -155,7 +160,7 @@ std::string systemErrorText(unsigned long error, const std::string &)
 	if (error == NOT_FOUND)
 		return "Windows DLLs can only be loaded on Windows.";
 	if (error == BAD_FORMAT)
-		return "The file isn't a Windows DLL that can be read, or what was read from it is too large.";
+		return "The file isn't a Windows DLL that can be read.";
 	return std::string();
 }
 

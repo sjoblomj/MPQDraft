@@ -21,6 +21,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QStyleFactory>
 #include <QTemporaryDir>
 #include <QTimer>
 #include "app/gui/helpers/highdpi.h"
@@ -123,7 +124,15 @@ private slots:
 	void theGroupBoxIsWhiteInside()
 	{
 		AppSettings::saveQuickLaunch(launchOf("mod"));
+#ifndef _WIN32
+		// The usual style elsewhere, Fusion, tints the inside of every group box
+		const QScopedPointer<QStyle> style(QStyleFactory::create("Windows"));
+		QVERIFY(style);
+#endif
 		QuickLaunchWidget widget;
+#ifndef _WIN32
+		widget.setStyle(style.data());
+#endif
 		widget.setAttribute(Qt::WA_DontShowOnScreen);
 		widget.resize(500, widget.sizeHint().height());
 		widget.show();

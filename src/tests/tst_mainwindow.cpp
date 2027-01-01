@@ -91,11 +91,13 @@ private slots:
 		QCOMPARE(plainCaption(caption), plain);
 	}
 
-	// Only a line under the hotkey's letter is added to the caption
+	// Only a line under the hotkey's letter is added to the caption. The letter
+	// is one that no font moves closer to the one before it, as many do with the
+	// A after a P: the mark keeps them apart, which moves the whole caption.
 	void hotkeyIsUnderlined()
 	{
 		const QImage plain = captionImage("Load MPQ Patch");
-		const QImage underlined = captionImage("Load MPQ &Patch");
+		const QImage underlined = captionImage("Load MPQ Patc&h");
 		QCOMPARE(underlined.size(), plain.size());
 
 		QRect changed;
