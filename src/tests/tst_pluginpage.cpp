@@ -55,6 +55,15 @@ private:
 		return w.page->findChild<QListWidget*>();
 	}
 
+	// Shows the wizard without its window on the screen. Windows only has a
+	// window drawn where no other covers it, which a test can't count on.
+	static void showWizard(Wizard& w)
+	{
+		w.wizard.setAttribute(Qt::WA_DontShowOnScreen);
+		w.wizard.show();
+		QCoreApplication::processEvents();
+	}
+
 	static QString besideTests(const QString& name)
 	{
 		return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/" + name);
@@ -222,8 +231,7 @@ private slots:
 	{
 		rememberPlugins({"TestPlugin2.dll"});
 		Wizard w(PluginPage::Mode::Patch, "Anything");
-		w.wizard.show();
-		QVERIFY(QTest::qWaitForWindowExposed(&w.wizard));
+		showWizard(w);
 		QListWidgetItem* item = list(w)->item(0);
 		QCOMPARE(item->checkState(), Qt::Checked);
 		const QRect row = list(w)->visualItemRect(item);
@@ -304,8 +312,7 @@ private slots:
 		w.page->setReadinessInput([&game]() { PluginManager::ReadinessInput input; input.game = game; return input; });
 		w.page->initializePage();
 		w.wizard.resize(1200, 900);
-		w.wizard.show();
-		QVERIFY(QTest::qWaitForWindowExposed(&w.wizard));
+		showWizard(w);
 
 		const QListWidgetItem* diablo = list(w)->item(0);
 		const int start = diablo->data(PluginItemDelegate::RedStartRole).toInt();
